@@ -948,7 +948,7 @@ func TestJobEndedDuringHTTPDrainIsPersisted(t *testing.T) {
 	b := boot(t, "", func(c *Config) {
 		c.Routes = func(mux *http.ServeMux) {
 			mux.HandleFunc("POST /job", func(w http.ResponseWriter, r *http.Request) {
-				j, _, err := st.Load().Begin(r.Context(), status.Job{Kind: status.Scan, Owner: status.SystemOwner}, nil)
+				j, err := st.Load().Begin(r.Context(), status.Job{Kind: status.Scan, Owner: status.SystemOwner}, nil)
 				if err != nil {
 					http.Error(w, err.Error(), http.StatusServiceUnavailable)
 					return

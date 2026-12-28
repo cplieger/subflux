@@ -33,10 +33,10 @@ func (h *hookPersister) setPut(f func(context.Context, status.Job) error) {
 	h.put = f
 }
 
-func (h *hookPersister) InsertJob(ctx context.Context, j status.Job, l status.JobLimits) (status.Job, bool, error) {
+func (h *hookPersister) InsertJob(ctx context.Context, j status.Job, l status.JobLimits) error {
 	if h.insert != nil {
 		if err := h.insert(ctx, j); err != nil {
-			return status.Job{}, false, err
+			return err
 		}
 	}
 	return h.MemPersister.InsertJob(ctx, j, l)
@@ -63,11 +63,11 @@ func open(t *testing.T, p status.Persister) *status.Store {
 	return s
 }
 
-func begin(t *testing.T, s *status.Store, owner int64, key *status.JobKey, stop func()) status.Job {
+func begin(t *testing.T, s *status.Store, owner int64, stop func()) status.Job {
 	t.Helper()
-	j, replayed, err := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: owner, Key: key, Scope: "series/1"}, stop)
-	if err != nil || replayed {
-		t.Fatalf("Begin: replayed %v, %v", replayed, err)
+	j, err := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: owner, Scope: "series/1"}, stop)
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
 	}
 	return j
 }
@@ -88,7 +88,7 @@ func finish(s *status.Store, id status.JobID, o status.Outcome) {
 func TestCancellableDerived(t *testing.T) {
 	s := open(t, statustest.NewMemPersister())
 	stopped := 0
-	j := begin(t, s, 7, nil, func() { stopped++ })
+	j := begin(t, s, 7, func() { stopped++ })
 	if !j.Cancellable {
 		t.Fatal("a job begun with a stop handle is not cancellable")
 	}
@@ -121,7 +121,7 @@ func TestCancellableDerived(t *testing.T) {
 	t.Run("interrupted_by_new", func(t *testing.T) {
 		mem := statustest.NewMemPersister()
 		rec := status.Job{ID: "0123456789abcdef0123456789abcdef", Kind: status.Sync, Owner: 7, State: status.Running, Cancellable: true, Rev: 4}
-		if _, _, err := mem.InsertJob(t.Context(), rec, status.DefaultLimits); err != nil {
+		if err := mem.InsertJob(t.Context(), rec, status.DefaultLimits); err != nil {
 			t.Fatal(err)
 		}
 		s := open(t, mem)
@@ -137,7 +137,7 @@ func TestCancellableDerived(t *testing.T) {
 		}
 	})
 	t.Run("no_stop_handle", func(t *testing.T) {
-		j := begin(t, s, 7, nil, nil)
+		j := begin(t, s, 7, nil)
 		if j.Cancellable {
 			t.Error("a job with no stop handle is cancellable")
 		}
@@ -157,19 +157,14 @@ func TestCancellableDerived(t *testing.T) {
 
 func TestUpdateRestoresFixedFields(t *testing.T) {
 	s := open(t, statustest.NewMemPersister())
-	key := &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}
-	j := begin(t, s, 7, key, nil)
+	j := begin(t, s, 7, nil)
 	s.Update(j.ID, func(c *status.Job) {
 		c.ID, c.Kind, c.Scope, c.Owner, c.Started, c.Rev = "x", status.Backup, "other", 8, time.Time{}, 99
-		c.Key.Key = "stolen"
 		c.Outcome, c.Ended = status.Succeeded, time.Now()
 	})
 	got := get(t, s, j.ID)
 	if got.ID != j.ID || got.Kind != j.Kind || got.Scope != j.Scope || got.Owner != j.Owner || !got.Started.Equal(j.Started) {
 		t.Errorf("fixed fields changed: %+v, began as %+v", got, j)
-	}
-	if got.Key == nil || got.Key.Key != "k" {
-		t.Errorf("Key %+v; want k kept", got.Key)
 	}
 	if got.Rev != j.Rev+1 {
 		t.Errorf("Rev %d, want %d", got.Rev, j.Rev+1)
@@ -177,15 +172,12 @@ func TestUpdateRestoresFixedFields(t *testing.T) {
 	if got.Outcome != status.None || !got.Ended.IsZero() {
 		t.Errorf("an unfinished job holds Outcome %v, Ended %v", got.Outcome, got.Ended)
 	}
-	if _, ok, err := s.Keyed(t.Context(), 7, *key); err != nil || !ok {
-		t.Errorf("Keyed after an update mutating Key: %v %v", ok, err)
-	}
 }
 
 func TestDoneNeedsOutcome(t *testing.T) {
 	rec := capture.Default(t)
 	s := open(t, statustest.NewMemPersister())
-	j := begin(t, s, 7, nil, nil)
+	j := begin(t, s, 7, nil)
 	finish(s, j.ID, status.None)
 	if got := get(t, s, j.ID); got.Outcome != status.Failed {
 		t.Errorf("Done with no outcome reads %v, want Failed", got.Outcome)
@@ -197,7 +189,7 @@ func TestDoneNeedsOutcome(t *testing.T) {
 	if got := get(t, s, j.ID); got.State != status.Done || got.Outcome != status.Failed {
 		t.Errorf("an update after Done changed the job to %v %v", got.State, got.Outcome)
 	}
-	k := begin(t, s, 7, nil, nil)
+	k := begin(t, s, 7, nil)
 	s.Update(k.ID, func(c *status.Job) { c.State = 9 })
 	if got := get(t, s, k.ID); got.State != status.Queued {
 		t.Errorf("an invalid state was stored: %v", got.State)
@@ -213,8 +205,7 @@ func TestLiveRetentionKeepsUndurableJob(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				h := newHook()
 				s := open(t, h)
-				key := status.JobKey{Key: "first", Fingerprint: [32]byte{1}}
-				first := begin(t, s, 7, &key, nil)
+				first := begin(t, s, 7, nil)
 				release := make(chan struct{})
 				h.setPut(func(ctx context.Context, j status.Job) error {
 					if j.ID != first.ID {
@@ -234,14 +225,11 @@ func TestLiveRetentionKeepsUndurableJob(t *testing.T) {
 				synctest.Wait()
 				for range 51 {
 					time.Sleep(time.Second)
-					j := begin(t, s, 8, nil, nil)
+					j := begin(t, s, 8, nil)
 					finish(s, j.ID, status.Succeeded)
 				}
 				if got := get(t, s, first.ID); got.State != status.Done {
 					t.Errorf("Get answers %v, want Done", got.State)
-				}
-				if got, ok, err := s.Keyed(t.Context(), 7, key); err != nil || !ok || got.State != status.Done {
-					t.Errorf("Keyed answers %v %v %v, want Done", got.State, ok, err)
 				}
 				close(release)
 				synctest.Wait()
@@ -256,11 +244,11 @@ func TestLiveRetentionBounds(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error)
 		go func() { done <- s.Run(ctx) }()
-		running := begin(t, s, 7, nil, nil)
+		running := begin(t, s, 7, nil)
 		var ids []status.JobID
 		for range 51 {
 			time.Sleep(time.Second)
-			ids = append(ids, begin(t, s, 7, nil, nil).ID)
+			ids = append(ids, begin(t, s, 7, nil).ID)
 		}
 		// Ended newest started first, so the oldest-ended is the newest
 		// started and only its eviction keeps it out of the window.
@@ -298,89 +286,6 @@ func TestLiveRetentionBounds(t *testing.T) {
 
 const liveAge = 15 * time.Minute
 
-func TestKeyedRefusesReusedKey(t *testing.T) {
-	mem := statustest.NewMemPersister()
-	s := open(t, mem)
-	k := status.JobKey{Key: "K", Fingerprint: [32]byte{1}}
-	other := status.JobKey{Key: "K", Fingerprint: [32]byte{2}}
-	j := begin(t, s, 7, &k, nil)
-	if _, _, err := s.Keyed(t.Context(), 7, other); !errors.Is(err, status.ErrKeyReused) {
-		t.Errorf("Keyed of a live job with another fingerprint = %v, want ErrKeyReused", err)
-	}
-	if got, ok, err := s.Keyed(t.Context(), 7, k); err != nil || !ok || got.ID != j.ID {
-		t.Errorf("Keyed with the fingerprint = %s %v %v, want %s", got.ID, ok, err, j.ID)
-	}
-	if _, ok, err := s.Keyed(t.Context(), 8, k); err != nil || ok {
-		t.Errorf("another owner's Keyed = %v %v, want not found", ok, err)
-	}
-	if got, replayed, err := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7, Key: &k}, nil); err != nil || !replayed || got.ID != j.ID {
-		t.Errorf("a keyed resend = %s replayed %v, %v; want %s replayed", got.ID, replayed, err, j.ID)
-	}
-	if _, _, err := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7, Key: &other}, nil); !errors.Is(err, status.ErrKeyReused) {
-		t.Errorf("Begin with another fingerprint = %v, want ErrKeyReused", err)
-	}
-	finish(s, j.ID, status.Succeeded)
-
-	t.Run("stored", func(t *testing.T) {
-		s := open(t, mem)
-		if _, _, err := s.Keyed(t.Context(), 7, other); !errors.Is(err, status.ErrKeyReused) {
-			t.Errorf("Keyed of a stored job with another fingerprint = %v, want ErrKeyReused", err)
-		}
-		if got, ok, err := s.Keyed(t.Context(), 7, k); err != nil || !ok || got.State != status.Done {
-			t.Errorf("Keyed of the stored job = %v %v %v, want Done", got.State, ok, err)
-		}
-	})
-	t.Run("concurrent", func(t *testing.T) {
-		s := open(t, statustest.NewMemPersister())
-		errs := make(chan error, 2)
-		var wg sync.WaitGroup
-		for _, key := range []status.JobKey{k, other} {
-			wg.Go(func() {
-				_, _, err := s.Begin(context.WithoutCancel(t.Context()), status.Job{Kind: status.Scan, Owner: 7, Key: &key}, nil)
-				errs <- err
-			})
-		}
-		wg.Wait()
-		close(errs)
-		var ok, reused int
-		for err := range errs {
-			switch {
-			case err == nil:
-				ok++
-			case errors.Is(err, status.ErrKeyReused):
-				reused++
-			}
-		}
-		if snap, _ := s.Snapshot(); ok != 1 || reused != 1 || len(snap.Jobs) != 1 {
-			t.Errorf("%d started, %d ErrKeyReused, %d live; want one each", ok, reused, len(snap.Jobs))
-		}
-	})
-}
-
-func TestKeyedDoesNotReplayCapacityEvictedLiveJob(t *testing.T) {
-	mem := statustest.NewMemPersister()
-	s := open(t, mem)
-	k := status.JobKey{Key: "K", Fingerprint: [32]byte{1}}
-	keyed := begin(t, s, 7, &k, nil)
-	finish(s, keyed.ID, status.Succeeded)
-	for range status.DefaultLimits.PerOwner {
-		begin(t, s, 7, nil, nil)
-	}
-	if _, ok, err := mem.JobByKey(t.Context(), 7, k.Key); err != nil || ok {
-		t.Fatalf("the persister still holds the keyed record: %v %v", ok, err)
-	}
-	if _, ok, err := s.Get(t.Context(), keyed.ID); err != nil || !ok {
-		t.Fatalf("the evicted job left the live view: %v %v", ok, err)
-	}
-	for name, fp := range map[string][32]byte{"same": k.Fingerprint, "different": {2}} {
-		t.Run(name, func(t *testing.T) {
-			if j, ok, err := s.Keyed(t.Context(), 7, status.JobKey{Key: k.Key, Fingerprint: fp}); err != nil || ok {
-				t.Errorf("Keyed of the evicted key = %q found=%v err=%v; want not found", j.ID, ok, err)
-			}
-		})
-	}
-}
-
 func TestBeginInsertFailureNeverRuns(t *testing.T) {
 	for _, tc := range []struct {
 		insert    error
@@ -392,7 +297,6 @@ func TestBeginInsertFailureNeverRuns(t *testing.T) {
 		{name: "storage_fault", insert: errors.New("bolt: closed"), want: status.ErrJobUnrecorded, owner: 7, errorLogs: 1},
 		{name: "user_capacity", insert: fmt.Errorf("full: %w", status.ErrJobCapacity), want: status.ErrJobCapacity, owner: 7},
 		{name: "system_capacity", insert: status.ErrJobCapacity, want: status.ErrJobCapacity, owner: status.SystemOwner, errorLogs: 1},
-		{name: "key_reused", insert: status.ErrKeyReused, want: status.ErrKeyReused, owner: 7},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := capture.Default(t)
@@ -401,7 +305,7 @@ func TestBeginInsertFailureNeverRuns(t *testing.T) {
 			s := open(t, h)
 			_, seq := s.Snapshot()
 			stopped := false
-			_, _, err := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: tc.owner}, func() { stopped = true })
+			_, err := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: tc.owner}, func() { stopped = true })
 			if !errors.Is(err, tc.want) {
 				t.Errorf("Begin = %v, want %v", err, tc.want)
 			}
@@ -416,7 +320,7 @@ func TestBeginInsertFailureNeverRuns(t *testing.T) {
 	t.Run("invalid_kind", func(t *testing.T) {
 		mem := statustest.NewMemPersister()
 		s := open(t, mem)
-		if _, _, err := s.Begin(t.Context(), status.Job{Owner: 7}, nil); !errors.Is(err, status.ErrJobUnrecorded) {
+		if _, err := s.Begin(t.Context(), status.Job{Owner: 7}, nil); !errors.Is(err, status.ErrJobUnrecorded) {
 			t.Errorf("Begin of the zero Kind = %v, want ErrJobUnrecorded", err)
 		}
 		if recs, _ := mem.UnfinishedJobs(t.Context()); len(recs) != 0 {
@@ -429,7 +333,7 @@ func TestBeginAssignsIdentity(t *testing.T) {
 	mem := statustest.NewMemPersister()
 	s := open(t, mem)
 	changed := s.Changed()
-	j, _, err := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7, ID: "mine", Rev: 9, State: status.Done, Outcome: status.Failed, Done: 4}, nil)
+	j, err := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7, ID: "mine", Rev: 9, State: status.Done, Outcome: status.Failed, Done: 4}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +348,7 @@ func TestBeginAssignsIdentity(t *testing.T) {
 	default:
 		t.Error("Begin did not signal Changed")
 	}
-	k, _, _ := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7}, nil)
+	k, _ := s.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7}, nil)
 	if k.ID == j.ID {
 		t.Error("two jobs share an id")
 	}
@@ -459,33 +363,6 @@ func TestOwnerOfBypass(t *testing.T) {
 	}
 	if status.BypassOwner == status.SystemOwner {
 		t.Error("the bypass principal's owner reads as the system's")
-	}
-}
-
-func TestKeyedSystemJobUnrecorded(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		key   string
-		owner int64
-	}{
-		{"system_owner", "k", status.SystemOwner},
-		{"empty_key", "", 7},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			rec := capture.Default(t)
-			mem := statustest.NewMemPersister()
-			s := open(t, mem)
-			_, _, err := s.Begin(t.Context(), status.Job{Kind: status.Backup, Owner: tc.owner, Key: &status.JobKey{Key: tc.key}}, nil)
-			if !errors.Is(err, status.ErrJobUnrecorded) {
-				t.Errorf("Begin = %v, want ErrJobUnrecorded", err)
-			}
-			if recs, _ := mem.UnfinishedJobs(t.Context()); len(recs) != 0 {
-				t.Errorf("stored %d records, want none", len(recs))
-			}
-			if rec.CountLevel(slog.LevelError, "") != 1 {
-				t.Errorf("logged %q, want one ERROR", rec.Messages())
-			}
-		})
 	}
 }
 
@@ -561,7 +438,7 @@ func TestJobEnumsText(t *testing.T) {
 
 func TestJobIDText(t *testing.T) {
 	s := open(t, statustest.NewMemPersister())
-	j := begin(t, s, 7, nil, nil)
+	j := begin(t, s, 7, nil)
 	b, err := j.ID.MarshalText()
 	if err != nil || len(b) != 32 {
 		t.Fatalf("MarshalText = %q, %v", b, err)
@@ -607,7 +484,7 @@ func TestCancelByStarterOrAdmin(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := open(t, statustest.NewMemPersister())
 			stopped := 0
-			j := begin(t, s, tc.owner, nil, func() { stopped++ })
+			j := begin(t, s, tc.owner, func() { stopped++ })
 			err := s.Cancel(j.ID, tc.by)
 			if !errors.Is(err, tc.want) || (tc.want == nil && err != nil) {
 				t.Errorf("Cancel = %v, want %v", err, tc.want)

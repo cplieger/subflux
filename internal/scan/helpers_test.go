@@ -405,7 +405,7 @@ type statusHook struct {
 	mu    sync.Mutex
 }
 
-func (h *statusHook) Begin(ctx context.Context, j status.Job, stop func()) (status.Job, bool, error) {
+func (h *statusHook) Begin(ctx context.Context, j status.Job, stop func()) (status.Job, error) {
 	h.mu.Lock()
 	f := h.begin
 	h.mu.Unlock()

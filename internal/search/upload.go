@@ -26,31 +26,19 @@ type UploadFile struct {
 }
 
 // Upload starts a Download job delivering f for inst, numbered, locked and
-// Uploaded with no provider (8.7). With idem set, under Starts' lock on
-// (owner, idem), the job started under that key is returned. Before any
-// job it refuses ErrInstanceUnknown for an unknown inst or an Item not in
-// it, ErrTargetUnconfigured and ErrVariantUnserved for a pair the Item's
+// Uploaded with no provider (8.7). Before any job it
+// refuses ErrInstanceUnknown for an unknown inst or an Item not in it,
+// ErrTargetUnconfigured and ErrVariantUnserved for a pair the Item's
 // coverage does not list. The job ends as a Download job does, never
 // provider_failed, and a refused file leaves the subtitle files untouched.
-func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceID, f UploadFile, idem *status.JobKey) (status.Job, error) {
-	unlock, err := e.deps.Starts.lock(ctx, owner, idem)
-	if err != nil {
-		return status.Job{}, err
-	}
-	defer unlock()
-	if idem != nil {
-		if j, ok, kerr := e.deps.Status.Keyed(ctx, owner, *idem); kerr != nil || ok {
-			return j, kerr
-		}
-	}
-	err = e.uploadable(ctx, inst, &f)
-	if err != nil {
+func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceID, f UploadFile) (status.Job, error) {
+	if err := e.uploadable(ctx, inst, &f); err != nil {
 		return status.Job{}, err
 	}
 	f.Name, _ = provider.BoundText(f.Name)
-	job := status.Job{Kind: status.Download, Owner: owner, Key: idem, Scope: strconv.FormatUint(uint64(inst), 10)}
-	j, replayed, err := e.begin(ctx, job, nil)
-	if err != nil || replayed {
+	job := status.Job{Kind: status.Download, Owner: owner, Scope: strconv.FormatUint(uint64(inst), 10)}
+	j, err := e.begin(ctx, job, nil)
+	if err != nil {
 		return j, err
 	}
 	return e.queue(ctx, j, inst, "aligning", func(ctx context.Context) (status.Outcome, string) {

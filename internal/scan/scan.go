@@ -58,8 +58,7 @@ func (l Library) BeginRead(src media.SourceID, sc statedb.Scope) Read {
 
 // jobs is scan's subset of *status.Store.
 type jobs interface {
-	Keyed(ctx context.Context, owner int64, k status.JobKey) (status.Job, bool, error)
-	Begin(context.Context, status.Job, func()) (status.Job, bool, error)
+	Begin(context.Context, status.Job, func()) (status.Job, error)
 	Update(status.JobID, func(*status.Job))
 	Report(status.ConditionCode, string, bool, health.Facts)
 }

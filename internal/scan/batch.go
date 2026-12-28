@@ -49,7 +49,7 @@ func (l *loop) batch(ctx context.Context, set sources, probe mediasource.Probe, 
 	}
 	bctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	j, _, err := l.s.status.Begin(ctx, status.Job{Kind: status.Import, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
+	j, err := l.s.status.Begin(ctx, status.Job{Kind: status.Import, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
 	if err != nil {
 		l.s.log.Warn("cannot record a change batch's job; it waits for the next tick", "source", l.src, "error", errtext.Line(err), "error_type", errtext.Type(err))
 		l.lostHints(&probe.Capabilities, hinted, now)

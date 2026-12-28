@@ -67,11 +67,11 @@ func pastWindow(t *testing.T) (s *status.Store, want []status.JobID) {
 		if i%2 == 0 {
 			time.Sleep(time.Second)
 		}
-		unfinished = append(unfinished, begin(t, s, 7, nil, nil))
+		unfinished = append(unfinished, begin(t, s, 7, nil))
 	}
 	time.Sleep(time.Second)
 	for range 5 {
-		finish(s, begin(t, s, 7, nil, nil).ID, status.Succeeded)
+		finish(s, begin(t, s, 7, nil).ID, status.Succeeded)
 	}
 	return s, newestFirst(unfinished)
 }
@@ -150,7 +150,7 @@ func TestUnfinishedPagingAcrossChanges(t *testing.T) {
 		s := open(t, statustest.NewMemPersister())
 		var jobs []status.Job
 		for range 20 {
-			jobs = append(jobs, begin(t, s, 7, nil, nil))
+			jobs = append(jobs, begin(t, s, 7, nil))
 		}
 		first, c := s.Unfinished(status.UnfinishedCursor{}, 10)
 		firstIDs := make([]status.JobID, len(first))
@@ -163,7 +163,7 @@ func TestUnfinishedPagingAcrossChanges(t *testing.T) {
 		last := firstIDs[len(firstIDs)-1]
 		var before, after bool
 		for range 200 {
-			j := begin(t, s, 7, nil, nil)
+			j := begin(t, s, 7, nil)
 			jobs = append(jobs, j)
 			before, after = before || j.ID < last, after || j.ID > last
 			if before && after {
@@ -174,7 +174,7 @@ func TestUnfinishedPagingAcrossChanges(t *testing.T) {
 			t.Fatal("200 jobs begun in the page's instant did not fall on both sides of its last job")
 		}
 		time.Sleep(time.Second)
-		jobs = append(jobs, begin(t, s, 7, nil, nil))
+		jobs = append(jobs, begin(t, s, 7, nil))
 		finish(s, first[3].ID, status.Succeeded)
 		live := slices.DeleteFunc(slices.Clone(jobs), func(j status.Job) bool { return j.ID == first[3].ID })
 		order := newestFirst(live)

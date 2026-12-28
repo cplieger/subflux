@@ -23,7 +23,7 @@ type passJobs struct {
 func (l *loop) beginJobs(ctx context.Context, d due, cancel context.CancelFunc, whole bool) (*passJobs, bool) {
 	pj := &passJobs{l: l}
 	if d.system() {
-		j, _, err := l.s.status.Begin(ctx, status.Job{Kind: status.Scan, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
+		j, err := l.s.status.Begin(ctx, status.Job{Kind: status.Scan, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
 		if err != nil {
 			l.s.log.Warn("cannot record a whole pass's job; it waits for the next tick", "source", l.src, "error", errtext.Line(err), "error_type", errtext.Type(err))
 			return nil, false

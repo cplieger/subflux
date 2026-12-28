@@ -56,7 +56,6 @@ type rig struct {
 	logger     *slog.Logger
 	logs       *capture.Recorder
 	stopWriter func()
-	starts     *search.Starts
 	// seeded are each series root's items as seed saw them, its default
 	// reading; readings replaces one, and evidenceErr fails every read.
 	seeded map[mediasource.NativeRef][]mediasource.Item
@@ -88,7 +87,6 @@ func newRig(t *testing.T, policyYAML string) *rig {
 	t.Helper()
 	r := &rig{t: t, dir: t.TempDir(), providers: map[provider.ProviderID]*scripted{}}
 	r.roots = []string{r.dir}
-	r.starts = search.NewStarts()
 	r.seeded = map[mediasource.NativeRef][]mediasource.Item{}
 	r.listed = map[titleOf][]mediasource.Item{}
 	r.series = map[mediasource.NativeRef]mediasource.Root{}
@@ -437,7 +435,7 @@ func (r *rig) provider(id provider.ProviderID, tags ...string) *scripted {
 func (r *rig) engine() *search.Engine {
 	r.t.Helper()
 	deps := search.Deps{
-		Starts: r.starts, Store: r.db, Funnel: r.funnel, Writer: r.writer,
+		Store: r.db, Funnel: r.funnel, Writer: r.writer,
 		Prober: embedded.New(r.db), Aligner: rigAligner{r}, Evidence: rigEvidence{r}, Status: r.st, Logger: r.logger,
 	}
 	e, err := search.New(deps, r.entries, r.cfgs, r.policy, r.cfg, r.timing)

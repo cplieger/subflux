@@ -244,30 +244,21 @@ func TestJobs(t *testing.T) {
 	ctx := t.Context()
 	at := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
 	lim := status.JobLimits{PerOwner: 2, Total: 3}
-	job := func(id string, owner int64, key string) status.Job {
-		j := status.Job{ID: status.JobID(id), Owner: owner, Rev: 1, Kind: status.Scan, State: status.Queued, Started: at, Source: "sonarr", Total: 3}
-		if key != "" {
-			j.Key = &status.JobKey{Key: key, Fingerprint: [32]byte{1}}
-		}
-		return j
+	job := func(id string, owner int64) status.Job {
+		return status.Job{ID: status.JobID(id), Owner: owner, Rev: 1, Kind: status.Scan, State: status.Queued, Started: at, Source: "sonarr", Total: 3}
 	}
-	insert := func(j status.Job) (status.Job, bool, error) { return s.InsertJob(ctx, j, lim) }
-	first := job("1", 1, "k")
-	if got, replayed, err := insert(first); err != nil || replayed || !reflect.DeepEqual(got, first) {
-		t.Fatalf("new: %+v, %v, %v", got, replayed, err)
-	}
-	if got, replayed, err := insert(job("2", 1, "k")); err != nil || !replayed || got.ID != "1" {
-		t.Errorf("sent again: %+v, %v, %v; want the first one", got, replayed, err)
-	}
-	reused := job("2", 1, "k")
-	reused.Key.Fingerprint = [32]byte{2}
-	if _, _, err := insert(reused); !errors.Is(err, status.ErrKeyReused) {
-		t.Errorf("another request under the key: %v", err)
-	}
-	if _, _, err := insert(job("2", 1, "")); err != nil {
+	insert := func(j status.Job) error { return s.InsertJob(ctx, j, lim) }
+	first := job("1", 1)
+	if err := insert(first); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := insert(job("3", 1, "")); !errors.Is(err, status.ErrJobCapacity) {
+	if got, found, err := s.GetJob(ctx, "1"); err != nil || !found || !reflect.DeepEqual(got, first) {
+		t.Fatalf("new: %+v, %v, %v; want %+v", got, found, err, first)
+	}
+	if err := insert(job("2", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := insert(job("3", 1)); !errors.Is(err, status.ErrJobCapacity) {
 		t.Errorf("a third while two run: %v", err)
 	}
 	done := first
@@ -281,19 +272,19 @@ func TestJobs(t *testing.T) {
 	if got, found, err := s.GetJob(ctx, "1"); err != nil || !found || !reflect.DeepEqual(got, done) {
 		t.Errorf("read back %+v, %v, %v; want %+v", got, found, err, done)
 	}
-	if _, _, err := insert(job("3", 1, "")); err != nil {
+	if err := insert(job("3", 1)); err != nil {
 		t.Errorf("a third once one has ended: %v", err)
 	}
-	if _, found, err := s.JobByKey(ctx, 1, "k"); found || err != nil {
+	if _, found, err := s.GetJob(ctx, "1"); found || err != nil {
 		t.Errorf("the ended one is still there: %v, %v", found, err)
 	}
-	if _, _, err := insert(job("4", 2, "")); err != nil {
+	if err := insert(job("4", 2)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := insert(job("5", 3, "")); !errors.Is(err, status.ErrJobCapacity) {
+	if err := insert(job("5", 3)); !errors.Is(err, status.ErrJobCapacity) {
 		t.Errorf("more than all people may have: %v", err)
 	}
-	if _, _, err := insert(job("6", status.SystemOwner, "")); err != nil {
+	if err := insert(job("6", status.SystemOwner)); err != nil {
 		t.Errorf("the schedule's own: %v", err)
 	}
 	left, err := s.UnfinishedJobs(ctx)

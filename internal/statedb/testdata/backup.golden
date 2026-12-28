@@ -2,7 +2,7 @@ beside: no rows
 entries: id, title, native, file, season, episode, last_season, last_episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, video, facts
 history: id, at, site, candidate, release, target, variant, state, refusal, by_hand, path, facts
 history_episodes: name, season, episode, try
-jobs: id, owner, key, fingerprint, done, ended, rev, job
+jobs: id, owner, done, ended, rev, job
 locks: name, season, episode, target, variant, since, by
 looks: no rows
 missing: no rows

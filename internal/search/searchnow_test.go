@@ -23,19 +23,19 @@ import (
 )
 
 // hookPersister is the in-memory persister with an insertion hook and a
-// switch answering every insertion ErrJobCapacity.
+// fault that answers every insertion while it is set.
 type hookPersister struct {
 	*statustest.MemPersister
 	onInsert func()
-	full     bool
+	fault    error
 }
 
-func (p *hookPersister) InsertJob(ctx context.Context, j status.Job, l status.JobLimits) (status.Job, bool, error) {
+func (p *hookPersister) InsertJob(ctx context.Context, j status.Job, l status.JobLimits) error {
 	if p.onInsert != nil {
 		p.onInsert()
 	}
-	if p.full {
-		return status.Job{}, false, status.ErrJobCapacity
+	if p.fault != nil {
+		return p.fault
 	}
 	return p.MemPersister.InsertJob(ctx, j, l)
 }
@@ -62,9 +62,9 @@ func (r *rig) retire() {
 	}
 }
 
-func (r *rig) searchNow(e *search.Engine, inst statedb.InstanceID, idem *status.JobKey) status.Job {
+func (r *rig) searchNow(e *search.Engine, inst statedb.InstanceID) status.Job {
 	r.t.Helper()
-	j, err := e.SearchNow(r.t.Context(), owner, inst, idem)
+	j, err := e.SearchNow(r.t.Context(), owner, inst)
 	if err != nil {
 		r.t.Fatalf("SearchNow: %v", err)
 	}
@@ -92,11 +92,6 @@ func TestCodesCoverFailureTable(t *testing.T) {
 		e := r.engine()
 		ctx := t.Context()
 		handles := r.candidates(e, inst, "en")
-		key := &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}
-		if _, err := e.Download(ctx, owner, handles.Candidates[0].Handle, language.Standard, key); err != nil {
-			t.Fatal(err)
-		}
-		reused := &status.JobKey{Key: "k", Fingerprint: [32]byte{2}}
 		arms := []struct {
 			run  func() error
 			name string
@@ -110,37 +105,27 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				return err
 			}},
 			{name: "Download of an unknown handle", run: func() error {
-				_, err := e.Download(ctx, owner, "AAAAAAAAAAAAAAAAAAAAAA", language.Standard, nil)
+				_, err := e.Download(ctx, owner, "AAAAAAAAAAAAAAAAAAAAAA", language.Standard)
 				return err
 			}},
 			{name: "Download of an unserved variant", run: func() error {
-				_, err := e.Download(ctx, owner, handles.Candidates[1].Handle, language.HI, nil)
+				_, err := e.Download(ctx, owner, handles.Candidates[1].Handle, language.HI)
 				return err
 			}},
-			{name: "Download with a reused key", run: func() error {
-				_, err := e.Download(ctx, owner, handles.Candidates[1].Handle, language.Standard, reused)
-				return err
-			}},
-			{name: "Download by the system owner with a key", run: func() error {
-				got, err := e.Candidates(ctx, status.SystemOwner, inst, mustTag("en"))
-				if err != nil {
-					return err
-				}
-				_, err = e.Download(ctx, status.SystemOwner, got.Candidates[0].Handle, language.Standard, &status.JobKey{Key: "s"})
+			{name: "Download whose job is not recorded", run: func() error {
+				p.fault = errors.New("disk full")
+				defer func() { p.fault = nil }()
+				_, err := e.Download(ctx, owner, handles.Candidates[2].Handle, language.Standard)
 				return err
 			}},
 			{name: "Download past the job records' capacity", run: func() error {
-				p.full = true
-				defer func() { p.full = false }()
-				_, err := e.Download(ctx, owner, handles.Candidates[2].Handle, language.Standard, nil)
+				p.fault = status.ErrJobCapacity
+				defer func() { p.fault = nil }()
+				_, err := e.Download(ctx, owner, handles.Candidates[2].Handle, language.Standard)
 				return err
 			}},
 			{name: "SearchNow of an unknown instance", run: func() error {
-				_, err := e.SearchNow(ctx, owner, inst+100, nil)
-				return err
-			}},
-			{name: "SearchNow with a reused key", run: func() error {
-				_, err := e.SearchNow(ctx, owner, inst, reused)
+				_, err := e.SearchNow(ctx, owner, inst+100)
 				return err
 			}},
 			{name: "Candidates past the handle capacity", run: func() error {
@@ -168,7 +153,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Errorf("search.Owner.Codes holds %s, which no arm returns", c.Code)
 			}
 		}
-		for _, code := range []errcode.Code{httpwire.CodeIdempotencyKeyReused, "job_capacity", "job_unrecorded"} {
+		for _, code := range []errcode.Code{"job_capacity", "job_unrecorded"} {
 			if !covered[code] {
 				t.Errorf("no arm returns status's start code %s", code)
 			}
@@ -189,7 +174,7 @@ func TestSearchNowSettles(t *testing.T) {
 			_, inst := r.deliverable()
 			e := r.engine()
 			defer r.drain(e)()
-			j := r.searchNow(e, inst, nil)
+			j := r.searchNow(e, inst)
 			if j.Kind != status.ItemScan {
 				t.Errorf("job kind %v, want ItemScan", j.Kind)
 			}
@@ -208,7 +193,7 @@ func TestSearchNowSettles(t *testing.T) {
 			r.script(alignedAs(t, timing.Verified))
 			e := r.engine()
 			defer r.drain(e)()
-			j := r.searchNow(e, inst, nil)
+			j := r.searchNow(e, inst)
 			if got := r.settled(j.ID); got.Outcome != status.Partial || got.Cause.String() != "no_candidate" {
 				t.Errorf("job %+v, want Partial, no_candidate for the French pair", got)
 			}
@@ -222,7 +207,7 @@ func TestSearchNowSettles(t *testing.T) {
 				return func(context.Context, statedb.Work) error { return errStoreDown }
 			})
 			defer r.drain(e)()
-			j := r.searchNow(e, inst, nil)
+			j := r.searchNow(e, inst)
 			if got := r.settled(j.ID); got.Outcome != status.Failed {
 				t.Errorf("job %+v, want Failed", got)
 			}
@@ -248,7 +233,7 @@ func TestSearchNowDuringRunningScanSettles(t *testing.T) {
 		defer r.drain(e)()
 		r.enqueue(statedb.Scan, inst)
 		synctest.Wait()
-		j := r.searchNow(e, inst, nil)
+		j := r.searchNow(e, inst)
 		synctest.Wait()
 		if got, _, _ := r.st.Get(t.Context(), j.ID); got.State == status.Done {
 			t.Fatalf("job %+v settled by the scan that started before it", got)
@@ -275,7 +260,7 @@ func TestSearchNowCancelRecordsFailed(t *testing.T) {
 			}
 			e := r.engine()
 			defer r.drain(e)()
-			j := r.searchNow(e, inst, nil)
+			j := r.searchNow(e, inst)
 			time.Sleep(time.Minute)
 			synctest.Wait()
 			if err := r.st.Cancel(j.ID, status.Caller{Owner: owner}); err != nil {
@@ -304,7 +289,7 @@ func TestSearchNowCancelRecordsFailed(t *testing.T) {
 			}
 			e := r.engine()
 			stop := r.drain(e)
-			j := r.searchNow(e, inst, nil)
+			j := r.searchNow(e, inst)
 			time.Sleep(time.Minute)
 			synctest.Wait()
 			if err := r.st.Cancel(j.ID, status.Caller{Owner: owner}); err != nil {
@@ -342,7 +327,7 @@ func TestSearchNowCancel(t *testing.T) {
 		}
 		e := r.engine()
 		defer r.drain(e)()
-		a, b := r.searchNow(e, inst, nil), r.searchNow(e, inst, nil)
+		a, b := r.searchNow(e, inst), r.searchNow(e, inst)
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		if err := r.st.Cancel(a.ID, status.Caller{Owner: owner}); err != nil {
@@ -367,17 +352,17 @@ func TestSearchNowCancelledAtBegin(t *testing.T) {
 		p, inst := r.deliverable()
 		e := r.engine()
 		search.WrapBegin(e, func(inner search.BeginFunc) search.BeginFunc {
-			return func(ctx context.Context, job status.Job, stop func()) (status.Job, bool, error) {
-				j, replayed, err := inner(ctx, job, stop)
+			return func(ctx context.Context, job status.Job, stop func()) (status.Job, error) {
+				j, err := inner(ctx, job, stop)
 				if err == nil {
 					if cerr := r.st.Cancel(j.ID, status.Caller{Owner: owner}); cerr != nil {
 						t.Errorf("Cancel: %v", cerr)
 					}
 				}
-				return j, replayed, err
+				return j, err
 			}
 		})
-		j := r.searchNow(e, inst, nil)
+		j := r.searchNow(e, inst)
 		if j.State != status.Done || j.Outcome != status.Cancelled {
 			t.Errorf("job %+v, want Cancelled by the Cancel before SearchNow registered it", j)
 		}
@@ -400,33 +385,13 @@ func TestSearchNowRetiredInstanceSettles(t *testing.T) {
 		e := r.engine()
 		defer r.drain(e)()
 		p.onInsert = func() { r.retire() }
-		j := r.searchNow(e, inst, nil)
+		j := r.searchNow(e, inst)
 		if got := r.settled(j.ID); got.Outcome != status.Failed || got.Cause.String() != "instance_unknown" {
 			t.Errorf("job %+v, want Failed, instance_unknown", got)
 		}
 		p.onInsert = nil
-		if _, err := e.SearchNow(t.Context(), owner, inst, nil); !errors.Is(err, search.ErrInstanceUnknown) {
+		if _, err := e.SearchNow(t.Context(), owner, inst); !errors.Is(err, search.ErrInstanceUnknown) {
 			t.Errorf("SearchNow of the retired instance = %v, want ErrInstanceUnknown", err)
-		}
-	})
-}
-
-func TestSearchNowKeyedReplayAfterRetire(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		_, inst := r.deliverable()
-		key := &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}
-		e := r.engine()
-		stop := r.drain(e)
-		j := r.searchNow(e, inst, key)
-		r.settled(j.ID)
-		r.retire()
-		if got := r.searchNow(e, inst, key); got.ID != j.ID {
-			t.Errorf("the resend after a retirement started %s, want %s", got.ID, j.ID)
-		}
-		_ = stop()
-		r.reopen()
-		if got := r.searchNow(r.engine(), inst, key); got.ID != j.ID {
-			t.Errorf("the resend after a restart started %s, want %s", got.ID, j.ID)
 		}
 	})
 }
@@ -438,7 +403,7 @@ func TestSearchNowOnDrainedEngine(t *testing.T) {
 		if err := r.drain(e)(); !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-		j := r.searchNow(e, inst, nil)
+		j := r.searchNow(e, inst)
 		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 			t.Errorf("job %+v, want Interrupted, settings_changed at once", j)
 		}
@@ -452,7 +417,7 @@ func TestDrainSettlesWaitingSearchNow(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		_, inst := r.deliverable()
 		e := r.engine()
-		j := r.searchNow(e, inst, nil)
+		j := r.searchNow(e, inst)
 		if err := r.drain(e)(); !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}

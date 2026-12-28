@@ -132,7 +132,7 @@ func (r *Runner) report(wrong string) {
 func (r *Runner) make(ctx context.Context) {
 	jobCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	j, _, err := r.d.Status.Begin(ctx, status.Job{Kind: status.Backup, Owner: status.SystemOwner}, cancel)
+	j, err := r.d.Status.Begin(ctx, status.Job{Kind: status.Backup, Owner: status.SystemOwner}, cancel)
 	if err != nil {
 		r.d.Logger.Warn("could not record the backup job; it waits", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return

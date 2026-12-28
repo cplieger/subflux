@@ -268,12 +268,9 @@ create table rules(
 create table jobs(
   id          text primary key not null,
   owner       integer not null,
-  key         text,
-  fingerprint blob,
   done        integer not null default 0,
   ended       integer,
   rev         integer not null,
-  job         text not null check(json_valid(job)),
-  unique(owner, key)
+  job         text not null check(json_valid(job))
 ) strict, without rowid;
 create index jobs_ended on jobs(done, ended);

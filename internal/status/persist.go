@@ -17,19 +17,16 @@ var DefaultLimits = JobLimits{PerOwner: 1_000, Total: 10_000}
 
 // Persister stores job records; statedb implements it.
 type Persister interface {
-	// InsertJob stores a new record in one transaction. A record with the
-	// same (Owner, Key.Key) is returned with true when its fingerprint is
-	// equal and is ErrKeyReused otherwise, either winning over the bounds.
-	// At a full bound it first deletes the oldest ended record inside that
-	// bound, keyed or not (the owner's for PerOwner, any user's for Total),
+	// InsertJob stores a new record in one transaction. At a full bound it
+	// first deletes the oldest ended record inside that
+	// bound (the owner's for PerOwner, any user's for Total),
 	// and answers ErrJobCapacity, writing nothing, only when every record
 	// there is unfinished. An existing ID is an error.
-	InsertJob(context.Context, Job, JobLimits) (Job, bool, error)
+	InsertJob(context.Context, Job, JobLimits) error
 	// PutJob replaces a stored record; an absent ID, or a Rev not above the
 	// stored one, is an error.
 	PutJob(context.Context, Job) error
 	GetJob(context.Context, JobID) (Job, bool, error)
-	JobByKey(ctx context.Context, owner int64, key string) (Job, bool, error)
 	UnfinishedJobs(context.Context) ([]Job, error)
 	DeleteJobsEndedBefore(context.Context, time.Time) (int, error)
 }
@@ -150,7 +147,7 @@ func (s *Store) persist(id JobID) {
 	}
 	l.attempts++
 	l.saving = true
-	j := cloneJob(l.job)
+	j := l.job
 	s.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), terminalBudget)

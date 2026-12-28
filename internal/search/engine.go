@@ -26,7 +26,6 @@ import (
 
 // Deps are the engine's collaborators; every field but Logger is required.
 type Deps struct {
-	Starts   *Starts
 	Store    *statedb.Store
 	Funnel   *providercalls.Funnel
 	Writer   *mediawrite.Writer
@@ -50,7 +49,7 @@ type Engine struct {
 	// read, the status store's Begin and the writer's Deliver; tests wrap
 	// them.
 	run       func(ctx context.Context, w statedb.Work) (runReport, error)
-	begin     func(ctx context.Context, job status.Job, stop func()) (status.Job, bool, error)
+	begin     func(ctx context.Context, job status.Job, stop func()) (status.Job, error)
 	deliverTo func(ctx context.Context, d mediawrite.Delivery) (statedb.FileRecord, error)
 	log       *slog.Logger
 	gate      *keylock.Set[statedb.InstanceID]
@@ -153,7 +152,7 @@ func interval(e *provider.Entry, scanDelay time.Duration) time.Duration {
 }
 
 func checkDeps(d *Deps) error {
-	if d.Starts == nil || d.Store == nil || d.Funnel == nil || d.Writer == nil || d.Prober == nil || d.Aligner == nil || d.Evidence == nil || d.Status == nil {
+	if d.Store == nil || d.Funnel == nil || d.Writer == nil || d.Prober == nil || d.Aligner == nil || d.Evidence == nil || d.Status == nil {
 		return errtext.Errorf("%w: Deps lacks a required field", errRegistry)
 	}
 	return nil

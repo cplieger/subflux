@@ -15,7 +15,6 @@ import (
 // retry continues with no job attached.
 type Request struct {
 	Root   *mediasource.NativeRef
-	Key    *status.JobKey
 	Source media.SourceID
 	Owner  int64
 }
@@ -25,24 +24,17 @@ type Request struct {
 var ErrScanCapacity = errtext.New("too many scans are queued for this source or user")
 
 // Start records a Queued job and hands it to the source's loop, which runs
-// it with the next pass of its scope. In order: a keyed request already
-// recorded returns its job, whatever has happened to its source since; an
-// unknown source is a *SourceError with UnknownSource, a root of a kind the
-// probed source does not serve Unsupported; then, under the source's
-// admission lock: ErrScanCapacity, writing nothing; Begin, whose replay of a
-// racing duplicate returns that job unqueued and whose error queues nothing;
-// and the insertion. status's errors pass through.
+// it with the next pass of its scope. In order: an unknown source
+// is a *SourceError with UnknownSource, a root of a kind the probed source
+// does not serve Unsupported; then, under the source's admission lock,
+// ErrScanCapacity, writing nothing, and Begin, whose error queues nothing.
+// status's errors pass through.
 func (s *Scanner) Start(ctx context.Context, r Request) (status.Job, error) {
-	if r.Key != nil {
-		if j, ok, err := s.status.Keyed(ctx, r.Owner, *r.Key); err != nil || ok {
-			return j, err
-		}
-	}
 	l, snap, ok := s.source(r.Source)
 	if !ok {
 		return status.Job{}, refused(r.Source, mediasource.UnknownSource)
 	}
-	job := status.Job{Kind: status.Scan, Owner: r.Owner, Scope: string(r.Source), Key: r.Key, Source: r.Source}
+	job := status.Job{Kind: status.Scan, Owner: r.Owner, Scope: string(r.Source), Source: r.Source}
 	if r.Root != nil {
 		if snap.Probed && !snap.Probe.Capabilities.Serves(r.Root.Kind) {
 			return status.Job{}, refused(r.Source, mediasource.Unsupported)
@@ -58,8 +50,8 @@ func (s *Scanner) Start(ctx context.Context, r Request) (status.Job, error) {
 	if !l.q.roomLocked(r.Owner, r.Root) {
 		return status.Job{}, ErrScanCapacity
 	}
-	j, replayed, err := s.status.Begin(ctx, job, func() { l.stopRequest(ref) })
-	if err != nil || replayed {
+	j, err := s.status.Begin(ctx, job, func() { l.stopRequest(ref) })
+	if err != nil {
 		return j, err
 	}
 	*ref = j.ID

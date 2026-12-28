@@ -139,33 +139,6 @@ func TestLiveProposalReturned(t *testing.T) {
 	}
 }
 
-func TestKeyedProposeReplays(t *testing.T) {
-	video := episode(26, 150)
-	r := newRig(t)
-	withReference(t, map[int][]byte{2: srt(video)}, japanese)
-	f := r.subtitle(t, "Show S01E01.en.srt", srt(shifted(video, -1_500)))
-	key := &status.JobKey{Key: "k1", Fingerprint: [32]byte{1}}
-	req := syncsched.ProposeRequest{Owner: owner, File: f.File, Expect: f.Expect, Method: timing.MethodReference, Key: key}
-	first, err := r.a.Propose(t.Context(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.wait(t, first.ID)
-	// The applied proposal changes the file, so only the key finds the job.
-	p, _ := r.a.Proposal(owner, first.ID)
-	if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome); err != nil {
-		t.Fatal(err)
-	}
-	again, err := r.a.Propose(t.Context(), req)
-	if err != nil || again.ID != first.ID {
-		t.Errorf("a keyed resend = %s, %v; want job %s", again.ID, err, first.ID)
-	}
-	req.Key = &status.JobKey{Key: "k1", Fingerprint: [32]byte{2}}
-	if _, err := r.a.Propose(t.Context(), req); !errors.Is(err, status.ErrKeyReused) {
-		t.Errorf("the key with another request: %v, want status.ErrKeyReused", err)
-	}
-}
-
 // TestRigidFileJobs delivers a flagged-cut pick under each Decision that
 // can carry one: every one is Rigid, whatever its Action.
 func TestRigidFileJobs(t *testing.T) {

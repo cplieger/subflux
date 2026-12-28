@@ -798,7 +798,7 @@ func TestSwapReleasesBindings(t *testing.T) {
 		if err := r.drain(e)(); !errors.Is(err, context.Canceled) {
 			t.Fatalf("Drain = %v", err)
 		}
-		if _, err := e.Download(t.Context(), owner, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("a drained engine's handle = %v, want ErrCandidateUnknown", err)
 		}
 		time.Sleep(time.Hour)

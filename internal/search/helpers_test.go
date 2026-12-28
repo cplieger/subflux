@@ -53,7 +53,6 @@ func newDeps(t *testing.T) search.Deps {
 		t.Fatal(err)
 	}
 	return search.Deps{
-		Starts:   search.NewStarts(),
 		Store:    db,
 		Funnel:   providercalls.NewFunnel(db, plainHasher{}, st, nil),
 		Writer:   mediawrite.New(mediawrite.Deps{Store: db, Roots: noRoots{}, Alerts: st, Policy: db.Policy}),

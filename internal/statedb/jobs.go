@@ -18,8 +18,6 @@ var _ status.Persister = (*Store)(nil)
 type jobFacts struct {
 	Form                 int
 	Started, Ended       time.Time    `json:",omitzero"`
-	Key                  string       `json:",omitempty"`
-	Fingerprint          []byte       `json:",omitempty"`
 	Scope, Source, Phase string       `json:",omitempty"`
 	Cause                status.Cause `json:",omitzero"`
 	Owner                int64
@@ -33,9 +31,6 @@ func jobFactsOf(j *status.Job) jobFacts {
 	f := jobFacts{
 		Form: form, Started: j.Started, Ended: j.Ended, Scope: j.Scope, Source: string(j.Source), Phase: j.Phase, Cause: j.Cause,
 		Owner: j.Owner, Done: j.Done, Total: j.Total, Rev: j.Rev, Kind: uint8(j.Kind), State: uint8(j.State), Outcome: uint8(j.Outcome), Cancellable: j.Cancellable,
-	}
-	if j.Key != nil {
-		f.Key, f.Fingerprint = j.Key.Key, j.Key.Fingerprint[:]
 	}
 	return f
 }
@@ -53,48 +48,25 @@ func scanJob(rs *sql.Rows) (status.Job, error) {
 		ID: status.JobID(id), Started: f.Started, Ended: f.Ended, Scope: f.Scope, Source: media.SourceID(f.Source), Phase: f.Phase, Cause: f.Cause,
 		Owner: f.Owner, Done: f.Done, Total: f.Total, Rev: f.Rev, Kind: status.Kind(f.Kind), State: status.State(f.State), Outcome: status.Outcome(f.Outcome), Cancellable: f.Cancellable,
 	}
-	if f.Key != "" {
-		j.Key = &status.JobKey{Key: f.Key}
-		copy(j.Key.Fingerprint[:], f.Fingerprint)
-	}
 	return j, nil
 }
 
 // InsertJob implements status.Persister.
-func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) (stored status.Job, replayed bool, err error) {
+func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimits) error {
 	if lim.PerOwner < 1 || lim.Total < 1 {
-		return status.Job{}, false, errtext.Errorf("job limits of %d per owner and %d in total admit no job", lim.PerOwner, lim.Total)
+		return errtext.Errorf("job limits of %d per owner and %d in total admit no job", lim.PerOwner, lim.Total)
 	}
-	err = s.save(ctx, "store a new job", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		var e error
-		if stored, replayed, e = replay(ctx, tx, &j); e != nil || replayed {
-			return e
-		}
+	text, err := json.Marshal(jobFactsOf(&j))
+	if err != nil {
+		return errtext.Errorf("a job does not encode: %w", err)
+	}
+	return s.save(ctx, "store a new job", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		if full := makeRoom(ctx, tx, j.Owner, lim); full != nil {
 			return full
 		}
-		stored = j
-		f := jobFactsOf(&j)
-		text, e := json.Marshal(f)
-		if e != nil {
-			return errtext.Errorf("a job does not encode: %w", e)
-		}
-		return exec(ctx, tx, "insert into jobs (id, owner, key, fingerprint, done, ended, rev, job) values (?, ?, nullif(?, ''), ?, ?, ?, ?, ?)",
-			string(j.ID), j.Owner, f.Key, f.Fingerprint, j.State == status.Done, endedAt(&j), j.Rev, string(text))
+		return exec(ctx, tx, "insert into jobs (id, owner, done, ended, rev, job) values (?, ?, ?, ?, ?, ?)",
+			string(j.ID), j.Owner, j.State == status.Done, endedAt(&j), j.Rev, string(text))
 	})
-	return stored, replayed, err
-}
-
-// replay finds the job an earlier request with j's key stored.
-func replay(ctx context.Context, tx *sqlitestore.Tx, j *status.Job) (prev status.Job, found bool, err error) {
-	if j.Key == nil {
-		return status.Job{}, false, nil
-	}
-	prev, found, err = sqlitestore.One(ctx, tx, scanJob, "select id, job from jobs where owner = ? and key = ?", j.Owner, j.Key.Key)
-	if err == nil && found && prev.Key.Fingerprint != j.Key.Fingerprint {
-		return status.Job{}, false, status.ErrKeyReused
-	}
-	return prev, found, err
 }
 
 func endedAt(j *status.Job) any {
@@ -155,11 +127,6 @@ func (s *Store) PutJob(ctx context.Context, j status.Job) error {
 // GetJob implements status.Persister.
 func (s *Store) GetJob(ctx context.Context, id status.JobID) (status.Job, bool, error) {
 	return s.oneJob(ctx, "select id, job from jobs where id = ?", string(id))
-}
-
-// JobByKey implements status.Persister.
-func (s *Store) JobByKey(ctx context.Context, owner int64, key string) (status.Job, bool, error) {
-	return s.oneJob(ctx, "select id, job from jobs where owner = ? and key = ?", owner, key)
 }
 
 func (s *Store) oneJob(ctx context.Context, query string, args ...any) (j status.Job, found bool, err error) {

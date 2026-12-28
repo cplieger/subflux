@@ -31,12 +31,6 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		keyed := newRig(t, movieCaps, daily)
-		key := func(b byte) *status.JobKey { return &status.JobKey{Key: "K", Fingerprint: [32]byte{b}} }
-		if err := start(keyed, scan.Request{Owner: 1, Source: src, Key: key(1)}); err != nil {
-			t.Fatal(err)
-		}
-
 		for _, arm := range []struct {
 			err  error
 			name string
@@ -44,7 +38,6 @@ func TestCodesCoverFailureTable(t *testing.T) {
 		}{
 			{start(ownerFull, refetch(1, 5)), "Start past the owner's queue bound", "scan_capacity"},
 			{start(sourceFull, refetch(17, 17)), "Start past the source's queue bound", "scan_capacity"},
-			{start(keyed, scan.Request{Owner: 1, Source: src, Key: key(2)}), "Start with a used key and another request", httpwire.CodeIdempotencyKeyReused},
 		} {
 			if got := codeOf(arm.err, scan.Owner, status.Owner); got != arm.want {
 				t.Errorf("%s: code %q, want %q", arm.name, got, arm.want)
