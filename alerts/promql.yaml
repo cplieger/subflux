@@ -111,11 +111,11 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "subflux cannot write its database"
+          summary: "subflux cannot open or write its database"
           description: >
-            The last write to a database in /config failed and none has
-            succeeded since. The /config volume may be full, read-only or
-            failing. The log names the error.
+            A database in /config does not open, or the last write to one
+            failed and none has succeeded since. The /config volume may be
+            full, read-only or failing. The log names the error.
       # Backups are on and none has succeeded for 50 hours, which is two
       # nights, an instance that never made one included, since its
       # last-success series is 0. The uptime guard gives a fresh start an hour

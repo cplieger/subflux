@@ -36,7 +36,6 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 	s := &stores{}
 	defer func() {
 		if rerr != nil {
-			slog.Error("could not open what subflux keeps", "error", errtext.Line(rerr), "error_type", errtext.Type(rerr))
 			rerr = errors.Join(rerr, s.close())
 		}
 	}()

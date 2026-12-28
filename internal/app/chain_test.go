@@ -33,7 +33,7 @@ func gatedHandler(t *testing.T, m *obs.Metrics, r accounts.Reach, routes func(*h
 	t.Helper()
 	p := newProxySet(t.Context(), r.TrustedProxies)
 	t.Cleanup(func() { _ = p.close() })
-	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, t.TempDir(), &r), p.set, sessionCookie))
+	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, t.TempDir(), &r), p.set, sessionCookie, wirecodes.Refuse()))
 	if err != nil {
 		t.Fatal(err)
 	}

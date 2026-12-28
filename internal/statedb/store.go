@@ -129,7 +129,10 @@ func (s *Store) Answers() httpwire.IdempotencyStore {
 func (s *Store) DB() *sqlitestore.DB { return s.db.DB }
 
 // Accounts is the database of the people who sign in.
-func (s *Store) Accounts() (*sqlitestore.DB, error) { return s.set.DB(accountsFile) }
+func (s *Store) Accounts() (*sqlitestore.DB, error) {
+	db, err := s.set.DB(accountsFile)
+	return db, said(err)
+}
 
 // Close ends every save and closes the files.
 func (s *Store) Close(ctx context.Context) error { return said(s.set.Close(ctx)) }

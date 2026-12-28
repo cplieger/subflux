@@ -279,34 +279,114 @@ func logsName(t *testing.T, logs []byte, dir string) bool {
 	return false
 }
 
-// TestRunStoreFailureNamesNoPath: either database being damaged stops the start,
-// with words for it and no path.
-func TestRunStoreFailureNamesNoPath(t *testing.T) {
+// TestDatabaseDoesNotOpen: while either database is damaged the ports say so, to a
+// person and to a program, with no path and no way to set subflux up anew, and
+// subflux goes on by itself once the file is whole again.
+func TestDatabaseDoesNotOpen(t *testing.T) {
 	for _, name := range []string{"subflux.db", "accounts.db"} {
 		t.Run(name, func(t *testing.T) {
 			prev := slog.Default()
 			t.Cleanup(func() { slog.SetDefault(prev) })
-			var logs syncBuffer
+			shorten(t, &httpsAddr, freeAddr(t))
+			shorten(t, &plainAddr, freeAddr(t))
+			shorten(t, &outageRetry, time.Hour)
 			dir := t.TempDir()
 			paths := testPaths(t, dir)
 			if err := openAll(t, paths).close(); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(paths.Store, name), bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
+			file := filepath.Join(paths.Store, name)
+			whole, err := os.ReadFile(file)
+			if err != nil {
 				t.Fatal(err)
 			}
-			err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
-			if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(errtext.Line(err), dir) {
-				t.Errorf("Run = %v, want the failure with no path", err)
+			if err := os.WriteFile(file, bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
+				t.Fatal(err)
 			}
-			if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not open what subflux keeps"`) {
-				t.Errorf("no ERROR for it:\n%s", logs.String())
+			var logs syncBuffer
+			run := func(cfg Config) (stop func()) {
+				ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+				done := make(chan error, 1)
+				cfg.Paths, cfg.LogOutput = paths, &logs
+				go func() { done <- Run(ctx, cfg) }()
+				return func() {
+					t.Helper()
+					cancel()
+					if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+						t.Errorf("Run = %v at its end", err)
+					}
+				}
+			}
+			ops := make(chan net.Addr, 2)
+			ln := loopbackListener(t)
+			stop := run(Config{HTTPS: ln, Plain: loopbackListener(t), OpsAddr: "127.0.0.1:0", Ops: func(a net.Addr) { ops <- a }})
+			opsAt := "http://" + (<-ops).String()
+			client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec // the test's own server
+			const named = "run docker compose run --rm subflux store help"
+			for url, want := range map[string]string{
+				"https://" + ln.Addr().String() + "/":               "the database is damaged",
+				"https://" + ln.Addr().String() + "/api/status":     `"accounts_unavailable"`,
+				"https://" + ln.Addr().String() + "/api/auth/state": `"accounts_unavailable"`,
+				"https://" + ln.Addr().String() + "/title":          named,
+				opsAt + "/healthz":                                  "",
+			} {
+				req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+				if want == named {
+					req.Host = "subs.example.org"
+				}
+				resp, err := client.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, _ := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+				if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(body), want) || strings.Contains(string(body), dir) {
+					t.Errorf("GET %s = %d %s, want 503 with %q and no path", url, resp.StatusCode, body, want)
+				}
+			}
+			resp, err := client.Get(opsAt + "/metrics")
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if !strings.Contains(string(body), `subflux_condition{code="store",id=""} 1`) {
+				t.Errorf("/metrics = %d without the condition store:\n%s", resp.StatusCode, body)
+			}
+			stop()
+			if n := strings.Count(logs.String(), `"msg":"could not open what subflux keeps`); n != 1 {
+				t.Errorf("%d ERROR lines for it, want 1:\n%s", n, logs.String())
 			}
 			if logsName(t, []byte(logs.String()), dir) {
 				t.Errorf("a log line names the folder:\n%s", logs.String())
 			}
+
+			shorten(t, &outageRetry, 20*time.Millisecond)
+			serves := make(chan *Running, 1)
+			stop = run(Config{Running: func(r *Running) { serves <- r }, Ops: func(a net.Addr) { ops <- a }, OpsAddr: "127.0.0.1:0"})
+			<-ops
+			if err := os.WriteFile(file, whole, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case r := <-serves:
+				if !eventually(r.Health.Healthy) {
+					t.Error("it is not healthy after the repair")
+				}
+			case <-time.After(waitBudget):
+				t.Error("it did not go on once the file was whole")
+			}
+			stop()
 		})
 	}
+}
+
+// freeAddr is a loopback address nobody listens on.
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln := loopbackListener(t)
+	defer ln.Close()
+	return ln.Addr().String()
 }
 
 func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {

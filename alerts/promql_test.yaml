@@ -272,11 +272,11 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, job: subflux, instance: a, code: store}
             exp_annotations:
-              summary: subflux cannot write its database
+              summary: subflux cannot open or write its database
               description: >
-                The last write to a database in /config failed and none has
-                succeeded since. The /config volume may be full, read-only or
-                failing. The log names the error.
+                A database in /config does not open, or the last write to one
+                failed and none has succeeded since. The /config volume may be
+                full, read-only or failing. The log names the error.
       - eval_time: 65m
         alertname: SubfluxProviderUnusable
         exp_alerts:

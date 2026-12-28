@@ -13,7 +13,7 @@ Both have more files beside them while subflux runs, such as `subflux.db-wal`, w
 
 **Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Save the [backups](#backups) subflux makes instead.
 
-The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not start there.
+The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not open it there.
 
 ## Backups
 
@@ -40,7 +40,11 @@ A version older than the one that wrote the database refuses to open it, and cha
 
 ## When a database cannot be opened
 
-A database that cannot be opened stops the start. `docker logs subflux` shows `could not open what subflux keeps`, with one of these reasons:
+While a database cannot be opened, nobody can sign in and nothing is searched. The page and every API call answer with the reason, the healthcheck fails, and `docker logs subflux` shows `could not open what subflux keeps` with the same reason. subflux tries again every 30 seconds and goes on by itself once the database opens. `another program has the database open` is the one reason that ends the container instead.
+
+Until then, subflux does not know the names you gave it, so a name shows the reason as plain text. Its IP address shows the page.
+
+The reasons and what to do:
 
 - `another program has the database open`: a second subflux runs on the same folder. Stop it and start the container again.
 - `the database lies on a network share, where it cannot work: move its folder to a local disk`: mount a folder of the host's own disk at `/config`.

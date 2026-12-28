@@ -120,6 +120,7 @@ The healthcheck runs `subflux health`, which asks `/healthz` on the ops port, 83
 - An alert says subtitles cannot be written in a folder. subflux pauses work there and retries every 5 minutes. Make the folder writable for the container user.
 - An alert says a media root is unavailable. The folder is missing, empty or cannot be opened. Mount it, or correct the root folder in Sonarr or Radarr or the `path_mappings` of the source.
 - An alert says a subtitle site was disabled. The site rejected your credentials three times. Save new ones, or test the site as [Subtitle sites](docs/configuration.md#subtitle-sites) shows.
+- The page says that subflux cannot open its database. It names the reason, and [Database maintenance](docs/database-maintenance.md#when-a-database-cannot-be-opened) says what to do about each one.
 - A share is unmounted. subflux keeps its records, shows an alert naming the media root by a short id and holds new imports there until the share returns.
 
 [How subflux works](docs/how-it-works.md) explains each case in full.
