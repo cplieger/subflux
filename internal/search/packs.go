@@ -36,28 +36,43 @@ type aligned struct {
 // errNoMember says that 8.11 gives the item no member.
 var errNoMember = errtext.New("no member is the item's")
 
-// alignPayload decompresses payload, takes the item's member when it is an
-// archive (8.11; bytes that are no archive are a single name) and aligns
-// it into out. Its error is ctx's, an archive that was not read though nothing
-// is known to be wrong with it, or an Align failure that is no refusal.
-func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload []byte, out *aligned) error {
-	*out = aligned{facts: j.facts, flags: j.cand.Flags}
-	b, err := archive.Decompress(payload)
+// opened is a payload without its compression and the archive it is, or why it
+// is none.
+type opened struct {
+	archive *archive.Archive
+	err     error
+	text    []byte
+}
+
+// open opens payload.
+func (e *Engine) open(ctx context.Context, payload []byte) opened {
+	text, err := archive.Decompress(payload)
 	if err != nil {
-		out.refusal, out.cause = RefusalFormatUnsupported, err
-		return nil
+		return opened{err: err}
 	}
-	a, err := archive.Open(ctx, b)
+	a, err := e.openArchive(ctx, text)
+	return opened{archive: a, err: err, text: text}
+}
+
+// unknown reports whether err says nothing of the archive it was met at.
+func unknown(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, archive.ErrReader)
+}
+
+// alignPayload takes the item's member of p when it is an archive (8.11; bytes
+// that are no archive are a single name) and aligns it into out. Its error is
+// ctx's, archive.ErrReader, or an Align failure that is no refusal.
+func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, p *opened, out *aligned) error {
+	*out = aligned{facts: j.facts, flags: j.cand.Flags}
 	switch {
-	case errors.Is(err, archive.ErrNotArchive):
-		return e.alignSingle(ctx, t, j, b, boundedBase(j.cand.Release), out)
-	case errors.Is(err, archive.ErrReader), ctx.Err() != nil:
-		return err
-	case err != nil:
-		out.refusal, out.cause, out.unread = RefusalFormatUnsupported, err, true
-		return nil
+	case errors.Is(p.err, archive.ErrNotArchive):
+		return e.alignSingle(ctx, t, j, p.text, boundedBase(j.cand.Release), out)
+	case p.err != nil:
+		return out.damaged(ctx, p.err)
 	}
+	a := p.archive
 	ch := t.choose(j.cand, a.Names())
+	var err error
 	switch {
 	case len(ch.Compare) > 0:
 		out.facts.EpisodeByNumber = ch.ByNumber
@@ -70,10 +85,9 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		out.refusal, out.cause = packRefusal(ch.Refusal), errNoMember
 		return nil
 	}
-	member, err := a.Read(ch.Member)
+	member, err := readOne(ctx, a, ch.Member)
 	if err != nil {
-		out.refusal, out.cause, out.unread = RefusalFormatUnsupported, err, true
-		return nil
+		return out.damaged(ctx, err)
 	}
 	out.facts.EpisodeByNumber = ch.ByNumber
 	out.flags = t.members[ch.Member].flags
@@ -86,6 +100,23 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		return e.alignOne(ctx, t, j, member, out, RefusalDifferentEpisode)
 	}
 	return e.alignOne(ctx, t, j, member, out, RefusalDifferentCut)
+}
+
+func readOne(ctx context.Context, a *archive.Archive, m int) ([]byte, error) {
+	if err := a.Load(ctx, m); err != nil {
+		return nil, err
+	}
+	return a.Read(m)
+}
+
+// damaged refuses out for err, met at opening or reading an archive, or returns
+// err when it says nothing of the archive.
+func (a *aligned) damaged(ctx context.Context, err error) error {
+	if unknown(ctx, err) {
+		return err
+	}
+	a.refusal, a.cause, a.unread = RefusalFormatUnsupported, err, true
+	return nil
 }
 
 // alignSingle is alignOne for a file that stands alone, named name. For an
@@ -227,10 +258,9 @@ func (r *comparison) refusal(film bool) (spelling string, cause error) {
 
 // alignMember aligns member m of the archive a as a single one.
 func (e *Engine) alignMember(ctx context.Context, t *trial, j *judged, a *archive.Archive, m int, out *aligned) error {
-	data, err := a.Read(m)
+	data, err := readOne(ctx, a, m)
 	if err != nil {
-		out.refusal, out.cause, out.unread = RefusalFormatUnsupported, err, true
-		return nil
+		return out.damaged(ctx, err)
 	}
 	out.flags = t.members[m].flags
 	return e.alignOne(ctx, t, j, data, out, RefusalDifferentCut)
@@ -249,11 +279,12 @@ var (
 // member need not rest on.
 func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, from *archive.Archive, members []int) (comparison, error) {
 	r := comparison{best: -1, open: -1}
+	if err := t.load(ctx, from, members); err != nil {
+		err = r.unread(ctx, err)
+		return r, err
+	}
 	failures := 0
 	for k, m := range members {
-		if err := ctx.Err(); err != nil {
-			return r, err
-		}
 		if k == maxCompared || failures == 2 {
 			r.leave(m, errTooMany)
 			break
@@ -264,7 +295,7 @@ func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, from *arch
 		}
 		data, err := from.Read(m)
 		if err != nil {
-			r.damaged = err
+			r.noContent(m, err)
 			continue
 		}
 		a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
@@ -297,6 +328,31 @@ func (r *comparison) note(m int, a syncsched.Aligned, err error) error {
 		r.best, r.fit = m, a
 	}
 	return nil
+}
+
+// load loads the members of from that measureAll reads.
+func (t *trial) load(ctx context.Context, from *archive.Archive, members []int) error {
+	first := slices.Clone(members[:min(len(members), maxCompared)])
+	return from.Load(ctx, slices.DeleteFunc(first, func(m int) bool { return t.members[m].flags.Forced })...)
+}
+
+// unread records err as all members' damage, or returns it when it says nothing
+// of the archive.
+func (r *comparison) unread(ctx context.Context, err error) error {
+	if unknown(ctx, err) {
+		return err
+	}
+	r.damaged = err
+	return nil
+}
+
+// noContent records why member m has none.
+func (r *comparison) noContent(m int, err error) {
+	if errors.Is(err, archive.ErrTooMuch) {
+		r.leave(m, err)
+		return
+	}
+	r.damaged = err
 }
 
 // leave records member m as unmeasured for why, the first one alone.

@@ -8,6 +8,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
@@ -48,7 +49,9 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	member, err := archive.Extract(ctx, data, func(names []string) (int, error) {
+	rctx, cancel := beforeEnd(ctx)
+	defer cancel()
+	member, err := archive.Extract(rctx, data, func(names []string) (int, error) {
 		for i, n := range names {
 			if n == name {
 				return i, nil
@@ -62,11 +65,25 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case errors.Is(err, archive.ErrReader):
-		return nil, provider.Fail(provider.Transient, errtext.Say("could not read the Assrt archive: %w", err))
+		return nil, err // no failure of Assrt's, which would count against it
 	case err != nil:
 		return nil, provider.Fail(provider.Permanent, errtext.Say("could not read the Assrt archive: %w", err))
 	}
 	return member, nil
+}
+
+// readerMargin is how long before the call's end the reading of its archive
+// ends.
+const readerMargin = 5 * time.Second
+
+// beforeEnd ends with archive.ErrReader shortly before ctx does: a rar waits
+// for others to be read, and a call past its deadline counts against Assrt.
+func beforeEnd(ctx context.Context) (context.Context, context.CancelFunc) {
+	end, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithDeadlineCause(ctx, end.Add(-readerMargin), archive.ErrReader)
 }
 
 // download admits and GETs the archive at link.

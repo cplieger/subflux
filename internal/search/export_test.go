@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -115,6 +116,12 @@ type DeliverFunc = func(ctx context.Context, d mediawrite.Delivery) (statedb.Fil
 
 // WrapDeliver has e deliver through wrap of the writer's Deliver.
 func WrapDeliver(e *Engine, wrap func(DeliverFunc) DeliverFunc) { e.deliverTo = wrap(e.deliverTo) }
+
+// OpenFunc is archive.Open.
+type OpenFunc = func(ctx context.Context, data []byte) (*archive.Archive, error)
+
+// WrapOpen has e open archives through wrap of archive.Open.
+func WrapOpen(e *Engine, wrap func(OpenFunc) OpenFunc) { e.openArchive = wrap(e.openArchive) }
 
 // FillHandles has e hold placeholder handles until MaxHandles are held,
 // MaxHandlesPerOwner per owner from owner 1000 on.

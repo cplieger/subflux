@@ -109,7 +109,8 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	t := &trial{r: r, want: &want{target: f.Target, variant: f.Variant}, item: item, id: newRunID(), manual: true}
 	j := &judged{offer: &offer{cand: &provider.Candidate{Lang: f.Target, Release: f.Name, Flags: f.Variant.Flags()}}}
 	var a aligned
-	err := e.alignPayload(ctx, t, j, f.Bytes, &a)
+	p := e.open(ctx, f.Bytes)
+	err := e.alignPayload(ctx, t, j, &p, &a)
 	switch {
 	case ctx.Err() != nil:
 		return status.Interrupted, causeSettingsChanged

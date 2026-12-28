@@ -9,7 +9,6 @@ import (
 
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/provider/archive"
 )
 
 // How long, and how much at once, archives are kept: every episode of a
@@ -86,9 +85,10 @@ func (k *keptPayloads) trim(room int) {
 	k.list = slices.Delete(k.list, 0, drop)
 }
 
-// fetched is one candidate's payload, stale when it came from memory and may
-// be renewed.
+// fetched is one candidate's payload, opened, stale when it came from memory
+// and may be renewed.
 type fetched struct {
+	opened
 	body  []byte
 	stale bool
 }
@@ -101,8 +101,7 @@ type fetched struct {
 // admitted is as bound.fetch says, true for a kept payload.
 func (e *Engine) fetch(ctx context.Context, t *trial, j *judged, unread []byte) (f fetched, admitted bool, err error) {
 	if t.r.subject.kind != media.Episode {
-		f.body, admitted, err = j.from.fetch(ctx, t.class, j.cand.Ref)
-		return f, admitted, err
+		return e.ask(ctx, t, j)
 	}
 	unlock, err := e.kept.asks.Lock(ctx, j.key)
 	if err != nil {
@@ -110,25 +109,23 @@ func (e *Engine) fetch(ctx context.Context, t *trial, j *judged, unread []byte) 
 	}
 	defer unlock()
 	if p := e.kept.get(j.key); len(p.body) > 0 && (len(unread) == 0 || &p.body[0] != &unread[0]) {
-		return fetched{body: p.body, stale: !p.renewed}, true, nil
+		return fetched{opened: e.open(ctx, p.body), body: p.body, stale: !p.renewed}, true, nil
 	}
-	f.body, admitted, err = j.from.fetch(ctx, t.class, j.cand.Ref)
-	if err == nil && severalMembers(ctx, f.body) {
+	f, admitted, err = e.ask(ctx, t, j)
+	switch {
+	case err == nil && f.err == nil && len(f.archive.Names()) > 1:
 		e.kept.put(keptPayload{at: time.Now(), body: f.body, key: j.key, renewed: unread != nil})
-	} else if unread != nil {
+	case unread != nil && !unknown(ctx, f.err):
 		e.kept.settle(j.key)
 	}
 	return f, admitted, err
 }
 
-// severalMembers reports whether payload is an archive of more than one
-// subtitle. Anything else, one whose list cannot be read included, is asked
-// for again.
-func severalMembers(ctx context.Context, payload []byte) bool {
-	b, err := archive.Decompress(payload)
+// ask fetches j's payload from its provider.
+func (e *Engine) ask(ctx context.Context, t *trial, j *judged) (f fetched, admitted bool, err error) {
+	body, admitted, err := j.from.fetch(ctx, t.class, j.cand.Ref)
 	if err != nil {
-		return false
+		return fetched{}, admitted, err
 	}
-	a, err := archive.Open(ctx, b)
-	return err == nil && len(a.Names()) > 1
+	return fetched{opened: e.open(ctx, body), body: body}, admitted, nil
 }

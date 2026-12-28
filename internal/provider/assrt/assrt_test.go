@@ -332,6 +332,26 @@ func TestAssrtFetch(t *testing.T) {
 	})
 }
 
+// TestAssrtFetchUnread: an archive that is not read before the call ends is no
+// failure of Assrt's.
+func TestAssrtFetchUnread(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start, s := time.Now(), recorded()
+		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == rarPath {
+				time.Sleep(time.Until(start.Add(57 * time.Second)))
+			}
+			s.ServeHTTP(w, r)
+		}), apiHost, fileHost)
+		ctx, cancel := context.WithDeadline(ctx, start.Add(time.Minute))
+		defer cancel()
+		_, err := build(t, entry()).Fetch(ctx, provider.NewRef("626317/"+chs))
+		if f := (*provider.Failure)(nil); !errors.Is(err, archive.ErrReader) || errors.As(err, &f) {
+			t.Errorf("Fetch = %v, want archive.ErrReader alone", err)
+		}
+	})
+}
+
 // extract is the recorded archive's member name, read as the engine would.
 func extract(t *testing.T, name string) []byte {
 	t.Helper()

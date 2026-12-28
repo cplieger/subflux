@@ -9,7 +9,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,7 +21,8 @@ import (
 // A rar is read in a process of its own, so the system bounds the time and the
 // memory it takes.
 
-// rarChild is the first argument of that process, which is this program again.
+// rarChild is the name of that process, which is this program again. Its one
+// argument are the members to read, none for a list of their names.
 const rarChild = "subflux-rar"
 
 // A pack of some dozen subtitles is read in milliseconds.
@@ -42,6 +45,7 @@ const (
 	exitFault       = 2
 	exitRefused     = 3
 	exitNoContainer = 4
+	exitTime        = 5
 )
 
 var (
@@ -51,22 +55,36 @@ var (
 
 func init() {
 	if os.Args[0] == rarChild {
-		os.Exit(rarMain(os.Stdin, os.Stdout))
+		os.Exit(rarMain(os.Args[1], os.Stdin, os.Stdout))
 	}
 }
 
-// rarMain is the process: it reads the rar in and writes its members to out.
-func rarMain(in io.Reader, out io.Writer) int {
+// rarMain is the process: it reads the rar in and writes to out the names of
+// its members, or the contents of those that which names.
+func rarMain(which string, in io.Reader, out io.Writer) int {
 	// Where the container runs out of memory, the system ends this process first.
 	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0)
 	if err := boundSelf(rarSeconds); err != nil {
 		return exitBroken
 	}
+	var members []int
+	for f := range strings.FieldsSeq(which) {
+		i, err := strconv.Atoi(f)
+		if err != nil {
+			return exitBroken
+		}
+		members = append(members, i)
+	}
 	data, err := io.ReadAll(in)
 	if err != nil {
 		return exitBroken
 	}
-	ms, err := readRAR(data)
+	var answer any
+	if len(members) == 0 {
+		answer, err = rarNames(data)
+	} else {
+		answer, err = rarContents(data, members)
+	}
 	switch {
 	case errors.Is(err, errNoContainer):
 		return exitNoContainer
@@ -76,22 +94,28 @@ func rarMain(in io.Reader, out io.Writer) int {
 		}
 		return exitRefused
 	}
-	if err := gob.NewEncoder(out).Encode(ms); err != nil {
+	if err := gob.NewEncoder(out).Encode(answer); err != nil {
 		return exitBroken
 	}
 	return 0
 }
 
 // boundSelf sets the limits of the process, seconds of the processor among
-// them. The system ends it past them.
+// them. Past those it ends with exitTime, and a second later the system ends it.
 func boundSelf(seconds uint64) error {
 	size, err := addressSpace()
 	if err != nil {
 		return err
 	}
+	expired := make(chan os.Signal, 1)
+	signal.Notify(expired, syscall.SIGXCPU)
+	go func() {
+		<-expired
+		os.Exit(exitTime)
+	}()
 	return errors.Join(
 		syscall.Setrlimit(syscall.RLIMIT_AS, &syscall.Rlimit{Cur: size + rarMemory, Max: size + rarMemory}),
-		syscall.Setrlimit(syscall.RLIMIT_CPU, &syscall.Rlimit{Cur: seconds, Max: seconds}),
+		syscall.Setrlimit(syscall.RLIMIT_CPU, &syscall.Rlimit{Cur: seconds, Max: seconds + 1}),
 	)
 }
 
@@ -111,47 +135,82 @@ func addressSpace() (uint64, error) {
 	return 0, errtext.New("the size of the process is not known")
 }
 
+// rarCommand is the process that reads the members which. It gets none of this
+// one's environment, which can hold a password.
+func rarCommand(ctx context.Context, which []int) *exec.Cmd {
+	arg := make([]string, len(which))
+	for k, i := range which {
+		arg[k] = strconv.Itoa(i)
+	}
+	cmd := exec.CommandContext(ctx, "/proc/self/exe")
+	cmd.Args = []string{rarChild, strings.Join(arg, " ")}
+	cmd.Env = []string{}
+	cmd.WaitDelay = time.Second
+	return cmd
+}
+
+// capped keeps what is written to it, but nothing past max.
+type capped struct {
+	b    bytes.Buffer
+	max  int
+	over bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if c.over = c.over || c.b.Len()+len(p) > c.max; !c.over {
+		_, _ = c.b.Write(p) // never fails
+	}
+	return len(p), nil
+}
+
 // inChild gives the rar data to the process and answers what it writes. The
-// process gets none of this one's environment, which can hold a password.
-func inChild(ctx context.Context, data []byte) ([]byte, error) {
+// wait for the turn is as long as those before it take, rarWait each, and the
+// search runs no more than a few at once.
+func inChild(ctx context.Context, data []byte, which []int) ([]byte, error) {
 	select {
 	case rarTurn <- struct{}{}:
 		defer func() { <-rarTurn }()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, context.Cause(ctx)
 	}
 	bounded, cancel := context.WithTimeout(ctx, rarWait)
 	defer cancel()
-	cmd := exec.CommandContext(bounded, "/proc/self/exe")
-	cmd.Args = []string{rarChild}
-	cmd.Env = []string{}
-	cmd.Stdin = bytes.NewReader(data)
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	if err == nil {
-		return out, nil
+	out, said := capped{max: maxRARAnswer}, capped{max: 4096}
+	cmd := rarCommand(bounded, which)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(data), &out, &said
+	err := cmd.Run()
+	switch {
+	case err == nil && !out.over:
+		return out.b.Bytes(), nil
+	case ctx.Err() != nil:
+		return nil, context.Cause(ctx)
+	case bounded.Err() != nil:
+		return nil, errtext.Errorf("%w within %s", ErrReader, errtext.Own(rarWait.String()))
+	case err == nil:
+		return nil, errtext.Errorf("%w that is short enough", ErrReader)
 	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	return nil, childError(err, out)
+	return nil, childError(err, out.b.Bytes(), said.b.Bytes())
 }
 
-// childError is what the end of the process says of the rar. Only a refusal of
-// its own, a fault and its whole time used up do: a machine with much to do or
-// too little memory can end it as well.
-func childError(err error, out []byte) error {
+// noThread is what the Go runtime says before it ends with exitFault because
+// the container lets it start no thread more.
+var noThread = []byte("new OS thread")
+
+// childError is what the end of the process, which wrote out and said, says of
+// the rar. Being killed says nothing: a machine with too little memory does it.
+func childError(err error, out, said []byte) error {
 	exit, ended := errors.AsType[*exec.ExitError](err)
 	switch {
 	case !ended:
+		return errtext.Errorf("%w: it did not run: %w", ErrReader, err)
 	case exit.ExitCode() == exitNoContainer:
 		return errNoContainer
 	case exit.ExitCode() == exitRefused:
 		return refuse(nil, errtext.Say("%s", errtext.Own(string(out))))
-	case exit.ExitCode() == exitFault:
+	case exit.ExitCode() == exitFault && !bytes.Contains(said, noThread):
 		return refuse(errRARFault, errtext.Say("could not read the rar"))
-	case exit.UserTime()+exit.SystemTime() >= (rarSeconds-1)*time.Second:
+	case exit.ExitCode() == exitTime:
 		return refuse(errRARTime, errtext.Say("could not read the rar"))
 	}
-	return errtext.Errorf("%w: %w", ErrReader, err)
+	return errtext.Errorf("%w: it ended with %s", ErrReader, errtext.Own(exit.String()))
 }

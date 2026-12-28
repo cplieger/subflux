@@ -35,21 +35,28 @@ const (
 // says nothing about the file: another try may read it.
 var ErrReader = errtext.New("the reader of rar files gave no answer")
 
-// Archive is an opened zip or rar: its members that may be a subtitle.
-type Archive struct{ members []member }
+// ErrTooMuch says that Load had no room for a member beside the others.
+var ErrTooMuch = errtext.New("the members of the archive are too large to be read at once")
+
+// Archive is an opened zip or rar: its members that may be a subtitle. It is
+// for one goroutine.
+type Archive struct {
+	load    func(ctx context.Context, which []int) error // nil for a zip
+	members []member
+}
 
 // Open reads the list of data's members. Bytes neither zip nor rar give
-// ErrNotArchive, a reader that failed ErrReader, and the end of ctx its own
-// error; any other error refuses an archive that did open.
+// ErrNotArchive, a reader that failed ErrReader, and the end of ctx its cause;
+// any other error refuses an archive that did open.
 func Open(ctx context.Context, data []byte) (*Archive, error) {
-	ms, err := open(ctx, data)
+	a, err := open(ctx, data)
 	if err != nil {
 		return nil, err
 	}
-	if len(ms) == 0 {
+	if len(a.members) == 0 {
 		return nil, refuse(nil, errtext.Say("the archive holds no subtitle"))
 	}
-	return &Archive{ms}, nil
+	return a, nil
 }
 
 // Names are the members' full names, in the archive's order.
@@ -61,13 +68,22 @@ func (a *Archive) Names() []string {
 	return out
 }
 
-// Read answers the content of the i-th of Names.
-func (a *Archive) Read(i int) ([]byte, error) {
-	if i < 0 || i >= len(a.members) {
-		return nil, refuse(nil, errtext.Say("member %d chosen of %d", i, len(a.members)))
+// Load reads the members which, numbered as Names, for Read, and drops those it
+// read before. Its errors are as Open's.
+func (a *Archive) Load(ctx context.Context, which ...int) error {
+	for _, i := range which {
+		if i < 0 || i >= len(a.members) {
+			return refuse(nil, errtext.Say("member %d chosen of %d", i, len(a.members)))
+		}
 	}
-	return a.members[i].read()
+	if a.load == nil || len(which) == 0 {
+		return nil
+	}
+	return a.load(ctx, which)
 }
+
+// Read is the content of member i, which Load has read.
+func (a *Archive) Read(i int) ([]byte, error) { return a.members[i].read() }
 
 // Extract opens data and returns the member choose picks by the names. An error
 // of choose refuses the archive.
@@ -80,38 +96,49 @@ func Extract(ctx context.Context, data []byte, choose func(names []string) (int,
 	if err != nil {
 		return nil, refuse(err, errtext.Say("no member chosen of %d", len(a.members)))
 	}
+	if err := a.Load(ctx, i); err != nil {
+		return nil, err
+	}
 	return a.Read(i)
 }
 
-// open reads data's members by its magic, trying both containers when it
-// carries neither at offset zero (a self-extracting or prefixed archive).
-func open(ctx context.Context, data []byte) ([]member, error) {
+// open reads the list of data's members by its magic, trying both containers
+// when it carries neither at offset zero (a self-extracting or prefixed archive).
+func open(ctx context.Context, data []byte) (*Archive, error) {
 	switch {
 	case hasZIPMagic(data):
-		ms, err := zipMembers(data)
+		a, err := openZIP(data)
 		if errors.Is(err, errNoContainer) {
 			return nil, refuse(nil, errtext.Say("zip has no end of central directory record"))
 		}
-		return ms, err
+		return a, err
 	case bytes.HasPrefix(data, rarMagic):
-		ms, err := rarMembers(ctx, data)
+		a, err := openRAR(ctx, data)
 		if errors.Is(err, errNoContainer) {
 			return nil, refuse(nil, errtext.Say("rar signature unreadable"))
 		}
-		return ms, err
+		return a, err
 	}
-	ms, err := zipMembers(data)
+	a, err := openZIP(data)
 	if !errors.Is(err, errNoContainer) {
-		return ms, err
+		return a, err
 	}
 	if !bytes.Contains(data, rarMagic) {
 		return nil, ErrNotArchive
 	}
-	ms, err = rarMembers(ctx, data)
+	a, err = openRAR(ctx, data)
 	if errors.Is(err, errNoContainer) {
 		return nil, ErrNotArchive
 	}
-	return ms, err
+	return a, err
+}
+
+func openZIP(data []byte) (*Archive, error) {
+	ms, err := zipMembers(data)
+	if err != nil {
+		return nil, err
+	}
+	return &Archive{members: ms}, nil
 }
 
 // errNoContainer is a reader finding no trace of its container, which open

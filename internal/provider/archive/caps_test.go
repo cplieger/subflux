@@ -230,7 +230,10 @@ func understatedZipSize() []byte {
 // readAnyRAR is the reading as its own process does it, here in the one that is
 // measured.
 func readAnyRAR(data []byte) error {
-	_, err := readRAR(data)
+	if _, err := rarNames(data); err != nil {
+		return err
+	}
+	_, err := rarContents(data, []int{0})
 	return err
 }
 
