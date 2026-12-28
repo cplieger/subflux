@@ -239,7 +239,7 @@ func fileRows() []httpwire.Endpoint {
 			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: Right(accounts.RightGetSubtitles), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
 			Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
-			Summary: "Save a file's timing", Description: "Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
+			Summary: "Save a file's timing", Description: "Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. The body is at most 256 KiB.",
 		},
 		{
 			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: Right(access.RightView), MaxBody: timingBody,

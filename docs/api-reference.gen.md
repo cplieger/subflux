@@ -901,7 +901,7 @@ Errors of files.sync
 
 Save a file's timing
 
-Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale\_version although the edit landed\: reload the item. The body is at most 256 KiB.
+Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. The body is at most 256 KiB.
 
 Access\: an API key with scope `get_subtitles`
 

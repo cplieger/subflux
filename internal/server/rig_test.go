@@ -53,11 +53,11 @@ const sonarr, radarr media.SourceID = "sonarr", "radarr"
 
 func TestMain(m *testing.M) { ffmpegtest.Main(m) } // the test binary stands in for ffmpeg
 
-// everyone admits each request as one API key.
+// everyone admits each request as an API key, the one it names or else key-1.
 type everyone struct{}
 
 func (everyone) Admit(r *http.Request, _ string, _ httpwire.Access, _ bool) httpwire.Admission {
-	return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal("key-1", nil), accesswire.SchemeKey)
+	return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal(cmp.Or(r.Header.Get("X-Caller"), "key-1"), nil), accesswire.SchemeKey)
 }
 
 func (everyone) Codes(httpwire.Access) []errcode.Code { return nil }
@@ -78,6 +78,7 @@ type rig struct {
 	library *sourcetest.Library // what it lists
 	caller  status.Caller
 	api     *httpwire.API
+	start   func() *httpwire.API // serves the same data anew, as after a restart
 	active  *server.Active       // nil until something works on the library
 	working *mediasource.Set     // the sources that are read
 	stored  server.Stored        // what a person has set up, but the lists of sources and media servers
@@ -136,17 +137,18 @@ func newRig(t *testing.T, roots ...string) *rig {
 	r.active.Search = r.engine()
 	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
 	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.active.Sources)
-	api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
-		if r.active == nil {
-			return server.Active{}, false
-		}
-		return *r.active, true
-	}}), httpwire.WithSchema([]byte("{}")), httpwire.WithSealer(keys), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
-		httpwire.WithCursorOwner(func(httpwire.Principal) string { return "1" }), httpwire.WithKeyRate(unhurried{}))
-	if err != nil {
-		t.Fatal(err)
+	r.start = func() *httpwire.API {
+		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+			if r.active == nil {
+				return server.Active{}, false
+			}
+			return *r.active, true
+		}}), httpwire.WithSchema([]byte("{}")), httpwire.WithSealer(keys), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
+			httpwire.WithCursorOwner(func(httpwire.Principal) string { return "1" }), httpwire.WithKeyRate(unhurried{}))
+		r.must(err)
+		return api
 	}
-	r.api = api
+	r.api = r.start()
 	statedbtest.AddSources(t, r.db, radarr, sonarr)
 	r.must(r.db.Activate(t.Context(), statedb.Activation{Languages: wanted(t, "en")}))
 	return r
@@ -313,26 +315,30 @@ func (r *rig) report(src media.SourceID, root mediasource.Root, items ...mediaso
 	r.must(read.End(r.t.Context(), statedb.End{}))
 }
 
+// request is one as it stands behind the gates of the ports.
+func request(t *testing.T, method, target, body string, header ...string) *http.Request {
+	t.Helper()
+	q := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+	if body != "" {
+		q.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i < len(header); i += 2 {
+		q.Header.Set(header[i], header[i+1])
+	}
+	if method != http.MethodGet {
+		tbl := table(t)
+		q.Header.Set("Wire-Version", tbl.Version.String())
+		q = q.WithContext(httpserver.WithTestAuthorityCovering(q.Context(), q.Host, tbl.CredentialNames()))
+	}
+	return q
+}
+
 // call sends one request with the headers, name and value in turn, decodes a
 // success into out, and holds the answer of what changes nothing to the row's
 // declared shape.
 func (r *rig) call(row, method, target, body string, out any, header ...string) (status int, e httpwire.Envelope) {
 	r.t.Helper()
-	req := func() *http.Request {
-		q := httptest.NewRequestWithContext(r.t.Context(), method, target, strings.NewReader(body))
-		if body != "" {
-			q.Header.Set("Content-Type", "application/json")
-		}
-		for i := 0; i < len(header); i += 2 {
-			q.Header.Set(header[i], header[i+1])
-		}
-		if method != http.MethodGet {
-			tbl := table(r.t)
-			q.Header.Set("Wire-Version", tbl.Version.String())
-			q = q.WithContext(httpserver.WithTestAuthorityCovering(q.Context(), q.Host, tbl.CredentialNames()))
-		}
-		return q
-	}
+	req := func() *http.Request { return request(r.t, method, target, body, header...) }
 	rec := httptest.NewRecorder()
 	r.api.ServeHTTP(rec, req())
 	if method == http.MethodGet || rec.Code >= http.StatusBadRequest { // a second one changes nothing

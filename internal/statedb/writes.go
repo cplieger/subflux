@@ -28,6 +28,9 @@ type FileRecord struct {
 	Generation uint64
 	Flags      language.Flags
 	Locked     bool
+	// By is what the save that made it had seen, when a client can send that one
+	// again.
+	By Seen
 }
 
 // Identity is a file's size, time and content hash as written.
@@ -92,6 +95,7 @@ type recordFacts struct {
 	Origin  *origin `json:",omitempty"`
 	Ordinal int     `json:",omitempty"`
 	Locked  bool    `json:",omitempty"`
+	By      Seen    `json:",omitzero"`
 }
 
 // planned is a record as an unfinished write holds it.
@@ -108,7 +112,7 @@ func planOf(rec *FileRecord) (*planned, error) {
 		return nil, errtext.Errorf("the subtitle record of instance %d is refused: %w", rec.Inst, err)
 	}
 	p := &planned{
-		Facts:  recordFacts{Form: form, Ordinal: rec.Ordinal, Locked: rec.Locked},
+		Facts:  recordFacts{Form: form, Ordinal: rec.Ordinal, Locked: rec.Locked, By: rec.By},
 		Timing: timing.AppendTiming(nil, rec.Timing), Tag: rec.Tag.String(), Flags: flagBits(rec.Flags), Identity: rec.Identity,
 	}
 	if rec.Provenance != nil {
@@ -124,7 +128,7 @@ func (p *planned) record(inst InstanceID, name string, generation uint64) (FileR
 	}
 	r := FileRecord{
 		Timing: t, Name: name, Tag: tagOf(p.Tag), Identity: p.Identity, Ordinal: p.Facts.Ordinal, Inst: inst,
-		Generation: generation, Flags: flagsOf(p.Flags), Locked: p.Facts.Locked,
+		Generation: generation, Flags: flagsOf(p.Flags), Locked: p.Facts.Locked, By: p.Facts.By,
 	}
 	if p.Facts.Origin != nil {
 		r.Provenance = new(p.Facts.Origin.provenance())

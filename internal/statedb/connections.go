@@ -51,8 +51,8 @@ type Stored struct {
 	from, attempt string
 }
 
-// Seen is what whoever saves or deletes a source or a media server has seen of
-// it. The same Attempt with the same Tag is the same save, sent again after its
+// Seen is what whoever saves or deletes a thing, such as a source or the timing
+// of a subtitle, has seen of it. The same Attempt with the same Tag is the same save, sent again after its
 // answer was lost: it changes nothing. An empty one is never known again.
 type Seen struct{ Tag, Attempt string }
 
