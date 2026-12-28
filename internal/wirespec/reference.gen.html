@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="712e1cdf274db027">
+<meta name="document-digest" content="27f459610ca06e0a">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -622,13 +622,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>file_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opFilesGet"><code>GET /api/instances/{instance}/files/{name}</code> files.get</h3>
@@ -669,12 +669,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opFilesRender"><code>POST /api/instances/{instance}/files/{name}/render</code> files.render</h3>
@@ -719,19 +719,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>file_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opFilesResync"><code>POST /api/files/resync</code> files.resync</h3>
 <p>Sync up to 500 files</p>
-<p>Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left; the first one ends interrupted. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.</p>
+<p>Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
@@ -772,7 +772,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -780,7 +780,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>sync_capacity</code></a>, <a href="#errors"><code>preview_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -829,7 +829,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -837,7 +837,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>sync_capacity</code></a>, <a href="#errors"><code>preview_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -884,7 +884,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -892,7 +892,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opFilesUpload"><code>POST /api/instances/{instance}/files/upload</code> files.upload</h3>
@@ -1135,13 +1135,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>preview_replaced</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>preview_replaced</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>video_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>sync_capacity</code></a>, <a href="#errors"><code>preview_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opInstancesSearch"><code>POST /api/instances/{instance}/search</code> instances.search</h3>
@@ -1290,13 +1290,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>proposal_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opJobsCancel"><code>POST /api/jobs/{id}/cancel</code> jobs.cancel</h3>
@@ -1553,12 +1553,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>item_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opLibraryItems"><code>GET /api/library/roots/{root}/items</code> library.items</h3>
@@ -1654,7 +1654,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>scan_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>source_reloading</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -2208,7 +2208,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>scan_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>source_reloading</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -2324,7 +2324,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>job_capacity</code></td><td>429</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for running jobs to finish: every stored job record in your bound is unfinished.</td></tr>
 <tr><td><code>job_not_cancellable</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The job has ended or cannot stop; read its outcome instead.</td></tr>
 <tr><td><code>job_not_owned</code></td><td>403</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Only the job&#39;s starter or an admin can cancel it.</td></tr>
-<tr><td><code>job_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List jobs at /api/jobs; records are kept 24 hours after a job ends.</td></tr>
+<tr><td><code>job_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List jobs at /api/jobs; records are kept 24 hours after a job ends, or until you have 1,000 newer ones.</td></tr>
 <tr><td><code>job_unrecorded</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry after the Retry-After delay; the job record could not be stored, so nothing started.</td></tr>
 <tr><td><code>loopback_only</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Call this endpoint from the server&#39;s own host.</td></tr>
 <tr><td><code>media_denied</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give the user subflux runs as the right to read and write the media folder, then retry.</td></tr>
@@ -2350,6 +2350,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>settings_closing</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>subflux is shutting down; save again after it restarts.</td></tr>
 <tr><td><code>source_ambiguous</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeSourceAmbiguous"><code>Envelope.source_ambiguous</code></a></td><td>Name one of the sources its detail lists in the source query parameter.</td></tr>
 <tr><td><code>source_failed</code></td><td>502</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the source&#39;s address and credentials; reason names the cause.</td></tr>
+<tr><td><code>source_reloading</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry in a few seconds; new settings are being applied to this source.</td></tr>
 <tr><td><code>source_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List sources at /api/sources/all.</td></tr>
 <tr><td><code>source_unsupported</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This source does not serve that kind of root.</td></tr>
 <tr><td><code>stale_version</code></td><td>412</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the row again, reapply the change, and resend with the new tag.</td></tr>
@@ -2364,7 +2365,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>video_gone</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Rescan the title: its source still lists a video that is no longer there.</td></tr>
 <tr><td><code>video_unreadable</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check that the video plays: ffmpeg could not read it.</td></tr>
 <tr><td><code>wire_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the page, or update the program: it was built for a version of the API this server does not have.</td></tr>
-<tr><td><code>write_pending</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry in a few seconds; a write to this file is finishing.</td></tr>
+<tr><td><code>write_pending</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry in a few seconds; a write to this file is finishing.</td></tr>
 </tbody>
 </table>
 </section>

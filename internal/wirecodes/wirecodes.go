@@ -36,7 +36,13 @@ type SourceChoice struct {
 
 // full is a refusal at a bound, with the wait after which some of it is likely free.
 func full(wait time.Duration, remediation string) httpwire.Spec {
-	s := refused(http.StatusTooManyRequests, remediation)
+	return passing(http.StatusTooManyRequests, wait, remediation)
+}
+
+// passing is a refusal that ends by itself, likely within wait. The same call
+// may then be sent again under its key.
+func passing(status int, wait time.Duration, remediation string) httpwire.Spec {
+	s := refused(status, remediation)
 	s.RetryAfter = wait
 	return s
 }
@@ -54,15 +60,15 @@ var codes = map[errcode.Code]httpwire.Spec{
 		Remediation: "Retry after the Retry-After delay; the job record could not be stored, so nothing started.",
 	},
 	"job_capacity":        full(30*time.Second, "Wait for running jobs to finish: every stored job record in your bound is unfinished."),
-	"job_unknown":         refused(http.StatusNotFound, "List jobs at /api/jobs; records are kept 24 hours after a job ends."),
+	"job_unknown":         refused(http.StatusNotFound, "List jobs at /api/jobs; records are kept 24 hours after a job ends, or until you have 1,000 newer ones."),
 	"job_not_cancellable": refused(http.StatusConflict, "The job has ended or cannot stop; read its outcome instead."),
 	"job_not_owned":       refused(http.StatusForbidden, "Only the job's starter or an admin can cancel it."),
 	// Library and files.
 	"root_unknown":           refused(http.StatusNotFound, "List roots at /api/library/roots."),
 	"item_unknown":           refused(http.StatusNotFound, "List a root's items at /api/library/roots/{root}/items."),
 	"instance_unknown":       refused(http.StatusNotFound, "Read the item document for its current instance id."),
-	"write_pending":          refused(http.StatusConflict, "Retry in a few seconds; a write to this file is finishing."),
-	"media_root_unavailable": refused(http.StatusServiceUnavailable, "Retry once the media root is mounted again; the media_root condition names it."),
+	"write_pending":          passing(http.StatusServiceUnavailable, 5*time.Second, "Retry in a few seconds; a write to this file is finishing."),
+	"media_root_unavailable": passing(http.StatusServiceUnavailable, time.Minute, "Retry once the media root is mounted again; the media_root condition names it."),
 	"video_gone":             refused(http.StatusConflict, "Rescan the title: its source still lists a video that is no longer there."),
 	"video_unreadable":       refused(http.StatusUnprocessableEntity, "Check that the video plays: ffmpeg could not read it."),
 	"file_missing":           refused(http.StatusNotFound, "List the item again: no subtitle of this name lies beside the video."),
@@ -82,7 +88,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"variant_unserved":    refused(http.StatusUnprocessableEntity, "Pick a variant the target lists and the candidate's flags serve."),
 	"candidate_unknown":   refused(http.StatusNotFound, "Search again: a candidate handle lives 15 minutes and starts one download."),
 	"search_capacity":     full(time.Minute, "Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held."),
-	"order_unavailable":   refused(http.StatusServiceUnavailable, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."),
+	"order_unavailable":   passing(http.StatusServiceUnavailable, 5*time.Minute, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."),
 	// Sources and settings.
 	"source_unknown": refused(http.StatusNotFound, "List sources at /api/sources/all."),
 	"source_ambiguous": {
@@ -92,6 +98,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"source_failed":      refused(http.StatusBadGateway, "Check the source's address and credentials; reason names the cause."),
 	"source_unsupported": refused(http.StatusBadRequest, "This source does not serve that kind of root."),
 	"scan_capacity":      full(30*time.Second, "Wait for this source's queued scans to start, then retry."),
+	"source_reloading":   passing(http.StatusServiceUnavailable, 5*time.Second, "Retry in a few seconds; new settings are being applied to this source."),
 	"activation_failed":  refused(http.StatusInternalServerError, "The previous settings stay live; check the store condition, then save again."),
 	"settings_closing":   refused(http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."),
 }

@@ -23,11 +23,14 @@ type Request struct {
 // source holds 16 or its owner 4 there.
 var ErrScanCapacity = errtext.New("too many scans are queued for this source or user")
 
+// ErrReloading answers a request while a Reload replaces its source's loop.
+var ErrReloading = errtext.New("the source is being set up again")
+
 // Start records a Queued job and hands it to the source's loop, which runs
 // it with the next pass of its scope. In order: an unknown source
 // is a *SourceError with UnknownSource, a root of a kind the probed source
 // does not serve Unsupported; then, under the source's admission lock,
-// ErrScanCapacity, writing nothing, and Begin, whose error queues nothing.
+// ErrReloading, ErrScanCapacity, writing nothing, and Begin, whose error queues nothing.
 // status's errors pass through.
 func (s *Scanner) Start(ctx context.Context, r Request) (status.Job, error) {
 	l, snap, ok := s.source(r.Source)
@@ -45,7 +48,7 @@ func (s *Scanner) Start(ctx context.Context, r Request) (status.Job, error) {
 	l.q.mu.Lock()
 	defer l.q.mu.Unlock()
 	if l.q.closed {
-		return status.Job{}, refused(r.Source, mediasource.UnknownSource)
+		return status.Job{}, ErrReloading
 	}
 	if !l.q.roomLocked(r.Owner, r.Root) {
 		return status.Job{}, ErrScanCapacity

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -240,6 +241,21 @@ func (w *Writer) probeAndWait(ctx context.Context, rs *rootState, write bool) bo
 			return r.ok
 		}
 	}
+}
+
+// Away reports whether the media root of inst's video is unavailable now, which
+// it asks the root itself: the last probe may be minutes old.
+func (w *Writer) Away(ctx context.Context, inst statedb.InstanceID) bool {
+	in, err := w.instance(ctx, inst)
+	if err != nil {
+		return false
+	}
+	b, err := w.borrow(ctx, &in)
+	if err != nil {
+		return errors.Is(err, ErrRootUnavailable)
+	}
+	defer b.release()
+	return !w.probeAndWait(ctx, b.state, false)
 }
 
 // writeErr classifies err from a write under b's root: EROFS or EACCES runs

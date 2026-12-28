@@ -131,7 +131,7 @@ func TestFileWithAnUnfinishedWrite(t *testing.T) {
 	if got := get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01"); len(got.Files) != 0 || !slices.Equal(got.Writing, []string{"1.en.srt"}) {
 		t.Errorf("the item lists %+v and is writing %q, want the file there", got.Files, got.Writing)
 	}
-	r.refuses("/api/instances/"+inst.String()+"/files/1.en.srt", seen, http.StatusConflict, "write_pending")
+	r.refuses("/api/instances/"+inst.String()+"/files/1.en.srt", seen, http.StatusServiceUnavailable, "write_pending")
 }
 
 func TestRenderWritesNothing(t *testing.T) {

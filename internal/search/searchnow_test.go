@@ -378,6 +378,30 @@ func TestSearchNowCancelledAtBegin(t *testing.T) {
 	})
 }
 
+// TestSearchNowOfAClientThatLeft: the client goes once its job is recorded, and
+// the search runs all the same, for its answer is kept.
+func TestSearchNowOfAClientThatLeft(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		_, inst := r.deliverable()
+		e := r.engine()
+		ctx, leave := context.WithCancel(t.Context())
+		search.WrapBegin(e, func(inner search.BeginFunc) search.BeginFunc {
+			return func(ctx context.Context, job status.Job, stop func()) (status.Job, error) {
+				defer leave()
+				return inner(ctx, job, stop)
+			}
+		})
+		j, err := e.SearchNow(ctx, owner, inst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.drain(e)()
+		if j = r.settled(j.ID); j.Outcome != status.Succeeded {
+			t.Errorf("job %+v, want Succeeded", j)
+		}
+	})
+}
+
 func TestSearchNowRetiredInstanceSettles(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.hooked()

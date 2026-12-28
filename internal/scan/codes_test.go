@@ -31,6 +31,9 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		reloading := newRig(t, movieCaps, daily)
+		reloading.scanner.CloseQueue(src)
+
 		for _, arm := range []struct {
 			err  error
 			name string
@@ -38,6 +41,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 		}{
 			{start(ownerFull, refetch(1, 5)), "Start past the owner's queue bound", "scan_capacity"},
 			{start(sourceFull, refetch(17, 17)), "Start past the source's queue bound", "scan_capacity"},
+			{start(reloading, refetch(1, 1)), "Start while the source's loop is replaced", "source_reloading"},
 		} {
 			if got := codeOf(arm.err, scan.Owner, status.Owner); got != arm.want {
 				t.Errorf("%s: code %q, want %q", arm.name, got, arm.want)

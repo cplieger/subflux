@@ -26,13 +26,13 @@ type ResyncRequest struct {
 }
 
 // Resync starts one Sync job over 1 to MaxBatch files (more is
-// ErrBatchTooLarge). Each file is read at its turn, aligned in the batch class as Propose's job aligns
-// it, and applied with Retime only when Verified; a file that changed, is
-// refused or does not verify is skipped, and the job's cause is the first
-// skip's. One whose media folder is away stays to be done, and the job then
-// ends Interrupted. Else it ends Succeeded when every file applied, Partial when some did,
-// else Failed; a stop takes effect between files and inside one. What the end
-// of the program leaves undone is Resume's.
+// ErrBatchTooLarge). Each file is read at its turn, aligned in the batch class
+// as Propose's job aligns it, and applied with Retime only when Verified; a file
+// that changed, is refused or does not verify is skipped, and the job's cause is
+// the first skip's. One whose media folder is away stays to be done, and the job
+// then ends Interrupted. Else it ends Succeeded when every file applied, Partial
+// when some did, else Failed; a stop takes effect between files and inside one.
+// What the end of the program leaves undone is Resume's.
 func (a *Aligner) Resync(ctx context.Context, req ResyncRequest) (status.Job, error) {
 	switch {
 	case len(req.Files) == 0:
@@ -43,58 +43,60 @@ func (a *Aligner) Resync(ctx context.Context, req ResyncRequest) (status.Job, er
 	if err := validMethod(req.Method); err != nil {
 		return status.Job{}, err
 	}
-	job, st, _, err := a.begin(ctx, status.Job{Kind: status.Sync, Owner: req.Owner, Total: len(req.Files)}, nil)
-	if err != nil {
-		return job, err
-	}
-	r := statedb.Resync{Job: job.ID, Owner: req.Owner, Audio: req.Method == timing.Audio, Files: make([]statedb.ResyncFile, len(req.Files))}
+	r := &statedb.Resync{Owner: req.Owner, Audio: req.Method == timing.Audio, Files: make([]statedb.ResyncFile, len(req.Files))}
 	for i, f := range req.Files {
 		r.Files[i] = statedb.ResyncFile{Name: f.File.Name(), Version: f.Version, Inst: f.File.Inst(), Place: i}
 	}
-	a.startResync(ctx, &job, st, &r, "")
+	return a.startResync(ctx, r)
+}
+
+// startResync starts r's files, which are stored with their job.
+func (a *Aligner) startResync(ctx context.Context, r *statedb.Resync) (status.Job, error) {
+	job, st, _, err := a.begin(ctx, status.Job{Kind: status.Sync, Owner: r.Owner, Scope: string(r.Replaces), Total: len(r.Files), Rest: r}, nil)
+	if err != nil {
+		return job, err
+	}
+	r.Job = job.ID
+	a.start(job, st, func(ctx context.Context, running func()) ending { return a.resync(ctx, r, running) })
 	return job, nil
 }
 
-// startResync notes r's files and starts them. A list that cannot be stored is
-// lost to Resume alone.
-func (a *Aligner) startResync(ctx context.Context, job *status.Job, st stopper, r *statedb.Resync, replaced status.JobID) {
-	if err := a.store.KeepResync(context.WithoutCancel(ctx), r, replaced); err != nil {
-		a.log.Warn("the files of a sync are not stored, so a restart ends it", "job", job.ID, "error", errtext.Line(err), "error_type", errtext.Type(err))
-	}
-	a.start(*job, st, func(ctx context.Context, running func()) ending { return a.resync(ctx, r, running) })
-}
-
-// Resume goes on, under a job of its own each, with what the end of the program
-// or a media folder that was away left undone. Call it once the media folders
-// are known, and never twice at a time. One that cannot begin waits for the next
-// call. A sync that ended in any other way is not gone on with, whatever is
-// still noted of it.
+// Resume goes on with what the end of the program or a media folder that was
+// away left undone, under a new job each, whose scope is the one it goes on
+// with. Call it once the media folders are known, and again when one comes back
+// or a sync ends, never twice at a time: one that cannot begin waits for the
+// next call, and its error is answered. A sync that ended in any other way is
+// not gone on with, whatever is still noted of it.
 func (a *Aligner) Resume(ctx context.Context) error {
 	left, err := a.store.Resyncs(ctx)
 	if err != nil {
 		return errtext.Errorf("could not read the syncs under way: %w", err)
 	}
+	var failed []error
 	for i := range left {
-		r := &left[i]
-		was, _, err := a.status.Get(ctx, r.Job)
-		switch {
-		case err != nil:
-			return err
-		case was.State != status.Done && was.ID != "":
-			continue
-		case was.Outcome != status.Interrupted:
-			a.noted(r.Job, a.store.ForgetResync(ctx, r.Job))
-			continue
+		if err := a.resume(ctx, &left[i]); err != nil {
+			failed = append(failed, errtext.Errorf("could not go on with the sync job %s: %w", errtext.Own(string(left[i].Job)), err))
 		}
-		job, st, _, err := a.begin(ctx, status.Job{Kind: status.Sync, Owner: r.Owner, Total: len(r.Files)}, nil)
-		if err != nil {
-			return errtext.Errorf("could not go on with the sync job %s: %w", errtext.Own(string(r.Job)), err)
-		}
-		a.log.Info("a sync goes on after a restart", "job", job.ID, "was", was.ID, "files", len(r.Files))
-		r.Job = job.ID
-		a.startResync(ctx, &job, st, r, was.ID)
 	}
-	return nil
+	return errors.Join(failed...)
+}
+
+func (a *Aligner) resume(ctx context.Context, r *statedb.Resync) error {
+	was, found, err := a.status.Get(ctx, r.Job)
+	switch {
+	case err != nil:
+		return err
+	case found && was.State != status.Done:
+		return nil
+	case found && was.Outcome != status.Interrupted: // the record of one long ago is gone
+		return a.store.ForgetResync(ctx, r.Job)
+	}
+	r.Replaces = r.Job
+	job, err := a.startResync(ctx, r)
+	if err == nil {
+		a.log.Info("a sync goes on", "job", job.ID, "was", r.Replaces, "files", len(r.Files))
+	}
+	return err
 }
 
 func (a *Aligner) resync(ctx context.Context, r *statedb.Resync, running func()) ending {
@@ -103,32 +105,42 @@ func (a *Aligner) resync(ctx context.Context, r *statedb.Resync, running func())
 		method = timing.Audio
 	}
 	kept := context.WithoutCancel(ctx)
-	applied, away, cause := 0, false, ""
+	applied, done, cause := 0, 0, ""
 	for i := range r.Files {
 		f := &r.Files[i]
 		skipped := a.resyncFile(ctx, f, method, running)
-		if ctx.Err() != nil {
-			if errors.Is(context.Cause(ctx), errStopped) {
-				a.noted(r.Job, a.store.ForgetResync(kept, r.Job))
-			}
-			return ending{}
+		if ctx.Err() != nil && skipped != "" {
+			break
 		}
-		if skipped == causeRootAway {
-			away = true
-		} else {
-			a.noted(r.Job, a.store.Resynced(kept, r.Job, f.Place))
+		if skipped != "" && a.writer.Away(ctx, f.Inst) {
+			cause = causeRootAway
+			continue
 		}
+		a.noted(r.Job, a.store.Resynced(kept, r.Job, f.Place))
+		done++
+		a.progress(r.Job, done)
 		if skipped == "" {
 			applied++
 		} else if cause == "" {
 			cause = skipped
 		}
-		a.progress(r.Job, i+1)
 	}
+	if ctx.Err() != nil && done < len(r.Files) {
+		if errors.Is(context.Cause(ctx), errStopped) {
+			a.noted(r.Job, a.store.ForgetResync(kept, r.Job))
+		}
+		return ending{}
+	}
+	return resynced(len(r.Files), done, applied, cause)
+}
+
+// resynced is how a sync of files ends that got through done of them, all but
+// those whose folder is away, and applied some.
+func resynced(files, done, applied int, cause string) ending {
 	switch {
-	case away:
+	case done < files:
 		return ending{outcome: status.Interrupted, cause: causeRootAway}
-	case applied == len(r.Files):
+	case applied == files:
 		return ending{outcome: status.Succeeded}
 	case applied == 0:
 		return ending{outcome: status.Failed, cause: cause}

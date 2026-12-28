@@ -7,6 +7,6 @@ import "github.com/cplieger/go/httpwire"
 // answers it as its own *httpwire.Error.
 var Owner = &httpwire.Owner{
 	Name:      "scan",
-	Sentinels: map[string]error{"ErrScanCapacity": ErrScanCapacity},
-	Codes:     []httpwire.OwnerCode{{Err: ErrScanCapacity, Code: "scan_capacity"}},
+	Sentinels: map[string]error{"ErrScanCapacity": ErrScanCapacity, "ErrReloading": ErrReloading},
+	Codes:     []httpwire.OwnerCode{{Err: ErrScanCapacity, Code: "scan_capacity"}, {Err: ErrReloading, Code: "source_reloading"}},
 }

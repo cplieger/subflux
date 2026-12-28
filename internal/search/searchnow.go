@@ -46,7 +46,8 @@ func (e *Engine) SearchNow(ctx context.Context, owner int64, inst statedb.Instan
 	if err != nil {
 		return j, err
 	}
-	if err := e.await(ctx, inst, w, j.ID); err != nil {
+	// The job is answered now, so a client that has gone does not end it.
+	if err := e.await(context.WithoutCancel(ctx), inst, w, j.ID); err != nil {
 		return status.Job{}, err
 	}
 	return j, nil

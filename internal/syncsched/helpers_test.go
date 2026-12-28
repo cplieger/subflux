@@ -24,7 +24,6 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -76,7 +75,7 @@ func newRig(t *testing.T, opts ...rigOption) *rig {
 	t.Helper()
 	r := &rig{calls: ffmpegtest.Calls(t), root: t.TempDir()}
 	r.video = filepath.Join(r.root, "Show", "Show S01E01.mkv")
-	setup := rigSetup{roots: func(root string) []string { return []string{root} }, persister: statustest.NewMemPersister()}
+	setup := rigSetup{roots: func(root string) []string { return []string{root} }}
 	for _, o := range opts {
 		o(&setup)
 	}
@@ -93,6 +92,9 @@ func newRig(t *testing.T, opts ...rigOption) *rig {
 	}
 	r.store = openStore(t)
 	r.inst = observe(t, r.store, r.video)
+	if setup.persister == nil {
+		setup.persister = r.store
+	}
 	st, err := status.New(t.Context(), setup.persister)
 	if err != nil {
 		t.Fatal(err)
@@ -282,8 +284,6 @@ func stamp(ms int64) string {
 // owner is the user every test job runs for.
 const owner int64 = 7
 
-// subtitle writes payload beside the rig's video as name: an unmanaged
-// file, with the expectation List would give it.
 // again is a second aligner in place of the one whose Run has ended, as the
 // next start of the program makes it.
 func (r *rig) again(t *testing.T) {
@@ -319,6 +319,8 @@ func seen(files ...target) []syncsched.Target {
 	return out
 }
 
+// subtitle writes payload beside the rig's video as name: an unmanaged
+// file, with the expectation List would give it.
 func (r *rig) subtitle(t *testing.T, name string, payload []byte) target {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(filepath.Dir(r.video), name), payload, 0o600); err != nil {

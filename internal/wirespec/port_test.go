@@ -272,7 +272,7 @@ var ownerCodes = []struct {
 		search.ErrVariantUnserved: "variant_unserved", search.ErrCandidateUnknown: "candidate_unknown", search.ErrSearchCapacity: "search_capacity",
 		search.ErrInstanceUnknown: "instance_unknown", search.ErrTargetUnconfigured: "target_unconfigured", search.ErrOrderUnavailable: "order_unavailable",
 	}},
-	{scan.Owner, map[error]errcode.Code{scan.ErrScanCapacity: "scan_capacity"}},
+	{scan.Owner, map[error]errcode.Code{scan.ErrScanCapacity: "scan_capacity", scan.ErrReloading: "source_reloading"}},
 	{syncsched.Owner, map[error]errcode.Code{
 		syncsched.ErrSyncCapacity: "sync_capacity", syncsched.ErrPreviewCapacity: "preview_capacity", syncsched.ErrPreviewRange: "preview_range",
 	}},

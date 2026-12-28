@@ -82,10 +82,14 @@ type Job struct {
 	// principal, SystemOwner only for scheduled work (OwnerOf).
 	Owner       int64
 	Done, Total int
-	Rev         uint64
-	Kind        Kind
-	State       State
-	Outcome     Outcome
+	// Rest is what the persister stores beside a new record in the same save:
+	// statedb.Resync or nothing. It is not part of the record and never read
+	// back.
+	Rest    any
+	Rev     uint64
+	Kind    Kind
+	State   State
+	Outcome Outcome
 	// Cancellable is derived by Update: a stop handle and State != Done.
 	Cancellable bool
 }
@@ -132,6 +136,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	job.Rest = nil
 	s.live[job.ID] = &liveJob{job: job, stop: stop, durable: true}
 	s.bump()
 	return job, nil
@@ -171,7 +176,7 @@ func (s *Store) Get(ctx context.Context, id JobID) (Job, bool, error) {
 }
 
 // Update applies fn to a copy of the live job and keeps what callers may not
-// change: ID, Kind, Scope, Owner, Key, Started, Rev and Cancellable, which is
+// change: ID, Kind, Scope, Owner, Started, Rev and Cancellable, which is
 // derived as a stop handle and State != Done. A transition to Done needs an
 // Outcome other than None (else Failed, with ERROR), sets Ended, drops the
 // stop handle and is final; it stores the terminal record before returning,

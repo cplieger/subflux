@@ -8,12 +8,13 @@ import (
 	"github.com/cplieger/subflux/internal/status"
 )
 
-// Resync is what a sync of many files has still to do.
+// Resync is what a sync of many files has still to do. It is stored with its
+// job, as status.Job.Rest, in place of what Replaces had, which it goes on with.
 type Resync struct {
-	Job   status.JobID
-	Files []ResyncFile
-	Owner int64
-	Audio bool // against the sound, else against another subtitle
+	Job, Replaces status.JobID
+	Files         []ResyncFile
+	Owner         int64
+	Audio         bool // against the sound, else against another subtitle
 }
 
 // ResyncFile is one file at its Place in the job, in the version its caller saw.
@@ -24,22 +25,18 @@ type ResyncFile struct {
 	Place   int
 }
 
-// KeepResync notes what r has to do, in place of what replaced had, which it
-// goes on with; "" for none.
-func (s *Store) KeepResync(ctx context.Context, r *Resync, replaced status.JobID) error {
-	return s.save(ctx, "note the files of a sync", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := exec(ctx, tx, "delete from resync_files where job = ?", string(replaced)); err != nil {
+func keepResync(ctx context.Context, tx *sqlitestore.Tx, job status.JobID, r *Resync) error {
+	if err := exec(ctx, tx, "delete from resync_files where job = ?", string(r.Replaces)); err != nil {
+		return err
+	}
+	for i := range r.Files {
+		f := &r.Files[i]
+		if err := exec(ctx, tx, "insert into resync_files (job, place, owner, audio, video, name, version) values (?, ?, ?, ?, ?, ?, ?)",
+			string(job), f.Place, r.Owner, r.Audio, f.Inst, f.Name, f.Version); err != nil {
 			return err
 		}
-		for i := range r.Files {
-			f := &r.Files[i]
-			if err := exec(ctx, tx, "insert into resync_files (job, place, owner, audio, video, name, version) values (?, ?, ?, ?, ?, ?, ?)",
-				string(r.Job), f.Place, r.Owner, r.Audio, f.Inst, f.Name, f.Version); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // Resynced notes that job has nothing more to do at place.

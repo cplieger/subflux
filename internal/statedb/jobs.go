@@ -69,6 +69,11 @@ func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimit
 			string(j.ID), j.Owner, j.State == status.Done, endedAt(&j), j.Rev, string(text)); e != nil {
 			return e
 		}
+		if r, ok := j.Rest.(*Resync); ok {
+			if e := keepResync(ctx, tx, j.ID, r); e != nil {
+				return e
+			}
+		}
 		return s.answer(ctx, tx, &j)
 	})
 }
