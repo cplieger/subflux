@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -33,8 +33,8 @@ const owner = int64(7)
 func (r *rig) credentialed(id provider.ProviderID, secret string, tags ...string) *scripted {
 	s := r.provider(id, tags...)
 	e := &r.entries[len(r.entries)-1]
-	e.Schema = formschema.Schema{Fields: []formschema.Field{{Key: "api_key", Kind: formschema.Secret, Required: true}}}
-	r.cfgs[len(r.cfgs)-1] = providertest.Config(r.t, *e, "api_key: "+secret)
+	e.Login = provider.KeyLogin
+	r.cfgs[len(r.cfgs)-1] = providertest.Config(*e, provider.Account{APIKey: masked.NewSecret(secret)})
 	return s
 }
 
@@ -62,7 +62,7 @@ func answerOf(t *testing.T, got search.Results, id provider.ProviderID) search.P
 }
 
 func TestCandidatesReportsProviderAnswers(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		paused := r.provider("paused", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: time.Hour})
 		r.credentialed("disabled", "old-key", "en")
 		r.credentialed("failing", "s3cret", "en").answer(&provider.Failure{Kind: provider.Transient, Status: 503, Msg: errtext.Say("upstream said s3cret is busy")})
@@ -137,7 +137,7 @@ func TestCandidatesReportsProviderAnswers(t *testing.T) {
 }
 
 func TestCandidatesBudgetCoversSlotWait(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		queued := r.provider("queued", "en").answer(nil, cand(1, "en"))
 		inst := r.seed(show, nil, ep1)[0]
 		e := r.engine()
@@ -197,7 +197,7 @@ func TestAnswerTextClosed(t *testing.T) {
 }
 
 func TestCandidatesRefusals(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en"))
 		inst := r.seed(show, nil, ep1)[0]
 		e := r.engine()
@@ -214,7 +214,7 @@ func TestCandidatesRefusals(t *testing.T) {
 }
 
 func TestCandidatesChecks(t *testing.T) {
-	inRig(t, "default: [{tag: en, variants: [standard, hi]}]", func(t *testing.T, r *rig) {
+	inRig(t, "en:standard,hi", func(t *testing.T, r *rig) {
 		other := func(c *provider.Candidate) { c.Release = "Show.S01E05.1080p.WEB-DL.x264-GRP" }
 		forced := func(c *provider.Candidate) { c.Flags = language.Flags{Forced: true} }
 		hi := func(c *provider.Candidate) { c.Flags = language.Flags{HI: true} }
@@ -250,7 +250,7 @@ func TestCandidatesChecks(t *testing.T) {
 }
 
 func TestCandidatesAtMostMax(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		var cands []provider.Candidate
 		for i := range search.MaxCandidates + 10 {
 			cands = append(cands, cand(1, "en", withRef("r"+two(i%100)+string(rune('a'+i/100)))))
@@ -265,7 +265,7 @@ func TestCandidatesAtMostMax(t *testing.T) {
 
 func TestCandidateBounds(t *testing.T) {
 	t.Run("handles", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			covers := make([]media.Numbering, provider.MaxCovers)
 			for i := range covers {
 				covers[i] = media.Numbering{Scheme: media.TVDB, Season: 1, Episode: i + 1}
@@ -333,7 +333,7 @@ func TestCandidateBounds(t *testing.T) {
 }
 
 func TestCandidatesCapacity(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en"))
 		inst := r.seed(show, nil, ep1)[0]
 		e := r.engine()
@@ -423,7 +423,7 @@ func TestTitleFoldsDiacritics(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, c.cands...)
 				inst := r.seed(c.root, nil, c.item)[0]
 				var listed []string

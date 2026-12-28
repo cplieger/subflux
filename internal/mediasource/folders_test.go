@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -615,7 +616,7 @@ func TestFoldersHoldingSecretKeepLast(t *testing.T) {
 			defer mu.Unlock()
 			return answer(ctx)
 		}}
-		set, rec := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", key)})
+		set, rec := oneSet(t, s, mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret(key)})
 		if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 			t.Fatalf("MediaRoots = %q, want [/tv]", got)
 		}

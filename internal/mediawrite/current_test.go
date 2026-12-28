@@ -80,7 +80,7 @@ func TestCurrentRigidFromFacts(t *testing.T) {
 
 func TestCurrentFlags(t *testing.T) {
 	t.Parallel()
-	l := newLibrary(t, "default:\n  - tag: en\n    variants: [standard, hi, forced]\n", mediawrite.Deps{}, nil)
+	l := newLibrary(t, "en:standard,hi,forced", mediawrite.Deps{}, nil)
 	d := delivery(t, l.inst, "hello")
 	d.Flags, d.Variant = language.Flags{HI: true}, language.HI
 	rec, err := l.w.Deliver(t.Context(), d)

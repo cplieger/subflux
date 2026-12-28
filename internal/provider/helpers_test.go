@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/buildinfo"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
 	"github.com/cplieger/subflux/internal/provider/providertest"
@@ -45,16 +44,16 @@ func ownAgent(ua string) bool {
 	return ua == "subflux/"+buildinfo.Version()+" (+https://github.com/cplieger/subflux)"
 }
 
-// entry is a provider whose adapter is s, reaching hosts, with fields.
-func entry(s *scripted, hosts []string, fields ...formschema.Field) provider.Entry {
+// entry is a provider whose adapter is s, reaching hosts, a login needed when one is named.
+func entry(s *scripted, hosts []string, login ...provider.Login) provider.Entry {
 	return provider.Entry{
 		ID:      "scripted",
 		Summary: "A provider the test scripts.",
 		Hosts:   hosts,
-		Schema:  formschema.Schema{Fields: fields},
-		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
+		Login:   append(login, provider.NoLogin)[0],
+		New: func(c provider.Client, _ provider.Account) provider.Adapter {
 			s.c = c
-			return s, nil
+			return s
 		},
 	}
 }
@@ -63,7 +62,7 @@ func entry(s *scripted, hosts []string, fields ...formschema.Field) provider.Ent
 func clientFor(t *testing.T, hosts ...string) provider.Client {
 	t.Helper()
 	s := &scripted{}
-	providertest.Build(t, entry(s, hosts), "")
+	providertest.Build(t, entry(s, hosts), provider.Account{})
 	return s.c
 }
 

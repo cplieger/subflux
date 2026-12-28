@@ -294,7 +294,7 @@ func newRig(t testing.TB, d *mapread.Document, api http.Handler) *rig {
 	t.Helper()
 	gh := newGitHub(t, d)
 	ctx := providertest.Serve(t, t.Context(), both(gh, api), hosts...)
-	return &rig{ctx: ctx, a: providertest.Build(t, tsukihime.NewEntry(animemap.New()), ""), gh: gh}
+	return &rig{ctx: ctx, a: providertest.Build(t, tsukihime.NewEntry(animemap.New()), provider.Account{}), gh: gh}
 }
 
 // both serves TsukiHime's hosts through api and every other through gh.

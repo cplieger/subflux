@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
-	"go.yaml.in/yaml/v4"
 )
 
 // fakeJoin is a catalogue of scheme of, TVDB when None, recording each
@@ -64,7 +64,7 @@ func fakeSet(t *testing.T, f *sourcetest.Fake, j *fakeJoin, ids ...media.SourceI
 	}
 	cfgs := make([]mediasource.Config, len(ids))
 	for i, id := range ids {
-		cfgs[i] = mediasource.Config{ID: id, Type: "fake", Index: i}
+		cfgs[i] = mediasource.Config{ID: id, Type: "fake"}
 	}
 	var cats []mediasource.OrderCatalogue
 	if j != nil {
@@ -380,15 +380,9 @@ func evidence(t *testing.T, tvdb uint64, fetched time.Time) mediasource.RootEvid
 func library(t *testing.T, src media.SourceID) *statedb.Store {
 	t.Helper()
 	s := statedbtest.Open(t)
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	if err := s.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{src}, Languages: p}); err != nil {
+	p := languagetest.Policy(t, "en")
+	statedbtest.AddSources(t, s, src)
+	if err := s.Activate(t.Context(), statedb.Activation{Languages: p}); err != nil {
 		t.Fatal(err)
 	}
 	return s

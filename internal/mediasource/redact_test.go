@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -16,7 +17,7 @@ import (
 // withKey is a Set over s whose entry's credential is echoedKey.
 func withKey(t *testing.T, s *script) *mediasource.Set {
 	t.Helper()
-	set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+echoedKey+"'")})
+	set, _ := oneSet(t, s, mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret(echoedKey)})
 	return set
 }
 
@@ -100,7 +101,7 @@ func TestErrorRedactsCleanedEcho(t *testing.T) {
 	const key = "ab cd"
 	set, _ := oneSet(t, &script{caps: allCaps, root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
 		return mediasource.Root{}, nil, false, &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.New("echo ab\rcd end")}
-	}}, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+key+"'")})
+	}}, mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret(key)})
 	_, _, _, err := set.Root(t.Context(), "src", series("1"))
 	if line := errtext.Line(err); strings.Contains(line, key) || !strings.Contains(line, "[redacted]") {
 		t.Errorf("Root = %q, want the cleaned echo of the credential redacted", line)

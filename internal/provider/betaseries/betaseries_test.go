@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -22,8 +23,10 @@ const (
 	siteHost = "www.betaseries.com"
 	subHost  = "subtitles.betaseries.com"
 	key      = "beta-key-0123456789"
-	values   = "token: " + key
 )
+
+// values is an account the site takes.
+var values = provider.Account{APIKey: masked.NewSecret(key)}
 
 func tag(t *testing.T, s string) language.Tag {
 	t.Helper()

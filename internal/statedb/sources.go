@@ -1,7 +1,6 @@
 package statedb
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -18,29 +17,14 @@ import (
 // Activation is what the user's settings mean for the store.
 type Activation struct {
 	Languages     language.Policy
-	Sources       []media.SourceID
 	IgnoredCodecs []string
 }
 
-// Activate puts all of a in force or none of it: a source that is no longer there
-// goes with its titles, and what people made stays. Under other rules every title
-// is counted anew before it returns.
+// Activate puts a in force. Under other rules every title is counted anew before
+// it returns.
 func (s *Store) Activate(ctx context.Context, a Activation) error {
-	seen := map[media.SourceID]bool{}
-	for _, src := range a.Sources {
-		if src == "" || seen[src] {
-			return errtext.New("an activation names a source twice or with no name")
-		}
-		seen[src] = true
-	}
 	next := s.newRules(a.Languages, a.IgnoredCodecs)
-	err := s.save(ctx, "put the settings in force", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := next.put(ctx, tx); err != nil {
-			return err
-		}
-		return putSources(ctx, tx, a.Sources)
-	})
-	if err != nil {
+	if err := s.save(ctx, "put the settings in force", next.put); err != nil {
 		return err
 	}
 	s.rules.Store(next)
@@ -50,28 +34,8 @@ func (s *Store) Activate(ctx context.Context, a Activation) error {
 	return nil
 }
 
-func putSources(ctx context.Context, tx *sqlitestore.Tx, sources []media.SourceID) error {
-	for _, src := range sources {
-		if err := exec(ctx, tx, "insert into sources (id, entry, connection) values (?, x'', x'') on conflict do nothing", string(src)); err != nil {
-			return err
-		}
-	}
-	stored, err := sqlitestore.All(ctx, tx, scanText, "select id from sources")
-	if err != nil {
-		return err
-	}
-	for _, src := range stored {
-		if slices.Contains(sources, media.SourceID(src)) {
-			continue
-		}
-		if e := dropSource(ctx, tx, src); e != nil {
-			return e
-		}
-	}
-	return nil
-}
-
-// dropSource deletes src with its titles. All is counted anew after it.
+// dropSource deletes src with its titles. The titles other sources have too are
+// counted anew by the next Recount.
 func dropSource(ctx context.Context, tx *sqlitestore.Tx, src string) error {
 	titles, err := sqlitestore.All(ctx, tx, scanInt, "select id from titles where source = ?", src)
 	if err != nil {
@@ -82,46 +46,36 @@ func dropSource(ctx context.Context, tx *sqlitestore.Tx, src string) error {
 			return err
 		}
 	}
-	if err := exec(ctx, tx, "update rules set counted = 0"); err != nil {
-		return err
+	for _, q := range []string{"delete from missing where name not in (select name from titles where name is not null)", "update rules set counted = 0"} {
+		if err := exec(ctx, tx, q); err != nil {
+			return err
+		}
 	}
 	return exec(ctx, tx, "delete from sources where id = ?", src)
 }
 
-// ScopeChange is what an edit of a source's settings means for what is known of
-// it.
-type ScopeChange uint8
+// ErrSourceInactive says that the source is gone, or was changed since the read
+// began.
+var ErrSourceInactive = errtext.New("the media source was changed or removed")
 
-const (
-	// ScopeKept says that nothing changed, or this is the source's first time.
-	ScopeKept ScopeChange = iota
-	// ScopeBumped says that it may list other titles, or the same at other paths, so the
-	// next read is a whole one.
-	ScopeBumped
-	// ScopePending says that only the connection changed, and the next answer says whether
-	// it is the same install.
-	ScopePending
-)
-
-// ErrSourceInactive says that the source is not in the activation.
-var ErrSourceInactive = errtext.New("the media source is not in the activation")
-
-type sourceState struct {
-	entry, connection []byte
-	proof             string
-	cursor, pending   bool
-}
-
-func readSource(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID) (sourceState, error) {
-	st, found, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (sourceState, error) {
-		var st sourceState
-		err := rs.Scan(&st.entry, &st.connection, &st.proof, &st.cursor, &st.pending)
-		return st, err
-	}, "select entry, connection, coalesce(proof, ''), cursor is not null, pending from sources where id = ?", string(src))
-	if err == nil && !found {
+// current refuses to go on for a source that no longer has number; 0 asks for
+// none.
+func current(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID, number int64) error {
+	ok, err := exists(ctx, tx, "select 1 from sources where id = ?1 and ?2 in (0, number)", string(src), number)
+	if err == nil && !ok {
 		err = errtext.Errorf("%w: %s", ErrSourceInactive, errtext.Own(string(src)))
 	}
-	return st, err
+	return err
+}
+
+// saveOf is save for what src brings, while it has number.
+func (s *Store) saveOf(ctx context.Context, src media.SourceID, number int64, what string, do func(context.Context, *sqlitestore.Tx) error) error {
+	return s.save(ctx, what, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if err := current(ctx, tx, src, number); err != nil {
+			return err
+		}
+		return do(ctx, tx)
+	})
 }
 
 // replaced says that src is instance now, "" for one that does not tell, and may
@@ -134,45 +88,16 @@ func replaced(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID, insta
 	return exec(ctx, tx, "update titles set other_install = 1 where source = ?", string(src))
 }
 
-// ReconcileScope compares fp, src's settings now, with those of last time, and
-// stores fp. It runs before anything reads src under them, also at the start, so
-// an edit made while subflux was stopped is seen.
-func (s *Store) ReconcileScope(ctx context.Context, src media.SourceID, fp mediasource.Fingerprints) (change ScopeChange, err error) {
-	err = s.save(ctx, "compare a source's settings", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		st, e := readSource(ctx, tx, src)
-		if e != nil {
-			return e
-		}
-		known := len(st.entry) > 0
-		elsewhere := known && !bytes.Equal(st.connection, fp.Connection[:])
-		pending := st.pending || elsewhere
-		switch {
-		case elsewhere && st.proof == "":
-			change, pending = ScopeBumped, false
-			e = replaced(ctx, tx, src, "")
-		case known && !bytes.Equal(st.entry, fp.Entry[:]):
-			change = ScopeBumped
-			e = dropCursor(ctx, tx, src)
-		case pending:
-			change = ScopePending
-		}
-		if e != nil {
-			return e
-		}
-		return exec(ctx, tx, "update sources set entry = ?, connection = ?, pending = ? where id = ?", fp.Entry[:], fp.Connection[:], pending, string(src))
-	})
-	return change, err
-}
-
 // ConfirmScope judges by instance, the id the source's install tells, whether it
 // is still the one its titles were read from, and answers whether it is another.
-func (s *Store) ConfirmScope(ctx context.Context, src media.SourceID, instance string) (bumped bool, err error) {
-	err = s.save(ctx, "see which install a source is", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		st, e := readSource(ctx, tx, src)
+func (s *Store) ConfirmScope(ctx context.Context, src media.SourceID, number int64, instance string) (bumped bool, err error) {
+	err = s.saveOf(ctx, src, number, "see which install a source is", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		var e error
+		bumped, e = exists(ctx, tx, "select 1 from sources where id = ?1 and (cursor is not null or proof is not null) and coalesce(proof, '') <> ?2", string(src), instance)
 		if e != nil {
 			return e
 		}
-		if bumped = (st.cursor || st.proof != "") && st.proof != instance; bumped {
+		if bumped {
 			return replaced(ctx, tx, src, instance)
 		}
 		return exec(ctx, tx, "update sources set pending = 0, proof = nullif(?1, '') where id = ?2 and (pending = 1 or proof is not nullif(?1, ''))", instance, string(src))

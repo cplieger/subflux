@@ -23,7 +23,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
-	"go.yaml.in/yaml/v4"
 )
 
 const testKey = "test-key"
@@ -206,7 +205,7 @@ func setOver(t testing.TB, a *adapter, roots ...string) *mediaserver.Set {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kind := mediaserver.AdapterKind{Type: "jellyfin", Schema: schema, New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
+	kind := mediaserver.AdapterKind{Type: "jellyfin", New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
 	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(roots), nil }
 	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{{ID: serverID, Type: "jellyfin"}}, mediasource.Deps{}, st, read, servertest.Tree(append(slices.Clone(roots), "/media/movies/Kids/Film (2020)")...), nil)
 	if err != nil {
@@ -218,16 +217,7 @@ func setOver(t testing.TB, a *adapter, roots ...string) *mediaserver.Set {
 }
 
 func jellyfinConfig(id, url, key string) mediaserver.Config {
-	vals, errs := schema.Decode(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-		{Kind: yaml.ScalarNode, Value: "url"},
-		{Kind: yaml.ScalarNode, Value: url},
-		{Kind: yaml.ScalarNode, Value: "api_key"},
-		{Kind: yaml.ScalarNode, Value: key},
-	}})
-	if len(errs) > 0 {
-		panic(fmt.Sprint(errs))
-	}
-	return mediaserver.Config{ID: id, Type: "jellyfin", Values: vals}
+	return mediaserver.Config{ID: id, Type: "jellyfin", URL: url, APIKey: masked.NewSecret(key)}
 }
 
 const (

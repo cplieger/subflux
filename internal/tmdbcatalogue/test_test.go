@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/ssrf/v2"
 )
 
@@ -93,15 +94,11 @@ func TestTokenTest(t *testing.T) {
 		saved := transportOptions
 		t.Cleanup(func() { transportOptions = saved })
 		transportOptions = []ssrf.TransportOption{ssrf.WithResolver(countingResolver{n: &lookups, addr: netip.MustParseAddr("127.0.0.1")})}
-		ok, msg, err := Test(t.Context(), nil, nil, Config{}, nil)
+		ok, msg, err := Test(t.Context(), nil, nil, masked.Secret{}, nil)
 		if !ok || msg != "no token to check" || err != nil || lookups.Load() != 0 {
 			t.Errorf("Test without a token = %v, %q, %v after %d lookups; want true, no token to check, nil, none", ok, msg, err, lookups.Load())
 		}
-		cfg, errs := ParseConfig(sectionNode(t, "tmdb_token: "+token+"\n"))
-		if len(errs) > 0 {
-			t.Fatal(errs)
-		}
-		ok, msg, err = Test(t.Context(), nil, nil, cfg, nil)
+		ok, msg, err = Test(t.Context(), nil, nil, masked.NewSecret(token), nil)
 		if ok || !strings.HasPrefix(msg, "could not reach TMDB: ") || strings.Contains(msg, token) || err != nil || lookups.Load() == 0 {
 			t.Errorf("Test of a private address = %v, %q, %v after %d lookups; want false, could not reach TMDB without the token, nil, a lookup", ok, msg, err, lookups.Load())
 		}

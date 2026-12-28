@@ -12,9 +12,9 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
@@ -46,7 +46,7 @@ func TestCandidateBounds(t *testing.T) {
 			return cands, nil
 		}}
 		logs := captureLog(t)
-		got, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		got, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(t.Context(), provider.Query{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +77,7 @@ func TestCandidateBounds(t *testing.T) {
 			return []provider.Candidate{{Ref: provider.NewRef("1"), Release: "Show.S01E01.720p"}}, nil
 		}}
 		logs := captureLog(t)
-		got, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		got, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(t.Context(), provider.Query{})
 		if err != nil || len(got) != 1 || got[0].Release != "Show.S01E01.720p" {
 			t.Fatalf("got %+v, %v", got, err)
 		}
@@ -86,8 +86,6 @@ func TestCandidateBounds(t *testing.T) {
 		}
 	})
 }
-
-var keyField = formschema.Field{Key: "api_key", Label: "API key", Kind: formschema.Secret, Required: true}
 
 const key = "sekrit-KEY-0123456789"
 
@@ -146,7 +144,7 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 						return nil, tc.do(ctx, c)
 					},
 				}
-				a := providertest.Build(t, entry(s, []string{host}, keyField), "api_key: "+key)
+				a := providertest.Build(t, entry(s, []string{host}, provider.KeyLogin), provider.Account{APIKey: masked.NewSecret(key)})
 				_, serr := a.Search(ctx, provider.Query{})
 				_, ferr := a.Fetch(ctx, provider.NewRef("1"))
 				for _, err := range []error{serr, ferr} {
@@ -171,7 +169,7 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
 			return nil, errors.New("decode answer: unexpected EOF")
 		}}
-		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		_, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(t.Context(), provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Transient {
 			t.Errorf("%+v, want Transient", f)
 		}
@@ -180,7 +178,7 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
 			return nil, fmt.Errorf("fetch: %w", ssrf.NewError(ssrf.KindBadScheme, "URL scheme must be https", nil))
 		}}
-		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		_, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(t.Context(), provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Permanent {
 			t.Errorf("%+v, want Permanent", f)
 		}
@@ -189,7 +187,7 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
 			return nil, fmt.Errorf("fetch: %w", ssrf.NewError(ssrf.KindInvalidHost, "URL host is not a valid host", nil))
 		}}
-		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		_, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(t.Context(), provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Permanent {
 			t.Errorf("%+v, want Permanent", f)
 		}
@@ -198,7 +196,7 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
 			return nil, ssrf.NewError(ssrf.KindDNSFailed, "the DNS lookup failed", &net.DNSError{Err: "server misbehaving", IsTemporary: true})
 		}}
-		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(t.Context(), provider.Query{})
+		_, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(t.Context(), provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Transient {
 			t.Errorf("%+v, want Transient", f)
 		}
@@ -210,7 +208,7 @@ func TestFailureRedactedAtWrapper(t *testing.T) {
 			_, err := get(t, ctx, c, "https://"+host+"/")
 			return nil, err
 		}}
-		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(ctx, provider.Query{})
+		_, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(ctx, provider.Query{})
 		if !errors.Is(err, context.Canceled) || failure(t, err).Kind != provider.Transient {
 			t.Errorf("err %v, want a Transient failure that is context.Canceled", err)
 		}
@@ -222,7 +220,7 @@ func TestSkippedPassesThrough(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
 			return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id for %s", errtext.Own(key))}
 		}}
-		_, err := providertest.Build(t, entry(s, []string{host}, keyField), "api_key: "+key).Search(t.Context(), provider.Query{})
+		_, err := providertest.Build(t, entry(s, []string{host}, provider.KeyLogin), provider.Account{APIKey: masked.NewSecret(key)}).Search(t.Context(), provider.Query{})
 		sk, ok := errors.AsType[*provider.Skipped](err)
 		if !ok || strings.Contains(sk.Cause.String(), key) || !strings.HasPrefix(sk.Cause.String(), "no IMDb id for ") {
 			t.Errorf("err %v (%T), want a redacted *Skipped", err, err)
@@ -236,7 +234,7 @@ func TestSkippedPassesThrough(t *testing.T) {
 			}
 			return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 		}}
-		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(ctx, provider.Query{})
+		_, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(ctx, provider.Query{})
 		if f := failure(t, err); f.Kind != provider.Permanent {
 			t.Errorf("%+v, want Permanent", f)
 		}
@@ -249,7 +247,7 @@ func TestSkippedPassesThrough(t *testing.T) {
 			}
 			return nil, &provider.Skipped{Cause: errtext.Say("no IMDb id")}
 		}}
-		_, err := providertest.Build(t, entry(s, []string{host}), "").Search(ctx, provider.Query{})
+		_, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(ctx, provider.Query{})
 		if _, ok := errors.AsType[*provider.Skipped](err); !ok {
 			t.Errorf("err %v (%T), want the *Skipped: a detached request is not the call's", err, err)
 		}
@@ -288,8 +286,8 @@ func TestBuildCloses(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := entry(&scripted{}, []string{host})
-			e.New = func(provider.Client, formschema.Values) (provider.Adapter, error) { return c.inner, nil }
-			cl, ok := providertest.Build(t, e, "").(provider.Closer)
+			e.New = func(provider.Client, provider.Account) provider.Adapter { return c.inner }
+			cl, ok := providertest.Build(t, e, provider.Account{}).(provider.Closer)
 			if !ok {
 				t.Fatal("Build's adapter is no Closer")
 			}
@@ -305,43 +303,27 @@ func TestBuildCloses(t *testing.T) {
 
 func TestBuild(t *testing.T) {
 	s := &scripted{}
-	e := entry(s, []string{host}, keyField)
+	e := entry(s, []string{host}, provider.KeyLogin)
 	t.Run("refuses a config for another entry", func(t *testing.T) {
-		cfg := providertest.Config(t, e, "api_key: x")
+		cfg := providertest.Config(e, provider.Account{APIKey: masked.NewSecret("x")})
 		cfg.ID = "other"
 		if _, err := provider.Build(e, cfg, new(provider.Robots), nil); err == nil {
 			t.Error("built")
 		}
 	})
-	t.Run("refuses values the schema does not hold", func(t *testing.T) {
-		cfg := providertest.Config(t, e, "api_key: x")
-		delete(cfg.Values, "api_key")
-		if _, err := provider.Build(e, cfg, new(provider.Robots), nil); err == nil {
-			t.Error("built with a missing value")
-		}
-		bare := entry(s, []string{host})
-		if _, err := provider.Build(bare, providertest.Config(t, e, "api_key: x"), new(provider.Robots), nil); err == nil {
-			t.Error("built with an extra value")
-		}
-	})
-	t.Run("redacts New's error", func(t *testing.T) {
-		e := e
-		e.New = func(provider.Client, formschema.Values) (provider.Adapter, error) {
-			return nil, errors.New("key " + key + " is malformed")
-		}
-		_, err := provider.Build(e, providertest.Config(t, e, "api_key: "+key), new(provider.Robots), nil)
-		if err == nil || strings.Contains(err.Error(), key) {
-			t.Errorf("err %v", err)
+	t.Run("refuses an account that lacks the key", func(t *testing.T) {
+		if _, err := provider.Build(e, providertest.Config(e, provider.Account{Username: "me"}), new(provider.Robots), nil); err == nil {
+			t.Error("built")
 		}
 	})
 	t.Run("keeps Tester exactly when the adapter has it", func(t *testing.T) {
-		if _, ok := providertest.Build(t, e, "api_key: x").(provider.Tester); ok {
+		if _, ok := providertest.Build(t, e, provider.Account{APIKey: masked.NewSecret("x")}).(provider.Tester); ok {
 			t.Error("a scripted adapter without Test is a Tester")
 		}
 		ta := &testerAdapter{err: provider.Fail(provider.Auth, errtext.Say("refused %s", errtext.Own(key)))}
 		e := e
-		e.New = func(provider.Client, formschema.Values) (provider.Adapter, error) { return ta, nil }
-		tt, ok := providertest.Build(t, e, "api_key: "+key).(provider.Tester)
+		e.New = func(provider.Client, provider.Account) provider.Adapter { return ta }
+		tt, ok := providertest.Build(t, e, provider.Account{APIKey: masked.NewSecret(key)}).(provider.Tester)
 		if !ok {
 			t.Fatal("a Tester adapter lost Test")
 		}
@@ -365,7 +347,7 @@ func TestAdapterPanicIsTransient(t *testing.T) {
 		fetch: func(context.Context, provider.Client, provider.Ref) ([]byte, error) { boom(); return nil, nil },
 	}
 	logs := captureLog(t)
-	a := providertest.Build(t, entry(s, []string{host}), "")
+	a := providertest.Build(t, entry(s, []string{host}), provider.Account{})
 	_, serr := a.Search(t.Context(), provider.Query{})
 	_, ferr := a.Fetch(t.Context(), provider.NewRef("1"))
 	for name, err := range map[string]error{"search": serr, "fetch": ferr} {

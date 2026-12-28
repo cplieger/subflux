@@ -1,0 +1,260 @@
+package settings_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/sqlitestore"
+	sections "github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/provider/providers"
+	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/timing"
+)
+
+const storeDir = "/config/sqlite-live"
+
+type rig struct {
+	*settings.Sections
+	t  *testing.T
+	db *sqlitestore.DB
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	keys, err := sealed.OpenKeyFile(t.Context(), filepath.Join(t.TempDir(), "keys", "key"))
+	if err == nil {
+		err = keys.Create(t.Context())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = keys.Close() })
+	r := &rig{t: t}
+	if r.Sections, err = settings.New(keys.Sealer(), providers.New().Entries, storeDir); err != nil {
+		t.Fatal(err)
+	}
+	set, err := sqlitestore.Create(t.Context(), sqlitestore.Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test", Files: []sqlitestore.File{{Name: "test", Parts: []sqlitestore.Part{r.All.Part()}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = set.Close(context.WithoutCancel(t.Context())) })
+	if r.db, err = set.DB("test"); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func (r *rig) read() settings.Values {
+	r.t.Helper()
+	var v settings.Values
+	if err := r.db.Read(r.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		v, err = r.Read(ctx, tx)
+		return err
+	}); err != nil {
+		r.t.Fatal(err)
+	}
+	return v
+}
+
+// save saves v, a section's fields as JSON over what is stored, and answers what
+// was refused.
+func save[T any](r *rig, s *sections.Section[T], fields string, secrets map[string]sections.SecretChange) string {
+	r.t.Helper()
+	err := r.db.Save(r.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		stored, err := s.Get(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal([]byte(fields), &stored.Value); err != nil {
+			r.t.Fatal(err)
+		}
+		_, err = s.Set(ctx, tx, "me", sections.Input[T]{Tag: stored.Tag, Value: stored.Value, Secrets: secrets})
+		return err
+	})
+	refused, ok := errors.AsType[errcode.FieldErrors](err)
+	if err != nil && !ok {
+		r.t.Fatal(err)
+	}
+	out := make([]string, len(refused))
+	for i, f := range refused {
+		out[i] = f.Path + " " + string(f.Code)
+	}
+	slices.Sort(out)
+	return strings.Join(out, ", ")
+}
+
+func TestStartValues(t *testing.T) {
+	r := newRig(t)
+	v := r.read()
+	if len(v.Languages.Targets()) != 0 || v.Languages.CloseVarieties() {
+		t.Errorf("languages %v, want none", v.Languages.Targets())
+	}
+	if v.Schedule != (mediasource.Schedule{Change: 30 * time.Second, Whole: 24 * time.Hour}) {
+		t.Errorf("scan %+v", v.Schedule)
+	}
+	if v.Search.MinFit != rank.Other || v.Search.UpgradeWindowDays != 7 || v.Search.ScanDelayMs != 5000 || len(v.Search.TargetMinFit) != 0 {
+		t.Errorf("search %+v", v.Search)
+	}
+	if v.Timing != (timing.Config{Sync: true}) {
+		t.Errorf("timing %+v", v.Timing)
+	}
+	if v.PostProcessing != (timing.CleanOptions{StripTags: true, NormalizeUTF8: true, NormalizeLineEndings: true, CleanWhitespace: true, RemoveEmpty: true}) {
+		t.Errorf("post_processing %+v", v.PostProcessing)
+	}
+	if !slices.Equal(v.Embedded.IgnoreCodecs, []string{"pgs", "vobsub"}) {
+		t.Errorf("embedded_subtitles %+v", v.Embedded)
+	}
+	if v.Backup != (backup.Config{Enabled: true, Hour: 2, Keep: 7}) {
+		t.Errorf("backup %+v", v.Backup)
+	}
+	if v.Log.SlogLevel() != slog.LevelInfo || v.Log.Format != "json" || !v.TMDBToken.IsZero() {
+		t.Errorf("log %+v, token %v", v.Log, v.TMDBToken)
+	}
+	if len(v.Sites) != len(providers.New().Entries) {
+		t.Errorf("%d sites", len(v.Sites))
+	}
+	for _, s := range v.Sites {
+		if s.Enabled {
+			t.Errorf("%s is on from the start", s.ID)
+		}
+	}
+}
+
+// TestRefusals holds each section against its limits, by what is refused at which
+// field.
+func TestRefusals(t *testing.T) {
+	r := newRig(t)
+	many := func(n int, entry string) string {
+		return "[" + strings.TrimSuffix(strings.Repeat(entry+",", n), ",") + "]"
+	}
+	tags := strings.Fields("en de fr es it pt nl sv da nb nn fi pl cs sk hu ro bg el ru uk tr ar he fa hi bn ta te ja ko vi th")
+	wanted := func(tags []string) string {
+		out := make([]string, len(tags))
+		for i, tag := range tags {
+			out[i] = fmt.Sprintf(`{"tag":%q,"variants":["standard"],"hi_counts":true}`, tag)
+		}
+		return "[" + strings.Join(out, ",") + "]"
+	}
+	en := wanted([]string{"en"})
+	for name, c := range map[string]struct {
+		save func(string) string
+		at   map[string]string // what is saved, and what is refused of it
+	}{
+		"scan": {func(v string) string { return save(r, r.Scan, v, nil) }, map[string]string{
+			`{"change_interval_ms":10000,"whole_interval_ms":3600000}`:      "",
+			`{"change_interval_ms":3600000,"whole_interval_ms":2592000000}`: "",
+			`{"change_interval_ms":9999,"whole_interval_ms":3599999}`:       "change_interval_ms range, whole_interval_ms range",
+			`{"change_interval_ms":3600001,"whole_interval_ms":2592000001}`: "change_interval_ms range, whole_interval_ms range",
+		}},
+		"languages": {func(v string) string { return save(r, r.Languages, v, nil) }, map[string]string{
+			`{"default":[],"rules":[]}`: "",
+			`{"default":` + wanted(tags[:16]) + `,"rules":[{"audio":"ja","targets":` + wanted(tags[16:32]) + `},{"audio":"zh","targets":[]}]}`:                        "",
+			`{"default":` + wanted(tags[:16]) + `,"rules":[{"audio":"ja","targets":` + wanted(tags[16:32]) + `},{"audio":"zh","targets":` + wanted(tags[32:]) + `}]}`: "rules range",
+			`{"default":` + wanted(tags[:17]) + `}`:                                          "default range",
+			`{"default":` + wanted([]string{"en", "en"}) + `}`:                               "default[1].tag duplicate",
+			`{"default":` + wanted([]string{""}) + `}`:                                       "default[0].tag required",
+			`{"default":` + wanted([]string{"zh"}) + `}`:                                     "default[0].tag enum",
+			`{"default":[{"tag":"en","variants":[]}]}`:                                       "default[0].variants required",
+			`{"default":[{"tag":"en","variants":["hi","hi"]}]}`:                              "default[0].variants[1] duplicate",
+			`{"default":` + en + `,"rules":[{"audio":"","targets":[]}]}`:                     "rules[0].audio required",
+			`{"rules":[{"audio":"ja","targets":[]},{"audio":"ja","targets":[]}]}`:            "rules[1].audio duplicate",
+			`{"rules":[{"audio":"ja","targets":` + wanted([]string{"zh"}) + `}]}`:            "rules[0].targets[0].tag enum",
+			`{"default":` + en + `,"rules":` + many(65, `{"audio":"ja","targets":[]}`) + `}`: "rules range",
+		}},
+		"search": {func(v string) string { return save(r, r.Search, v, nil) }, map[string]string{
+			`{"min_fit":"exact","min_fit_by_target":{"pt-BR":"same_release"},"upgrade_window_days":365,"scan_delay_ms":600000}`: "",
+			`{"min_fit":"conflict"}`: "min_fit enum",
+			`{"min_fit":"other","min_fit_by_target":{"en":"conflict"},"upgrade_window_days":366,"scan_delay_ms":4999}`: "min_fit_by_target[en] enum, scan_delay_ms range, upgrade_window_days range",
+		}},
+		"embedded_subtitles": {func(v string) string { return save(r, r.Embedded, v, nil) }, map[string]string{
+			`{"ignore_codecs":[]}`:                   "",
+			`{"ignore_codecs":["srt","h264","srt"]}`: "ignore_codecs[1] enum, ignore_codecs[2] duplicate",
+		}},
+		"backup": {func(v string) string { return save(r, r.Backup, v, nil) }, map[string]string{
+			`{"enabled":false,"hour":23,"keep":365,"path":"/mnt/backups"}`: "",
+			`{"hour":24,"keep":0,"path":"backups"}`:                        "hour range, keep range, path malformed",
+			`{"hour":0,"keep":1,"path":"` + storeDir + `/in"}`:             "path malformed",
+		}},
+		"log": {func(v string) string { return save(r, r.Log, v, nil) }, map[string]string{
+			`{"level":"debug","format":"text"}`: "",
+			`{"level":"loud","format":"xml"}`:   "format enum, level enum",
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for v, want := range c.at {
+				if got := c.save(v); got != want {
+					t.Errorf("%s\n refused %q, want %q", v, got, want)
+				}
+			}
+		})
+	}
+	for i := range r.Sites {
+		s := &r.Sites[i]
+		// What a site does not ask for is no setting of it.
+		want := "priority range, username malformed"
+		if s.Entry.ID == "hdbits" || s.Entry.ID == "opensubtitles" {
+			want = "priority range"
+		}
+		if got := save(r, s.Section, `{"priority":101,"username":"me"}`, nil); got != want {
+			t.Errorf("%s refused %q, want %q", s.Entry.ID, got, want)
+		}
+	}
+}
+
+// TestReadPutsInForce: what is saved is what is read.
+func TestReadPutsInForce(t *testing.T) {
+	r := newRig(t)
+	for _, refused := range []string{
+		save(r, r.Languages, `{"close_varieties":true,"default":[{"tag":"en","variants":["standard","hi"],"hi_counts":true}]}`, nil),
+		save(r, r.Search, `{"min_fit":"exact","min_fit_by_target":{"en":"same_source"}}`, nil),
+		save(r, r.Metadata, `{}`, map[string]sections.SecretChange{"tmdb_token": sections.Replace(masked.NewSecret("a token"))}),
+	} {
+		if refused != "" {
+			t.Fatal(refused)
+		}
+	}
+	v := r.read()
+	if v.Languages.Digest() != languagetest.Policy(t, languagetest.Close, "en:standard,hi").Digest() {
+		t.Errorf("languages %v", v.Languages.Targets())
+	}
+	en, _ := language.Parse("en")
+	if v.Search.MinFit != rank.Exact || v.Search.TargetMinFit[en] != rank.SameSource {
+		t.Errorf("search %+v", v.Search)
+	}
+	if v.TMDBToken.Reveal() != "a token" || !slices.ContainsFunc(v.Secrets(), func(s masked.Secret) bool { return s.Reveal() == "a token" }) {
+		t.Error("the token is not read, or not said to be a secret")
+	}
+	// A value this version no longer takes has to be looked at. Until then nothing
+	// is searched: a wrong minimum would let worse subtitles in.
+	r.exec(`update settings_sections set body = json_set(body, '$.scan_delay_ms', 1) where name = 'search'`)
+	if v = r.read(); len(v.Languages.Targets()) != 0 || v.Search.MinFit != search.NewSection().Default().MinFit {
+		t.Errorf("with a wrong search section: %v, %+v; want no language wanted", v.Languages.Targets(), v.Search)
+	}
+}
+
+func (r *rig) exec(q string) {
+	r.t.Helper()
+	if err := r.db.Save(r.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, q)
+		return err
+	}); err != nil {
+		r.t.Fatal(err)
+	}
+}

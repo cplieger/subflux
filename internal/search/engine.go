@@ -81,7 +81,7 @@ type Engine struct {
 	draining  bool
 }
 
-// bound is one enabled provider: its entry and config, its built adapter
+// bound is one provider a search asks: its entry and config, its built adapter
 // and its binding to the funnel.
 type bound struct {
 	adapter provider.Adapter
@@ -90,24 +90,18 @@ type bound struct {
 	config  provider.Config
 }
 
-// errRegistry is every New refusal: a fault in the provider registry or in
-// a configuration no parser returned, never a user's value.
+// errRegistry is every New refusal: a fault in the provider registry, never a
+// user's value.
 var errRegistry = errtext.New("the provider registry has a fault")
 
-// New checks every entry's Summary, Credit and declarations and repeats
-// ParseConfig's and provider.ParseConfigs' checks, then binds each enabled provider to
-// deps.Funnel, its Automatic calls spaced by cfg.ScanDelay (an Exception
-// entry's by at least 10 s), and registers
-// each enabled entry's Data with a report of the provider_data condition
-// of that provider, and drops the funnel's
-// robots.txt state of a provider cfgs no longer lists (provider.Robots.Retain).
-// A refusal binds, registers and drops nothing.
+// New checks every entry's Summary, Credit and declarations, then binds each
+// enabled provider that has the login it needs to deps.Funnel, its Automatic
+// calls spaced by cfg's scan delay (an Exception entry's by at least 10 s), and
+// registers its Data with a report of the provider_data condition of that
+// provider. A refusal binds and registers nothing.
 func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language.Policy, cfg Config, tc timing.Config) (*Engine, error) {
 	if err := checkDeps(&deps); err != nil {
 		return nil, err
-	}
-	if err := cfg.check(p); err != nil {
-		return nil, errtext.Errorf("%w: %w", errRegistry, err)
 	}
 	enabled, err := build(entries, cfgs, deps.Funnel)
 	if err != nil {
@@ -128,15 +122,10 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 	}
 	for i := range enabled {
 		b := &enabled[i]
-		b.binding = deps.Funnel.Bind(b.entry.ID, provider.Credential(&b.entry, &b.config), interval(&b.entry, cfg.ScanDelay))
+		b.binding = deps.Funnel.Bind(b.entry.ID, provider.Credential(&b.entry, &b.config.Account), interval(&b.entry, cfg.scanDelay()))
 		registerData(deps.Status, &b.entry)
 	}
 	e.providers = enabled
-	listed := make([]provider.ProviderID, len(cfgs))
-	for i := range cfgs {
-		listed[i] = cfgs[i].ID
-	}
-	deps.Funnel.Robots().Retain(listed)
 	return e, nil
 }
 
@@ -158,8 +147,8 @@ func checkDeps(d *Deps) error {
 	return nil
 }
 
-// build checks each entry and each config's provider, then builds every
-// enabled one over f's robots.txt state and proxy, by priority then id.
+// build checks each entry and each config's provider, then builds every one
+// to ask over f's robots.txt state and proxy, by priority then id.
 func build(entries []provider.Entry, cfgs []provider.Config, f *providercalls.Funnel) ([]bound, error) {
 	for i := range entries {
 		if err := checkEntry(&entries[i]); err != nil {
@@ -175,11 +164,9 @@ func build(entries []provider.Entry, cfgs []provider.Config, f *providercalls.Fu
 			return nil, errtext.Errorf("%w: no entry for provider %q", errRegistry, errtext.Own(string(c.ID)))
 		case seen[c.ID]:
 			return nil, errtext.Errorf("%w: provider %q configured twice", errRegistry, errtext.Own(string(c.ID)))
-		case c.Priority < 0 || c.Priority > provider.MaxPriority:
-			return nil, errtext.Errorf("%w: provider %q priority %d", errRegistry, errtext.Own(string(c.ID)), c.Priority)
 		}
 		seen[c.ID] = true
-		if !c.Enabled {
+		if !c.Enabled || !entries[j].Complete(&c.Account) {
 			continue
 		}
 		a, err := provider.Build(entries[j], c, f.Robots(), f.Proxy())

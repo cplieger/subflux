@@ -28,7 +28,7 @@ func Test(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg pr
 	if !has {
 		return true, "no credentials to check", nil
 	}
-	cleared, err := f.Probe(ctx, e.ID, provider.Credential(&e, &cfg), tester.Test)
+	cleared, err := f.Probe(ctx, e.ID, provider.Credential(&e, &cfg.Account), tester.Test)
 	var (
 		backoff *providercalls.BackoffError
 		fail    *provider.Failure

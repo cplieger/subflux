@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -30,7 +29,6 @@ const (
 	apiURL       = "https://" + apiHost
 	srtURL       = "https://" + siteHost + "/srt/"
 
-	keyToken  = "token"
 	keyHeader = "X-BetaSeries-Key"
 
 	// deadSource is the source whose links no longer answer.
@@ -50,12 +48,10 @@ var languages = language.MustProviderMap(provider.WirePairs("VO", "en", "VF", "f
 // NewEntry is BetaSeries' row of the provider table.
 func NewEntry() provider.Entry {
 	return provider.Entry{
-		ID:      ID,
-		Summary: "English and French TV subtitles from BetaSeries; needs an API key.",
-		Hosts:   []string{apiHost, siteHost, subtitleHost},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyToken, Label: "Token", Help: "From betaseries.com/en/account/api", Kind: formschema.Secret, Required: true},
-		}},
+		ID:        ID,
+		Summary:   "English and French TV subtitles from BetaSeries; needs an API key.",
+		Hosts:     []string{apiHost, siteHost, subtitleHost},
+		Login:     provider.KeyLogin,
 		Languages: languages,
 		Quirk:     quirk,
 		Schemes:   []media.Scheme{media.TVDB},
@@ -63,8 +59,8 @@ func NewEntry() provider.Entry {
 		// API terms 8.1, https://www.betaseries.com/conditions: an
 		// application names BetaSeries with the site's URL.
 		Credit: provider.Credit{Text: "Results from BetaSeries (betaseries.com)", URL: "https://www.betaseries.com"},
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, key: v.Secret(keyToken)}, nil
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
+			return &adapter{c: c, key: acc.APIKey.Reveal()}
 		},
 	}
 }

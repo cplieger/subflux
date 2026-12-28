@@ -28,10 +28,10 @@ import (
 // SignIn is how long a sign-in lasts and what a new password is held against.
 type SignIn struct {
 	CheckBreached bool `json:"check_breached_passwords"`
-	// IdleMinutes is how long a session lasts since its last use.
-	IdleMinutes int `json:"idle_minutes"`
-	// TrustedIdleHours is the same for a device its user called trusted.
-	TrustedIdleHours int `json:"trusted_idle_hours"`
+	// IdleMs is how long a session lasts since its last use.
+	IdleMs int64 `json:"idle_ms"`
+	// TrustedIdleMs is the same for a device its user called trusted.
+	TrustedIdleMs int64 `json:"trusted_idle_ms"`
 }
 
 // SingleSignOn is the login service people may come by.
@@ -77,9 +77,13 @@ const (
 )
 
 var (
-	idleRange    = errcode.Range{Min: new(int64(5)), Max: new(int64(24 * 60)), Of: errcode.RangeValue}
-	trustedRange = errcode.Range{Min: new(int64(1)), Max: new(int64(90 * 24)), Of: errcode.RangeValue}
+	idleRange    = between(5*time.Minute, 24*time.Hour)
+	trustedRange = between(time.Hour, 90*24*time.Hour)
 )
+
+func between(low, high time.Duration) errcode.Range {
+	return errcode.Range{Min: new(low.Milliseconds()), Max: new(high.Milliseconds()), Of: errcode.RangeValue}
+}
 
 // Settings are the sections of the accounts' file.
 type Settings struct {
@@ -93,9 +97,11 @@ type Settings struct {
 func NewSettings(s *sealed.Sealer) (*Settings, error) {
 	c := &Settings{
 		SignIn: &settings.Section[SignIn]{
-			Name:    "sign_in",
-			Default: func() SignIn { return SignIn{IdleMinutes: 30, TrustedIdleHours: 7 * 24} },
-			Check:   checkSignIn,
+			Name: "sign_in",
+			Default: func() SignIn {
+				return SignIn{IdleMs: (30 * time.Minute).Milliseconds(), TrustedIdleMs: (7 * 24 * time.Hour).Milliseconds()}
+			},
+			Check: checkSignIn,
 		},
 		SingleSignOn: &settings.Section[SingleSignOn]{
 			Name: "single_sign_on", Local: true, Check: checkSingleSignOn,
@@ -146,7 +152,7 @@ func (v *Values) Secrets() []masked.Secret {
 }
 
 func (v *Values) timeouts() access.SessionTimeouts {
-	return access.SessionTimeouts{Idle: time.Duration(v.SignIn.IdleMinutes) * time.Minute, TrustedIdle: time.Duration(v.SignIn.TrustedIdleHours) * time.Hour}
+	return access.SessionTimeouts{Idle: time.Duration(v.SignIn.IdleMs) * time.Millisecond, TrustedIdle: time.Duration(v.SignIn.TrustedIdleMs) * time.Millisecond}
 }
 
 // singleSignOn reports whether people can come by the login service.
@@ -158,12 +164,12 @@ func (v *Values) singleSignOn() bool {
 func (v *Values) redirect() string { return v.Reach.Address + callbackPath }
 
 func checkSignIn(f settings.Findings, v SignIn) {
-	inRange(f, "idle_minutes", v.IdleMinutes, idleRange)
-	inRange(f, "trusted_idle_hours", v.TrustedIdleHours, trustedRange)
+	inRange(f, "idle_ms", v.IdleMs, idleRange)
+	inRange(f, "trusted_idle_ms", v.TrustedIdleMs, trustedRange)
 }
 
-func inRange(f settings.Findings, path string, n int, r errcode.Range) {
-	if int64(n) < *r.Min || int64(n) > *r.Max {
+func inRange(f settings.Findings, path string, n int64, r errcode.Range) {
+	if n < *r.Min || n > *r.Max {
 		f.RefuseRange(path, r, path)
 	}
 }

@@ -45,7 +45,7 @@ func TestGestdown423PausesOnce(t *testing.T) {
 			sent.Add(1)
 			w.WriteHeader(http.StatusLocked)
 		}), host)
-		a := providertest.Build(t, gestdown.NewEntry(), "")
+		a := providertest.Build(t, gestdown.NewEntry(), provider.Account{})
 		q := provider.Query{
 			Kind: media.Episode, External: media.ExternalIDs{TVDB: 81189},
 			Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}, Langs: []language.Tag{tag(t, "en")},

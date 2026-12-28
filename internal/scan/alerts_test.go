@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -247,9 +248,7 @@ func TestConditionCause(t *testing.T) {
 func TestRemovedSourceRaisesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 1)
-		if err := r.db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{other}, Languages: r.policy}); err != nil {
-			t.Fatal(err)
-		}
+		statedbtest.RemoveSource(t, r.db.Store, src)
 		r.put(1, 1)
 		advance(daily.Change)
 		if ch := r.ad.took("Changes"); len(ch) != 1 {

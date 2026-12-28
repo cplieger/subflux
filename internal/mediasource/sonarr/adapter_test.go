@@ -336,7 +336,7 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 	t.Run("a connection dropped after detection sends nothing", func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)
 		url, client := srv.URL(), srv.DropAfter("/api/v5/system/status")
-		a, err := sonarr.Kind.New(arrtest.Config(t, "Sonarr", url, ""), mediasource.Deps{HTTP: client})
+		a, err := sonarr.Kind.New(arrtest.Config("sonarr", url, ""), mediasource.Deps{HTTP: client})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -556,7 +556,7 @@ func TestProbeOfUnusableStatus(t *testing.T) {
 			if !strings.Contains(err.Error(), c.says) {
 				t.Errorf("Probe = %q, want it to say %q", err, c.says)
 			}
-			cfg := arrtest.Config(t, "Sonarr", base, "")
+			cfg := arrtest.Config("sonarr", base, "")
 			_, err = mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{HTTP: srv.Client()}, cfg)
 			if causeOf(err) != c.want {
 				t.Errorf("ProbeEntry = %v, want %v", err, c.want)

@@ -10,12 +10,9 @@ import (
 	"testing"
 
 	"github.com/cplieger/arrapi/v4"
-	"github.com/cplieger/arrapi/v4/sonarr"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
-	"go.yaml.in/yaml/v4"
 )
 
 func TestClassify(t *testing.T) {
@@ -154,44 +151,6 @@ func TestClassifyTwoHundredCodeProtocol(t *testing.T) {
 	for _, code := range []int{204, 206} {
 		if got := arr.Classify(&arrapi.StatusError{Code: code}); got.Cause != mediasource.Protocol {
 			t.Errorf("a GET answered %d: %v, want protocol", code, got.Cause)
-		}
-	}
-}
-
-// arrEntry is ParseConfigs' view of an arr kind whose New is the adapters'
-// shape: ReadValues, then the arrapi client.
-var arrEntry = mediasource.AdapterKind{Type: "sonarr", Schema: arr.Schema("Sonarr"), New: func(cfg mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
-	v, err := arr.ReadValues(cfg.Values)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := sonarr.New(v.URL, masked.NewSecret(v.APIKey)); err != nil {
-		return nil, err
-	}
-	return nil, errors.New("not built in this test")
-}}
-
-func TestNewErrorsNeedNoRedaction(t *testing.T) {
-	const key = "test-key-in-query"
-	entries := map[string]string{
-		"a key in the url's query": "url: 'http://sonarr:8989/?apikey=" + key + "'",
-		"no scheme":                "url: 'sonarr:8989/" + key + "'",
-		"a public_url query":       "url: 'http://sonarr:8989'\n  public_url: 'https://s.example/?k=" + key + "'",
-		"a public_url scheme":      "url: 'http://sonarr:8989'\n  public_url: 'ftp://" + key + "'",
-		"user info in the url":     "url: 'http://user:" + key + "@sonarr:8989'",
-	}
-	for name, e := range entries {
-		var doc yaml.Node
-		if err := yaml.Unmarshal([]byte("- id: s\n  type: sonarr\n  api_key: "+key+"\n  "+e+"\n"), &doc); err != nil {
-			t.Fatal(err)
-		}
-		_, errs := mediasource.ParseConfigs(doc.Content[0], []mediasource.AdapterKind{arrEntry})
-		if len(errs) != 1 || !strings.HasPrefix(errs[0].Path, "sources[0].") {
-			t.Errorf("%s: %v, want one refusal at a field of sources[0]", name, errs)
-			continue
-		}
-		if msg := errs[0].Message; strings.Contains(msg, key) || strings.Contains(msg, "sonarr:8989") || strings.Contains(msg, "s.example") {
-			t.Errorf("%s: refusal %q renders the URL or the key", name, msg)
 		}
 	}
 }

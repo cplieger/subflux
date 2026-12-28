@@ -11,11 +11,9 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/subflux/internal/accounts"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/search"
-	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -317,27 +315,6 @@ func configRows() []httpwire.Endpoint {
 		{
 			Name: "media_servers.all", Method: http.MethodGet, Path: "/media-servers/all", Access: scoped(Read), Response: reflect.TypeFor[[]MediaServerDoc](),
 			Summary: "Media servers", Description: "Each configured media server with its type and media_server condition; empty outside active mode.",
-		},
-		{
-			Name: "settings.get", Method: http.MethodGet, Path: "/settings", Access: scoped(Admin), Response: reflect.TypeFor[SettingsDoc](),
-			Summary: "Current settings", Description: "The settings document as JSON; every stored secret is null and its path listed in unchanged.",
-		},
-		{
-			Name: "settings.save", Method: http.MethodPut, Path: "/settings", Access: scoped(Admin), IfMatch: true, MaxBody: documentBody,
-			PersonActions: []string{"secret_retarget"},
-			Request:       reflect.TypeFor[SettingsSaveRequest](), Response: reflect.TypeFor[SettingsSaved](),
-			Owners:  []*httpwire.Owner{settings.Owner, formschema.Owner},
-			Summary: "Save settings", Description: "Validates, stores and activates the document, sending the revision settings.get answered as If-Match; a document saved since answers 412 stale_version. Send a stored secret back as null with its path in unchanged to keep it. Sending a kept secret to a changed address needs a signed-in session. An API key cannot change the auth section. The body is at most 1 MiB.",
-		},
-		{
-			Name: "settings.schemas", Method: http.MethodGet, Path: "/settings/schemas", Access: scoped(Admin), Response: reflect.TypeFor[SchemasDoc](),
-			Summary: "Settings form schemas", Description: "The field schema of each source kind, media server kind and provider.",
-		},
-		{
-			Name: "settings.test", Method: http.MethodPost, Path: "/settings/test", Access: scoped(Admin), MaxBody: documentBody,
-			PersonActions: []string{"secret_retarget"},
-			Request:       reflect.TypeFor[SettingsTestRequest](), Response: reflect.TypeFor[TestResult](), Owners: []*httpwire.Owner{formschema.Owner},
-			Summary: "Test a connection", Description: "Asks the service of one unsaved source, media server or provider entry, or of the metadata section's TMDB token, whether it accepts the credentials, taking each null secret from the stored entry; ok false carries the service's message. Sending a kept secret to a changed address needs a signed-in session. The body is at most 1 MiB.",
 		},
 	}
 }

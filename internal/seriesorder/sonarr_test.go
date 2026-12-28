@@ -19,7 +19,7 @@ func TestNonAiredSeriesKeyedAired(t *testing.T) {
 	r.sky.record(t, firefly)
 	r.sky.record(t, monogatari)
 	srv := arrtest.Load(t, "../mediasource/sonarr/testdata/v5-api-v5")
-	cfg := arrtest.Config(t, "Sonarr", "http://sonarr.test", "")
+	cfg := arrtest.Config("sonarr", "http://sonarr.test", "")
 	cfg.ID = source
 	set, err := mediasource.NewSet([]mediasource.AdapterKind{sonarr.Kind}, []mediasource.Config{cfg}, mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.DiscardHandler)}, []mediasource.OrderCatalogue{r.svc})
 	if err != nil {

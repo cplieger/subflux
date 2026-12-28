@@ -15,7 +15,6 @@ import (
 
 	"github.com/cplieger/go/pathinside"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -56,34 +55,14 @@ type Unread struct {
 	Kind func(media.Kind, *SourceError) error
 }
 
-// AdapterKind registers one source type. New refuses a configuration
-// problem with a *formschema.FieldError at the field, Path relative to the
-// entry, in neutral words; any other error is shown through PublicText.
+// AdapterKind registers one source type. New makes no request, and refuses a
+// checked Config only for its key.
 type AdapterKind struct {
 	New  func(Config, Deps) (Adapter, error)
 	Type string
 	// Display is the app's name, the only app name the core shows.
 	Display string
-	Schema  formschema.Schema
 }
-
-// Config is one parsed sources entry. Index is its position in the
-// section, enabled: false entries counted, so a field error about it names
-// sources[Index].
-type Config struct {
-	Values       formschema.Values
-	ID           media.SourceID
-	Type         string
-	PathMappings []PathMapping
-	// ExcludeTags is nil when the entry names none, so the default label
-	// applies where the source lists tags; a non-nil list, empty included,
-	// is the user's own.
-	ExcludeTags []string
-	Index       int
-}
-
-// PathMapping maps a source's From prefix to the local To prefix.
-type PathMapping struct{ From, To string }
 
 // Deps is what an adapter's New may copy; a nil field takes the adapter's
 // default. Proxy picks the proxy of each request an adapter's own client
@@ -128,7 +107,6 @@ type source struct {
 	display  string
 	tags     tagCache
 	m        Mapper
-	schema   formschema.Schema
 	cfg      Config
 	roots    rootCache
 	probe    probeState
@@ -137,8 +115,8 @@ type source struct {
 
 // NewSet builds each entry's adapter over deps, keying episodes through
 // catalogues, at most one per scheme, refusing an unknown type, a duplicate
-// id, a failing New, a nil catalogue or two of one scheme: ParseConfigs ran
-// the entry checks, so any of them is a programming fault. It starts each
+// id, a failing New, a nil catalogue or two of one scheme: Config.Check ran
+// before, so any of them is a programming fault. It starts each
 // source's first probe in the background; Close ends them.
 func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, catalogues []OrderCatalogue) (*Set, error) {
 	orders, err := byScheme(catalogues)
@@ -166,7 +144,7 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, catalogues []OrderCat
 			return nil, errtext.Errorf("could not build source %s: %w", errtext.Own(string(cfg.ID)), err)
 		}
 		src := &source{
-			id: cfg.ID, cfg: cfg, schema: kinds[i].Schema, display: kinds[i].Display, adapter: ad,
+			id: cfg.ID, cfg: cfg, display: kinds[i].Display, adapter: ad,
 			m: NewMapper(cfg.PathMappings), labels: labelSet(cfg.ExcludeTags), explicit: cfg.ExcludeTags != nil,
 		}
 		if !src.explicit {
@@ -181,6 +159,14 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, catalogues []OrderCat
 		s.work.Go(func() { s.firstProbe(src) })
 	}
 	return s, nil
+}
+
+// Number is id's Config.Number, 0 for a source the Set does not hold.
+func (s *Set) Number(id media.SourceID) int64 {
+	if src, ok := s.byID[id]; ok {
+		return src.cfg.Number
+	}
+	return 0
 }
 
 // Sources lists the configured ids in entry order.
@@ -669,8 +655,8 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 	return slices.Clone(out), a.gen, nil
 }
 
-// holdingSecret counts the folders holding one of the entry's Secret
-// values, which must never reach a root, a condition or a metric label.
+// holdingSecret counts the folders holding the source's key, which must never
+// reach a root, a condition or a metric label.
 func (src *source) holdingSecret(folders []string) int {
 	secrets := src.secrets()
 	n := 0
@@ -682,21 +668,12 @@ func (src *source) holdingSecret(folders []string) int {
 	return n
 }
 
-// secrets answers the entry's non-empty Secret values.
+// secrets are what no text of the source may show.
 func (src *source) secrets() []string {
-	var out []string
-	for _, field := range src.schema.Fields {
-		if field.Kind != formschema.Secret {
-			continue
-		}
-		if _, ok := src.cfg.Values[field.Key]; !ok {
-			continue
-		}
-		if v := src.cfg.Values.Secret(field.Key); v != "" {
-			out = append(out, v)
-		}
+	if src.cfg.APIKey.IsZero() {
+		return nil
 	}
-	return out
+	return []string{src.cfg.APIKey.Reveal()}
 }
 
 // holdsState reports whether folder is the state directory or a parent

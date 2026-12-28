@@ -241,9 +241,10 @@ func placed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) error {
 }
 
 // sure reports whether the sources leave no doubt which episodes or film inst is:
-// one has told so since it is the install it is, and none says otherwise.
+// one that nobody doubts to be the same install has told so, and none says otherwise.
 func sure(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) (bool, error) {
-	known, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and t.other_install = 0 and t.name is not null and (e.season >= 0 or t.kind = 2)", inst)
+	known, err := exists(ctx, tx, `select 1 from entries e join titles t on t.id = e.title join sources s on s.id = t.source
+		where e.video = ? and t.other_install = 0 and s.pending = 0 and t.name is not null and (e.season >= 0 or t.kind = 2)`, inst)
 	if err != nil || !known {
 		return false, err
 	}

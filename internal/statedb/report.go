@@ -169,12 +169,12 @@ type reporting struct {
 // made come from the whole old record against the whole new one. It answers
 // whether anything changed. A title whose order could not be read keeps its
 // record. New files wait to be searched, and with a cause all of the title's do.
-func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasource.Root, items []mediasource.Item, cause WorkCause) (changed bool, err error) {
+func (s *Store) report(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, items []mediasource.Item, cause WorkCause) (changed bool, err error) {
 	if cerr := checkReport(root, items); cerr != nil {
 		return false, cerr
 	}
 	next := rowsOf(root, items)
-	err = s.save(ctx, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
+	err = s.saveOf(ctx, src, number, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
 		r := &reporting{tx: tx, src: string(src), now: s.now().UnixMilli()}
 		if root.Outcome.Preserved || root.Outcome.Excluded {
 			changed, serr = r.preserve(ctx, root, &next)

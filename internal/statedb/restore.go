@@ -18,6 +18,8 @@ import (
 //   - The text a person's file had before we timed it exists here alone, also
 //     while the timing is under way, so it is kept, though the file counts as
 //     theirs now.
+//   - A source or media server keeps the key of today where it is the same one at
+//     the same address. The others wait for a person.
 //   - Each source is read whole.
 func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	for _, q := range []string{
@@ -32,7 +34,13 @@ func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 		}
 	}
 	if today == nil {
-		return nil
+		return renumber(ctx, tx)
+	}
+	if err := keysOf(ctx, today, tx); err != nil {
+		return err
+	}
+	if err := renumber(ctx, tx); err != nil {
+		return err
 	}
 	if err := sitesOf(ctx, today, tx); err != nil {
 		return err

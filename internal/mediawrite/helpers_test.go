@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -24,7 +25,6 @@ import (
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
-	"go.yaml.in/yaml/v4"
 )
 
 // fakeAlerts keeps the conditions the writer holds active, as status.Store
@@ -160,7 +160,7 @@ const showTVDB = 121361
 // configured.
 func openStore(t *testing.T) *statedb.Store {
 	t.Helper()
-	return openStoreAt(t, filepath.Join(t.TempDir(), "subflux.bolt"), "default:\n  - tag: en\n")
+	return openStoreAt(t, filepath.Join(t.TempDir(), "subflux.bolt"), "en")
 }
 
 // openStoreAt opens the store at path, closed when the test ends, with
@@ -168,15 +168,9 @@ func openStore(t *testing.T) *statedb.Store {
 func openStoreAt(t *testing.T, path, policy string) *statedb.Store {
 	t.Helper()
 	s := statedbtest.OpenAt(t, path)
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(policy), &doc); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	if err := s.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: p}); err != nil {
+	p := languagetest.Policy(t, strings.Fields(policy)...)
+	statedbtest.AddSources(t, s, "sonarr")
+	if err := s.Activate(t.Context(), statedb.Activation{Languages: p}); err != nil {
 		t.Fatal(err)
 	}
 	return s

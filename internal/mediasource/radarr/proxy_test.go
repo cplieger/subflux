@@ -12,7 +12,7 @@ import (
 // probeAt probes a Radarr entry at https://target, whatever it answers.
 func probeAt(t *testing.T, target string, deps mediasource.Deps) {
 	t.Helper()
-	a, err := radarr.Kind.New(arrtest.Config(t, "Radarr", "https://"+target, ""), deps)
+	a, err := radarr.Kind.New(arrtest.Config("radarr", "https://"+target, ""), deps)
 	if err != nil {
 		t.Fatal(err)
 	}

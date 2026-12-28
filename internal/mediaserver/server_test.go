@@ -24,13 +24,13 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediaserver/jellyfin"
 	"github.com/cplieger/subflux/internal/mediaserver/plex"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
-	"go.yaml.in/yaml/v4"
 )
 
 // These tests run the Set over each real adapter and its real library
@@ -443,17 +443,7 @@ func probeEnvironmentProxy(t *testing.T) {
 	}
 	for _, k := range []mediaserver.AdapterKind{plex.Kind, jellyfin.Kind} {
 		asked.Store(0)
-		secret := map[string]string{"plex": "token", "jellyfin": "api_key"}[k.Type]
-		vals, errs := k.Schema.Decode(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-			{Kind: yaml.ScalarNode, Value: "url"},
-			{Kind: yaml.ScalarNode, Value: media},
-			{Kind: yaml.ScalarNode, Value: secret},
-			{Kind: yaml.ScalarNode, Value: sentinel},
-		}})
-		if len(errs) > 0 {
-			t.Fatal(errs)
-		}
-		a, err := k.New(mediaserver.Config{ID: serverID, Type: k.Type, Values: vals}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)})
+		a, err := k.New(mediaserver.Config{ID: serverID, Type: k.Type, URL: media, APIKey: masked.NewSecret(sentinel)}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1050,14 +1040,7 @@ func newRig(t testing.TB, f *fakeServer, list []string, dir mediaserver.Dir, map
 // realConfig is f's entry, its credential sentinel.
 func realConfig(t testing.TB, f *fakeServer, maps ...mediasource.PathMapping) mediaserver.Config {
 	t.Helper()
-	scalar := func(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: v} }
-	vals, errs := f.kind.kind.Schema.Decode(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-		scalar("url"), scalar(f.srv.URL), scalar(f.kind.secret), scalar(sentinel),
-	}})
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	return mediaserver.Config{ID: serverID, Type: f.kind.kind.Type, Values: vals, PathMappings: maps}
+	return mediaserver.Config{ID: serverID, Type: f.kind.kind.Type, URL: f.srv.URL, APIKey: masked.NewSecret(sentinel), PathMappings: maps}
 }
 
 // labels is the entry's ServerLabels for local.

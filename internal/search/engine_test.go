@@ -2,18 +2,16 @@ package search_test
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
-	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -146,64 +144,34 @@ func TestEntryDeclarationRule(t *testing.T) {
 	}
 }
 
-// TestRegistryBuilds builds every production entry, enabled with its
-// Required values set, so a registry fault fails here and not at a user's
-// activation.
+// TestRegistryBuilds builds every production entry, so a registry fault fails
+// here and not once a person switches a site on.
 func TestRegistryBuilds(t *testing.T) {
 	entries := providers.New().Entries
-	var text strings.Builder
-	for _, e := range entries {
-		fmt.Fprintf(&text, "%s:\n  settings: {", e.ID)
-		for _, f := range e.Schema.Fields {
-			if f.Required {
-				fmt.Fprintf(&text, "%s: test-value, ", f.Key)
-			}
-		}
-		text.WriteString("}\n")
-	}
-	cfgs, errs := provider.ParseConfigs(yamlNode(t, text.String()), entries)
-	if errs != nil || len(cfgs) != len(entries) {
-		t.Fatalf("ParseConfigs = %d configs, %v; want one per entry", len(cfgs), errs)
+	cfgs := make([]provider.Config, len(entries))
+	for i := range entries {
+		cfgs[i] = providertest.Config(entries[i], provider.Account{Username: "u", Password: masked.NewSecret("p"), APIKey: masked.NewSecret("k")})
 	}
 	if err := newEngine(t, newDeps(t), entries, cfgs); err != nil {
 		t.Fatalf("New over every production entry = %v", err)
 	}
 }
 
-func TestNewRepeatsTheParsersChecks(t *testing.T) {
-	en, _ := language.Parse("en")
-	fr, _ := language.Parse("fr")
-	keyed := testEntry("keyed")
-	keyed.Schema = formschema.Schema{Fields: []formschema.Field{{Key: "api_key", Kind: formschema.Secret, Required: true}}}
+func TestNewRefusesAFaultyRegistry(t *testing.T) {
 	cases := []struct {
-		edit func(*search.Deps, *search.Config, *[]provider.Config)
+		edit func(*search.Deps, *[]provider.Config)
 		name string
 	}{
-		{func(d *search.Deps, _ *search.Config, _ *[]provider.Config) { d.Writer = nil }, "a Deps field missing"},
-		{func(_ *search.Deps, c *search.Config, _ *[]provider.Config) { c.MinFit = rank.Conflict }, "conflict as the minimum"},
-		{func(_ *search.Deps, c *search.Config, _ *[]provider.Config) { c.MinFit = 0 }, "no minimum"},
-		{func(_ *search.Deps, c *search.Config, _ *[]provider.Config) {
-			c.TargetMinFit = map[language.Tag]rank.Fit{en: rank.Conflict}
-		}, "conflict for a target"},
-		{func(_ *search.Deps, c *search.Config, _ *[]provider.Config) {
-			c.TargetMinFit = map[language.Tag]rank.Fit{fr: rank.Exact}
-		}, "a fit for a tag no target names"},
-		{func(_ *search.Deps, c *search.Config, _ *[]provider.Config) { c.UpgradeWindowDays = 366 }, "an upgrade window over a year"},
-		{func(_ *search.Deps, c *search.Config, _ *[]provider.Config) { c.ScanDelay = time.Second }, "a scan delay under 5 s"},
-		{func(_ *search.Deps, c *search.Config, _ *[]provider.Config) { c.ScanDelay = 11 * time.Minute }, "a scan delay over 10 minutes"},
-		{func(_ *search.Deps, _ *search.Config, p *[]provider.Config) { *p = append(*p, enabled("bogus")) }, "an unknown provider"},
-		{func(_ *search.Deps, _ *search.Config, p *[]provider.Config) { *p = append(*p, enabled("data")) }, "a provider twice"},
-		{func(_ *search.Deps, _ *search.Config, p *[]provider.Config) {
-			(*p)[0].Priority = provider.MaxPriority + 1
-		}, "a priority over its bound"},
-		{func(_ *search.Deps, _ *search.Config, p *[]provider.Config) { *p = append(*p, enabled("keyed")) }, "an enabled config Build refuses"},
+		{func(d *search.Deps, _ *[]provider.Config) { d.Writer = nil }, "a Deps field missing"},
+		{func(_ *search.Deps, p *[]provider.Config) { *p = append(*p, enabled("bogus")) }, "an unknown provider"},
+		{func(_ *search.Deps, p *[]provider.Config) { *p = append(*p, enabled("data")) }, "a provider twice"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reporting
-			deps, cfg, cfgs := newDeps(t), defaults(t), []provider.Config{enabled("data")}
-			c.edit(&deps, &cfg, &cfgs)
-			if _, err := search.New(deps, []provider.Entry{r.entry("data"), keyed}, cfgs, policy(t), cfg, timing.Config{}); err == nil {
+			deps, cfgs := newDeps(t), []provider.Config{enabled("data")}
+			c.edit(&deps, &cfgs)
+			if _, err := search.New(deps, []provider.Entry{r.entry("data")}, cfgs, policy(t), defaults(t), timing.Config{}); err == nil {
 				t.Error("New accepted it")
 			}
 			if r.registered() != 0 {
@@ -213,11 +181,25 @@ func TestNewRepeatsTheParsersChecks(t *testing.T) {
 	}
 }
 
+// A site that is on and lacks its key is asked nothing and stops nobody: a
+// restored one waits so for its key.
+func TestNewLeavesOutASiteWithoutItsLogin(t *testing.T) {
+	var keyed reporting
+	entry := keyed.entry("keyed")
+	entry.Login = provider.KeyLogin
+	if err := newEngine(t, newDeps(t), []provider.Entry{entry}, []provider.Config{enabled("keyed")}); err != nil {
+		t.Fatal(err)
+	}
+	if keyed.registered() != 0 {
+		t.Error("a site without its key is in the engine")
+	}
+}
+
 func TestEntryDataReconciled(t *testing.T) {
 	var data, off reporting
 	plain := testEntry("plain")
 	entries := []provider.Entry{data.entry("data"), plain, off.entry("off")}
-	cfgs := []provider.Config{enabled("data"), enabled("plain"), {ID: "off", Values: formschema.Values{}}}
+	cfgs := []provider.Config{enabled("data"), enabled("plain"), {ID: "off"}}
 	deps := newDeps(t)
 	if err := newEngine(t, deps, entries, cfgs); err != nil {
 		t.Fatal(err)
@@ -264,8 +246,8 @@ func TestExceptionSpacing(t *testing.T) {
 		{"any other entry waits scan_delay", false, 5 * time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-				r.cfg.ScanDelay = 5 * time.Second
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.cfg.ScanDelayMs = 5000
 				var mu sync.Mutex
 				var starts []time.Time
 				stamp := func(context.Context) error {
@@ -299,7 +281,7 @@ func TestExceptionSpacing(t *testing.T) {
 }
 
 func TestRemovedProviderDropsRobots(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		ctx, robots, _ := robotsDown(t)
 		p, inst := heldByFetch(t, ctx, r)
 		listed := r.cfgs

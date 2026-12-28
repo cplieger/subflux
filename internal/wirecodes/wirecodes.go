@@ -1,6 +1,6 @@
 // Package wirecodes holds subflux's one error catalog: every code any of its
 // listeners answers, httpwire's and httpserver's included. It imports no
-// subflux package, so the settings host policy and the app's listeners reach
+// subflux package, so the host policy and the app's listeners reach
 // it without importing internal/wirespec, which imports them.
 package wirecodes
 
@@ -16,7 +16,7 @@ import (
 
 // AllowedHostsSetting names the setting both listeners' host policies parse,
 // which host_not_allowed's remediation names.
-const AllowedHostsSetting = "server.allowed_hosts"
+const AllowedHostsSetting = "reach.names"
 
 // Catalog is the catalog every listener and the API answer through.
 var Catalog = mustCatalog()
@@ -99,8 +99,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"source_unsupported": refused(http.StatusBadRequest, "This source does not serve that kind of root."),
 	"scan_capacity":      full(30*time.Second, "Wait for this source's queued scans to start, then retry."),
 	"source_reloading":   passing(http.StatusServiceUnavailable, 5*time.Second, "Retry in a few seconds; new settings are being applied to this source."),
-	"activation_failed":  refused(http.StatusInternalServerError, "The previous settings stay live; check the store condition, then save again."),
-	"settings_closing":   refused(http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."),
+	"connections_full":   refused(http.StatusConflict, "Delete one first: there can be 16 sources and 8 media servers."),
 }
 
 // mustCatalog panics on a refusal: its input is constant, so a refusal is a

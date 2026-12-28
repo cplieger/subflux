@@ -4,21 +4,18 @@ package wirespec
 
 import (
 	"encoding/hex"
-	"encoding/json"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
-	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
@@ -203,55 +200,6 @@ type ResyncRequest struct {
 	Files  ResyncFiles `json:"files"`
 	Method SyncMethod  `json:"method"`
 }
-
-// SettingsSaveRequest saves a settings document, keeping the secrets
-// Unchanged names; the revision it replaces travels as If-Match.
-type SettingsSaveRequest struct {
-	Document  json.RawMessage `json:"document"`
-	Unchanged SecretPaths     `json:"unchanged"`
-}
-
-// SecretPaths is the paths of the stored secrets a document keeps, a set:
-// httpwire binds and writes it sorted with its repeats dropped.
-type SecretPaths []string
-
-// Set marks SecretPaths a set for httpwire.
-func (SecretPaths) Set() bool { return true }
-
-// SettingsTestRequest tests one entry of Section before it is saved.
-type SettingsTestRequest struct {
-	Entry     json.RawMessage `json:"entry"`
-	Unchanged SecretPaths     `json:"unchanged"`
-	Section   TestSection     `json:"section"`
-}
-
-// TestSection is the settings section an entry under test belongs to.
-type TestSection uint8
-
-// The sections a settings test reads, on the wire sources, media_servers,
-// providers and metadata.
-const (
-	TestSources TestSection = iota + 1
-	TestMediaServers
-	TestProviders
-	TestMetadata
-)
-
-var testSectionNames = []string{TestSources: "sources", TestMediaServers: "media_servers", TestProviders: "providers", TestMetadata: "metadata"}
-
-// MarshalText answers sources, media_servers, providers or metadata and
-// refuses any other value.
-func (s TestSection) MarshalText() ([]byte, error) {
-	return enumtext.Marshal(testSectionNames, "test section", s)
-}
-
-// UnmarshalText reads MarshalText's spellings and refuses every other text.
-func (s *TestSection) UnmarshalText(b []byte) error {
-	return enumtext.Unmarshal(testSectionNames, "test section", b, s)
-}
-
-// Values lists the words MarshalText writes.
-func (TestSection) Values() []string { return enumtext.Values(testSectionNames) }
 
 // ExternalIDsDoc is media.ExternalIDs; a zero id is absent.
 type ExternalIDsDoc struct {
@@ -623,12 +571,6 @@ type PrincipalDoc struct {
 	Scope            Scope     `json:"scope"` // effective: min(key scope, role)
 }
 
-// FieldErrorDoc refuses one field by its path.
-type FieldErrorDoc struct {
-	Path    string `json:"path"`
-	Message string `json:"message"`
-}
-
 // ExposureDoc is why public clients' requests count as exposure, and since
 // when.
 type ExposureDoc struct {
@@ -637,14 +579,12 @@ type ExposureDoc struct {
 	Reasons  []clientaddr.Reason `json:"reasons"` // plain_http | no_trusted_proxies
 }
 
-// SessionDoc is public. Failure and Exposure are set for admins only.
+// SessionDoc is public. Exposure is set for admins only.
 type SessionDoc struct {
-	Principal *PrincipalDoc   `json:"principal"`
-	Exposure  *ExposureDoc    `json:"exposure,omitempty"`
-	Version   string          `json:"version"`
-	Failure   []FieldErrorDoc `json:"failure,omitempty"`
-	Boot      Hex16           `json:"boot"`
-	Mode      settings.Mode   `json:"mode"`
+	Principal *PrincipalDoc `json:"principal"`
+	Exposure  *ExposureDoc  `json:"exposure,omitempty"`
+	Version   string        `json:"version"`
+	Boot      Hex16         `json:"boot"`
 }
 
 // TargetDoc is one configured subtitle target and its variants.
@@ -721,57 +661,6 @@ type MediaServerDoc struct {
 	Condition *health.Condition `json:"condition"`
 	ID        string            `json:"id"`
 	Type      string            `json:"type"`
-}
-
-// SettingsDoc is the stored settings document and its state.
-type SettingsDoc struct {
-	Revision  string          `json:"revision"` // settings.Snapshot.Revision
-	Document  json.RawMessage `json:"document"` // null when no file
-	Unchanged SecretPaths     `json:"unchanged"`
-	Failure   []FieldErrorDoc `json:"failure,omitempty"`
-	Mode      settings.Mode   `json:"mode"`
-	Diverged  bool            `json:"diverged"`
-}
-
-// SettingsSaved is the state a save left.
-type SettingsSaved struct {
-	Revision string        `json:"revision"`
-	Mode     settings.Mode `json:"mode"`
-}
-
-// FieldDoc is formschema.Field.
-type FieldDoc struct {
-	Key      string          `json:"key"`
-	Label    string          `json:"label"`
-	Help     string          `json:"help,omitempty"`
-	Default  string          `json:"default,omitempty"`
-	Enum     []string        `json:"enum,omitempty"`
-	Min      Bound           `json:"min,omitempty"`
-	Max      Bound           `json:"max,omitempty"`
-	Kind     formschema.Kind `json:"kind"`
-	Required bool            `json:"required"`
-	BootOnly bool            `json:"boot_only,omitempty"`
-}
-
-// SchemaDoc is one entry type's form.
-type SchemaDoc struct {
-	Type    string     `json:"type"`
-	Summary string     `json:"summary,omitempty"` // a provider's Entry.Summary
-	Fields  []FieldDoc `json:"fields"`
-}
-
-// SectionSchemaDoc is one settings.SectionSchema.
-type SectionSchemaDoc struct {
-	Key    string     `json:"key"`
-	Fields []FieldDoc `json:"fields"`
-}
-
-// SchemasDoc is every settings form a client renders.
-type SchemasDoc struct {
-	Sections     []SectionSchemaDoc `json:"sections"`
-	Sources      []SchemaDoc        `json:"sources"`
-	MediaServers []SchemaDoc        `json:"media_servers"`
-	Providers    []SchemaDoc        `json:"providers"`
 }
 
 // TestResult is one settings test's verdict.

@@ -144,7 +144,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 	if kinds != nil {
 		w.served = slices.Clone(kinds)
 	}
-	read := l.s.store.BeginRead(l.src, statedb.Scope{Kinds: w.served})
+	read := l.s.store.BeginRead(l.src, statedb.Scope{Number: set.Number(l.src), Kinds: w.served})
 	observe := func(r mediasource.Root, items []mediasource.Item) error {
 		if rerr := report(ctx, read, &r, items); rerr != nil {
 			return rerr

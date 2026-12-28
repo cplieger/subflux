@@ -11,7 +11,6 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -22,7 +21,6 @@ const (
 	host   = "api.subs.ro"
 	apiURL = "https://" + host + "/v1.0"
 
-	keyAPIKey = "api_key"
 	keyHeader = "X-Subs-Api-Key"
 
 	// quotaPause is how long a 429 without Retry-After pauses Subs.ro: its
@@ -35,16 +33,14 @@ const (
 // NewEntry is Subs.ro's row of the provider table.
 func NewEntry() provider.Entry {
 	return provider.Entry{
-		ID:      ID,
-		Summary: "Romanian and other subtitles from Subs.ro by IMDb id; needs an API key.",
-		Hosts:   []string{host},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From your subs.ro account", Kind: formschema.Secret, Required: true},
-		}},
+		ID:        ID,
+		Summary:   "Romanian and other subtitles from Subs.ro by IMDb id; needs an API key.",
+		Hosts:     []string{host},
+		Login:     provider.KeyLogin,
 		Languages: languages,
 		Quirk:     quirk,
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, key: v.Secret(keyAPIKey)}, nil
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
+			return &adapter{c: c, key: acc.APIKey.Reveal()}
 		},
 	}
 }

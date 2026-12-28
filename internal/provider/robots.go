@@ -220,20 +220,6 @@ type robotsSite struct {
 	host string
 }
 
-// Retain drops the state of every provider the last Retain listed and ids
-// does not, so a provider only tested, never listed, keeps its hold
-// through an unrelated save.
-func (r *Robots) Retain(ids []ProviderID) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for s := range r.hosts {
-		if slices.Contains(r.listed, s.id) && !slices.Contains(ids, s.id) {
-			delete(r.hosts, s)
-		}
-	}
-	r.listed = slices.Clone(ids)
-}
-
 func (r *Robots) host(id ProviderID, host string) *robotsHost {
 	r.mu.Lock()
 	defer r.mu.Unlock()

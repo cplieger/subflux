@@ -18,10 +18,10 @@ import (
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/skyhook"
-	"go.yaml.in/yaml/v4"
 )
 
 // recordings are skyhook's recorded SkyHook answers.
@@ -436,23 +436,10 @@ func mustTag(t *testing.T, raw string) language.Tag {
 	return tag
 }
 
-// policyOf is the languages section wanting each tag as a default target.
+// policyOf wants each tag for every video.
 func policyOf(t *testing.T, tags ...string) language.Policy {
 	t.Helper()
-	var b strings.Builder
-	b.WriteString("default:\n")
-	for _, tag := range tags {
-		b.WriteString("  - tag: " + tag + "\n")
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(b.String()), &doc); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatalf("ParsePolicy(%v): %v", tags, errs)
-	}
-	return p
+	return languagetest.Policy(t, tags...)
 }
 
 func fetches(sent []request) int {

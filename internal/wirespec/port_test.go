@@ -2,7 +2,6 @@ package wirespec_test
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -15,20 +14,15 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/subflux/internal/accounts"
-	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/search"
-	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
-	"go.yaml.in/yaml/v4"
 )
 
 // serveOne serves ep alone, public and unkeyed, through b over a placeholder
@@ -122,64 +116,6 @@ func TestRowNamesSnakeCase(t *testing.T) {
 	}
 }
 
-// TestSettingsRefusalAnswersInvalidBody: a settings refusal answers
-// settings.save and settings.test as 400 invalid_body, each refused field
-// in errcode's shape with its field code: a cross-field rule and an unknown
-// key of the auth section, a map key of the search section as an element,
-// and a refusal of the whole document as no field.
-func TestSettingsRefusalAnswersInvalidBody(t *testing.T) {
-	auth := parseNode(t, "session_idle_timeout: 2h\nsession_absolute_timeout: 1h\nbogus: 1\n")
-	_, authErrs := accounts.ParseConfig(auth)
-	_, searchErrs := search.ParseConfig(parseNode(t, "min_fit_by_target: {pt-BR: exact}\n"), language.Policy{})
-	fields := slices.Concat(authErrs, searchErrs,
-		[]formschema.FieldError{{Message: "config.yaml would be larger than 1 MiB"}})
-	refusal := &formschema.RefusedError{Fields: fields}
-	want := [][2]string{{"auth.bogus", "unknown"}, {"auth.session_absolute_timeout", "range"}, {"search.min_fit_by_target[pt-BR]", "enum"}}
-	tbl := wirespec.Table()
-	for _, name := range []string{"settings.save", "settings.test"} {
-		t.Run(name, func(t *testing.T) {
-			ep := *row(t, tbl, name)
-			var b httpwire.Binding
-			target, body := "/api/settings", `{"document":{},"unchanged":[]}`
-			if name == "settings.save" {
-				b = httpwire.Bind(name, func(context.Context, httpwire.Call[httpwire.None, httpwire.None, wirespec.SettingsSaveRequest, httpwire.None]) (wirespec.SettingsSaved, error) {
-					return wirespec.SettingsSaved{}, refusal
-				})
-			} else {
-				target, body = "/api/settings/test", `{"entry":{},"unchanged":[],"section":"sources"}`
-				b = httpwire.Bind(name, func(context.Context, httpwire.Call[httpwire.None, httpwire.None, wirespec.SettingsTestRequest, httpwire.None]) (wirespec.TestResult, error) {
-					return wirespec.TestResult{}, refusal
-				})
-			}
-			req := jsonRequest(ep.Method, target, body)
-			if ep.IfMatch {
-				req.Header.Set("If-Match", `"r"`)
-			}
-			rec, e := serveOne(t, ep, b, req)
-			got := fieldsOf(e)
-			slices.SortFunc(got, func(a, b [2]string) int { return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1])) })
-			if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || !slices.Equal(got, want) {
-				t.Errorf("answered %d %s with fields %v; want 400 invalid_body with %v", rec.Code, e.Code, got, want)
-			}
-			if slices.Contains(row(t, derived(t), name).Errors, "settings_invalid") {
-				t.Errorf("%s's union still holds settings_invalid", name)
-			}
-		})
-	}
-	if _, ok := wirecodes.Catalog.Lookup("settings_invalid"); ok {
-		t.Error("the catalog still holds settings_invalid")
-	}
-}
-
-func parseNode(t *testing.T, text string) *yaml.Node {
-	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-		t.Fatal(err)
-	}
-	return doc.Content[0]
-}
-
 // TestTimingShapeRefusedAtTheBinder: a timing that lacks a member of its kind
 // or holds another kind's answers invalid_body at that member before the
 // handler.
@@ -219,45 +155,12 @@ func TestTimingShapeRefusedAtTheBinder(t *testing.T) {
 	}
 }
 
-// TestUnchangedBindsAsSet: settings.save's and settings.test's unchanged
-// paths reach the handler sorted with their repeats dropped, so the same
-// set binds the same in any order.
-func TestUnchangedBindsAsSet(t *testing.T) {
-	tbl := wirespec.Table()
-	want := wirespec.SecretPaths{"providers.a.api_key", "sources[0].api_key"}
-	for _, order := range []string{
-		`["sources[0].api_key","providers.a.api_key"]`,
-		`["providers.a.api_key","sources[0].api_key","providers.a.api_key"]`,
-	} {
-		var got wirespec.SecretPaths
-		save := httpwire.Bind("settings.save", func(_ context.Context, c httpwire.Call[httpwire.None, httpwire.None, wirespec.SettingsSaveRequest, httpwire.None]) (wirespec.SettingsSaved, error) {
-			got = c.Body.Unchanged
-			return wirespec.SettingsSaved{Mode: settings.ModeActive}, nil
-		})
-		req := jsonRequest(http.MethodPut, "/api/settings", `{"document":{},"unchanged":`+order+`}`)
-		req.Header.Set("If-Match", `"r"`)
-		rec, e := serveOne(t, *row(t, tbl, "settings.save"), save, req)
-		if rec.Code != http.StatusOK || !slices.Equal(got, want) {
-			t.Errorf("settings.save with %s answered %d %s and bound %v, want 200 and %v", order, rec.Code, e.Code, got, want)
-		}
-		got = nil
-		test := httpwire.Bind("settings.test", func(_ context.Context, c httpwire.Call[httpwire.None, httpwire.None, wirespec.SettingsTestRequest, httpwire.None]) (wirespec.TestResult, error) {
-			got = c.Body.Unchanged
-			return wirespec.TestResult{OK: true}, nil
-		})
-		rec, e = serveOne(t, *row(t, tbl, "settings.test"), test, jsonRequest(http.MethodPost, "/api/settings/test", `{"entry":{},"section":"sources","unchanged":`+order+`}`))
-		if rec.Code != http.StatusOK || !slices.Equal(got, want) {
-			t.Errorf("settings.test with %s answered %d %s and bound %v, want 200 and %v", order, rec.Code, e.Code, got, want)
-		}
-	}
-}
-
 // ownerCodes is every owner's sentinel and the code it answers.
 var ownerCodes = []struct {
 	owner *httpwire.Owner
 	codes map[error]errcode.Code
 }{
-	{statedb.Owner, map[error]errcode.Code{statedb.ErrNotLockable: "not_lockable"}},
+	{statedb.Owner, map[error]errcode.Code{statedb.ErrNotLockable: "not_lockable", statedb.ErrConnectionsFull: "connections_full", statedb.ErrNoConnection: httpwire.CodeNotFound, statedb.ErrStaleConnection: httpwire.CodeStaleVersion}},
 	{status.Owner, map[error]errcode.Code{
 		status.ErrJobCapacity: "job_capacity", status.ErrJobUnrecorded: "job_unrecorded",
 		status.ErrUnknownJob: "job_unknown", status.ErrNotCancellable: "job_not_cancellable",
@@ -276,7 +179,6 @@ var ownerCodes = []struct {
 	{syncsched.Owner, map[error]errcode.Code{
 		syncsched.ErrSyncCapacity: "sync_capacity", syncsched.ErrPreviewCapacity: "preview_capacity", syncsched.ErrPreviewRange: "preview_range",
 	}},
-	{settings.Owner, map[error]errcode.Code{settings.ErrActivation: "activation_failed", settings.ErrClosed: "settings_closing", settings.ErrConflict: httpwire.CodeStaleVersion}},
 }
 
 // TestOwnerCodesAnswer: each owner sentinel, wrapped as a handler passes it

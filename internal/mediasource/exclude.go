@@ -119,7 +119,7 @@ func (s *Set) warnUnmatched(src *source, matched map[string]bool) {
 	var missing []string
 	for i, l := range src.cfg.ExcludeTags {
 		if l = normLabel(l); l != defaultExcludeTag && !matched[l] {
-			missing = append(missing, fmt.Sprintf("%s[%d]", keyExcludeTags, i))
+			missing = append(missing, fmt.Sprintf("%s[%d]", "exclude_tags", i))
 		}
 	}
 	if len(missing) > 0 {

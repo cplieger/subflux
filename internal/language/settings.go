@@ -1,0 +1,137 @@
+package language
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/sqlitestore/settings"
+)
+
+// The limits bound the planner's loops, far above any real configuration.
+const (
+	maxListTargets  = 16
+	maxRules        = 64
+	maxDistinctTags = 32
+)
+
+const (
+	fieldDefault = "default"
+	fieldRules   = "rules"
+)
+
+// Settings are the subtitle languages a person wants.
+type Settings struct {
+	// Default is what a video wants that no rule matches.
+	Default []Wanted `json:"default"`
+	Rules   []Rule   `json:"rules"`
+	// CloseVarieties lets a close variety, such as en-GB for en-US, stand in.
+	CloseVarieties bool `json:"close_varieties"`
+}
+
+// Wanted is one subtitle language with the variants wanted in it.
+type Wanted struct {
+	Tag      Tag       `json:"tag"`
+	Variants []Variant `json:"variants"`
+	// HICounts takes a subtitle for the deaf for one in the language.
+	HICounts bool `json:"hi_counts"`
+}
+
+// Rule is what a video wants whose original or audio language is Audio; with
+// no targets it wants nothing.
+type Rule struct {
+	Audio   Tag      `json:"audio"`
+	Targets []Wanted `json:"targets"`
+}
+
+// NewSection is the section of the subtitle languages, with none wanted until
+// somebody names one.
+func NewSection() *settings.Section[Settings] {
+	return &settings.Section[Settings]{
+		Name:    "languages",
+		Default: func() Settings { return Settings{Default: []Wanted{}, Rules: []Rule{}} },
+		Check:   checkSettings,
+	}
+}
+
+func checkSettings(f settings.Findings, v Settings) {
+	distinct := map[Tag]bool{}
+	checkWanted(f, fieldDefault, fieldDefault, v.Default, distinct)
+	if len(v.Rules) > maxRules {
+		f.RefuseRange(fieldRules, atMost(maxRules), fieldRules)
+		return
+	}
+	for i := range v.Rules {
+		r, path := &v.Rules[i], fmt.Sprintf("%s[%d]", fieldRules, i)
+		switch {
+		case r.Audio == (Tag{}):
+			f.Refuse(path+".audio", errcode.FieldRequired, fieldRules)
+		case slices.ContainsFunc(v.Rules[:i], func(o Rule) bool { return o.Audio == r.Audio }):
+			f.Refuse(path+".audio", errcode.FieldDuplicate, fieldRules)
+		}
+		checkWanted(f, path+".targets", fieldRules, r.Targets, distinct)
+	}
+	if len(distinct) > maxDistinctTags {
+		f.RefuseRange(fieldRules, atMost(maxDistinctTags), fieldRules, fieldDefault)
+	}
+}
+
+// checkWanted checks the list at path, a part of field, and adds its tags to
+// distinct.
+func checkWanted(f settings.Findings, path, field string, list []Wanted, distinct map[Tag]bool) {
+	if len(list) > maxListTargets {
+		f.RefuseRange(path, atMost(maxListTargets), field)
+		return
+	}
+	for i := range list {
+		w, at := &list[i], fmt.Sprintf("%s[%d]", path, i)
+		switch {
+		case w.Tag == (Tag{}):
+			f.Refuse(at+".tag", errcode.FieldRequired, field)
+		case !w.Tag.nameable():
+			f.Refuse(at+".tag", errcode.FieldEnum, field)
+		case slices.ContainsFunc(list[:i], func(o Wanted) bool { return o.Tag == w.Tag }):
+			f.Refuse(at+".tag", errcode.FieldDuplicate, field)
+		}
+		distinct[w.Tag] = true
+		if len(w.Variants) == 0 {
+			f.Refuse(at+".variants", errcode.FieldRequired, field)
+		}
+		for j, v := range w.Variants {
+			switch {
+			case v < Standard || v > Forced:
+				f.Refuse(fmt.Sprintf("%s.variants[%d]", at, j), errcode.FieldEnum, field)
+			case slices.Contains(w.Variants[:j], v):
+				f.Refuse(fmt.Sprintf("%s.variants[%d]", at, j), errcode.FieldDuplicate, field)
+			}
+		}
+	}
+}
+
+func atMost(n int64) errcode.Range { return errcode.Range{Max: new(n), Of: errcode.RangeItems} }
+
+// nameable reports whether a subtitle file can carry t in its name and be read
+// back as t: bare zh names no script, and cht means another language there.
+func (t Tag) nameable() bool {
+	_, collides := readExceptions[asciiLower(t.String())]
+	return !collides && t.String() != chineseLanguage
+}
+
+// NewPolicy is s in force.
+func NewPolicy(s *Settings) Policy {
+	p := &policy{closeVarieties: s.CloseVarieties, defaults: targetsOf(s.Default)}
+	for _, r := range s.Rules {
+		p.rules = append(p.rules, audioRule{audio: r.Audio, targets: targetsOf(r.Targets)})
+	}
+	p.targets = unionTargets(p)
+	p.digest = digestOf(p)
+	return Policy{p}
+}
+
+func targetsOf(list []Wanted) []Target {
+	out := make([]Target, len(list))
+	for i, w := range list {
+		out[i] = Target{Tag: w.Tag, Variants: slices.Clone(w.Variants), NoHI: !w.HICounts}
+	}
+	return out
+}

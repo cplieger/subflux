@@ -192,12 +192,16 @@ func TestChecks(t *testing.T) {
 		check func(settings.Findings)
 		want  found
 	}{
-		"times as they start":          {func(f settings.Findings) { checkSignIn(f, r.values.Load().SignIn) }, nil},
-		"a session of 4 minutes":       {func(f settings.Findings) { checkSignIn(f, SignIn{IdleMinutes: 4, TrustedIdleHours: 1}) }, found{"idle_minutes", "range"}},
-		"a trusted device for 91 days": {func(f settings.Findings) { checkSignIn(f, SignIn{IdleMinutes: 5, TrustedIdleHours: 91 * 24}) }, found{"trusted_idle_hours", "range"}},
-		"off and empty":                {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{}) }, nil},
-		"on and whole":                 {func(f settings.Findings) { checkSingleSignOn(f, on) }, nil},
-		"on and empty":                 {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{Enabled: true}) }, found{"issuer", "required", "client_id", "required", "provider_name", "required"}},
+		"times as they start": {func(f settings.Findings) { checkSignIn(f, r.values.Load().SignIn) }, nil},
+		"a session of 4 minutes": {func(f settings.Findings) {
+			checkSignIn(f, SignIn{IdleMs: (4 * time.Minute).Milliseconds(), TrustedIdleMs: time.Hour.Milliseconds()})
+		}, found{"idle_ms", "range"}},
+		"a trusted device for 91 days": {func(f settings.Findings) {
+			checkSignIn(f, SignIn{IdleMs: (5 * time.Minute).Milliseconds(), TrustedIdleMs: (91 * 24 * time.Hour).Milliseconds()})
+		}, found{"trusted_idle_ms", "range"}},
+		"off and empty": {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{}) }, nil},
+		"on and whole":  {func(f settings.Findings) { checkSingleSignOn(f, on) }, nil},
+		"on and empty":  {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{Enabled: true}) }, found{"issuer", "required", "client_id", "required", "provider_name", "required"}},
 		"an issuer in clear": {func(f settings.Findings) {
 			checkSingleSignOn(f, sso(func(v *SingleSignOn) { v.Issuer = "http://login.example.com" }))
 		}, found{"issuer", "malformed"}},

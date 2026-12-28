@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -27,9 +28,18 @@ const (
 	linkHost = "www.opensubtitles.com"
 	key      = "os-api-key-0123456789"
 	token    = "token-0123456789"
-	values   = "username: user-1\npassword: os-password-0123\napi_key: " + key
 	srtFile  = "testdata/Inception.2010.1080p.WEB-DLx264.fr.srt"
 )
+
+// with is values under other options.
+func with(o provider.Options) provider.Account {
+	a := values
+	a.Options = o
+	return a
+}
+
+// values is an account the site takes.
+var values = provider.Account{Username: "user-1", Password: masked.NewSecret("os-password-0123"), APIKey: masked.NewSecret(key), Options: provider.Options{UseHash: true}}
 
 var hosts = []string{apiHost, vipHost, linkHost}
 
@@ -332,11 +342,11 @@ func TestSearchHash(t *testing.T) {
 		{"attributes":{"language":"en","release":"Inception.2010.1080p","moviehash_match":true,"files":[{"file_id":1}]}},
 		{"attributes":{"language":"en","release":"Inception.2010.720p","files":[{"file_id":2}]}}]}`
 	for _, tc := range []struct {
-		values string
+		values provider.Account
 		hash   string
 	}{
 		{values, "moviehash=00000000000000ff"},
-		{values + "\nuse_hash: false", ""},
+		{with(provider.Options{}), ""},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			var asked string
@@ -374,13 +384,13 @@ func TestTranslationsOptIn(t *testing.T) {
 		{"attributes":{"language":"de","release":"not asked","files":[{"file_id":4}]}},
 		{"attributes":{"language":"xx","release":"unknown label","files":[{"file_id":5}]}}]}`
 	for _, tc := range []struct {
-		values string
+		values provider.Account
 		query  string
 		want   []string
 	}{
 		{values, "ai_translated=exclude&", []string{"human"}},
-		{values + "\ninclude_ai_translated: true", "", []string{"human", "ai"}},
-		{values + "\ninclude_machine_translated: true", "machine_translated=include", []string{"human", "mt"}},
+		{with(provider.Options{UseHash: true, IncludeAI: true}), "", []string{"human", "ai"}},
+		{with(provider.Options{UseHash: true, IncludeMT: true}), "machine_translated=include", []string{"human", "mt"}},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			var raw string
@@ -399,10 +409,10 @@ func TestTranslationsOptIn(t *testing.T) {
 				rels = append(rels, c.Release)
 			}
 			if !slices.Equal(rels, tc.want) {
-				t.Errorf("%q: kept %q, want %q", tc.values, rels, tc.want)
+				t.Errorf("%+v: kept %q, want %q", tc.values.Options, rels, tc.want)
 			}
 			if tc.query != "" && !strings.Contains(raw, tc.query) || tc.query == "" && strings.Contains(raw, "translated") {
-				t.Errorf("%q: asked %q", tc.values, raw)
+				t.Errorf("%+v: asked %q", tc.values.Options, raw)
 			}
 		})
 	}
@@ -415,15 +425,16 @@ func TestTranslationsOptIn(t *testing.T) {
 func TestOpenSubtitlesMachineTranslatedMarked(t *testing.T) {
 	mt := []string{"7282844", "7282846"}
 	for _, tc := range []struct {
-		name, values, file string
-		tmdb               uint64
-		lang               string
-		kept, marked       int
+		values       provider.Account
+		name, file   string
+		tmdb         uint64
+		lang         string
+		kept, marked int
 	}{
-		{"machine translations off", values, "testdata/search-tmdb-27205-sq-translations.json", 27205, "sq", 10, 0},
-		{"machine translations on", values + "\ninclude_machine_translated: true", "testdata/search-tmdb-27205-sq-translations.json", 27205, "sq", 12, 2},
-		{"AI translations off", values, "testdata/search-tmdb-872585-lv-translations.json", 872585, "lv", 0, 0},
-		{"AI translations on", values + "\ninclude_ai_translated: true", "testdata/search-tmdb-872585-lv-translations.json", 872585, "lv", 5, 5},
+		{values, "machine translations off", "testdata/search-tmdb-27205-sq-translations.json", 27205, "sq", 10, 0},
+		{with(provider.Options{UseHash: true, IncludeMT: true}), "machine translations on", "testdata/search-tmdb-27205-sq-translations.json", 27205, "sq", 12, 2},
+		{values, "AI translations off", "testdata/search-tmdb-872585-lv-translations.json", 872585, "lv", 0, 0},
+		{with(provider.Options{UseHash: true, IncludeAI: true}), "AI translations on", "testdata/search-tmdb-872585-lv-translations.json", 872585, "lv", 5, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -478,10 +489,9 @@ func TestLoginRefused(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := &recorded{}
 		ctx := providertest.Serve(t, t.Context(), rec, hosts...)
-		for _, v := range []string{
-			"username: user-1\npassword: os-password-0123\napi_key: wrong-key",
-			"username: user-1\npassword: wrong\napi_key: " + key,
-		} {
+		wrongKey, wrongPassword := values, values
+		wrongKey.APIKey, wrongPassword.Password = masked.NewSecret("wrong-key"), masked.NewSecret("wrong")
+		for _, v := range []provider.Account{wrongKey, wrongPassword} {
 			a := providertest.Build(t, opensubtitles.NewEntry(), v)
 			if _, err := a.Search(ctx, movie(t, "en")); !isKind(err, provider.Auth) {
 				t.Errorf("search: %v, want Auth", err)

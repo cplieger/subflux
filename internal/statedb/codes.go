@@ -7,15 +7,18 @@ import "github.com/cplieger/go/httpwire"
 var Owner = &httpwire.Owner{
 	Name: "statedb",
 	Sentinels: map[string]error{
-		"ErrCommit":         ErrCommit,
-		"ErrCorrupt":        ErrCorrupt,
-		"ErrKeyHeld":        ErrKeyHeld,
-		"ErrNotLockable":    ErrNotLockable,
-		"ErrLocked":         ErrLocked,
-		"ErrRootPreserved":  ErrRootPreserved,
-		"ErrSourceInactive": ErrSourceInactive,
-		"ErrVideoMoved":     ErrVideoMoved,
-		"ErrWriting":        ErrWriting,
+		"ErrCommit":          ErrCommit,
+		"ErrConnectionsFull": ErrConnectionsFull,
+		"ErrNoConnection":    ErrNoConnection,
+		"ErrStaleConnection": ErrStaleConnection,
+		"ErrCorrupt":         ErrCorrupt,
+		"ErrKeyHeld":         ErrKeyHeld,
+		"ErrNotLockable":     ErrNotLockable,
+		"ErrLocked":          ErrLocked,
+		"ErrRootPreserved":   ErrRootPreserved,
+		"ErrSourceInactive":  ErrSourceInactive,
+		"ErrVideoMoved":      ErrVideoMoved,
+		"ErrWriting":         ErrWriting,
 	},
 	Outside: map[string]string{
 		"ErrCommit":         "a write the store failed to commit is subflux's own failure, never a client's code",
@@ -29,5 +32,8 @@ var Owner = &httpwire.Owner{
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrNotLockable, Code: "not_lockable"},
+		{Err: ErrConnectionsFull, Code: "connections_full"},
+		{Err: ErrNoConnection, Code: httpwire.CodeNotFound},
+		{Err: ErrStaleConnection, Code: httpwire.CodeStaleVersion},
 	},
 }

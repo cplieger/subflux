@@ -9,9 +9,8 @@ import (
 	"net/url"
 	"sync/atomic"
 
-	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/panicguard"
 )
 
@@ -20,67 +19,35 @@ const maxMsg = 256
 
 const redactMark = "[redacted]"
 
-// Build checks cfg against e, makes e's Client over robots, which every
-// Client built for e's provider must share, and proxy (nil dials direct),
-// calls e.New and wraps the adapter. Every error the wrapped Search, Fetch or
-// Test returns leaves it as a *Failure (any other error classed by
-// transportFailure) whose Msg is one line of at most 256 bytes with cfg's
-// Secret values redacted, but a *Skipped returned before any request, which
-// passes through; every Search answer is bounded as MaxAnswer's block says.
-// The wrapped adapter implements Tester exactly when e.New's does.
+// Build makes e's Client over robots, which every Client built for e's
+// provider must share, and proxy (nil dials direct), calls e.New and wraps the
+// adapter. Every error the wrapped Search, Fetch or Test returns leaves it as a
+// *Failure (any other error classed by transportFailure) whose Msg is one line
+// of at most 256 bytes with cfg's secrets redacted, but a *Skipped returned
+// before any request, which passes through; every Search answer is bounded as
+// MaxAnswer's block says. The wrapped adapter implements Tester exactly when
+// e.New's does.
 func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error)) (Adapter, error) {
-	if cfg.ID != e.ID {
+	switch {
+	case cfg.ID != e.ID:
 		return nil, errtext.Errorf("the settings of provider %s were given to provider %s", errtext.Own(string(cfg.ID)), errtext.Own(string(e.ID)))
-	}
-	if e.UserAgent != "" && !e.Exception {
+	case e.UserAgent != "" && !e.Exception:
 		return nil, errtext.Errorf("provider %s sets its own User-Agent but is not an exception", errtext.Own(string(e.ID)))
+	case !e.Complete(&cfg.Account):
+		return nil, errtext.Errorf("provider %s has no whole login", errtext.Own(string(e.ID)))
 	}
 	var secrets []string
-	credentialed := false
-	for i := range e.Schema.Fields {
-		f := &e.Schema.Fields[i]
-		if _, ok := cfg.Values[f.Key]; !ok {
-			return nil, errtext.Errorf("the settings of provider %s have no value for %s", errtext.Own(string(e.ID)), errtext.Own(f.Key))
-		}
-		if f.Kind == formschema.Secret {
-			credentialed = true
-			if s := cfg.Values.Secret(f.Key); s != "" {
-				secrets = append(secrets, s)
-			}
+	for _, s := range []masked.Secret{cfg.Account.Password, cfg.Account.APIKey} {
+		if !s.IsZero() {
+			secrets = append(secrets, s.Reveal())
 		}
 	}
-	if len(cfg.Values) != len(e.Schema.Fields) {
-		return nil, errtext.Errorf("the settings of provider %s have %d values for %d fields", errtext.Own(string(e.ID)), len(cfg.Values), len(e.Schema.Fields))
-	}
-	a, err := e.New(newClient(&e, credentialed, robots, sha256.Sum256([]byte(Credential(&e, &cfg))), secrets, proxy), cfg.Values)
-	if err != nil {
-		msg := errtext.Redact(errtext.Say("%w", err), maxMsg, redactMark, secrets...)
-		return nil, errtext.Errorf("provider %s could not start: %s", errtext.Own(string(e.ID)), msg)
-	}
+	a := e.New(newClient(&e, e.Login != NoLogin, robots, sha256.Sum256([]byte(Credential(&e, &cfg.Account))), secrets, proxy), cfg.Account)
 	w := &wrapped{inner: a, id: e.ID, secrets: secrets}
 	if t, ok := a.(Tester); ok {
 		return &testable{wrapped: w, tester: t}, nil
 	}
 	return w, nil
-}
-
-// Credential is the keyenc join of e's Secret and Required String values in
-// c, in schema order, "" for an entry with none: what tells one credential's
-// state from another's.
-func Credential(e *Entry, c *Config) string {
-	var parts []string
-	for _, f := range e.Schema.Fields {
-		switch {
-		case f.Kind == formschema.Secret:
-			parts = append(parts, c.Values.Secret(f.Key))
-		case f.Kind == formschema.String && f.Required:
-			parts = append(parts, c.Values.String(f.Key))
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return keyenc.Join(parts...)
 }
 
 type wrapped struct {

@@ -13,9 +13,9 @@ import (
 func TestContract(t *testing.T) {
 	search := &recorder{file: "testdata/search-movie-tt1375666.json"}
 	providertest.Contract(t, providertest.Harness{
-		Entry:  subdl.NewEntry(),
-		Values: values,
-		Query:  provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666}, Langs: tags(t, "en", "fr")},
+		Entry:   subdl.NewEntry(),
+		Account: values,
+		Query:   provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666}, Langs: tags(t, "en", "fr")},
 		Recorded: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Host == dlHost {
 				_, _ = w.Write([]byte("PK\x03\x04"))

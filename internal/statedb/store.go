@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -30,6 +31,7 @@ func part() sqlitestore.Part {
 	return sqlitestore.Part{
 		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
 		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "resync_files"},
+		Secret:   []string{"sources.api_key", "media_servers.api_key"},
 		Restored: earlier, WentBack: earlier,
 	}
 }
@@ -55,14 +57,18 @@ type Store struct {
 
 // Config is where the store lies and which version of subflux opens it. Answer
 // words a job as the answer of the call that starts it, which the store keeps
-// for that call sent again; nil where no call reaches the store.
+// for that call sent again; nil where no call reaches the store. Keys seal the
+// keys of the sources and media servers. Settings are the tables of the
+// settings, which lie beside them.
 type Config struct {
 	Answer       func(*status.Job) any
+	Keys         *sealed.Sealer
 	Dir, Version string
+	Settings     []sqlitestore.Part
 }
 
 func (c Config) set() sqlitestore.Config {
-	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{part(), storewire.Part()}}}}
+	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: []sqlitestore.File{{Name: file, Parts: append([]sqlitestore.Part{part(), storewire.Part()}, c.Settings...)}}}
 }
 
 // Open opens the store, and makes it where nothing of one is there.

@@ -55,7 +55,7 @@ func TestSearchRecorded(t *testing.T) {
 		file("testdata/movie-imdb-tt1375666.html")(w, r)
 	})
 	ctx := providertest.Serve(t, t.Context(), mux, host)
-	got, err := providertest.Build(t, yifysubtitles.NewEntry(), "").Search(ctx, movie(t, "en", "pt-BR"))
+	got, err := providertest.Build(t, yifysubtitles.NewEntry(), provider.Account{}).Search(ctx, movie(t, "en", "pt-BR"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestSearchRecorded(t *testing.T) {
 
 func TestSearchSkipsAndMisses(t *testing.T) {
 	ctx := providertest.Serve(t, t.Context(), http.NotFoundHandler(), host)
-	a := providertest.Build(t, yifysubtitles.NewEntry(), "")
+	a := providertest.Build(t, yifysubtitles.NewEntry(), provider.Account{})
 	noID := movie(t, "en")
 	noID.External.IMDb = 0
 	if _, err := a.Search(ctx, noID); func() bool { _, ok := errors.AsType[*provider.Skipped](err); return !ok }() {
@@ -105,7 +105,7 @@ func TestSearchRefusesAnotherPage(t *testing.T) {
 		}
 		_, _ = w.Write([]byte("<html><title>Access denied</title><body>No access</body></html>"))
 	}), host)
-	got, err := providertest.Build(t, yifysubtitles.NewEntry(), "").Search(ctx, movie(t, "en"))
+	got, err := providertest.Build(t, yifysubtitles.NewEntry(), provider.Account{}).Search(ctx, movie(t, "en"))
 	if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Permanent || len(got) != 0 {
 		t.Errorf("%v, %v; want a Permanent failure, not an empty answer", got, err)
 	}
@@ -121,7 +121,7 @@ func TestFetchReadsTheDownloadButton(t *testing.T) {
 		_, _ = w.Write([]byte("PK\x03\x04"))
 	})
 	ctx := providertest.Serve(t, t.Context(), mux, host)
-	a := providertest.Build(t, yifysubtitles.NewEntry(), "")
+	a := providertest.Build(t, yifysubtitles.NewEntry(), provider.Account{})
 	p, err := a.Fetch(ctx, provider.NewRef("/subtitles/inception-2010-english-yify-244676"))
 	if err != nil {
 		t.Fatal(err)

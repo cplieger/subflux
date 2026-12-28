@@ -187,7 +187,7 @@ func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
 		Native:    mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode},
 		Title:     s.Title,
 		AltTitles: arr.AltTitles(s.Title, alts),
-		Link:      s.WebURL(a.v.LinkBase()),
+		Link:      s.WebURL(a.link),
 		Language:  arr.OriginalLang(s.Language),
 		Order:     mediasource.Order{ID: s.Order.Type, Label: s.Order.Name},
 		External:  media.ExternalIDs{TVDB: arr.External(s.IDs.TVDB), TMDB: arr.External(s.IDs.TMDB), IMDb: arr.IMDb(s.IDs.IMDb)},

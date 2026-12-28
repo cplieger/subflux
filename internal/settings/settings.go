@@ -1,0 +1,178 @@
+// Package settings puts the sections of subflux's settings together, all but
+// those of the sign-in, and reads them as one.
+package settings
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
+)
+
+// Log is how the process logs.
+type Log struct {
+	// Level is "debug", "info", "warn" or "error".
+	Level string `json:"level"`
+	// Format is "json" or "text", from the next start on.
+	Format string `json:"format"`
+}
+
+var logLevels = map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}
+
+// SlogLevel is l's level for the handler.
+func (l Log) SlogLevel() slog.Level { return logLevels[l.Level] }
+
+// SlogFormat is l's format for the handler.
+func (l Log) SlogFormat() slogx.Format {
+	f, _ := slogx.ParseFormat(l.Format, slogx.JSON)
+	return f
+}
+
+func newLogSection() *settings.Section[Log] {
+	return &settings.Section[Log]{
+		Name:    "log",
+		Default: func() Log { return Log{Level: "info", Format: "json"} },
+		Check: func(f settings.Findings, l Log) {
+			if _, ok := logLevels[l.Level]; !ok {
+				f.Refuse("level", errcode.FieldEnum, "level")
+			}
+			if l.Format != "json" && l.Format != "text" {
+				f.Refuse("format", errcode.FieldEnum, "format")
+			}
+		},
+	}
+}
+
+// Site is a subtitle site and its section.
+type Site struct {
+	Section *provider.Section
+	Entry   provider.Entry
+}
+
+// Sections are the sections beside the library.
+type Sections struct {
+	All            *settings.Settings
+	Scan           *settings.Section[mediasource.ScheduleSettings]
+	Languages      *settings.Section[language.Settings]
+	Search         *settings.Section[search.Config]
+	Timing         *settings.Section[timing.Config]
+	PostProcessing *settings.Section[timing.CleanOptions]
+	Embedded       *settings.Section[embedded.Config]
+	Backup         *settings.Section[backup.Config]
+	Metadata       *settings.Section[tmdbcatalogue.Metadata]
+	Log            *settings.Section[Log]
+	// Sites are the subtitle sites subflux knows, one section each.
+	Sites []Site
+}
+
+// New puts the sections together. s seals their secrets, sites are the subtitle
+// sites, and storeDir is the folder of the live database.
+func New(s *sealed.Sealer, sites []provider.Entry, storeDir string) (*Sections, error) {
+	c := &Sections{
+		Scan: mediasource.NewScheduleSection(), Languages: language.NewSection(), Search: search.NewSection(), Timing: timing.NewSection(),
+		PostProcessing: mediawrite.NewSection(), Embedded: embedded.NewSection(), Backup: backup.NewSection(storeDir), Metadata: tmdbcatalogue.NewSection(),
+		Log: newLogSection(), Sites: make([]Site, len(sites)),
+	}
+	own := make([]settings.Definition, len(sites))
+	for i := range sites {
+		c.Sites[i] = Site{Entry: sites[i], Section: sites[i].NewSection()}
+		own[i] = c.Sites[i].Section
+	}
+	var err error
+	if c.All, err = settings.New("subflux", s, append(own, c.Scan, c.Languages, c.Search, c.Timing, c.PostProcessing, c.Embedded, c.Backup, c.Metadata, c.Log)...); err != nil {
+		return nil, errtext.Errorf("could not put the settings together: %w", err)
+	}
+	return c, nil
+}
+
+// Values are the settings as they are stored.
+type Values struct {
+	TMDBToken      masked.Secret
+	Languages      language.Policy
+	Log            Log
+	Sites          []provider.Config
+	Embedded       embedded.Config
+	Search         search.Config
+	Backup         backup.Config
+	Schedule       mediasource.Schedule
+	PostProcessing timing.CleanOptions
+	Timing         timing.Config
+}
+
+// Read reads all sections through q. One whose stored values this version no
+// longer takes counts as never saved. So without a word on the languages nothing
+// is searched, and the same holds while it is the search that has to be looked at.
+func (c *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (Values, error) {
+	r := reader{ctx: ctx, q: q}
+	schedule, _ := get(&r, c.Scan)
+	languages, _ := get(&r, c.Languages)
+	searching, ok := get(&r, c.Search)
+	if !ok {
+		languages = c.Languages.Default()
+	}
+	v := Values{Schedule: schedule.Schedule(), Languages: language.NewPolicy(&languages), Search: searching}
+	v.Timing, _ = get(&r, c.Timing)
+	v.PostProcessing, _ = get(&r, c.PostProcessing)
+	v.Embedded, _ = get(&r, c.Embedded)
+	v.Backup, _ = get(&r, c.Backup)
+	v.Log, _ = get(&r, c.Log)
+	if r.err == nil {
+		v.TMDBToken, _, r.err = c.Metadata.Secret(ctx, q, tmdbcatalogue.SecretToken)
+	}
+	for i := range c.Sites {
+		if r.err != nil {
+			break
+		}
+		var site provider.Config
+		site, r.err = c.Sites[i].Entry.Read(ctx, q, c.Sites[i].Section)
+		v.Sites = append(v.Sites, site)
+	}
+	return v, r.err
+}
+
+// Secrets are the values no log line may show.
+func (v *Values) Secrets() []masked.Secret {
+	out := make([]masked.Secret, 0, 1+2*len(v.Sites))
+	out = append(out, v.TMDBToken)
+	for i := range v.Sites {
+		out = append(out, v.Sites[i].Account.Password, v.Sites[i].Account.APIKey)
+	}
+	return out
+}
+
+type reader struct {
+	ctx context.Context //nolint:containedctx // one Read's own
+	q   sqlitestore.Queryer
+	err error
+}
+
+// get is s as stored, or its start values with false when they are not valid.
+func get[T any](r *reader, s *settings.Section[T]) (v T, ok bool) {
+	if r.err != nil {
+		return v, false
+	}
+	stored, err := s.Get(r.ctx, r.q)
+	if err != nil {
+		r.err = err
+		return v, false
+	}
+	if len(stored.Invalid) > 0 {
+		return s.Default(), false
+	}
+	return stored.Value, true
+}

@@ -189,7 +189,7 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 	t.Run("a connection dropped after detection sends nothing", func(t *testing.T) {
 		srv := arrtest.Load(t, dir)
 		url, client := srv.URL(), srv.DropAfter("/api/v3/system/status")
-		a, err := radarr.Kind.New(arrtest.Config(t, "Radarr", url, ""), mediasource.Deps{HTTP: client})
+		a, err := radarr.Kind.New(arrtest.Config("radarr", url, ""), mediasource.Deps{HTTP: client})
 		if err != nil {
 			t.Fatal(err)
 		}

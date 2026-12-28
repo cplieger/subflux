@@ -12,10 +12,12 @@ import (
 )
 
 // Scope is what a read of a source covers: Titles those alone, else every
-// title of Kinds.
+// title of Kinds. A read stores nothing any more once the source has another
+// number than Number, 0 for a read that belongs to none.
 type Scope struct {
 	Titles []mediasource.NativeRef
 	Kinds  []media.Kind
+	Number int64
 }
 
 // Read is one read of a source. It holds in memory what the source has listed,
@@ -44,7 +46,7 @@ func (r *Read) Report(ctx context.Context, root *mediasource.Root, items []media
 	if r.scope.Titles != nil {
 		cause = Import
 	}
-	if changed, err = r.s.report(ctx, r.src, root, items, cause); err != nil {
+	if changed, err = r.s.report(ctx, r.src, r.scope.Number, root, items, cause); err != nil {
 		return false, err
 	}
 	r.s.mu.Lock()
@@ -142,7 +144,7 @@ func (r *Read) End(ctx context.Context, end End) error {
 		kinds = []media.Kind{media.Episode, media.Movie}
 	}
 	kinds = slices.DeleteFunc(slices.Clone(kinds), func(k media.Kind) bool { return slices.Contains(end.Unfinished, k) })
-	err := r.s.save(ctx, "end a read", func(ctx context.Context, tx *sqlitestore.Tx) error {
+	err := r.s.saveOf(ctx, r.src, r.scope.Number, "end a read", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		if end.Whole {
 			if err := r.finish(ctx, tx, kinds, &end); err != nil {
 				return err

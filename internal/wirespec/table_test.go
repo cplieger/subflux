@@ -128,7 +128,7 @@ func TestAdminSetPinned(t *testing.T) {
 		}
 	}
 	slices.Sort(admin)
-	want := []string{"settings.get", "settings.save", "settings.schemas", "settings.test", "sources.health", "sources.root_folders", "sources.scan"}
+	want := []string{"sources.health", "sources.root_folders", "sources.scan"}
 	if !slices.Equal(admin, want) {
 		t.Errorf("admin rows %v, want %v", admin, want)
 	}
@@ -144,7 +144,6 @@ func TestOwnerCodesListed(t *testing.T) {
 		"library.rescan":       "scan_capacity",
 		"jobs.cancel":          "job_not_cancellable",
 		"library.roots":        httpwire.CodeCursorInvalid,
-		"settings.save":        "activation_failed",
 	} {
 		if !slices.Contains(row(t, tbl, name).Errors, code) {
 			t.Errorf("%s's union lacks %s", name, code)
@@ -204,7 +203,7 @@ func TestListedCodesOwned(t *testing.T) {
 
 func TestFileWritesTakeIfMatch(t *testing.T) {
 	tbl := wirespec.Table()
-	for _, name := range []string{"files.timing.save", "files.delete", "settings.save"} {
+	for _, name := range []string{"files.timing.save", "files.delete"} {
 		if !row(t, tbl, name).IfMatch {
 			t.Errorf("%s is not an IfMatch row", name)
 		}
@@ -250,8 +249,6 @@ func TestBodyCaps(t *testing.T) {
 		"files.timing.save":   256 << 10,
 		"files.render":        256 << 10,
 		"files.resync":        1 << 20,
-		"settings.save":       1 << 20,
-		"settings.test":       1 << 20,
 		"files.upload":        13_398_872,
 		"candidates.download": 64 << 10,
 	} {

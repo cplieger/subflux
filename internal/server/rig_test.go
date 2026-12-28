@@ -20,8 +20,8 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/embedded"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -40,7 +40,6 @@ import (
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirespec"
-	"go.yaml.in/yaml/v4"
 )
 
 const sonarr, radarr media.SourceID = "sonarr", "radarr"
@@ -123,13 +122,14 @@ func newRig(t *testing.T, roots ...string) *rig {
 		t.Fatal(err)
 	}
 	r.api = api
-	r.must(r.db.Activate(t.Context(), statedb.Activation{Languages: wanted(t, "en"), Sources: []media.SourceID{radarr, sonarr}}))
+	statedbtest.AddSources(t, r.db, radarr, sonarr)
+	r.must(r.db.Activate(t.Context(), statedb.Activation{Languages: wanted(t, "en")}))
 	return r
 }
 
 // waiting are the rows that have no call yet.
 var waiting = []string{
-	"session.get", "settings.get", "settings.save", "settings.schemas", "settings.test",
+	"session.get",
 }
 
 // served is the table without them.
@@ -171,7 +171,7 @@ func (r *rig) sources() *mediasource.Set {
 	can := map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Rescan: true, Posters: true}}
 	r.library = &sourcetest.Library{}
 	r.source = sourcetest.NewFake(r.library, mediasource.Capabilities{Kinds: can, Tags: true, Folders: true})
-	kind := mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.source, nil }}
+	kind := mediasource.AdapterKind{Type: "fake", New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.source, nil }}
 	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, []mediasource.Config{{ID: sonarr, Type: "fake"}}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
 	r.must(err)
 	r.t.Cleanup(set.Close)
@@ -192,18 +192,15 @@ func (site) Fetch(context.Context, provider.Ref) ([]byte, error) { return nil, n
 // engine searches one site, which finds r.found.
 func (r *rig) engine() *search.Engine {
 	r.t.Helper()
-	cfg, faults := search.ParseConfig(nil, r.active.Languages)
-	if len(faults) > 0 {
-		r.t.Fatal(faults)
-	}
+	cfg := search.NewSection().Default()
 	quiet := slog.New(slog.DiscardHandler)
 	e, err := search.New(search.Deps{
 		Store: r.db, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Writer: r.writer, Prober: embedded.New(r.db),
 		Aligner: searchtest.NewAligner(), Evidence: noEvidence{}, Status: r.status, Logger: quiet,
 	}, []provider.Entry{{
 		ID: "asite", Summary: "A site the test builds.", Hosts: []string{"api.example.test"}, Languages: language.MustProviderMap(provider.WirePairs("en", "en")), Credit: provider.Credit{Text: "Found by A Site", URL: "https://example.test/"},
-		New: func(provider.Client, formschema.Values) (provider.Adapter, error) { return site{&r.found}, nil },
-	}}, []provider.Config{{ID: "asite", Enabled: true, Values: formschema.Values{}}}, r.active.Languages, cfg, timing.Config{})
+		New: func(provider.Client, provider.Account) provider.Adapter { return site{&r.found} },
+	}}, []provider.Config{{ID: "asite", Enabled: true}}, r.active.Languages, cfg, timing.Config{})
 	r.must(err)
 	return e
 }
@@ -317,15 +314,7 @@ func get[D any](r *rig, row, target string) (doc D) {
 
 func wanted(t *testing.T, langs ...string) language.Policy {
 	t.Helper()
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte("default:\n  - tag: "+strings.Join(langs, "\n  - tag: ")+"\n"), &n); err != nil {
-		t.Fatal(err)
-	}
-	p, faults := language.ParsePolicy(n.Content[0])
-	if len(faults) > 0 {
-		t.Fatal(faults)
-	}
-	return p
+	return languagetest.Policy(t, langs...)
 }
 
 func series(native, title string, tvdb uint64) mediasource.Root {

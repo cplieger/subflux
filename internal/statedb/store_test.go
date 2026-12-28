@@ -6,17 +6,26 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 func newStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(t.Context(), Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test"})
+	keys, err := sealed.OpenKeyFile(t.Context(), filepath.Join(t.TempDir(), "keys", "key"))
+	if err == nil {
+		err = keys.Create(t.Context())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(t.Context(), Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test", Keys: keys.Sealer()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
+		_ = keys.Close()
 		if err := s.Close(context.Background()); err != nil {
 			t.Error(err)
 		}
@@ -35,6 +44,7 @@ func TestTables(t *testing.T) {
 func TestWhatABackupHolds(t *testing.T) {
 	l := newLibrary(t)
 	l.exec("delete from rules")
+	l.exec("delete from connection_numbers")
 	for _, table := range l.texts("select name from sqlite_schema where type = 'table' and name not like 'sqlite%' order by rowid") {
 		var cols, values []string
 		if err := l.db.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {

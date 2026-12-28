@@ -160,7 +160,7 @@ func (a *Adapter) movie(m *arrradarr.Movie) (mediasource.Root, mediasource.Item)
 		Native:    mediasource.NativeRef{ID: native, Kind: media.Movie},
 		Title:     m.Title,
 		AltTitles: arr.AltTitles(m.Title, m.AlternateTitles),
-		Link:      m.WebURL(a.v.LinkBase()),
+		Link:      m.WebURL(a.link),
 		External:  ids,
 		Year:      max(m.Year, 0),
 	}

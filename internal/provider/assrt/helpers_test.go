@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -21,11 +22,13 @@ const (
 	fileHost = "file0.assrt.net"
 	foreign  = "foreign.example.test"
 	token    = "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z" // gitleaks:allow
-	values   = "token: " + token
 	rarPath  = "/download/626317/Inception.2010.BluRay.rar"
 	chs      = "Inception.2010.UHD.BluRay.1080p.DTS.HDR.x265-TnP.chs.srt"
 	cht      = "Inception.2010.UHD.BluRay.1080p.DTS.HDR.x265-TnP.cht.srt"
 )
+
+// values is an account the site takes.
+var values = provider.Account{APIKey: masked.NewSecret(token)}
 
 func tags(ss ...string) []language.Tag {
 	var out []language.Tag

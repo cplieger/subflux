@@ -207,12 +207,6 @@ func TestEnumText(t *testing.T) {
 			wirespec.Scope(0),
 			func(b []byte) (textEnum, error) { var v wirespec.Scope; err := v.UnmarshalText(b); return v, err },
 		},
-		"TestSection": {
-			[]textEnum{wirespec.TestSources, wirespec.TestMediaServers, wirespec.TestProviders, wirespec.TestMetadata},
-			[]string{"sources", "media_servers", "providers", "metadata"},
-			wirespec.TestSection(0),
-			func(b []byte) (textEnum, error) { var v wirespec.TestSection; err := v.UnmarshalText(b); return v, err },
-		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

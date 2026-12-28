@@ -11,7 +11,7 @@ import (
 func TestContract(t *testing.T) {
 	providertest.Contract(t, providertest.Harness{
 		Entry:    subx.NewEntry(),
-		Values:   values,
+		Account:  values,
 		Query:    inception("es-ES", "es-419"),
 		Recorded: recorded(),
 		Refused: &site{routes: map[string]route{

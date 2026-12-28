@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 )
@@ -82,9 +83,9 @@ func exceptionAdapter(t *testing.T, paths ...string) provider.Adapter {
 			return nil, err
 		},
 	}
-	e := entry(s, []string{host}, keyField)
+	e := entry(s, []string{host}, provider.KeyLogin)
 	e.Exception, e.UserAgent = true, exceptionUA
-	return providertest.Build(t, e, "api_key: "+key)
+	return providertest.Build(t, e, provider.Account{APIKey: masked.NewSecret(key)})
 }
 
 func robotsFile(body string) http.HandlerFunc { return text(body).ServeHTTP }
@@ -391,9 +392,9 @@ func sharedAdapter(t *testing.T, robots *provider.Robots, id provider.ProviderID
 		_, err := send(c, req)
 		return nil, err
 	}}
-	e := entry(s, []string{host, other}, keyField)
+	e := entry(s, []string{host, other}, provider.KeyLogin)
 	e.ID, e.Exception = id, true
-	a, err := provider.Build(e, providertest.Config(t, e, "api_key: "+apiKey), robots, nil)
+	a, err := provider.Build(e, providertest.Config(e, provider.Account{APIKey: masked.NewSecret(apiKey)}), robots, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

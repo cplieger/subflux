@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -22,7 +23,6 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
-	"go.yaml.in/yaml/v4"
 )
 
 // The sources a rig's store activates; a rig configures a subset.
@@ -261,7 +261,7 @@ type episode struct {
 // when ids are given, a Set of those sources, waiting for every sink to run.
 func newRig(t *testing.T, ids ...media.SourceID) *rig {
 	t.Helper()
-	db, err := statedb.Open(t.Context(), statedb.Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test"})
+	db, err := statedb.Open(t.Context(), statedb.Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test", Keys: statedbtest.Keys(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,20 +294,10 @@ func newRig(t *testing.T, ids ...media.SourceID) *rig {
 // activate activates srcA to srcC with the default languages tags.
 func (r *rig) activate(tags ...string) {
 	r.t.Helper()
-	doc := "default:\n"
-	for _, tag := range tags {
-		doc += "  - tag: " + tag + "\n"
-	}
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
-		r.t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(n.Content[0])
-	if len(errs) > 0 {
-		r.t.Fatal(errs)
-	}
+	p := languagetest.Policy(r.t, tags...)
 	r.policy = p
-	if err := r.db.Activate(r.t.Context(), statedb.Activation{Sources: []media.SourceID{srcA, srcB, srcC}, Languages: p}); err != nil {
+	statedbtest.AddSources(r.t, r.db, srcA, srcB, srcC)
+	if err := r.db.Activate(r.t.Context(), statedb.Activation{Languages: p}); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -338,7 +328,7 @@ func (r *rig) reload(ids ...media.SourceID) {
 // restart is reload restarting the sinks of restart.
 func (r *rig) restart(restart []media.SourceID, ids ...media.SourceID) *mediasource.Set {
 	r.t.Helper()
-	kind := mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(c mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
+	kind := mediasource.AdapterKind{Type: "fake", New: func(c mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		if r.serving[c.ID] == nil {

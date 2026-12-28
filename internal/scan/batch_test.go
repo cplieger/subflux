@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -510,13 +511,9 @@ func TestInactiveSourceEndsPass(t *testing.T) {
 		stays bool
 	}{
 		{"a Save removed the source", func(t *testing.T, r *rig) {
-			if err := r.db.Activate(t.Context(), statedb.Activation{Languages: r.policy}); err != nil {
-				t.Fatal(err)
-			}
+			statedbtest.RemoveSource(t, r.db.Store, src)
 		}, func(t *testing.T, r *rig) {
-			if err := r.db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{src}, Languages: r.policy}); err != nil {
-				t.Fatal(err)
-			}
+			statedbtest.AddSources(t, r.db.Store, src)
 		}, false},
 		{"a commit fault", func(_ *testing.T, r *rig) { r.db.fault(nil, errors.New("bolt: commit failed")) }, func(_ *testing.T, r *rig) { r.db.fault(nil, nil) }, true},
 	} {

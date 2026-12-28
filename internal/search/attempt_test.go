@@ -196,7 +196,7 @@ func keyFor(id, token string) [32]byte { return sha256.Sum256([]byte(keyenc.Join
 
 func TestEndedFetchRecordsFailed(t *testing.T) {
 	t.Run("recorded", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
 			inst := r.seed(show, nil, ep1)[0]
 			ctx, cancel := context.WithCancel(t.Context())
@@ -216,7 +216,7 @@ func TestEndedFetchRecordsFailed(t *testing.T) {
 		})
 	})
 	t.Run("store failing", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
 			inst := r.seed(show, nil, ep1)[0]
 			ctx, cancel := context.WithCancel(t.Context())
@@ -238,7 +238,7 @@ func TestEndedFetchRecordsFailed(t *testing.T) {
 }
 
 func TestAllAttemptsRefusedNotesDifferentCut(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
@@ -255,7 +255,7 @@ func TestAllAttemptsRefusedNotesDifferentCut(t *testing.T) {
 }
 
 func TestNothingRankedNotesSkip(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil).answer(nil, cand(1, "en")).
 			serve("ref-en-01", provider.Fail(provider.Transient, errtext.Say("busy")), nil)
 		inst := r.seed(show, nil, ep1)[0]
@@ -275,7 +275,7 @@ func TestNothingRankedNotesSkip(t *testing.T) {
 }
 
 func TestDeliveryRecordsMachineTranslated(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		machine := func(c *provider.Candidate) { c.MachineTranslated = true }
 		r.provider("p", "en").answer(nil, cand(1, "en", machine)).serve("ref-en-01", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
@@ -292,7 +292,7 @@ func TestDeliveryRecordsMachineTranslated(t *testing.T) {
 }
 
 func TestNoRefetchWithinAttemptMemory(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).
 			answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
@@ -308,7 +308,7 @@ func TestNoRefetchWithinAttemptMemory(t *testing.T) {
 }
 
 func TestDeliveredAttemptKeyedByCandidate(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
 		r.script(alignedAs(t, timing.Verified))
@@ -336,7 +336,7 @@ func TestDeliveredAttemptKeyedByCandidate(t *testing.T) {
 }
 
 func TestFetchGoneRemembered(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", provider.Fail(provider.NotFound, errtext.Say("gone")), nil)
 		inst := r.seed(show, nil, ep1)[0]
 		r.mustRun(inst, statedb.Scan)
@@ -351,7 +351,7 @@ func TestFetchGoneRemembered(t *testing.T) {
 }
 
 func TestFetchTransientRetried(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", provider.Fail(provider.Transient, errtext.Say("status 503")), nil)
 		inst := r.seed(show, nil, ep1)[0]
 		r.mustRun(inst, statedb.Scan)
@@ -366,7 +366,7 @@ func TestFetchTransientRetried(t *testing.T) {
 }
 
 func TestFetchOverCapRetried(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
 		r.entries[0].Exception = true
 		var fetches atomic.Int32
@@ -405,7 +405,7 @@ func TestFetchAnswerTurnsNextScan(t *testing.T) {
 		"a failed lookup": func(t *testing.T) context.Context { return providertest.Unresolvable(t.Context(), site) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
 				p.onFetch = func(ctx context.Context) error { return p.get(ctx, "https://"+site+"/sub") }
 				inst := r.seed(show, nil, ep1)[0]
@@ -434,7 +434,7 @@ func (redirectLoop) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func TestFetchFailureLogsNoLink(t *testing.T) {
 	const token = "dl-TOKEN-9876543210"
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
 		p.onFetch = func(ctx context.Context) error {
 			return p.get(ctx, "https://api.example.test/download/"+token+"/file.srt")
@@ -519,7 +519,7 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en").answer(nil, cand(1, "en", sameRelease, withRef("ref-en-01")))
 				c.serve(p)
 				var inst statedb.InstanceID
@@ -547,7 +547,7 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 }
 
 func TestOneDeliveryPerPair(t *testing.T) {
-	inRig(t, "default: [{tag: en}, {tag: fr}]", func(t *testing.T, r *rig) {
+	inRig(t, "en fr", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en", "fr")
 		var cands []provider.Candidate
 		for _, ref := range []string{"en1", "en2", "en3"} {
@@ -574,7 +574,7 @@ func TestOneDeliveryPerPair(t *testing.T) {
 }
 
 func TestNoConfidenceRetryBeforeSE3(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
@@ -595,7 +595,7 @@ func TestUnverifiedUpgradeNeedsVerifiedBeforeSE3(t *testing.T) {
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
 	}
 	t.Run("the verified attempt replaces the file", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p := two(r)
 			inst := r.seedHeld(textTrack, unverified(rank.Other, false), time.Now())
 			r.script(alignedAs(t, timing.Unverified), alignedAs(t, timing.Verified))
@@ -615,7 +615,7 @@ func TestUnverifiedUpgradeNeedsVerifiedBeforeSE3(t *testing.T) {
 		})
 	})
 	t.Run("never an unverified one", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			two(r)
 			inst := r.seedHeld(textTrack, unverified(rank.Other, false), time.Now())
 			held := r.record(inst)
@@ -627,7 +627,7 @@ func TestUnverifiedUpgradeNeedsVerifiedBeforeSE3(t *testing.T) {
 		})
 	})
 	noRef := func(t *testing.T, heldFit rank.Fit, v timing.Verdict, replaced bool) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			r.provider("p", "en").answer(nil, cand(1, "en", sameRelease, withRef("a"))).serve("a", nil, srtBytes)
 			inst := r.seedHeld(nil, unverified(heldFit, true), time.Now())
 			r.script(alignedAs(t, v))
@@ -643,7 +643,7 @@ func TestUnverifiedUpgradeNeedsVerifiedBeforeSE3(t *testing.T) {
 }
 
 func TestRefusedPayloadUsesTrialNeverDelivered(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		var cands []provider.Candidate
 		for _, ref := range []string{"a", "b", "c", "d"} {
@@ -667,7 +667,7 @@ func TestRefusedPayloadUsesTrialNeverDelivered(t *testing.T) {
 }
 
 func TestOnlyDeliveredPublishedAllRecorded(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
@@ -691,7 +691,7 @@ func TestOnlyDeliveredPublishedAllRecorded(t *testing.T) {
 }
 
 func TestRefusedCallWritesNoRow(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a1")), cand(1, "en", withRef("a2")), cand(1, "en", withRef("a3"))).
 			serve("a1", &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: time.Hour}, nil).
 			serve("a2", nil, srtBytes).serve("a3", nil, srtBytes)
@@ -753,7 +753,7 @@ func TestDeliveryWriterRefusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en").answer(nil, cand(1, "en", sameRelease)).serve("ref-en-01", nil, srtBytes)
 				inst := r.seed(show, nil, ep1)[0]
 				p.onFetch = func(context.Context) error {
@@ -776,7 +776,7 @@ func TestDeliveryWriterRefusals(t *testing.T) {
 }
 
 func TestRunFetchesCandidateOnce(t *testing.T) {
-	inRig(t, "close_varieties: true\ndefault: [{tag: pt-BR}, {tag: pt-PT}]", func(t *testing.T, r *rig) {
+	inRig(t, "close pt-BR pt-PT", func(t *testing.T, r *rig) {
 		p := r.provider("p", "pt-BR", "pt-PT").answer(nil, cand(1, "pt-PT", sameRelease, withRef("x"))).serve("x", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
 		r.script(alignedAs(t, timing.Verified), alignedAs(t, timing.Verified))
@@ -849,7 +849,7 @@ func TestPayloadUnpackedForItem(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, cand(2, "en", withRef("x"))).serve("x", nil, c.payload(t))
 				var items []mediasource.Item
 				for n := 1; n <= c.season; n++ {
@@ -881,7 +881,7 @@ func TestSupersedesOnlyAutomatic(t *testing.T) {
 			name = "a manual substitute is kept"
 		}
 		t.Run(name, func(t *testing.T) {
-			inRig(t, "close_varieties: true\ndefault: [{tag: pt-BR}]", func(t *testing.T, r *rig) {
+			inRig(t, "close pt-BR", func(t *testing.T, r *rig) {
 				r.provider("p", "pt-BR", "pt-PT").answer(nil, cand(1, "pt-BR", withRef("x"))).serve("x", nil, srtBytes)
 				inst := r.seed(show, textTrack, ep1)[0]
 				prov := verified(rank.SameRelease)
@@ -904,7 +904,7 @@ func TestSupersedesOnlyAutomatic(t *testing.T) {
 }
 
 func TestWriteRefusalRetried(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst := r.deliverable()
 		p.onFetch = func(context.Context) error {
 			r.rootGone()
@@ -943,7 +943,7 @@ func TestAttemptLogsNoReleaseName(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en").answer(nil, cand(1, "en", named, withRef("ref-en-01")))
 				arrange(r, p)
 				inst := r.seed(show, nil, ep1)[0]
@@ -956,7 +956,7 @@ func TestAttemptLogsNoReleaseName(t *testing.T) {
 		})
 	}
 	t.Run("upload refused", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
 			r.script(refusedCut)
 			if j := r.uploaded(r.engine(), inst, uploadOf(r.firstItem(inst), marker+".srt", srtBytes)); j.Outcome != status.Failed {

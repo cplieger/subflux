@@ -153,7 +153,7 @@ func numberedPack(prefix string, season, n int, suffix string) []string {
 }
 
 func TestSelectDVDPackForAiredItem(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		var pack []string
 		for _, e := range fireflySeason {
 			pack = append(pack, fmt.Sprintf("Firefly [S01 E%02d] - %s.eng.srt", e.disc, e.title))
@@ -175,7 +175,7 @@ func TestSelectDVDPackForAiredItem(t *testing.T) {
 }
 
 func TestSelectAiredPackForDVDItem(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		var pack []string
 		for i, e := range fireflySeason {
 			pack = append(pack, fmt.Sprintf("Firefly.S01E%02d.%s.1080p.WEB-DL.DDP5.1.H.264-FLUX.srt", i+1, strings.ReplaceAll(e.title, " ", ".")))
@@ -228,7 +228,7 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 		airedMember := c.pack[c.aired-1]
 		single := fmt.Sprintf("%s.S01E%02d.720p.HDTV.x264-OTHER", c.series.name, c.series.own[c.aired-1])
 		t.Run(c.name+", aligned", func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, packCand(c.release)).serve(c.release, nil, zipOf(t, c.pack...))
 				inst := r.seedSeries(&c.series, c.aired)
 				rec := r.script()
@@ -271,7 +271,7 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 			"a failed read, then fitting":        {failed, confident(t, 0.70), ""},
 		} {
 			t.Run(c.name+", "+name, func(t *testing.T) {
-				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				inRig(t, "en", func(t *testing.T, r *rig) {
 					r.provider("p", "en").answer(nil, packCand(c.release)).serve(c.release, nil, zipOf(t, c.pack...))
 					inst := r.seedSeries(&c.series, c.aired)
 					r.script().Member("\n"+c.dvd+"\n", tt.first).Member("\n"+airedMember+"\n", tt.second)
@@ -284,7 +284,7 @@ func TestUntitledPackOrdersDisagree(t *testing.T) {
 			})
 		}
 		t.Run(c.name+", no reference", func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en").answer(nil, packCand(c.release), packCand(single))
 				p.serve(c.release, nil, zipOf(t, c.pack...)).serve(single, nil, srtBytes)
 				inst := r.seedSeries(&c.series, c.aired)
@@ -351,7 +351,7 @@ func TestComparedMemberFailingToUnpack(t *testing.T) {
 		{name: "all", bad: []string{dvd, aired}, want: search.RefusalFormatUnsupported},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, packCand(release)).serve(release, nil, torn(t, fireflyUntitled, c.bad...))
 				s := firefly14(true)
 				inst := r.seedSeries(&s, fireflySerenity)
@@ -417,7 +417,7 @@ func TestFilmFilesCompared(t *testing.T) {
 	} {
 		for _, backwards := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, backwards %t", c.name, backwards), func(t *testing.T) {
-				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				inRig(t, "en", func(t *testing.T, r *rig) {
 					pack := slices.Clone(c.pack)
 					if backwards {
 						slices.Reverse(pack)
@@ -445,7 +445,7 @@ func TestFilmFilesCompared(t *testing.T) {
 // TestForcedFilesNotCompared: a forced track holds too few lines for the
 // reference to refuse it, so one of the film's is taken as a single one is.
 func TestForcedFilesNotCompared(t *testing.T) {
-	inRig(t, "default: [{tag: en, variants: [forced]}]", func(t *testing.T, r *rig) {
+	inRig(t, "en:forced", func(t *testing.T, r *rig) {
 		cand := movieCand("en", func(c *provider.Candidate) { c.Flags.Forced = true })
 		pack := []string{"Dune.2021.BluRay.forced.srt", "Dune.2021.WEB.forced.srt"}
 		r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, zipOf(t, pack...))
@@ -513,7 +513,7 @@ func TestPackCountRefused(t *testing.T) {
 		{name: "a member titled for the item", pack: titled, delivered: rel},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en").answer(nil, packCand(rel), packCand(single))
 				p.serve(rel, nil, zipOf(t, c.pack...)).serve(single, nil, srtBytes)
 				inst := r.seedFuturama(5)
@@ -537,7 +537,7 @@ func TestPackCountRefused(t *testing.T) {
 }
 
 func TestNumberChosenNeverSkipsSameRelease(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.timing = timing.Config{Sync: true}
 		const rel = "Show.S01.1080p.WEB-DL.x264-GRP"
 		pack := numberedPack("Show.", 1, 3, ".1080p.WEB-DL.x264-GRP.srt")
@@ -559,7 +559,7 @@ func TestNumberChosenNeverSkipsSameRelease(t *testing.T) {
 
 func TestNumberChosenRefusalIsDifferentEpisode(t *testing.T) {
 	t.Run("a member chosen by number", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p := r.provider("p", "en")
 			var cands []provider.Candidate
 			for _, rel := range []string{"Show.S01.720p.HDTV.x264-A", "Show.S01.720p.HDTV.x264-B"} {
@@ -580,7 +580,7 @@ func TestNumberChosenRefusalIsDifferentEpisode(t *testing.T) {
 		})
 	})
 	t.Run("a member confirmed by its title", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			var pack []string
 			for _, e := range fireflySeason {
 				pack = append(pack, fmt.Sprintf("Firefly [S01 E%02d] - %s.eng.srt", e.disc, e.title))
@@ -604,7 +604,7 @@ func TestComparisonAlignsEveryMember(t *testing.T) {
 	b1 := fireflyUntitled[fireflySerenity-1]
 	for _, reversed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reversed %t", reversed), func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				pack := append([]string{a1, a2}, fireflyUntitled[1:]...)
 				if reversed {
 					pack[0], pack[1] = a2, a1
@@ -628,7 +628,7 @@ func TestComparisonAlignsEveryMember(t *testing.T) {
 }
 
 func TestComparisonUsesOneTrial(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		const rel = "Firefly.S01.1080p.WEB-DL.DDP5.1.H.264-FLUX"
 		pack := append([]string{"Firefly.S01E01.720p.HDTV.x264-A1.srt", "Firefly.S01E01.720p.HDTV.x264-A2.srt"}, fireflyUntitled[1:]...)
 		p := r.provider("p", "en")
@@ -658,7 +658,7 @@ func TestComparisonUsesOneTrial(t *testing.T) {
 }
 
 func TestPackMemberServesItsVariant(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		const rel = "Show.S01.720p.HDTV.x264-A"
 		pack := []string{"Show.S01E01.srt", "Show.S01E02.sdh.srt", "Show.S01E02.srt", "Show.S01E03.srt"}
 		r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
@@ -678,7 +678,7 @@ func TestPackMemberServesItsVariant(t *testing.T) {
 // flags no member, so a Standard target takes the plain member, never the
 // HI one beside it.
 func TestPackMemberFlagsBesideTitle(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		root := show
 		root.Title = "Rescue: HI-Surf"
 		const rel = "Rescue.HI-Surf.S01.720p.HDTV.x264-A"
@@ -699,7 +699,7 @@ func TestPackMemberFlagsBesideTitle(t *testing.T) {
 // TestPackMemberOfAnotherLanguage: a pack of two languages delivers the
 // item's member in the candidate's, never the other's before it.
 func TestPackMemberOfAnotherLanguage(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		const rel = "Show.S01.720p.HDTV.x264-A"
 		pack := []string{
 			"Show.S01E01.fr.srt", "Show.S01E02.fr.srt", "Show.S01E03.fr.srt",
@@ -733,7 +733,7 @@ func TestPackMemberParsesBaseName(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				const rel = "Show.S01.720p.HDTV.x264-A"
 				r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, c.pack...))
 				inst := r.seed(show, nil, episode(1), episode(2), episode(3))[1]
@@ -769,7 +769,7 @@ func TestPackOfSeveralSeasons(t *testing.T) {
 	}
 	for i, want := range pack {
 		t.Run(items[i].VideoPath[5:], func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
 				inst := r.seed(show, nil, slices.Clone(items)...)[i]
 				rec := r.script(alignedAs(t, timing.Unverified))
@@ -924,7 +924,7 @@ func TestSingleMemberArchive(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				token := c.cand.Ref.Token()
 				r.provider("p", "en").answer(nil, c.cand).serve(token, nil, c.payload)
 				inst := c.seed(r)
@@ -963,9 +963,9 @@ func TestMovieMemberLanguage(t *testing.T) {
 		{name: "a capitalised word", pack: []string{"Dune.Part.No.srt"}, want: "Dune.Part.No.srt"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			policy, hi := "default: [{tag: en}]", c.hi
+			policy, hi := "en", c.hi
 			if hi {
-				policy = "default: [{tag: en, variants: [hi]}]"
+				policy = "en:hi"
 			}
 			inRig(t, policy, func(t *testing.T, r *rig) {
 				cand := movieCand("en", func(c *provider.Candidate) { c.Flags.HI = hi })
@@ -993,7 +993,7 @@ func TestManualPlacedSingleMember(t *testing.T) {
 		"placed by an id lookup":            idPlaced,
 	} {
 		t.Run(name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, c).serve(c.Ref.Token(), nil, zipOf(t, "Firefly - 1x14 - Heart of Gold.en.srt"))
 				s := firefly14(false)
 				s.other = nil
@@ -1023,7 +1023,7 @@ func TestOtherSchemeCoversMember(t *testing.T) {
 	c.Title, c.Covers = "Show", []media.Numbering{{Scheme: media.TVDB, Season: 2, Episode: 5}}
 	payload := zipOf(t, "[Grp] Show S02E05 [1080p].ass")
 	t.Run("automatic", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			r.provider("p", "en").answer(nil, c).serve(c.Ref.Token(), nil, payload)
 			inst := r.seed(root, textTrack, item)[0]
 			r.script(alignedAs(t, timing.Verified))
@@ -1034,7 +1034,7 @@ func TestOtherSchemeCoversMember(t *testing.T) {
 		})
 	})
 	t.Run("manual", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			r.provider("p", "en").answer(nil, c).serve(c.Ref.Token(), nil, payload)
 			inst := r.seed(root, textTrack, item)[0]
 			e := r.engine()
@@ -1074,7 +1074,7 @@ func TestHalfAFilmNotTaken(t *testing.T) {
 		{name: "a release of two discs in one file", release: "Dune.2021.DVDRip.2CD.XviD-GRP", video: whole, want: 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				cand := movieCand("en", func(p *provider.Candidate) { p.Release, p.File, p.Part = c.release, c.site, c.part })
 				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, srtBytes)
 				item := movie()
@@ -1178,7 +1178,7 @@ func TestSingleFileInDoubt(t *testing.T) {
 	} {
 		for i, verdict := range []string{"no reference", "unverified", "verified"} {
 			t.Run(c.name+", "+verdict, func(t *testing.T) {
-				inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				inRig(t, "en", func(t *testing.T, r *rig) {
 					cand := byID(c.release)
 					payload := srtBytes
 					if c.member != "" {
@@ -1222,7 +1222,7 @@ func TestFailedReadingTriedAgain(t *testing.T) {
 		{"never read", 0, []int{0, 3, 6}, search.RefusalReferenceUnread},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				cand := packCand("Firefly.S01E11.720p.HDTV.x264-OTHER")
 				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, srtBytes)
 				s := firefly14(true)
@@ -1282,7 +1282,7 @@ func TestSpanPackBareNumbers(t *testing.T) {
 		{"its season's folder", "Season 2/", timing.Unverified, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				cand := packCand(rel)
 				r.provider("p", "en").answer(nil, cand).serve(cand.Ref.Token(), nil, zipOf(t, c.folder+"01.srt", c.folder+"02.srt"))
 				items := []mediasource.Item{second(1), second(2)}

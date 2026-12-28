@@ -30,7 +30,7 @@ func tags(ss ...string) []language.Tag {
 }
 
 func adapter(t *testing.T) provider.Adapter {
-	return providertest.Build(t, tvsubtitles.NewEntry(), "")
+	return providertest.Build(t, tvsubtitles.NewEntry(), provider.Account{})
 }
 
 func failure(t *testing.T, err error) *provider.Failure {

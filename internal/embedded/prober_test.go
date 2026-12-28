@@ -12,13 +12,13 @@ import (
 
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
-	"go.yaml.in/yaml/v4"
 )
 
 // rig is a store holding one instance, its video, and a Prober over them
@@ -35,16 +35,10 @@ func newRig(t *testing.T) *rig {
 	ffmpegtest.OnPath(t, "ffprobe")
 	dir := t.TempDir()
 	s := statedbtest.OpenAt(t, filepath.Join(dir, "subflux.bolt"))
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	policy, errs := language.ParsePolicy(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
+	policy := languagetest.Policy(t, "en")
 	ctx := t.Context()
-	if err := s.Activate(ctx, statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: policy}); err != nil {
+	statedbtest.AddSources(t, s, "sonarr")
+	if err := s.Activate(ctx, statedb.Activation{Languages: policy}); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "Show S01E01.mkv")

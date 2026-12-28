@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"go.yaml.in/yaml/v4"
 )
 
 func tag(s string) language.Tag {
@@ -21,19 +21,7 @@ func tag(s string) language.Tag {
 // policyOf wants langs for every video.
 func policyOf(t *testing.T, langs ...string) language.Policy {
 	t.Helper()
-	doc := "default:\n"
-	for _, l := range langs {
-		doc += "  - tag: " + l + "\n"
-	}
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(n.Content[0])
-	if len(errs) > 0 {
-		t.Fatalf("ParsePolicy(%s): %v", langs, errs)
-	}
-	return p
+	return languagetest.Policy(t, langs...)
 }
 
 // looked stores what is inside and beside the video at path.

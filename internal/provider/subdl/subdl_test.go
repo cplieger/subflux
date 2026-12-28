@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -24,8 +25,10 @@ const (
 	apiHost = "api.subdl.com"
 	dlHost  = "dl.subdl.com"
 	key     = "test-key-0123456789"
-	values  = "api_key: " + key
 )
+
+// values is an account the site takes.
+var values = provider.Account{APIKey: masked.NewSecret(key)}
 
 func tags(t *testing.T, ss ...string) []language.Tag {
 	t.Helper()
@@ -399,7 +402,7 @@ func TestRedirectedSearchSendsNoKey(t *testing.T) {
 				seen = append(seen, vs...)
 			}
 		}), apiHost, dlHost)
-		a := providertest.Build(t, subdl.NewEntry(), "api_key: "+escapedKey)
+		a := providertest.Build(t, subdl.NewEntry(), provider.Account{APIKey: masked.NewSecret(escapedKey)})
 		if _, err := a.Search(ctx, provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666}, Langs: tags(t, "en")}); err == nil {
 			t.Error("Search answered the download host's empty body as results")
 		}

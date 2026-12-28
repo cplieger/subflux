@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/cplieger/go/keyenc"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
@@ -51,9 +51,9 @@ func (a tester) Test(context.Context) error {
 func testedEntry(err error, calls *int) provider.Entry {
 	e := testEntry("tested")
 	e.Languages = language.MustProviderMap(provider.WirePairs("en", "en"))
-	e.Schema = formschema.Schema{Fields: []formschema.Field{{Key: "api_key", Kind: formschema.Secret, Required: true}}}
-	e.New = func(provider.Client, formschema.Values) (provider.Adapter, error) {
-		return tester{err: err, calls: calls}, nil
+	e.Login = provider.KeyLogin
+	e.New = func(provider.Client, provider.Account) provider.Adapter {
+		return tester{err: err, calls: calls}
 	}
 	return e
 }
@@ -94,10 +94,10 @@ func TestTestAnswers(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				calls := 0
 				e := testedEntry(c.testErr, &calls)
-				cfg := providertest.Config(t, e, "api_key: k")
+				cfg := providertest.Config(e, provider.Account{APIKey: masked.NewSecret("k")})
 				if c.arrange != nil {
 					c.arrange(t, r, r.funnel, e, cfg)
 				}
@@ -109,13 +109,13 @@ func TestTestAnswers(t *testing.T) {
 		})
 	}
 	t.Run("closes its adapter", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			calls := 0
 			a := &closingTester{}
 			a.calls = &calls
 			e := testedEntry(nil, &calls)
-			e.New = func(provider.Client, formschema.Values) (provider.Adapter, error) { return a, nil }
-			if ok, _, err := search.Test(t.Context(), r.funnel, e, providertest.Config(t, e, "api_key: k")); !ok || err != nil {
+			e.New = func(provider.Client, provider.Account) provider.Adapter { return a }
+			if ok, _, err := search.Test(t.Context(), r.funnel, e, providertest.Config(e, provider.Account{APIKey: masked.NewSecret("k")})); !ok || err != nil {
 				t.Fatalf("Test = %v, %v", ok, err)
 			}
 			if calls != 1 || a.closes != 1 {
@@ -124,33 +124,33 @@ func TestTestAnswers(t *testing.T) {
 		})
 	})
 	t.Run("no tester", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			e := testEntry("plain")
-			ok, msg, err := search.Test(t.Context(), r.funnel, e, providertest.Config(t, e, ""))
+			ok, msg, err := search.Test(t.Context(), r.funnel, e, providertest.Config(e, provider.Account{}))
 			if !ok || msg != "no credentials to check" || err != nil {
 				t.Errorf("Test = %v, %q, %v; want true, no credentials to check", ok, msg, err)
 			}
 		})
 	})
 	t.Run("verify busy", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			disable(t, r)
 			calls := 0
 			e := testedEntry(nil, &calls)
 			f := providercalls.NewFunnel(r.db, failingVerify{}, r.st, nil)
-			ok, _, err := search.Test(t.Context(), f, e, providertest.Config(t, e, "api_key: k"))
+			ok, _, err := search.Test(t.Context(), f, e, providertest.Config(e, provider.Account{APIKey: masked.NewSecret("k")}))
 			if ok || err == nil {
 				t.Errorf("Test = %v, %v; want subflux's own failure as err", ok, err)
 			}
 		})
 	})
 	t.Run("never the live engine", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p := r.provider("p", "en")
 			r.engine()
 			calls := 0
 			e := testedEntry(nil, &calls)
-			if _, _, err := search.Test(t.Context(), r.funnel, e, providertest.Config(t, e, "api_key: k")); err != nil {
+			if _, _, err := search.Test(t.Context(), r.funnel, e, providertest.Config(e, provider.Account{APIKey: masked.NewSecret("k")})); err != nil {
 				t.Fatal(err)
 			}
 			if calls != 1 || p.calls() != 0 {
@@ -242,14 +242,14 @@ func searchThrough(p *scripted) func() error {
 }
 
 func TestRobotsHoldOutlivesAdapter(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		ctx, robots, pages := robotsDown(t)
 		p, inst := heldByFetch(t, ctx, r)
 		if n := robots.Load(); n != 1 {
 			t.Fatalf("the fetch sent %d robots.txt GETs, want 1", n)
 		}
 		e := r.entries[0]
-		e.New = func(c provider.Client, _ formschema.Values) (provider.Adapter, error) { return probing{c: c}, nil }
+		e.New = func(c provider.Client, _ provider.Account) provider.Adapter { return probing{c: c} }
 		ok, msg, err := search.Test(ctx, r.funnel, e, r.cfgs[0])
 		if ok || err != nil || !strings.Contains(msg, "robots.txt answered 503") {
 			t.Errorf("Test = %v, %q, %v; want the host's hold", ok, msg, err)
@@ -269,13 +269,13 @@ func TestRobotsHoldOutlivesAdapter(t *testing.T) {
 }
 
 func TestDraftHoldOutlivesUnrelatedSave(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		ctx, robots, pages := robotsDown(t)
 		p := r.provider("p", "en").answer(nil, cand(1, "en"))
 		r.entries[0].Exception = true
 		inst := r.seed(show, nil, ep1)[0]
 		e := r.entries[0]
-		e.New = func(c provider.Client, _ formschema.Values) (provider.Adapter, error) { return probing{c: c}, nil }
+		e.New = func(c provider.Client, _ provider.Account) provider.Adapter { return probing{c: c} }
 		if ok, msg, err := search.Test(ctx, r.funnel, e, r.cfgs[0]); ok || err != nil || !strings.Contains(msg, "robots.txt answered 503") {
 			t.Fatalf("Test = %v, %q, %v; want the host's hold", ok, msg, err)
 		}

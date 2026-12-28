@@ -18,7 +18,6 @@ import (
 // Bounds the Set enforces on every adapter answer and ParseConfigs on every
 // entry.
 const (
-	maxSources      = 16
 	maxNativeID     = 64
 	maxTitleBytes   = 512
 	maxOrderBytes   = 64

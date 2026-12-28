@@ -231,7 +231,7 @@ func TestWriteThroughAReport(t *testing.T) {
 	l.must(l.BeginDeliver(ctx, a, d))
 	x := series("x", 1)
 	moved := []mediasource.Item{ep("1", 2, c), ep("2", 1, b)}
-	if _, err := l.Store.report(ctx, "sonarr", &x, moved, 0); !errors.Is(err, ErrWriting) {
+	if _, err := l.Store.report(ctx, "sonarr", 0, &x, moved, 0); !errors.Is(err, ErrWriting) {
 		t.Fatalf("a report during the write: %v, want ErrWriting", err)
 	}
 	now = now.Add(time.Hour)

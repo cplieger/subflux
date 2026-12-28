@@ -13,7 +13,6 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"golang.org/x/time/rate"
 )
@@ -25,8 +24,6 @@ const (
 	apiHost  = "api.assrt.net"
 	fileHost = "file0.assrt.net"
 	apiURL   = "https://" + apiHost + "/v1"
-
-	keyToken = "token"
 
 	// quotaWindow is the period Assrt's quota counts requests over; its
 	// bucket refills fully within it (testdata/README.md).
@@ -44,17 +41,15 @@ const (
 func NewEntry() provider.Entry {
 	p := &pacer{turn: make(chan struct{}, 1)}
 	return provider.Entry{
-		ID:      ID,
-		Summary: "Chinese and English subtitles from Assrt by release name; needs an API token.",
-		Hosts:   []string{apiHost, fileHost},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyToken, Label: "API token", Help: "From your assrt.net user panel", Kind: formschema.Secret, Required: true},
-		}},
+		ID:        ID,
+		Summary:   "Chinese and English subtitles from Assrt by release name; needs an API token.",
+		Hosts:     []string{apiHost, fileHost},
+		Login:     provider.KeyLogin,
 		Languages: languages,
 		Quirk:     quirk,
 		Credit:    provider.Credit{Text: "Results from Assrt (assrt.net)", URL: "https://assrt.net"},
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, token: v.Secret(keyToken), p: p}, nil
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
+			return &adapter{c: c, token: acc.APIKey.Reveal(), p: p}
 		},
 	}
 }

@@ -3,8 +3,8 @@ package mediasource
 import (
 	"time"
 
-	"github.com/cplieger/subflux/internal/formschema"
-	"go.yaml.in/yaml/v4"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/sqlitestore/settings"
 )
 
 // Schedule is the scan section: how often scan checks each source for
@@ -13,28 +13,33 @@ import (
 // imports status.
 type Schedule struct{ Change, Whole time.Duration }
 
-// ScheduleSchema is the scan section's form; its defaults and minima are
-// the poll_interval and search.scan_interval settings it replaces.
-var ScheduleSchema = formschema.Schema{Fields: []formschema.Field{
-	{
-		Key: "change_interval", Label: "Change check interval", Help: "How often subflux checks each source for imports, renames and deletes.",
-		Kind: formschema.DurationMs, Default: "30s", Min: (10 * time.Second).Milliseconds(), Max: time.Hour.Milliseconds(),
-	},
-	{
-		Key: "whole_interval", Label: "Full scan interval", Help: "Time between the end of one full library scan and the start of the next.",
-		Kind: formschema.DurationMs, Default: "24h", Min: time.Hour.Milliseconds(), Max: (30 * 24 * time.Hour).Milliseconds(),
-	},
-}}
+// ScheduleSettings is Schedule as it is saved.
+type ScheduleSettings struct {
+	ChangeMs int64 `json:"change_interval_ms"`
+	WholeMs  int64 `json:"whole_interval_ms"`
+}
 
-// ParseSchedule decodes the scan section, n being its node or nil when
-// absent, reporting each error at scan.<key>; Decode marks both scalars
-// plain.
-func ParseSchedule(n *yaml.Node) (Schedule, []formschema.FieldError) {
-	vals, errs := ScheduleSchema.Decode(n)
-	if len(errs) > 0 {
-		return Schedule{}, formschema.Prefix("scan", errs)
+// Schedule is s for the scanner.
+func (s ScheduleSettings) Schedule() Schedule {
+	return Schedule{Change: time.Duration(s.ChangeMs) * time.Millisecond, Whole: time.Duration(s.WholeMs) * time.Millisecond}
+}
+
+// NewScheduleSection is the scan section.
+func NewScheduleSection() *settings.Section[ScheduleSettings] {
+	return &settings.Section[ScheduleSettings]{
+		Name: "scan",
+		Default: func() ScheduleSettings {
+			return ScheduleSettings{ChangeMs: (30 * time.Second).Milliseconds(), WholeMs: (24 * time.Hour).Milliseconds()}
+		},
+		Check: func(f settings.Findings, s ScheduleSettings) {
+			between(f, "change_interval_ms", s.ChangeMs, 10*time.Second, time.Hour)
+			between(f, "whole_interval_ms", s.WholeMs, time.Hour, 30*24*time.Hour)
+		},
 	}
-	change := vals.Duration("change_interval")
-	whole := vals.Duration("whole_interval")
-	return Schedule{Change: change, Whole: whole}, nil
+}
+
+func between(f settings.Findings, path string, ms int64, low, high time.Duration) {
+	if ms < low.Milliseconds() || ms > high.Milliseconds() {
+		f.RefuseRange(path, errcode.Range{Min: new(low.Milliseconds()), Max: new(high.Milliseconds()), Of: errcode.RangeValue}, path)
+	}
 }

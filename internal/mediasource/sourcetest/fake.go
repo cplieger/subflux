@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -104,22 +103,12 @@ func (f *Fake) FailRoot(ref mediasource.NativeRef, err *mediasource.SourceError)
 	f.failRoot[ref] = err
 }
 
-// FakeSchema is FakeKind's form: an optional url, a token secret, a
-// library selector and a display-only public url.
-var FakeSchema = formschema.Schema{Fields: []formschema.Field{
-	{Key: "url", Label: "URL", Kind: formschema.String, Identity: formschema.IdentityConnection},
-	{Key: "token", Label: "Token", Kind: formschema.Secret},
-	{Key: "library", Label: "Library", Kind: formschema.String},
-	{Key: "public_url", Label: "Public URL", Kind: formschema.String, Identity: formschema.IdentityDisplay},
-}}
-
 // FakeKind registers f under typ, for a Set built in a test; every entry of
 // that type is served by f.
 func FakeKind(typ string, f *Fake) mediasource.AdapterKind {
 	return mediasource.AdapterKind{
 		Type:    typ,
 		Display: "Fake",
-		Schema:  FakeSchema,
 		New:     func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return f, nil },
 	}
 }

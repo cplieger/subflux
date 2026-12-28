@@ -55,7 +55,7 @@ func (s *Store) EnqueueWork(ctx context.Context, ids []InstanceID, cause WorkCau
 }
 
 // NextWork answers up to limit videos that are due, the higher cause first and
-// each cause oldest first.
+// each cause oldest first. One that only switched off sources have waits.
 func (s *Store) NextWork(ctx context.Context, limit int) (out []Work, err error) {
 	if limit < 1 || limit > maxWorkLimit {
 		return nil, errtext.Errorf("the work limit %d is outside 1 to %d", limit, maxWorkLimit)
@@ -65,7 +65,8 @@ func (s *Store) NextWork(ctx context.Context, limit int) (out []Work, err error)
 			var w Work
 			e := rs.Scan(&w.Inst, &w.Gen, &w.Cause)
 			return w, e
-		}, "select video, turn, cause from queue where not_before <= ? order by cause desc, place, video limit ?", s.now().UnixMilli(), limit)
+		}, `select video, turn, cause from queue where not_before <= ?
+			and exists (select 1 from entries e join titles t on t.id = e.title join sources s on s.id = t.source where e.video = queue.video and s.enabled = 1) order by cause desc, place, video limit ?`, s.now().UnixMilli(), limit)
 		return rerr
 	})
 	return out, err

@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -68,8 +67,8 @@ func NewEntry() provider.Entry {
 		Kinds:     []media.Kind{media.Movie},
 		Exception: true,
 		UserAgent: browserUA,
-		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c}, nil
+		New: func(c provider.Client, _ provider.Account) provider.Adapter {
+			return &adapter{c: c}
 		},
 	}
 }

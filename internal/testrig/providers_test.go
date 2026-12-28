@@ -143,7 +143,7 @@ func newEngineRig(t *testing.T) *engineRig {
 		t.Fatal(err)
 	}
 	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("default: [{tag: en}]"), &doc); err != nil {
+	if err := yaml.Unmarshal([]byte("en"), &doc); err != nil {
 		t.Fatal(err)
 	}
 	p, errs := language.ParsePolicy(doc.Content[0])
@@ -175,7 +175,8 @@ func (r *engineRig) open() {
 	r.t.Helper()
 	db := statedbtest.OpenAt(r.t, r.dbPath)
 	r.db = db
-	if err := db.Activate(r.t.Context(), statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: r.policy}); err != nil {
+	statedbtest.AddSources(r.t, db, "sonarr")
+	if err := db.Activate(r.t.Context(), statedb.Activation{Languages: r.policy}); err != nil {
 		r.t.Fatal(err)
 	}
 	r.funnel = providercalls.NewFunnel(db, plainHasher{}, r.st, nil)
@@ -294,7 +295,7 @@ func (r *engineRig) engine() *search.Engine {
 		Store: r.db, Funnel: r.funnel, Writer: r.writer,
 		Prober: embedded.New(r.db), Aligner: r.aligner, Evidence: r, Status: r.st,
 	}
-	e, err := search.New(deps, []provider.Entry{entry}, []provider.Config{providertest.Config(r.t, entry, "")}, r.policy, cfg, timing.Config{})
+	e, err := search.New(deps, []provider.Entry{entry}, []provider.Config{providertest.Config(entry, provider.Account{})}, r.policy, cfg, timing.Config{})
 	if err != nil {
 		r.t.Fatal(err)
 	}

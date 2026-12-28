@@ -17,9 +17,9 @@ func TestContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	providertest.Contract(t, providertest.Harness{
-		Entry:  subsource.NewEntry(),
-		Values: values,
-		Query:  movie(t, "en", "fr"),
+		Entry:   subsource.NewEntry(),
+		Account: values,
+		Query:   movie(t, "en", "fr"),
 		Recorded: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/download") {
 				_, _ = w.Write([]byte("PK\x03\x04"))

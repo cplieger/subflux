@@ -70,7 +70,7 @@ func image(size int) http.HandlerFunc {
 
 func (r *posterRig) open(t *testing.T, hc *http.Client) mediasource.Adapter {
 	t.Helper()
-	a, err := r.kind.New(Config(t, r.kind.Display, r.base, ""), mediasource.Deps{HTTP: hc})
+	a, err := r.kind.New(Config(r.kind.Type, r.base, ""), mediasource.Deps{HTTP: hc})
 	if err != nil {
 		t.Fatal(err)
 	}

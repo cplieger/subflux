@@ -12,9 +12,6 @@ type Serial int64
 // Owner is a job's owner: a user's id, 0 for the system, -1 with sign-in off.
 type Owner int64
 
-// Bound is a settings number's least or greatest value; 0 is none.
-type Bound int64
-
 // AtMs is a time in a video in milliseconds.
 type AtMs int64
 
@@ -32,9 +29,6 @@ func (Serial) Range() (lo, hi int64) { return 0, maxSafe }
 
 // Range starts at the owner with sign-in off.
 func (Owner) Range() (lo, hi int64) { return -1, maxSafe }
-
-// Range is every integer a browser's number holds exactly.
-func (Bound) Range() (lo, hi int64) { return -maxSafe, maxSafe }
 
 // Range is one day, timing.Validate's bound on a segment.
 func (AtMs) Range() (lo, hi int64) { return 0, 86_400_000 }

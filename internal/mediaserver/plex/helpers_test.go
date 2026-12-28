@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -24,7 +23,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
-	"go.yaml.in/yaml/v4"
 )
 
 const testToken = "test-token"
@@ -348,16 +346,7 @@ func (t handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func plexConfig(id, url, token string) mediaserver.Config {
-	vals, errs := schema.Decode(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-		{Kind: yaml.ScalarNode, Value: "url"},
-		{Kind: yaml.ScalarNode, Value: url},
-		{Kind: yaml.ScalarNode, Value: "token"},
-		{Kind: yaml.ScalarNode, Value: token},
-	}})
-	if len(errs) > 0 {
-		panic(fmt.Sprint(errs))
-	}
-	return mediaserver.Config{ID: id, Type: "plex", Values: vals}
+	return mediaserver.Config{ID: id, Type: "plex", URL: url, APIKey: masked.NewSecret(token)}
 }
 
 // inProcess is an adapter whose client reaches f in process, with
@@ -380,7 +369,7 @@ func setOver(t testing.TB, a *adapter, roots ...string) (*mediaserver.Set, *stat
 	if err != nil {
 		t.Fatal(err)
 	}
-	kind := mediaserver.AdapterKind{Type: "plex", Schema: schema, New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
+	kind := mediaserver.AdapterKind{Type: "plex", New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
 	read := func(context.Context) ([]string, []media.SourceID) { return slices.Clone(roots), nil }
 	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{kind}, []mediaserver.Config{{ID: "plex", Type: "plex"}}, mediasource.Deps{}, st, read, servertest.Tree(append(slices.Clone(roots), "/media/movies/Kids/Film (2020)")...), nil)
 	if err != nil {

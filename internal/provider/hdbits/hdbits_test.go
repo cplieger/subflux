@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -24,8 +25,10 @@ import (
 const (
 	host    = "hdbits.org"
 	passkey = "0123456789abcdef0123456789abcdef"
-	values  = "username: user-1\npasskey: " + passkey
 )
+
+// values is an account the site takes.
+var values = provider.Account{Username: "user-1", APIKey: masked.NewSecret(passkey)}
 
 func tags(t *testing.T, ss ...string) []language.Tag {
 	t.Helper()
@@ -350,7 +353,7 @@ func TestRefusedAccount(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		rec := newRecorded(t)
 		ctx := providertest.Serve(t, t.Context(), rec, host)
-		a := providertest.Build(t, hdbits.NewEntry(), "username: user-1\npasskey: wrong")
+		a := providertest.Build(t, hdbits.NewEntry(), provider.Account{Username: "user-1", APIKey: masked.NewSecret("wrong")})
 		if _, err := a.Search(ctx, movie(t, "en")); !isKind(err, provider.Auth) {
 			t.Errorf("search: %v, want Auth", err)
 		}
@@ -438,7 +441,7 @@ func TestFetchVerdictNotCached(t *testing.T) {
 				return
 			}
 		}), host)
-		a := providertest.Build(t, hdbits.NewEntry(), "username: user-1\npasskey: wrongpasskey0123456789")
+		a := providertest.Build(t, hdbits.NewEntry(), provider.Account{Username: "user-1", APIKey: masked.NewSecret("wrongpasskey0123456789")})
 		for range 2 {
 			_, err := a.Fetch(ctx, provider.NewRef("344222"))
 			if !isKind(err, provider.Auth) || strings.Contains(err.Error(), "wrongpasskey0123456789") {

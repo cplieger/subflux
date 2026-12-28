@@ -17,7 +17,6 @@ import (
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -67,12 +66,12 @@ func NewEntry() provider.Entry {
 		Quirk:     quirk,
 		Schemes:   []media.Scheme{media.TVDB},
 		Kinds:     []media.Kind{media.Episode},
-		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
+		New: func(c provider.Client, _ provider.Account) provider.Adapter {
 			return &adapter{
 				c:       c,
 				shows:   cache.New(cache.NonEmpty[string]),
 				seasons: cache.New(cache.NonEmpty[seasonEpisode]),
-			}, nil
+			}
 		},
 	}
 }

@@ -13,7 +13,6 @@ import (
 
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/proxytest"
 )
 
@@ -28,9 +27,9 @@ func built(t *testing.T, proxy func(*http.Request) (*url.URL, error), hosts ...s
 	var c Client
 	e := Entry{
 		ID: "scripted", Summary: "A provider the test scripts.", Hosts: hosts,
-		New: func(cl Client, _ formschema.Values) (Adapter, error) {
+		New: func(cl Client, _ Account) Adapter {
 			c = cl
-			return nopAdapter{}, nil
+			return nopAdapter{}
 		},
 	}
 	if _, err := Build(e, Config{ID: e.ID, Enabled: true}, new(Robots), proxy); err != nil {

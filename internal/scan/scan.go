@@ -30,13 +30,14 @@ type sources interface {
 	Confirm(context.Context, media.SourceID, []mediasource.NativeRef, int, func(mediasource.Root, []mediasource.Item) error, func(mediasource.NativeRef, *mediasource.SourceError) error) error
 	Probe(context.Context, media.SourceID) (mediasource.Snapshot, error)
 	Unserved(media.SourceID) *mediasource.SourceError
+	Number(media.SourceID) int64
 }
 
 // store is scan's subset of *statedb.Store.
 type store interface {
 	SourceCursor(context.Context, media.SourceID) (statedb.Cursor, bool, error)
 	DropCursor(context.Context, media.SourceID) error
-	ConfirmScope(ctx context.Context, src media.SourceID, instance string) (bool, error)
+	ConfirmScope(ctx context.Context, src media.SourceID, number int64, instance string) (bool, error)
 	BeginRead(media.SourceID, statedb.Scope) Read
 	SourceConditions(context.Context, media.SourceID) (statedb.StoredConditions, error)
 }

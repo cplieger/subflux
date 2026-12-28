@@ -12,7 +12,7 @@ import (
 // probeAt probes a Sonarr entry at https://target, whatever it answers.
 func probeAt(t *testing.T, target string, deps mediasource.Deps) {
 	t.Helper()
-	a, err := sonarr.Kind.New(arrtest.Config(t, "Sonarr", "https://"+target, ""), deps)
+	a, err := sonarr.Kind.New(arrtest.Config("sonarr", "https://"+target, ""), deps)
 	if err != nil {
 		t.Fatal(err)
 	}

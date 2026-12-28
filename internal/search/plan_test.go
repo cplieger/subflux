@@ -30,7 +30,7 @@ const day = 24 * time.Hour
 // TestHITrackAsksNobody: a video with a subtitle for the deaf in the language
 // is searched for only when the setting says that it does not count.
 func TestHITrackAsksNobody(t *testing.T) {
-	for policy, want := range map[string]int{"default: [{tag: en}]": 0, "default: [{tag: en, hi_counts: false}]": 1} {
+	for policy, want := range map[string]int{"en": 0, "default: [{tag: en, hi_counts: false}]": 1} {
 		t.Run(policy, func(t *testing.T) {
 			inRig(t, policy, func(t *testing.T, r *rig) {
 				p := r.provider("p", "en")
@@ -86,7 +86,7 @@ func (r *rig) seedHeld(tracks []statedb.EmbeddedTrack, prov statedb.Provenance, 
 }
 
 func TestNoReferenceUnverifiedNotResearched(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", sameRelease))
 		inst := r.seedHeld(nil, unverified(rank.Other, true), time.Now())
 		for _, cause := range []statedb.WorkCause{statedb.Scan, statedb.Import} {
@@ -111,7 +111,7 @@ func TestNoReferenceUnverifiedUserSearchStrictOnly(t *testing.T) {
 		cand(1, "en", sameRelease, withRef("close")),
 	}
 	t.Run("no reference", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			r.provider("p", "en").answer(nil, answer...)
 			inst := r.seedHeld(nil, unverified(rank.Other, true), time.Now())
 			got := pickOf(t, r.pick(inst, statedb.Item), "en", language.Standard)
@@ -121,7 +121,7 @@ func TestNoReferenceUnverifiedUserSearchStrictOnly(t *testing.T) {
 		})
 	})
 	t.Run("a text reference", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			r.provider("p", "en").answer(nil, answer...)
 			inst := r.seedHeld(textTrack, unverified(rank.Other, true), time.Now())
 			got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard)
@@ -133,7 +133,7 @@ func TestNoReferenceUnverifiedUserSearchStrictOnly(t *testing.T) {
 }
 
 func TestMachineTranslatedUpgradableAnyAge(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil,
 			cand(1, "en", otherFit, withRef("human")),
 			cand(1, "en", otherFit, withRef("machine"), func(c *provider.Candidate) {
@@ -150,7 +150,7 @@ func TestMachineTranslatedUpgradableAnyAge(t *testing.T) {
 }
 
 func TestUpgradeHumanTermPerSide(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil,
 			cand(1, "en", otherFit, withRef("equal machine"), func(c *provider.Candidate) { c.MachineTranslated = true }),
 			cand(1, "en", sameSource, withRef("better machine"), func(c *provider.Candidate) { c.MachineTranslated = true }),
@@ -165,7 +165,7 @@ func TestUpgradeHumanTermPerSide(t *testing.T) {
 
 func TestUpgradeNeedsBetterClass(t *testing.T) {
 	t.Run("over a substitute", func(t *testing.T) {
-		inRig(t, "close_varieties: true\ndefault: [{tag: pt-BR}]", func(t *testing.T, r *rig) {
+		inRig(t, "close pt-BR", func(t *testing.T, r *rig) {
 			r.provider("p", "pt-BR", "pt-PT").answer(nil, cand(1, "pt-PT", sameRelease), cand(1, "pt-BR", otherFit))
 			item := episode(1)
 			inst := r.seed(show, textTrack, item)[0]
@@ -177,7 +177,7 @@ func TestUpgradeNeedsBetterClass(t *testing.T) {
 		})
 	})
 	t.Run("a tie-break is no gain", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			r.provider("p", "en").answer(nil, cand(1, "en", otherFit), cand(1, "en", sameRelease, withRef("pack"), func(c *provider.Candidate) {
 				c.Release = "Show.S01.1080p.WEB-DL.x264-GRP"
 			}))
@@ -191,7 +191,7 @@ func TestUpgradeNeedsBetterClass(t *testing.T) {
 }
 
 func TestUnverifiedAndSubstituteUpgradeAfterWindow(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", otherFit))
 		inst := r.seedHeld(textTrack, unverified(rank.Other, false), time.Now().Add(-30*day))
 		got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard)
@@ -199,7 +199,7 @@ func TestUnverifiedAndSubstituteUpgradeAfterWindow(t *testing.T) {
 			t.Errorf("a 30-day-old unverified file: %+v, want upgradable by any untried candidate", got)
 		}
 	})
-	inRig(t, "close_varieties: true\ndefault: [{tag: pt-BR}]", func(t *testing.T, r *rig) {
+	inRig(t, "close pt-BR", func(t *testing.T, r *rig) {
 		r.provider("p", "pt-BR").answer(nil, cand(1, "pt-BR", otherFit))
 		item := episode(1)
 		inst := r.seed(show, textTrack, item)[0]
@@ -208,7 +208,7 @@ func TestUnverifiedAndSubstituteUpgradeAfterWindow(t *testing.T) {
 			t.Errorf("a 30-day-old substitute: %+v, want upgradable by an Exact candidate", got)
 		}
 	})
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", sameRelease))
 		inst := r.seedHeld(textTrack, verified(rank.Other), time.Now().Add(-30*day))
 		if got := r.pick(inst, statedb.Scan); len(got) != 0 || p.calls() != 0 {
@@ -218,7 +218,7 @@ func TestUnverifiedAndSubstituteUpgradeAfterWindow(t *testing.T) {
 }
 
 func TestUserExactFileCoversPair(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", sameRelease))
 		inst := r.seedHeld(textTrack, unverified(rank.Other, false), time.Now())
 		in, _, err := r.db.Instance(t.Context(), inst)
@@ -235,7 +235,7 @@ func TestUserExactFileCoversPair(t *testing.T) {
 }
 
 func TestLockedPairNotSearched(t *testing.T) {
-	inRig(t, "default: [{tag: en}, {tag: fr}]", func(t *testing.T, r *rig) {
+	inRig(t, "en fr", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en", "fr")
 		item := episode(1)
 		inst := r.seed(show, textTrack, item)[0]
@@ -256,7 +256,7 @@ func TestLockedPairNotSearched(t *testing.T) {
 // TestCopiesSearchedEach: of two files of one film each is judged by its own
 // subtitles, so the one that has none is searched and the other is left alone.
 func TestCopiesSearchedEach(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, movieCand("en"))
 		hd, uhd := movie(), movie()
 		hd.Variant, uhd.Variant = "1", "2"
@@ -293,7 +293,7 @@ func TestCopiesSearchedEach(t *testing.T) {
 // TestDoubtNotSearched: a film whose number another title of the source has too gets
 // nothing written, so nobody is asked for it.
 func TestDoubtNotSearched(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, movieCand("en"))
 		inst := r.seed(film, textTrack, movie())[0]
 		twin, other := film, movie()
@@ -311,7 +311,7 @@ func TestDoubtNotSearched(t *testing.T) {
 // TestSpeechlessSearchedOnlyByHand: no automatic run asks for a video in which
 // nobody speaks; a person's does.
 func TestSpeechlessSearchedOnlyByHand(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		inst := r.seed(show, nil, episode(1))[0]
 		probe, _, err := r.db.Embedded(t.Context(), inst)
@@ -335,7 +335,7 @@ func TestSpeechlessSearchedOnlyByHand(t *testing.T) {
 }
 
 func TestExcludedNotSearched(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		item := episode(1)
 		item.Excluded = true
@@ -355,7 +355,7 @@ func TestExcludedNotSearched(t *testing.T) {
 }
 
 func TestRootUnavailableNoProviderCall(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		inst := r.seed(show, nil, episode(1))[0]
 		if err := os.RemoveAll(r.dir); err != nil {
@@ -373,7 +373,7 @@ func TestRootUnavailableNoProviderCall(t *testing.T) {
 }
 
 func TestInstanceGonePlansNothing(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en")
 		got, err := search.PickFor(context.Background(), r.engine(), statedb.Work{Inst: 999, Gen: 1, Cause: statedb.Scan})
 		if err != nil || got != nil {
@@ -383,7 +383,7 @@ func TestInstanceGonePlansNothing(t *testing.T) {
 }
 
 func TestVideoStringPathParsesBaseName(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", sameRelease))
 		item := episode(1)
 		item.ReleaseName = ""
@@ -405,7 +405,7 @@ func TestQueryCarriesVideoString(t *testing.T) {
 		{"path", "", stem(1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en")
 				item := episode(1)
 				item.ReleaseName = c.scene
@@ -421,7 +421,7 @@ func TestQueryCarriesVideoString(t *testing.T) {
 // TestQueryCarriesEpisodeTitle: an episode's query carries its first item's
 // title as the source lists it, a film's none.
 func TestQueryCarriesEpisodeTitle(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		r.pick(r.seed(show, nil, episode(3))[0], statedb.Scan)
 		if got := p.lastQuery().EpisodeTitle; got != "Episode 03" {
@@ -438,7 +438,7 @@ func TestQueryCarriesEpisodeTitle(t *testing.T) {
 // the schemes its root lacks, and an episode's own ids never stand in for
 // its series'.
 func TestQueryIDs(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		partial := movie()
 		partial.External = media.ExternalIDs{IMDb: 1160419}
@@ -468,7 +468,7 @@ func TestQueryIDs(t *testing.T) {
 }
 
 func TestOneSweepPerInstance(t *testing.T) {
-	inRig(t, "default: [{tag: en}, {tag: fr}]", func(t *testing.T, r *rig) {
+	inRig(t, "en fr", func(t *testing.T, r *rig) {
 		a := r.provider("a", "en", "fr")
 		b := r.provider("b", "fr")
 		one, two := episode(1), episode(2)
@@ -492,7 +492,7 @@ func TestOneSweepPerInstance(t *testing.T) {
 }
 
 func TestNoProviderForTargetSkips(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "fr")
 		if got := r.pick(r.seed(show, nil, episode(1))[0], statedb.Scan); len(got) != 1 || got[0].Skip != search.NoCandidate {
 			t.Errorf("with no provider for the target: %+v, want the pair skipped, no candidate", got)
@@ -503,7 +503,7 @@ func TestNoProviderForTargetSkips(t *testing.T) {
 // TestProbeFailurePlansWithStored runs outside a bubble: the failing probe
 // waits on ffprobe, a child process.
 func TestProbeFailurePlansWithStored(t *testing.T) {
-	r := newRig(t, "default: [{tag: en}]")
+	r := newRig(t, "en")
 	p := r.provider("p", "en")
 	inst := r.seed(show, textTrack, episode(1))[0]
 	if err := r.db.PutEmbedded(t.Context(), inst, statedb.VideoProbe{Tracks: textTrack, Stamp: statedb.VideoStamp{Size: 1, MtimeNs: 1}}); err != nil {
@@ -560,7 +560,7 @@ var undeclaredCases = []struct {
 
 func TestPlannerSkipsUndeclared(t *testing.T) {
 	t.Run("paused", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			picky := r.tvdbEpisodesOnly("picky").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: 12 * time.Hour})
 			open := r.provider("open", "en")
 			tvdb := r.seed(show, nil, episode(1))[0]
@@ -603,7 +603,7 @@ func TestPlannerSkipsUndeclared(t *testing.T) {
 		})
 	})
 	t.Run("unpaused", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			picky := r.tvdbEpisodesOnly("picky")
 			r.pick(r.seed(show, nil, episode(1))[0], statedb.Scan)
 			if picky.calls() != 1 || picky.lastQuery().Numbering.Scheme != media.TVDB {
@@ -639,7 +639,7 @@ func TestPlannerSkipsUndeclared(t *testing.T) {
 // TestUnopenedVideoLogsTheInstance pins that a video that cannot be opened
 // is logged by its instance, never its server path.
 func TestUnopenedVideoLogsTheInstance(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		inst := r.seed(show, nil, episode(1))[0]
 		if err := os.Remove(filepath.Join(r.dir, episode(1).VideoPath)); err != nil {
@@ -682,7 +682,7 @@ func (r *rig) preserve(root mediasource.Root, items ...mediasource.Item) {
 }
 
 func TestPreservedRootNotSearched(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst, e, h := r.manual()
 		asked := p.calls()
 		r.preserve(show, ep1)

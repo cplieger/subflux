@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -18,9 +19,11 @@ const (
 	host    = "subx-api.duckdns.org"
 	foreign = "foreign.example.test"
 	key     = "test-key-0123456789"
-	values  = "api_key: " + key
 	search  = "/api/subtitles/search"
 )
+
+// values is an account the site takes.
+var values = provider.Account{APIKey: masked.NewSecret(key)}
 
 func tags(ss ...string) []language.Tag {
 	var out []language.Tag

@@ -1,14 +1,40 @@
 -- The library as the sources list it: kept, in every backup.
 create table sources(
   id          text primary key not null,
+  kind        text not null,
+  url         text not null,
+  public_url  text not null,
+  enabled     integer not null check(enabled in (0, 1)),
+  paths       text not null check(json_valid(paths)),
+  exclude_tags text check(json_valid(exclude_tags)),  -- null: nobody has chosen any
+  api_key     text,                         -- sealed; null: it has to be given again
+  key_number  integer not null,             -- the number the key was sealed under
+  tag         text not null,                -- new with every save
+  number      integer not null,             -- new with every change after which it is read anew
   proof       text,                         -- the install's own id, when it tells one
   pending     integer not null default 0,   -- the connection changed and nobody knows yet whose it is
-  entry       blob not null,                -- digests of the source's settings
-  connection  blob not null,
   cursor      blob,                         -- read up to here; null: the next read is a whole one
   cursor_kinds integer not null default 0,  -- a bit for each media.Kind
   read_whole  integer
 ) strict, without rowid;
+
+create table media_servers(
+  id          text primary key not null,
+  kind        text not null,
+  url         text not null,
+  enabled     integer not null check(enabled in (0, 1)),
+  paths       text not null check(json_valid(paths)),
+  api_key     text,
+  key_number  integer not null,
+  tag         text not null
+) strict, without rowid;
+
+-- One counter for both, which never gives a number twice.
+create table connection_numbers(
+  only integer primary key not null check(only = 1),
+  last integer not null
+) strict;
+insert into connection_numbers (only, last) values (1, 0);
 
 create table titles(
   id         integer primary key autoincrement,
@@ -264,7 +290,7 @@ create table rules(
   counted    integer not null default 0     -- every title is counted under this generation
 ) strict;
 
--- Until the shared job library brings its own tables.
+-- The work of minutes that people see, and what of it is still to be done.
 create table jobs(
   id          text primary key not null,
   owner       integer not null,

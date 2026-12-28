@@ -30,7 +30,7 @@ func TestManualPackNeverRefusedByCount(t *testing.T) {
 		{name: "its timing refusal is another episode", align: refusedCut, outcome: status.Failed, cause: search.RefusalDifferentEpisode},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
 				inst := r.seedFuturama(5)
 				e := r.engine()
@@ -78,7 +78,7 @@ func TestProviderAnswerCredit(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				c.add(r, "credited")
 				r.entries[len(r.entries)-1].Credit = credit
 				c.add(r, "plain")

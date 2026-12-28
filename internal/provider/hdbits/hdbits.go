@@ -25,7 +25,6 @@ import (
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/panicguard"
@@ -92,22 +91,19 @@ var languages = language.MustProviderMap(provider.WirePairs(
 // NewEntry is HDBits' row of the provider table.
 func NewEntry() provider.Entry {
 	return provider.Entry{
-		ID:      ID,
-		Summary: "Subtitles of HDBits.org torrents by TVDB or IMDb id; needs an account and its passkey.",
-		Hosts:   []string{host},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyUsername, Label: "Username", Help: "Your hdbits.org account", Kind: formschema.String, Required: true},
-			{Key: keyPasskey, Label: "Passkey", Help: "From your hdbits.org user settings", Kind: formschema.Secret, Required: true},
-		}},
+		ID:        ID,
+		Summary:   "Subtitles of HDBits.org torrents by TVDB or IMDb id; needs an account and its passkey.",
+		Hosts:     []string{host},
+		Login:     provider.UserKeyLogin,
 		Languages: languages,
 		Schemes:   []media.Scheme{media.TVDB},
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
 			return &adapter{
-				c: c, user: v.String(keyUsername), passkey: v.Secret(keyPasskey),
+				c: c, user: acc.Username, passkey: acc.APIKey.Reveal(),
 				torrents:  cache.New(cache.NonEmpty[torrent]),
 				lists:     cache.New(cache.NonEmpty[subtitle]),
 				downloads: newDownloadCache(downloadEntries, downloadItem),
-			}, nil
+			}
 		},
 	}
 }

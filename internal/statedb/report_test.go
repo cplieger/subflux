@@ -27,7 +27,7 @@ func newLibrary(t *testing.T, sources ...string) library {
 	now := time.Date(2026, 12, 27, 16, 0, 0, 0, time.UTC)
 	l.now = func() time.Time { now = now.Add(time.Second); return now }
 	for _, s := range sources {
-		l.exec("insert into sources(id, entry, connection) values(?, x'', x'')", s)
+		l.add(s)
 	}
 	return l
 }
@@ -84,7 +84,7 @@ func (l library) report(src string, root mediasource.Root, items ...mediasource.
 			items[i].Numbering = media.Numbering{}
 		}
 	}
-	changed, err := l.Store.report(l.t.Context(), media.SourceID(src), &root, items, 0)
+	changed, err := l.Store.report(l.t.Context(), media.SourceID(src), 0, &root, items, 0)
 	if err != nil {
 		l.t.Fatalf("report %s of %s: %v", root.Native.ID, src, err)
 	}
@@ -318,11 +318,11 @@ func TestReport(t *testing.T) {
 	})
 	t.Run("another install that gives an old number to another file", func(t *testing.T) {
 		l := start(t)
-		if other, err := l.ConfirmScope(t.Context(), "sonarr", ""); err != nil || other {
+		if other, err := l.ConfirmScope(t.Context(), "sonarr", 0, ""); err != nil || other {
 			t.Fatalf("no install was known: %v, %v", other, err)
 		}
 		l.exec("update sources set cursor = x'01', proof = 'i'")
-		if other, err := l.ConfirmScope(t.Context(), "sonarr", "j"); err != nil || !other {
+		if other, err := l.ConfirmScope(t.Context(), "sonarr", 0, "j"); err != nil || !other {
 			t.Fatalf("another install: %v, %v", other, err)
 		}
 		n := ep("1", 2, c)

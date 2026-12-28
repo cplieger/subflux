@@ -434,7 +434,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 	if l.confirmedSet == set && l.confirmedInstance == instance {
 		return nil
 	}
-	bumped, err := l.s.store.ConfirmScope(ctx, l.src, instance)
+	bumped, err := l.s.store.ConfirmScope(ctx, l.src, set.Number(l.src), instance)
 	if err != nil {
 		if ctx.Err() == nil {
 			l.s.log.Warn("cannot confirm the source's scope", "source", l.src, "error", errtext.Line(err), "error_type", errtext.Type(err))

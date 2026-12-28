@@ -16,25 +16,21 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/internal/dialhook"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 )
 
-// answerOnce builds an entry over quirk and fields, serves h for host and
+// answerOnce builds an entry over quirk, serves h for host and
 // POSTs once, so no retry runs.
-func answerOnce(t *testing.T, ctx context.Context, h http.Handler, quirk func(*http.Response, []byte) error, fields ...formschema.Field) error {
+func answerOnce(t *testing.T, ctx context.Context, h http.Handler, quirk func(*http.Response, []byte) error, login ...provider.Login) error {
 	t.Helper()
 	s := &scripted{}
-	e := entry(s, []string{host}, fields...)
+	e := entry(s, []string{host}, login...)
 	e.Quirk = quirk
-	values := ""
-	if len(fields) > 0 {
-		values = "api_key: k"
-	}
-	providertest.Build(t, e, values)
+	providertest.Build(t, e, provider.Account{APIKey: masked.NewSecret("k")})
 	resp, err := s.c.Do(request(t, providertest.Serve(t, ctx, h, host), http.MethodPost, "https://"+host+"/"))
 	if err == nil {
 		resp.Body.Close()
@@ -86,11 +82,11 @@ func TestFailureTable(t *testing.T) {
 				}
 				w.WriteHeader(tc.code)
 			})
-			var fields []formschema.Field
+			login := provider.NoLogin
 			if tc.keyed {
-				fields = []formschema.Field{keyField}
+				login = provider.KeyLogin
 			}
-			f := failure(t, answerOnce(t, t.Context(), h, nil, fields...))
+			f := failure(t, answerOnce(t, t.Context(), h, nil, login))
 			if f.Kind != tc.kind || f.Status != tc.code || f.RetryAfter != tc.retryAfter || f.Host != host {
 				t.Errorf("%+v, want %s, status %d, RetryAfter %v on %s", f, tc.kind, tc.code, tc.retryAfter, host)
 			}
@@ -115,7 +111,7 @@ func TestFailureTable(t *testing.T) {
 	})
 	t.Run("a transport error is Transient with its cause", func(t *testing.T) {
 		s := &scripted{}
-		providertest.Build(t, entry(s, []string{host}), "")
+		providertest.Build(t, entry(s, []string{host}), provider.Account{})
 		ctx := dialhook.With(t.Context(), func(context.Context, string, string) (net.Conn, error) {
 			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
 		})

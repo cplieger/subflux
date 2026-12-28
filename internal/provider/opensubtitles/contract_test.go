@@ -11,7 +11,7 @@ import (
 func TestContract(t *testing.T) {
 	providertest.Contract(t, providertest.Harness{
 		Entry:    opensubtitles.NewEntry(),
-		Values:   values,
+		Account:  values,
 		Query:    movie(t, "en", "fr"),
 		Recorded: &recorded{},
 		Refused: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
