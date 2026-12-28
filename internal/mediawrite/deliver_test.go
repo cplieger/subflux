@@ -380,7 +380,7 @@ func TestFailureLogLevels(t *testing.T) {
 		}},
 		{name: "Retime path error before the intent", want: slog.LevelWarn, act: func(t *testing.T, l *library) error {
 			ref, expect := managed(t, l)
-			_, err := l.w.Retime(t.Context(), ref, expect, timing.Shift{Ms: 1000}, nil)
+			_, err := l.w.Retime(t.Context(), ref, expect, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{})
 			return err
 		}, inject: func(_ **library, armed *atomic.Bool) func(*mediawrite.Faults) {
 			return func(f *mediawrite.Faults) {
@@ -649,7 +649,8 @@ func TestOrdinalAfterExternalSeven(t *testing.T) {
 	}
 }
 
-func TestOrdinalNeverReused(t *testing.T) {
+// TestNumberIsFreeOnceItsFileIsGone: the disk alone says which number is free.
+func TestNumberIsFreeOnceItsFileIsGone(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
 	root := filepath.Join(tmp, "b")
@@ -681,7 +682,7 @@ func TestOrdinalNeverReused(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Close(); err != nil {
+	if err := store.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -692,8 +693,8 @@ func TestOrdinalNeverReused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.Ordinal != 1 || again.Ordinal != 2 {
-		t.Errorf("ordinals = %d then %d across a restart, want 1 then 2", rec.Ordinal, again.Ordinal)
+	if rec.Ordinal != 1 || again.Ordinal != 1 {
+		t.Errorf("numbers %d, then %d once the first file is gone, want 1 both times", rec.Ordinal, again.Ordinal)
 	}
 }
 
@@ -949,5 +950,32 @@ func TestDeliverRefusesUnheldPlannedKeys(t *testing.T) {
 	}
 	if pending, err := l.store.PendingWrites(t.Context()); err != nil || len(pending) != 0 {
 		t.Errorf("pending writes %v (%v), want none", pending, err)
+	}
+}
+
+// TestDeliverForAnotherVersion: a subtitle chosen for one version of the video is
+// not written beside another that took its place.
+func TestDeliverForAnotherVersion(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, enOnly, mediawrite.Deps{}, nil)
+	info, err := os.Stat(l.path("S01E01.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := delivery(t, l.inst, "hello")
+	d.Video = statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
+	writeFile(t, l.path("S01E01.mkv"), "another cut of it")
+	if _, err := l.w.Deliver(t.Context(), d); !errors.Is(err, mediawrite.ErrExpectation) {
+		t.Errorf("Deliver beside another version = %v, want ErrExpectation", err)
+	}
+	if names := dirNames(t, l.dir); !slices.Equal(names, []string{"S01E01.mkv"}) {
+		t.Errorf("the folder holds %q, want the video alone", names)
+	}
+	if info, err = os.Stat(l.path("S01E01.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	d.Video = statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
+	if _, err := l.w.Deliver(t.Context(), d); err != nil {
+		t.Errorf("Deliver beside the version it is for = %v", err)
 	}
 }

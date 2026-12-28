@@ -336,7 +336,7 @@ type loggedField struct {
 }
 
 // loggedFields is the one source rule for every string field of
-// statedb.AuthMethodState; TestLoggedFieldsCoverRecord fails on a field
+// accountdb.AuthMethodState; TestLoggedFieldsCoverRecord fails on a field
 // added without a row. The OIDC bounds keep the sealed flow cookie near 2 KB
 // (access oidc.NewProvider refuses a larger one), a host's is the DNS limit,
 // and every bound is under the security log's 256-byte Detail.

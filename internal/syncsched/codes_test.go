@@ -28,8 +28,8 @@ type refusing struct {
 	err error
 }
 
-func (p *refusing) InsertJob(context.Context, status.Job, status.JobLimits) (status.Job, bool, error) {
-	return status.Job{}, false, p.err
+func (p *refusing) InsertJob(context.Context, status.Job, status.JobLimits) error {
+	return p.err
 }
 
 // TestCodesCoverFailureTable drives each failure arm of the api-called
@@ -40,12 +40,12 @@ func TestCodesCoverFailureTable(t *testing.T) {
 		run  func(t *testing.T) error
 		code errcode.Code
 	}
-	propose := func(r *rig, f syncsched.Target, key *status.JobKey) error {
-		_, err := r.a.Propose(t.Context(), syncsched.ProposeRequest{Owner: owner, File: f.File, Expect: f.Expect, Method: timing.MethodReference, Key: key})
+	propose := func(r *rig, f target) error {
+		_, err := r.a.Propose(t.Context(), syncsched.ProposeRequest{Owner: owner, File: f.File, Expect: f.Expect, Method: timing.MethodReference})
 		return err
 	}
-	resync := func(r *rig, key *status.JobKey, files ...syncsched.Target) error {
-		_, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: files, Method: timing.MethodReference, Key: key})
+	resync := func(r *rig, files ...target) error {
+		_, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: seen(files...), Method: timing.MethodReference})
 		return err
 	}
 	withPersister := func(err error) rigOption {
@@ -57,7 +57,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			r := newRig(t)
 			f := r.subtitle(t, "Show S01E01.en.srt", payload)
 			r.subtitle(t, "Show S01E01.en.srt", srt(episode(61, 30)))
-			return propose(r, f, nil)
+			return propose(r, f)
 		}, httpwire.CodeStaleVersion},
 		"Propose: an unknown instance": {func(t *testing.T) error {
 			r := newRig(t)
@@ -66,11 +66,11 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return propose(r, syncsched.Target{File: ref, Expect: f.Expect}, nil)
+			return propose(r, target{File: ref, Expect: f.Expect})
 		}, httpwire.CodeNotFound},
 		"Propose: an unreadable subtitle": {func(t *testing.T) error {
 			r := newRig(t)
-			return propose(r, r.subtitle(t, "Show S01E01.en.srt", []byte("no cues")), nil)
+			return propose(r, r.subtitle(t, "Show S01E01.en.srt", []byte("no cues")))
 		}, "format_unsupported"},
 		"Propose: a root unavailable": {func(t *testing.T) error {
 			r := newRig(t, func(s *rigSetup) { s.empty = true })
@@ -78,61 +78,45 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return propose(r, syncsched.Target{File: ref, Expect: mediawrite.Expectation{SHA256: [32]byte{1}}}, nil)
+			return propose(r, target{File: ref, Expect: mediawrite.Expectation{SHA256: [32]byte{1}}})
 		}, "media_root_unavailable"},
 		"Propose: outside every root": {func(t *testing.T) error {
 			r := newRig(t, func(s *rigSetup) {
 				s.roots = func(string) []string { return []string{filepath.Join(t.TempDir(), "elsewhere")} }
 			})
-			return propose(r, r.subtitle(t, "Show S01E01.en.srt", payload), nil)
+			return propose(r, r.subtitle(t, "Show S01E01.en.srt", payload))
 		}, "outside_root"},
-		"Propose: a reused key": {func(t *testing.T) error {
-			r := newRig(t)
-			f := r.subtitle(t, "Show S01E01.en.srt", payload)
-			if err := propose(r, f, &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}); err != nil {
-				t.Fatal(err)
-			}
-			return propose(r, f, &status.JobKey{Key: "k", Fingerprint: [32]byte{2}})
-		}, httpwire.CodeIdempotencyKeyReused},
 		"Propose: job records full": {func(t *testing.T) error {
 			r := newRig(t, withPersister(status.ErrJobCapacity))
-			return propose(r, r.subtitle(t, "Show S01E01.en.srt", payload), nil)
+			return propose(r, r.subtitle(t, "Show S01E01.en.srt", payload))
 		}, "job_capacity"},
 		"Propose: a job not recorded": {func(t *testing.T) error {
 			r := newRig(t, withPersister(errors.New("disk full")))
-			return propose(r, r.subtitle(t, "Show S01E01.en.srt", payload), nil)
+			return propose(r, r.subtitle(t, "Show S01E01.en.srt", payload))
 		}, "job_unrecorded"},
 		"Propose: the sync bound": {func(t *testing.T) error {
 			r := newRig(t)
 			f := hung(t, r)
 			for range syncsched.MaxQueuedPerOwner {
-				if err := resync(r, nil, f); err != nil {
+				if err := resync(r, f); err != nil {
 					t.Fatal(err)
 				}
 			}
-			return propose(r, f, nil)
+			return propose(r, f)
 		}, "sync_capacity"},
-		"Resync: a reused key": {func(t *testing.T) error {
-			r := newRig(t)
-			f := r.subtitle(t, "Show S01E01.en.srt", payload)
-			if err := resync(r, &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}, f); err != nil {
-				t.Fatal(err)
-			}
-			return resync(r, &status.JobKey{Key: "k", Fingerprint: [32]byte{2}}, f)
-		}, httpwire.CodeIdempotencyKeyReused},
 		"Resync: a job not recorded": {func(t *testing.T) error {
 			r := newRig(t, withPersister(errors.New("disk full")))
-			return resync(r, nil, r.subtitle(t, "Show S01E01.en.srt", payload))
+			return resync(r, r.subtitle(t, "Show S01E01.en.srt", payload))
 		}, "job_unrecorded"},
 		"Resync: the sync bound": {func(t *testing.T) error {
 			r := newRig(t)
 			f := hung(t, r)
 			for range syncsched.MaxQueuedPerOwner {
-				if err := resync(r, nil, f); err != nil {
+				if err := resync(r, f); err != nil {
 					t.Fatal(err)
 				}
 			}
-			return resync(r, nil, f)
+			return resync(r, f)
 		}, "sync_capacity"},
 		"Preview: out of range": {func(t *testing.T) error {
 			_, _, _, err := newRig(t).a.Preview(t.Context(), 1, -time.Second)

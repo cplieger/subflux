@@ -1,0 +1,250 @@
+package server_test
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
+	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/wirespec"
+)
+
+func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
+	r := newRig(t)
+	x := series("7", "Ex", 1)
+	x.AltTitles = []string{"X"}
+	r.report(sonarr, x, episode(1, "/tv/ex/1.mkv"), episode(2, ""))
+	film := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}
+	r.report(radarr, film, mediasource.Item{Native: "1", Variant: "f", VideoPath: "/m/film.mkv", Title: "Film"})
+	key := keyOf(t, "tvdb-1-s01e01")
+	row, _, err := statedbtest.ItemRow(t.Context(), r.db, key)
+	r.must(err)
+	r.must(r.db.NoteRefusal(t.Context(), row.Inst, english(t), language.Standard, "no_candidate"))
+
+	want := wirespec.RootDoc{
+		Key: key.Root(), Kind: media.Episode, Source: sonarr, Title: "Ex", Year: 2020, Link: "https://sonarr.example/series/7", AltTitles: []string{"X"},
+		External: wirespec.ExternalIDsDoc{TVDB: 1}, Counts: []wirespec.CoverageCountDoc{{Target: english(t), TargetName: "English", Variant: language.Standard, Items: 1, Missing: 1, Unknown: 1}},
+	}
+	roots := get[wirespec.RootPage](r, "library.roots", "/api/library/roots")
+	if roots.Total != 2 || len(roots.Items) != 2 || roots.Items[1].Title != "Film" || !reflect.DeepEqual(roots.Items[0], want) {
+		t.Errorf("the titles: %+v, want the film and\n%+v", roots, want)
+	}
+	if got := get[wirespec.RootDoc](r, "library.root.get", "/api/library/roots/tvdb-1"); !reflect.DeepEqual(got, want) {
+		t.Errorf("the series by itself: %+v, want\n%+v", got, want)
+	}
+
+	items := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", "/api/library/roots/tvdb-1/items")
+	numbered := func(e wirespec.Count) wirespec.NumberingDoc {
+		return wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: e}
+	}
+	missing := wirespec.CoverageDoc{Target: english(t), TargetName: "English", Variant: language.Standard, Coverage: statedb.Missing}
+	refused := missing
+	refused.LastRefusal = search.NoCandidate
+	wantItems := []wirespec.ItemRowDoc{
+		{Key: key, Title: "Episode 1", Numbering: numbered(1), AirDate: "2020-01-02", Instance: row.Inst, Coverage: []wirespec.CoverageDoc{refused}},
+		{Key: keyOf(t, "tvdb-1-s01e02"), Title: "Episode 2", Numbering: numbered(2), AirDate: "2020-01-02", Coverage: []wirespec.CoverageDoc{missing}},
+	}
+	if items.Total != 2 || !reflect.DeepEqual(items.Items, wantItems) {
+		t.Errorf("the episodes: %+v, want\n%+v", items, wantItems)
+	}
+}
+
+func TestFindTitles(t *testing.T) {
+	r := newRig(t)
+	ex := series("7", "Exposé", 1)
+	r.report(sonarr, ex, episode(1, "/tv/1.mkv"))
+	r.report(sonarr, series("8", "Why", 2), episode(1, "/tv/2.mkv"))
+	r.report(radarr, mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}, mediasource.Item{Native: "1", Variant: "f", VideoPath: "/m/film.mkv", Title: "Film"})
+	for query, want := range map[string][]string{
+		"q=expose": {"Exposé"}, "kind=movie": {"Film"}, "status=missing&target=en&kind=episode": {"Exposé", "Why"}, "status=locked": nil, "sort=missing": {"Exposé", "Film", "Why"}, "q=y&kind=movie": nil,
+	} {
+		var got []string
+		for _, d := range get[wirespec.RootPage](r, "library.roots", "/api/library/roots?"+query).Items {
+			got = append(got, d.Title)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s finds %q, want %q", query, got, want)
+		}
+	}
+	got := get[wirespec.RootPage](r, "library.roots", "/api/library/roots?kind=movie&counts=true&limit=1")
+	if want := (wirespec.RootCountsDoc{Series: 2, Movies: 1, Missing: 1}); got.Counts == nil || *got.Counts != want {
+		t.Errorf("the counts: %+v, want %+v", got.Counts, want)
+	}
+	if status, e := r.call("library.roots", http.MethodGet, "/api/library/roots?sort=size", "", nil); status != http.StatusBadRequest || e.Code != "bad_query" {
+		t.Errorf("an order nobody knows: %d %s, want 400 bad_query", status, e.Code)
+	}
+}
+
+func TestListsTurnTheirPages(t *testing.T) {
+	r := newRig(t)
+	var eps []mediasource.Item
+	for e := range 5 {
+		eps = append(eps, episode(e+1, fmt.Sprintf("/tv/%d.mkv", e+1)))
+	}
+	r.report(sonarr, series("7", "Ex", 1), eps...)
+	const target = "/api/library/roots/tvdb-1/items?limit=2"
+	at := func(cursor string) httpwire.List[wirespec.ItemRowDoc] {
+		return get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", target+"&cursor="+url.QueryEscape(cursor))
+	}
+	first := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", target)
+	second := at(first.NextCursor)
+	last := at(second.NextCursor)
+	for i, c := range []struct {
+		page       httpwire.List[wirespec.ItemRowDoc]
+		items      int
+		prev, next bool
+	}{{first, 2, false, true}, {second, 2, true, true}, {last, 1, true, false}} {
+		if c.page.Offset != int64(2*i) || c.page.Total != 5 || len(c.page.Items) != c.items || (c.page.PrevCursor != "") != c.prev || (c.page.NextCursor != "") != c.next {
+			t.Errorf("page %d: %+v", i+1, c.page)
+		}
+	}
+	if back := at(last.PrevCursor); !reflect.DeepEqual(back.Items, second.Items) || back.Offset != 2 {
+		t.Errorf("back from the last page: %+v, want the second", back)
+	}
+	r.report(sonarr, series("7", "Ex", 1), eps[:4]...)
+	if end := at(second.NextCursor); len(end.Items) != 2 || end.Offset != 2 || end.Total != 4 || end.NextCursor != "" || end.PrevCursor == "" {
+		t.Errorf("after the last episode left: %+v, want the last page there is", end)
+	}
+	other := target + "&cursor=" + url.QueryEscape(first.NextCursor)
+	r.report(sonarr, series("8", "Why", 2), episode(1, "/tv/w.mkv"))
+	if status, e := r.call("library.items", http.MethodGet, "/api/library/roots/tvdb-2/items"+other[len("/api/library/roots/tvdb-1/items"):], "", nil); status != http.StatusBadRequest || e.Code != "cursor_invalid" {
+		t.Errorf("a place in another series: %d %s, want 400 cursor_invalid", status, e.Code)
+	}
+}
+
+func TestUnknownTitle(t *testing.T) {
+	r := newRig(t)
+	for row, target := range map[string]string{"library.root.get": "/api/library/roots/tvdb-9", "library.items": "/api/library/roots/tvdb-9/items"} {
+		if status, e := r.call(row, http.MethodGet, target, "", nil); status != http.StatusNotFound || e.Code != "root_unknown" {
+			t.Errorf("%s = %d %s, want 404 root_unknown", target, status, e.Code)
+		}
+	}
+}
+
+func TestUnidentifiedSaysWhy(t *testing.T) {
+	r := newRig(t)
+	nameless := series("1", "Nameless", 0)
+	nameless.Scheme, nameless.Unidentified = media.None, mediasource.ReasonNoID
+	e := episode(3, "/tv/n.mkv")
+	e.Numbering, e.SeriesNumbering.Scheme = media.Numbering{}, media.None
+	r.report(sonarr, nameless, e)
+	r.report(sonarr, series("2", "Twin", 7), episode(1, "/tv/a.mkv"))
+	r.report(sonarr, series("3", "Double", 7), episode(1, "/tv/b.mkv"))
+	got := get[httpwire.List[wirespec.UnidentifiedDoc]](r, "library.unidentified", "/api/library/unidentified").Items
+	doc := func(native, title string, n wirespec.NumberingDoc, item string, reason mediasource.Reason, others ...string) wirespec.UnidentifiedDoc {
+		return wirespec.UnidentifiedDoc{
+			Source: sonarr, Kind: media.Episode, Title: title, Year: 2020, Link: "https://sonarr.example/series/" + native, ItemTitle: item, Numbering: &n, Reason: reason, Others: append([]string{}, others...),
+		}
+	}
+	one := wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: 1}
+	want := []wirespec.UnidentifiedDoc{
+		doc("1", "Nameless", wirespec.NumberingDoc{Scheme: media.None, Season: 1, Episode: 3}, "Episode 3", mediasource.ReasonNoID),
+		doc("2", "Twin", one, "Episode 1", mediasource.ReasonConflict, "Double"),
+		doc("3", "Double", one, "Episode 1", mediasource.ReasonConflict, "Twin"),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("not placed\n%+v, want\n%+v", got, want)
+	}
+}
+
+func TestHistoryOfATitleOrAnItem(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/1.mkv"), episode(2, "/tv/2.mkv"))
+	for i, k := range []string{"tvdb-1-s01e01", "tvdb-1-s01e02", "tvdb-1-s01e01"} {
+		r.must(r.db.RecordAttempts(t.Context(), []statedb.Download{{Target: english(t), Variant: language.Standard, Items: []media.Key{keyOf(t, k)}, Attempt: i + 1, Refusal: "fetch_failed", Run: statedb.RunID{1}}}))
+	}
+	for target, want := range map[string][]wirespec.Count{
+		"/api/history": {3, 2, 1}, "/api/history?root=tvdb-1": {3, 2, 1}, "/api/history?item=tvdb-1-s01e01": {3, 1}, "/api/history?root=tvdb-2": nil,
+		"/api/history?root=tvdb-1&item=tvdb-1-s01e01": {3, 1}, "/api/history?root=tvdb-2&item=tvdb-1-s01e01": nil,
+	} {
+		var got []wirespec.Count
+		for _, h := range get[httpwire.List[wirespec.HistoryDoc]](r, "history.list", target).Items {
+			got = append(got, h.Attempt)
+			if h.Refusal != "fetch_failed" || h.Delivered || h.Target != english(t) || h.Run != (wirespec.Hex16{1}) {
+				t.Errorf("%s: %+v", target, h)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s answers the tries %v, want %v", target, got, want)
+		}
+	}
+
+	k := keyOf(t, "tvdb-1-s01e01")
+	timed := timing.Outcome{Confidence: 0.9, OffsetMs: -120, Decision: timing.Decision{Action: timing.ActionReference}, Method: timing.MethodReference, Verdict: timing.Verified}
+	graded := statedb.Provenance{Provider: "hdbits", Release: "Ex.S01E01", MatchedBy: rank.Hash, Fit: rank.Exact, Facts: rank.Facts{Hash: true, Source: rank.Same}, Timing: timed}
+	uploaded := statedb.Provenance{Manual: true, Uploaded: true, Release: "mine.srt"}
+	r.must(r.db.RecordAttempts(t.Context(), []statedb.Download{{Target: english(t), Variant: language.Standard, Items: []media.Key{k}, Provenance: graded}, {Target: english(t), Variant: language.Standard, Items: []media.Key{k}, Provenance: uploaded}}))
+	newest := get[httpwire.List[wirespec.HistoryDoc]](r, "history.list", "/api/history?limit=2").Items
+	if got, want := newest[0].Provenance, (wirespec.ProvenanceDoc{Manual: true, Uploaded: true, Release: "mine.srt", Facts: wirespec.FactsDoc{}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("an upload: %+v, want %+v", got, want)
+	}
+	if got, want := newest[1].Provenance, (wirespec.ProvenanceDoc{
+		Provider: "hdbits", Release: "Ex.S01E01", MatchedBy: rank.Hash, Fit: rank.Exact, Facts: wirespec.FactsDoc{Hash: true, Source: rank.Same},
+		Timing: &wirespec.OutcomeDoc{Confidence: 0.9, OffsetMs: -120, Decision: &wirespec.DecisionDoc{Action: timing.ActionReference}, Method: timing.MethodReference, Verdict: timing.Verified},
+	}); !reflect.DeepEqual(got, want) {
+		t.Errorf("a graded download: %+v, want %+v", got, want)
+	}
+}
+
+// TestHistoryOutlivesItsVideo: a try keeps its place in the history when its
+// video leaves the library, and names it no more.
+func TestHistoryOutlivesItsVideo(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/1.mkv"), episode(2, "/tv/2.mkv"))
+	rows, err := r.db.Copies(t.Context(), keyOf(t, "tvdb-1-s01e01"))
+	r.must(err)
+	r.must(r.db.RecordAttempts(t.Context(), []statedb.Download{{Target: english(t), Variant: language.Standard, Items: []media.Key{keyOf(t, "tvdb-1-s01e01")}, Inst: rows[0].Inst, Refusal: "fetch_failed"}}))
+	instance := func() statedb.InstanceID {
+		list := get[httpwire.List[wirespec.HistoryDoc]](r, "history.list", "/api/history").Items
+		if len(list) != 1 {
+			t.Fatalf("%d tries, want one", len(list))
+		}
+		return list[0].Instance
+	}
+	if got := instance(); got != rows[0].Inst {
+		t.Errorf("the try names %d, want %d", got, rows[0].Inst)
+	}
+	r.report(sonarr, series("7", "Ex", 1), episode(2, "/tv/2.mkv"))
+	if got := instance(); got != 0 {
+		t.Errorf("after its video has gone the try names %d", got)
+	}
+}
+
+func TestSetLock(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/1.mkv"))
+	row, _, err := statedbtest.ItemRow(t.Context(), r.db, keyOf(t, "tvdb-1-s01e01"))
+	r.must(err)
+	target := fmt.Sprintf("/api/instances/%d/locks/en/standard/set-lock", row.Inst)
+	if status, e := r.call("instances.set_lock", http.MethodPost, target, `{"locked":true}`, nil); status != http.StatusConflict || e.Code != "not_lockable" {
+		t.Errorf("a language the video has nothing of: %d %s, want 409 not_lockable", status, e.Code)
+	}
+	r.must(r.db.PutExternal(t.Context(), row.Inst, []statedb.LocalFile{{Name: "1.en.srt", Tag: english(t)}}))
+	for _, locked := range []bool{true, true, false} {
+		if status, e := r.call("instances.set_lock", http.MethodPost, target, fmt.Sprintf(`{"locked":%v}`, locked), nil); status != http.StatusNoContent {
+			t.Fatalf("set-lock %v = %d %s %q", locked, status, e.Code, e.Message)
+		}
+		items := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", "/api/library/roots/tvdb-1/items").Items
+		if got := items[0].Coverage[0].Locked; got != locked {
+			t.Errorf("after set-lock %v the episode says %v", locked, got)
+		}
+	}
+	r.active = nil
+	if status, e := r.call("instances.set_lock", http.MethodPost, target, `{"locked":true}`, nil); status != http.StatusServiceUnavailable || e.Code != "not_configured" {
+		t.Errorf("without settings in force: %d %s, want 503 not_configured", status, e.Code)
+	}
+	if status, e := r.call("instances.set_lock", http.MethodPost, "/api/instances/999/locks/en/standard/set-lock", `{"locked":true}`, nil); status != http.StatusNotFound || e.Code != "instance_unknown" {
+		t.Errorf("a video that is not there: %d %s, want 404 instance_unknown", status, e.Code)
+	}
+}

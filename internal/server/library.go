@@ -1,0 +1,106 @@
+package server
+
+import (
+	"context"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/wirespec"
+)
+
+type none = httpwire.None
+
+func (s *server) library() []httpwire.Binding {
+	return []httpwire.Binding{
+		httpwire.Bind("library.roots", s.roots),
+		httpwire.Bind("library.root.get", s.root),
+		httpwire.Bind("library.items", s.items),
+		httpwire.Bind("library.item.get", s.item),
+		httpwire.Bind("library.unidentified", s.unidentified),
+		httpwire.Bind("history.list", s.history),
+		httpwire.Bind("instances.labels", s.labels),
+		httpwire.Bind("instances.set_lock", s.setLock),
+	}
+}
+
+func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.RootsQuery, none, none]) (doc wirespec.RootPage, err error) {
+	q := &c.Query
+	f := statedb.RootFilter{Text: string(q.Q), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), MostMissing: q.Sort == wirespec.SortMissing}
+	doc.List, err = page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.RootRow], error) {
+		return s.Store.Roots(ctx, f, from, limit)
+	}, rootDoc)
+	if err != nil || !q.Counts {
+		return doc, err
+	}
+	n, err := s.Store.CountRoots(ctx, f)
+	doc.Counts = &wirespec.RootCountsDoc{
+		Series: wirespec.Count(n.Series), Movies: wirespec.Count(n.Movies), Missing: wirespec.Count(n.Missing), Substitute: wirespec.Count(n.Substitute), Locked: wirespec.Count(n.Locked),
+	}
+	return doc, err
+}
+
+// or is what p points to, else the zero value.
+func or[T any](p *T) (v T) {
+	if p != nil {
+		v = *p
+	}
+	return v
+}
+
+func (s *server) root(ctx context.Context, c httpwire.Call[wirespec.RootParams, none, none, none]) (wirespec.RootDoc, error) {
+	row, found, err := s.Store.Root(ctx, c.Params.Root)
+	switch {
+	case err != nil:
+		return wirespec.RootDoc{}, err
+	case !found:
+		return wirespec.RootDoc{}, errRootUnknown()
+	}
+	return rootDoc(&row), nil
+}
+
+func errRootUnknown() error { return refused("root_unknown", "no source has this title") }
+
+func (s *server) items(ctx context.Context, c httpwire.Call[wirespec.RootParams, wirespec.ListQuery, none, none]) (httpwire.List[wirespec.ItemRowDoc], error) {
+	return page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.ItemRow], error) {
+		p, err := s.Store.Items(ctx, c.Params.Root, from, limit)
+		if err == nil && p.Total == 0 {
+			var found bool
+			if _, found, err = s.Store.Root(ctx, c.Params.Root); err == nil && !found {
+				err = errRootUnknown()
+			}
+		}
+		return p, err
+	}, itemRowDoc)
+}
+
+func (s *server) unidentified(ctx context.Context, c httpwire.Call[none, wirespec.ListQuery, none, none]) (httpwire.List[wirespec.UnidentifiedDoc], error) {
+	return page(ctx, &c, s.Store.Unidentified, unidentifiedDoc)
+}
+
+func (s *server) history(ctx context.Context, c httpwire.Call[none, wirespec.HistoryQuery, none, none]) (httpwire.List[wirespec.HistoryDoc], error) {
+	var scope statedb.HistoryScope
+	root, item := c.Query.Root, c.Query.Item
+	if root != nil {
+		scope = statedb.RootHistory(*root)
+	}
+	if item != nil {
+		scope = statedb.ItemHistory(*item)
+	}
+	return page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.Download], error) {
+		if root != nil && item != nil && item.Root() != *root {
+			return statedb.Page[statedb.Download]{}, nil // the item is none of the title's
+		}
+		return s.Store.History(ctx, scope, from, limit)
+	}, historyDoc)
+}
+
+func (s *server) setLock(ctx context.Context, c httpwire.Call[wirespec.LockParams, none, wirespec.LockRequest, none]) (none, error) {
+	i, err := s.instance(ctx, c.Params.Instance)
+	if err != nil {
+		return none{}, err
+	}
+	if _, ok := s.Active(); !ok {
+		return none{}, errNotConfigured()
+	}
+	return none{}, s.Store.SetLock(ctx, i.ID, c.Params.Target, c.Params.Variant, c.Body.Locked)
+}

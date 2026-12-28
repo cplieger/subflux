@@ -54,7 +54,7 @@ type passwordLogin interface {
 }
 
 type inspector interface {
-	Inspect(ctx context.Context, o statedb.InspectOptions) (statedb.Inspection, error)
+	Inspect(ctx context.Context, verify bool) (statedb.Inspection, error)
 }
 
 type rootCerts interface {
@@ -187,10 +187,7 @@ func (s *Server) run(ctx context.Context, req *Request) (Reply, target, error) {
 		out, err := s.deps.Settings.EnablePasswordLogin(ctx)
 		return Reply{Fields: out.Fields, AlreadyOn: out.AlreadyOn}, target{}, err
 	case Store:
-		if req.Repair && !req.Verify {
-			return Reply{}, target{}, errRepairNeedsVerify
-		}
-		in, err := s.deps.Store.Inspect(ctx, statedb.InspectOptions{Verify: req.Verify, Repair: req.Repair})
+		in, err := s.deps.Store.Inspect(ctx, req.Verify)
 		if err != nil {
 			return Reply{}, target{}, &inspectError{err}
 		}
@@ -241,9 +238,6 @@ func issuedReply(pw accounts.IssuedPassword, err error) (Reply, target, error) {
 		ExpiresAt: pw.ExpiresAt, HTTPSOrigin: pw.HTTPSOrigin, Dormant: pw.Dormant, PasswordKept: pw.PasswordKept, Owner: pw.Owner,
 	}}, target{user: pw.UserID}, nil
 }
-
-// errRepairNeedsVerify is a Store request asking for Repair without Verify.
-var errRepairNeedsVerify = errtext.New("a store repair needs a verify")
 
 // inspectError is the store's refusal of an inspection: a damaged row or no
 // settings in force, which the operator acts on, so its text is answered.
@@ -360,7 +354,6 @@ var refusals = []refusal{
 	{own(errTooLarge), "body_too_large", http.StatusRequestEntityTooLarge, slog.LevelInfo},
 	{own(errMalformed), codeBadRequest, http.StatusBadRequest, slog.LevelInfo},
 	{own(errUnknownCommand), "unknown_command", http.StatusBadRequest, slog.LevelInfo},
-	{own(errRepairNeedsVerify), codeBadRequest, http.StatusBadRequest, slog.LevelInfo},
 	{own(errFingerprintMalformed), codeBadRequest, http.StatusBadRequest, slog.LevelInfo},
 	{refused(account.ErrNotFound, "no user has that username"), "not_found", http.StatusNotFound, slog.LevelInfo},
 	{refused(access.ErrUsernameEmpty, "the username is empty"), codeUsernameInvalid, http.StatusBadRequest, slog.LevelInfo},

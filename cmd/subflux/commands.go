@@ -29,7 +29,7 @@ var commandUsage = map[adminsock.Command]string{
 	adminsock.CreateKey:           userArg + " --label <text> [--scope <scope>]...",
 	adminsock.SetupToken:          "",
 	adminsock.EnablePasswordLogin: "",
-	adminsock.Store:               "[--verify [--repair]]",
+	adminsock.Store:               "[--verify]",
 	adminsock.Fingerprint:         "",
 	adminsock.StageRoot:           "",
 	adminsock.ActivateRoot:        fingerprintArg,
@@ -70,7 +70,7 @@ func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Req
 		*arg, args = args[0], args[1:]
 	}
 	fs := flags(req, stderr)
-	if fs.Parse(args) != nil || fs.NArg() != 0 || (req.Repair && !req.Verify) || (c == adminsock.CreateKey && req.Label == "") {
+	if fs.Parse(args) != nil || fs.NArg() != 0 || (c == adminsock.CreateKey && req.Label == "") {
 		return nil, errUsage
 	}
 	return req, nil
@@ -103,8 +103,7 @@ func flags(req *adminsock.Request, stderr io.Writer) *flag.FlagSet {
 			return nil
 		})
 	case adminsock.Store:
-		fs.BoolVar(&req.Verify, "verify", false, "rescan every index, counter and derived row")
-		fs.BoolVar(&req.Repair, "repair", false, "with --verify, rewrite what differs")
+		fs.BoolVar(&req.Verify, "verify", false, "read the whole file for damage and count every title anew")
 	case adminsock.TemporaryPassword, adminsock.ResetSecondFactor, adminsock.RelinkOIDC,
 		adminsock.SetupToken, adminsock.EnablePasswordLogin, adminsock.Fingerprint,
 		adminsock.StageRoot, adminsock.ActivateRoot:

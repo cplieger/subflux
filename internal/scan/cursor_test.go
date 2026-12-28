@@ -32,7 +32,7 @@ func showRoot(n int) sourcetest.LibRoot {
 }
 
 // storedCursor is the store's cursor row; false when none.
-func (r *rig) storedCursor(t *testing.T) (statedb.StoredCursor, bool) {
+func (r *rig) storedCursor(t *testing.T) (statedb.Cursor, bool) {
 	t.Helper()
 	c, ok, err := r.db.Store.SourceCursor(t.Context(), src)
 	if err != nil {
@@ -49,13 +49,7 @@ func (r *rig) storeCursorOf(t *testing.T, instance string, kinds ...media.Kind) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := r.db.BeginPass(t.Context(), src, statedb.PassScope{Roots: []mediasource.NativeRef{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.db.Store.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Cursor: statedb.ReplaceCursor(c, instance, kinds)}); err != nil {
-		t.Fatal(err)
-	}
+	r.point(t, &statedb.Cursor{Position: c, Proof: instance, Kinds: kinds})
 }
 
 // reprobe makes the Set's next probe answer caps from instance, and lets the
@@ -191,7 +185,7 @@ func TestStoredCursorOfOtherCoverageWalks(t *testing.T) {
 					t.Fatalf("%d walks at boot, want 1", n)
 				}
 				c, ok := r.storedCursor(t)
-				if !ok || c.Instance != "b" || !slices.Equal(c.Kinds, []media.Kind{media.Movie}) {
+				if !ok || c.Proof != "b" || !slices.Equal(c.Kinds, []media.Kind{media.Movie}) {
 					t.Errorf("stored %+v, %v; want instance b over films", c, ok)
 				}
 			})
@@ -208,8 +202,8 @@ func TestReplacedInstanceWalksOnce(t *testing.T) {
 		if n := len(r.ad.took("Items")); n != 1 {
 			t.Fatalf("%d walks after the instance changed, want 1", n)
 		}
-		if c, _ := r.storedCursor(t); c.Instance != "b" {
-			t.Errorf("stored instance %q, want b", c.Instance)
+		if c, _ := r.storedCursor(t); c.Proof != "b" {
+			t.Errorf("stored instance %q, want b", c.Proof)
 		}
 		advance(daily.Change)
 		if n := len(r.ad.took("Items")); n != 0 {

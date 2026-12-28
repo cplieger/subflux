@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
 	"go.yaml.in/yaml/v4"
 )
@@ -177,49 +177,19 @@ func downUntil(up time.Time) (func(context.Context, mediasource.NativeRef, int) 
 	return func(context.Context, mediasource.NativeRef, int) error { return failing() }, failing
 }
 
-// faultyFeed is the store with failures a test injects: the next n Since
-// calls, and the next n RootTargets calls per root. It records when each
-// Since was called.
+// faultyFeed is the store with the next n RootTargets calls of a root failing.
 type faultyFeed struct {
 	*statedb.Store
 	targetFails map[media.RootKey]int
-	sinceAt     []time.Time
-	sinceFails  int
 	mu          sync.Mutex
 }
 
 var errFeed = errors.New("injected feed failure")
 
-func (f *faultyFeed) failSince(n int) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.sinceFails = n
-}
-
 func (f *faultyFeed) failTargets(root media.RootKey, n int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.targetFails[root] = n
-}
-
-func (f *faultyFeed) sinceTimes() []time.Time {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.sinceAt)
-}
-
-func (f *faultyFeed) Since(ctx context.Context, epoch [16]byte, after uint64) (statedb.Delta, error) {
-	f.mu.Lock()
-	f.sinceAt = append(f.sinceAt, time.Now())
-	fail := f.sinceFails > 0
-	if fail {
-		f.sinceFails--
-	}
-	f.mu.Unlock()
-	if fail {
-		return statedb.Delta{}, errFeed
-	}
-	return f.Store.Since(ctx, epoch, after)
 }
 
 func (f *faultyFeed) RootTargets(ctx context.Context, root media.RootKey) ([]statedb.RootTarget, error) {
@@ -288,15 +258,14 @@ type episode struct {
 }
 
 // newRig runs a Refresher over a fresh store activating srcA to srcC and,
-// when ids are given, a Set of those sources, waiting for every sink to
-// reach the head.
+// when ids are given, a Set of those sources, waiting for every sink to run.
 func newRig(t *testing.T, ids ...media.SourceID) *rig {
 	t.Helper()
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+	db, err := statedb.Open(t.Context(), statedb.Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() { _ = db.Close(context.Background()) })
 	r := &rig{
 		t: t, db: db, logs: &logs{}, serving: map[media.SourceID]*source{}, eps: map[epID]episode{},
 		feed: &faultyFeed{Store: db, targetFails: map[media.RootKey]int{}},
@@ -360,16 +329,14 @@ func (r *rig) replace(id media.SourceID) *source {
 }
 
 // reload hands the Refresher a Set rebuilt over ids, each served by its
-// current source, its sinks starting at the head; an id with none gets a
-// new one.
+// current source; an id with none gets a new one.
 func (r *rig) reload(ids ...media.SourceID) {
 	r.t.Helper()
-	r.reloadAt(mediarefresh.Position{}, nil, ids...)
+	r.restart(nil, ids...)
 }
 
-// reloadAt is reload with new sinks starting at at, restarting the sinks
-// of restart.
-func (r *rig) reloadAt(at mediarefresh.Position, restart []media.SourceID, ids ...media.SourceID) *mediasource.Set {
+// restart is reload restarting the sinks of restart.
+func (r *rig) restart(restart []media.SourceID, ids ...media.SourceID) *mediasource.Set {
 	r.t.Helper()
 	kind := mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(c mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
 		r.mu.Lock()
@@ -388,19 +355,8 @@ func (r *rig) reloadAt(at mediarefresh.Position, restart []media.SourceID, ids .
 		r.t.Fatal(err)
 	}
 	r.t.Cleanup(set.Close)
-	r.r.ReloadSources(set, at, restart)
+	r.r.ReloadSources(set, restart)
 	return set
-}
-
-// head is the feed position now, as the composition root captures it
-// before publishing a Set.
-func (r *rig) head() mediarefresh.Position {
-	r.t.Helper()
-	d, err := r.db.Since(r.t.Context(), [16]byte{}, 0)
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return mediarefresh.Position{Epoch: d.Epoch, Rev: d.Rev}
 }
 
 // show is one series a source lists: its root id, TVDB id and episode
@@ -427,10 +383,7 @@ func (r *rig) list(id media.SourceID, shows ...show) {
 func (r *rig) listAt(id media.SourceID, path func(show, int) string, shows ...show) {
 	r.t.Helper()
 	ctx := r.t.Context()
-	p, err := r.db.BeginPass(ctx, id, statedb.PassScope{})
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	read := r.db.BeginRead(id, statedb.Scope{})
 	for _, sh := range shows {
 		root := mediasource.Root{Native: sh.ref(), Title: "Show " + sh.native, External: media.ExternalIDs{TVDB: uint64(sh.tvdb)}, Scheme: media.TVDB}
 		items := make([]mediasource.Item, 0, len(sh.episodes))
@@ -441,11 +394,11 @@ func (r *rig) listAt(id media.SourceID, path func(show, int) string, shows ...sh
 				Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: n},
 			})
 		}
-		if err := r.db.ObserveItems(ctx, id, p, root, items); err != nil {
+		if _, err := read.Report(ctx, &root, items); err != nil {
 			r.t.Fatal(err)
 		}
 	}
-	if _, err := r.db.FinishPass(ctx, id, p, true, statedb.PassEnd{}); err != nil {
+	if err := read.End(ctx, statedb.End{Whole: true}); err != nil {
 		r.t.Fatal(err)
 	}
 	for _, sh := range shows {
@@ -454,7 +407,7 @@ func (r *rig) listAt(id media.SourceID, path func(show, int) string, shows ...sh
 			if !ok {
 				r.t.Fatalf("no key for %d E%d", sh.tvdb, n)
 			}
-			row, found, err := r.db.ItemRow(ctx, k)
+			row, found, err := statedbtest.ItemRow(ctx, r.db, k)
 			if err != nil || !found || row.Inst == 0 {
 				r.t.Fatalf("ItemRow(%s) = %v, %v, %v", k, row.Inst, found, err)
 			}

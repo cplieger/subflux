@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
+	"github.com/cplieger/subflux/internal/statedb"
 )
 
 // TestOrdersFalseStoresUnidentified: through the Set and the store, a
@@ -39,7 +40,8 @@ func TestOrdersFalseStoresUnidentified(t *testing.T) {
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 3"}) {
 			t.Errorf("listed %v, want the keyed series alone", got)
 		}
-		rows, _, err := r.db.Unidentified(t.Context(), "", 10)
+		rowsPage, err := r.db.Unidentified(t.Context(), statedb.From{}, 10)
+		rows := rowsPage.Rows
 		if err != nil {
 			t.Fatal(err)
 		}

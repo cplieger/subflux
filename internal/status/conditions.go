@@ -29,7 +29,6 @@ const (
 	CodeProvider       ConditionCode = "provider"
 	CodeProviderData   ConditionCode = "provider_data"
 	CodeSource         ConditionCode = "source"
-	CodeSourceOverlap  ConditionCode = "source_overlap"
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 
@@ -63,7 +62,6 @@ const (
 	FactAuth             = "auth"
 	FactWaitingCount     = "waiting_count"
 	FactRemovedRootCount = "removed_root_count"
-	FactUnreadableCount  = "unreadable_count"
 	FactNotAfterAt       = "not_after_at"
 	FactRootFingerprint  = "root_fingerprint"
 	FactReason           = "reason"
@@ -72,8 +70,6 @@ const (
 	FactOtherCount       = "other_count"
 	FactCatalogue        = "catalogue"
 	FactSeries           = "series"
-	FactOwner            = "owner"
-	FactOwnerCount       = "owner_count"
 	FactState            = "state"
 
 	AuthDisabled = "disabled"
@@ -97,6 +93,9 @@ const (
 
 	StateSetupFailed   = "setup_failed"
 	StateUnreachable   = "unreachable"
+	StateLate          = "late"
+	StateFailed        = "failed"
+	StateFolderGone    = "folder_gone"
 	StateUnusable      = "unusable"
 	StateRefreshFailed = "refresh_failed"
 )
@@ -122,7 +121,14 @@ var Codes = slices.Concat(health.Codes{
 	},
 	{
 		Name: string(CodeBackup), Level: health.LevelProblem,
-		Meaning: "The latest scheduled backup failed.",
+		Facts: []health.FactSpec{
+			{
+				Name: FactState, Kind: health.FactText,
+				Values:  []string{StateLate, StateFailed, StateFolderGone},
+				Meaning: "The nightly backup is more than two hours late, the latest one failed, or the folder chosen for them is not there.",
+			},
+		},
+		Meaning: "The database has no backup of last night.",
 	},
 	{
 		Name: string(CodeAuthDisabled), Level: health.LevelWarning, Urgent: true,
@@ -145,7 +151,6 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{Name: FactWaitingCount, Kind: health.FactNumber, Reading: true, Meaning: "Subtitle writes that wait for their media folders."},
 			{Name: FactRemovedRootCount, Kind: health.FactNumber, Reading: true, Meaning: "Of those, the writes under a removed media root."},
-			{Name: FactUnreadableCount, Kind: health.FactNumber, Reading: true, Meaning: "Of those, the writes whose video cannot be looked up."},
 		},
 		Meaning: "Subtitle writes wait for media folders that cannot be written now.",
 	},
@@ -186,14 +191,6 @@ var Codes = slices.Concat(health.Codes{
 			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",
-	},
-	{
-		Name: string(CodeSourceOverlap), Subject: string(SubjectSource), Level: health.LevelWarning,
-		Facts: []health.FactSpec{
-			{Name: FactOwner, Kind: health.FactText, Meaning: "The id of the first other source that already owns the videos or episodes."},
-			{Name: FactOwnerCount, Kind: health.FactNumber, Reading: true, Meaning: "The other sources that already own them."},
-		},
-		Meaning: "A media source reports videos or episodes another source already owns, so nothing is attached for them.",
 	},
 	{
 		Name: string(CodeMediaServer), Subject: string(SubjectMediaServer), Level: health.LevelProblem,

@@ -25,8 +25,7 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// src is the rig's source; other is a second source the activation holds,
-// whose sightings a test writes straight to the store.
+// src is the rig's source; other is a second one the activation holds.
 const (
 	src   media.SourceID = "src"
 	other media.SourceID = "other"
@@ -208,61 +207,64 @@ func (a *adapter) took(op string) []call {
 	return out
 }
 
-// store wraps the rig's statedb, recording FinishPass calls and injecting
+// store wraps the rig's store, recording how each read ended and injecting
 // faults.
 type store struct {
 	*statedb.Store
 	cursorErr  error
 	observeErr error
-	finishErr  error
 	finishes   []finish
 	mu         sync.Mutex
 }
 
 type finish struct {
-	// cursor is the cursor the store holds after the pass, nil when none.
+	// cursor is the cursor the store holds after the read, nil when none.
 	cursor   []byte
 	keep     []mediasource.NativeRef
 	complete bool
 }
 
-func (s *store) SourceCursor(ctx context.Context, id media.SourceID) (statedb.StoredCursor, bool, error) {
+func (s *store) SourceCursor(ctx context.Context, id media.SourceID) (statedb.Cursor, bool, error) {
 	s.mu.Lock()
 	err := s.cursorErr
 	s.mu.Unlock()
 	if err != nil {
-		return statedb.StoredCursor{}, false, err
+		return statedb.Cursor{}, false, err
 	}
 	return s.Store.SourceCursor(ctx, id)
 }
 
-func (s *store) ObserveItems(ctx context.Context, id media.SourceID, p statedb.PassID, r mediasource.Root, items []mediasource.Item) error {
-	s.mu.Lock()
-	err := s.observeErr
-	s.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	return s.Store.ObserveItems(ctx, id, p, r, items)
+func (s *store) BeginRead(id media.SourceID, sc statedb.Scope) scan.Read {
+	return &read{Read: s.Store.BeginRead(id, sc), s: s, id: id}
 }
 
-func (s *store) FinishPass(ctx context.Context, id media.SourceID, p statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error) {
-	s.mu.Lock()
-	err := s.finishErr
-	s.mu.Unlock()
-	var out []media.SourceID
-	if err == nil || !complete {
-		out, err = s.Store.FinishPass(ctx, id, p, complete, end)
+type read struct {
+	*statedb.Read
+	s  *store
+	id media.SourceID
+}
+
+func (r *read) Report(ctx context.Context, root *mediasource.Root, items []mediasource.Item) (bool, error) {
+	r.s.mu.Lock()
+	err := r.s.observeErr
+	r.s.mu.Unlock()
+	if err != nil {
+		return false, err
 	}
-	s.record(ctx, id, complete, end.Keep)
-	return out, err
+	return r.Read.Report(ctx, root, items)
+}
+
+func (r *read) End(ctx context.Context, end statedb.End) error {
+	err := r.Read.End(ctx, end)
+	r.s.record(ctx, r.id, end.Whole, end.Unread)
+	return err
 }
 
 // record notes one finished pass with the cursor the store holds after it.
 func (s *store) record(ctx context.Context, id media.SourceID, complete bool, keep []mediasource.NativeRef) {
 	var b []byte
 	if c, ok, err := s.Store.SourceCursor(ctx, id); err == nil && ok {
-		b, _ = c.Cursor.MarshalBinary()
+		b, _ = c.Position.MarshalBinary()
 	}
 	s.mu.Lock()
 	s.finishes = append(s.finishes, finish{complete: complete, cursor: b, keep: slices.Clone(keep)})
@@ -273,12 +275,6 @@ func (s *store) fault(cursor, observe error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cursorErr, s.observeErr = cursor, observe
-}
-
-func (s *store) failFinish(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.finishErr = err
 }
 
 func (s *store) tookFinishes() []finish {
@@ -374,11 +370,11 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+	db, err := statedb.Open(t.Context(), statedb.Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() { _ = db.Close(context.Background()) })
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
 		t.Fatal(err)
@@ -409,7 +405,7 @@ type statusHook struct {
 	mu    sync.Mutex
 }
 
-func (h *statusHook) Begin(ctx context.Context, j status.Job, stop func()) (status.Job, bool, error) {
+func (h *statusHook) Begin(ctx context.Context, j status.Job, stop func()) (status.Job, error) {
 	h.mu.Lock()
 	f := h.begin
 	h.mu.Unlock()
@@ -509,7 +505,8 @@ func (r *rig) put(from, through int) {
 // listed answers the stored roots' titles in key order.
 func (r *rig) listed(t *testing.T) []string {
 	t.Helper()
-	rows, _, err := r.db.Roots(t.Context(), "", 500)
+	rowsPage, err := r.db.Roots(t.Context(), statedb.RootFilter{}, statedb.From{}, 500)
+	rows := rowsPage.Rows
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -542,7 +539,7 @@ func (r *rig) stored(t *testing.T) []byte {
 	if !ok {
 		return nil
 	}
-	b, _ := c.Cursor.MarshalBinary()
+	b, _ := c.Position.MarshalBinary()
 	return b
 }
 
@@ -558,40 +555,23 @@ func (r *rig) storeCursor(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := r.db.BeginPass(t.Context(), src, statedb.PassScope{Roots: []mediasource.NativeRef{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.db.Store.FinishPass(t.Context(), src, p, true, statedb.PassEnd{Cursor: statedb.ReplaceCursor(c, pr.Instance, pr.Capabilities.CursorKinds())}); err != nil {
-		t.Fatal(err)
-	}
+	r.point(t, &statedb.Cursor{Position: c, Proof: pr.Instance, Kinds: pr.Capabilities.CursorKinds()})
 	b, _ := c.MarshalBinary()
 	return b
 }
 
-// observeOther completes one whole pass of other over roots, as its own
-// loop would, so src's sightings of the same videos overlap it.
-func (r *rig) observeOther(t *testing.T, roots ...sourcetest.LibRoot) {
+// point stores c as src's cursor.
+func (r *rig) point(t *testing.T, c *statedb.Cursor) {
 	t.Helper()
-	p, err := r.db.BeginPass(t.Context(), other, statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, lr := range roots {
-		if err := r.db.Store.ObserveItems(t.Context(), other, p, lr.Root, lr.Items); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := r.db.Store.FinishPass(t.Context(), other, p, true, statedb.PassEnd{}); err != nil {
+	if err := r.db.Store.BeginRead(src, statedb.Scope{}).End(t.Context(), statedb.End{Cursor: c}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // condView is a source condition's facts.
 type condView struct {
-	Cause, Owner      string
-	Catalogue, Series string
-	Others, Owners    float64
+	Cause, Catalogue, Series string
+	Others                   float64
 }
 
 // alert answers the condition code holds for src, false when none.
@@ -601,11 +581,9 @@ func (r *rig) alert(code status.ConditionCode) (condView, bool) {
 		if c.Code == string(code) && c.ID == string(src) {
 			var v condView
 			v.Cause, _ = c.Facts.Text(status.FactCause)
-			v.Owner, _ = c.Facts.Text(status.FactOwner)
 			v.Catalogue, _ = c.Facts.Text(status.FactCatalogue)
 			v.Series, _ = c.Facts.Text(status.FactSeries)
 			v.Others, _ = c.Facts.Number(status.FactOtherCount)
-			v.Owners, _ = c.Facts.Number(status.FactOwnerCount)
 			return v, true
 		}
 	}

@@ -12,9 +12,10 @@ import (
 // OpenVideo opens the instance's video through its root's os.Root, so a
 // symlink can resolve only inside the root, and refuses a non-regular file.
 // The caller closes it. It answers ErrInvalidRef for an unknown instance,
-// ErrOutsideRoot and ErrRootUnavailable as a write does, and any other
-// failure as the path's wrapped error.
-func (w *Writer) OpenVideo(ctx context.Context, inst statedb.InstanceID) (*os.File, error) {
+// ErrOutsideRoot and ErrRootUnavailable as a write does, ErrVideoGone for a
+// video that is not there, and any other failure as the path's wrapped error.
+func (w *Writer) OpenVideo(ctx context.Context, inst statedb.InstanceID) (_ *os.File, err error) {
+	defer func() { err = told(err) }()
 	in, err := w.instance(ctx, inst)
 	if err != nil {
 		return nil, err
@@ -26,12 +27,12 @@ func (w *Writer) OpenVideo(ctx context.Context, inst statedb.InstanceID) (*os.Fi
 	defer b.release()
 	dir, err := w.fs.OpenDir(b.h.root, filepath.Dir(b.rel))
 	if err != nil {
-		return nil, errtext.Errorf("could not open the video directory of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("could not open the video directory of instance %d: %w", inst, gone(err))
 	}
 	defer dir.Close()
 	f, err := w.fs.Open(dir, filepath.Base(b.rel))
 	if err != nil {
-		return nil, errtext.Errorf("could not open the video of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("could not open the video of instance %d: %w", inst, gone(err))
 	}
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
 )
 
 func TestParseProbeOutput(t *testing.T) {
@@ -14,11 +15,15 @@ func TestParseProbeOutput(t *testing.T) {
 		{"index":1,"codec_name":"aac","codec_type":"audio","r_frame_rate":"0/0","tags":{"LANGUAGE":"jpn"}},
 		{"index":2,"codec_name":"subrip","codec_type":"subtitle","r_frame_rate":"25/1","tags":{"language":"eng","title":"English SDH"},"disposition":{"forced":0,"hearing_impaired":1}},
 		{"index":3,"codec_name":"ass","codec_type":"subtitle","tags":{"TITLE":"Signs"},"disposition":{"forced":1}},
-		{"index":4,"codec_name":"mjpeg","codec_type":"video","r_frame_rate":"90000/1","disposition":{"attached_pic":1}}]}`)
-	got, err := parseProbeOutput(data)
+		{"index":4,"codec_name":"mjpeg","codec_type":"video","r_frame_rate":"90000/1","disposition":{"attached_pic":1}}],"format":{"duration":"2654.720500"}}`)
+	contents, err := parseProbeOutput(data)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if want := 2654*time.Second + 721*time.Millisecond; contents.Length != want {
+		t.Errorf("the length is %v, want %v", contents.Length, want)
+	}
+	got := contents.Streams
 	want := []Stream{
 		{Index: 0, Type: "video", Codec: "h264", FrameRate: 24000.0 / 1001},
 		{Index: 1, Type: "audio", Codec: "aac", Language: "jpn"},
@@ -42,7 +47,7 @@ func TestParseProbeOutputSizeLimit(t *testing.T) {
 	data[0], data[len(data)-1] = '{', '}'
 	t.Run("at the limit", func(t *testing.T) {
 		got, err := parseProbeOutput(data)
-		if err != nil || len(got) != 0 {
+		if err != nil || len(got.Streams) != 0 || got.Length != 0 {
 			t.Errorf("parseProbeOutput(%d bytes) = %v, %v; want no streams, nil", len(data), got, err)
 		}
 	})
@@ -87,15 +92,20 @@ func FuzzParseProbeOutput(f *testing.F) {
 	f.Add([]byte(`{"streams":[]}`))
 	f.Add([]byte(`{"streams":[{"index":0,"codec_type":"subtitle","codec_name":"subrip","tags":{"language":"eng"}}]}`))
 	f.Add([]byte(`{"streams":[{"index":0,"codec_type":"video","r_frame_rate":"1e999/1"}]}`))
+	f.Add([]byte(`{"streams":[],"format":{"duration":"1e300"}}`))
+	f.Add([]byte(`{"format":{"duration":"NaN"}}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(``))
 	f.Add([]byte(`not json`))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		streams, err := parseProbeOutput(data)
+		got, err := parseProbeOutput(data)
 		if err != nil {
 			return
 		}
-		for _, s := range streams {
+		if got.Length < 0 || got.Length > maxLength {
+			t.Fatalf("a length of %v", got.Length)
+		}
+		for _, s := range got.Streams {
 			if s.FrameRate < 0 || math.IsNaN(s.FrameRate) || math.IsInf(s.FrameRate, 0) {
 				t.Fatalf("stream %+v: frame rate not finite and non-negative", s)
 			}

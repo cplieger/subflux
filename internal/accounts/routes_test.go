@@ -17,7 +17,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/accesstest"
-	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/accountdb"
 )
 
 func names(ds []accesshttp.Descriptor) []string {
@@ -219,7 +219,7 @@ func TestSignInBusyAnswers503(t *testing.T) {
 }
 
 // storeSite is a site over a fresh state store signing in through idp.
-func storeSite(t *testing.T, idp *accesstest.IdP, auth Config) (*site, *statedb.Store) {
+func storeSite(t *testing.T, idp *accesstest.IdP, auth Config) (*site, *accountdb.Store) {
 	t.Helper()
 	db := openStore(t)
 	e := newEnv()
@@ -227,15 +227,6 @@ func storeSite(t *testing.T, idp *accesstest.IdP, auth Config) (*site, *statedb.
 	st := newSite(t, e, db.Accounts(), func(d *Deps) { d.Store, d.OIDC = db.Accounts(), idp.Client() })
 	createOwner(t, st.s, "admin")
 	return st, db
-}
-
-func commits(t *testing.T, db *statedb.Store) uint64 {
-	t.Helper()
-	in, err := db.Inspect(t.Context(), statedb.InspectOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return in.Commits
 }
 
 func TestOIDCStartsWriteNothing(t *testing.T) {
@@ -248,15 +239,15 @@ func TestOIDCStartsWriteNothing(t *testing.T) {
 		t.Fatal("no provider")
 	}
 
-	before := commits(t, db)
+	before := db.WriteHealth().LastOK
 	for i := range 1_000 {
 		peer := "10.1." + strconv.Itoa(i/250) + "." + strconv.Itoa(i%250+1)
 		if code, _ := newBrowser(t, siteOrigin, peer).startSignIn(t, st); code != http.StatusOK {
 			t.Fatalf("start %d = %d, want 200", i, code)
 		}
 	}
-	if after := commits(t, db); after != before {
-		t.Errorf("store commits across 1,000 starts = %d, want 0", after-before)
+	if after := db.WriteHealth().LastOK; after != before {
+		t.Error("1,000 starts wrote something")
 	}
 
 	t.Run("a sign-in start with a 3 KiB redirect", func(t *testing.T) {

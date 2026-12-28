@@ -38,9 +38,9 @@ var sourceKinds = []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}
 
 // registries are what settings parses each section with: the adapter kinds,
 // the process's provider table, whose entries every engine shares, and the
-// directory of the store at storePath.
+// store's folder at storePath.
 func registries(t *providers.Table, storePath string) settings.Registries {
-	return settings.Registries{StoreDir: filepath.Dir(storePath), Sources: sourceKinds, Providers: t.Entries}
+	return settings.Registries{StoreDir: storePath, Sources: sourceKinds, Providers: t.Entries}
 }
 
 // catalogueTimeout bounds a request on a catalogue's client; it sits above
@@ -91,34 +91,16 @@ func retainSources(st *status.Store, ids []media.SourceID) {
 type liveSources struct {
 	refresh *mediarefresh.Refresher
 	writer  *mediawrite.Writer
-	store   feedHead
-	log     *slog.Logger
 	set     atomic.Pointer[mediasource.Set]
 	// mu orders publish and rescope, so a rescope never hands the
 	// refresher a Set a publish replaced.
 	mu sync.Mutex
 }
 
-// feedHead reads the change feed's position.
-type feedHead interface {
-	Since(ctx context.Context, epoch [16]byte, after uint64) (statedb.Delta, error)
-}
-
-// The feed position read's retries: a sink started from the zero Position
-// skips every root written before its first read.
-const (
-	positionTries = 4
-	positionWait  = time.Second
-)
-
 // newLiveSources holds no Set yet and builds the writer over d with itself
 // as Roots.
 func newLiveSources(refresh *mediarefresh.Refresher, d mediawrite.Deps) *liveSources {
-	log := d.Logger
-	if log == nil {
-		log = slog.Default()
-	}
-	l := &liveSources{refresh: refresh, store: d.Store, log: log}
+	l := &liveSources{refresh: refresh}
 	d.Roots = l
 	l.writer = mediawrite.New(d)
 	return l
@@ -127,45 +109,24 @@ func newLiveSources(refresh *mediarefresh.Refresher, d mediawrite.Deps) *liveSou
 // publish hands set to the refresher, whose sinks of removed sources and
 // of restart have returned before set goes live, then makes set live and
 // has the writer probe its roots, then and whenever set's roots change.
-// The feed position is read first, so a new sink rescans every root its
-// source writes.
-func (l *liveSources) publish(ctx context.Context, set *mediasource.Set, restart []media.SourceID) {
+// So a new sink hears of every root its source writes.
+func (l *liveSources) publish(set *mediasource.Set, restart []media.SourceID) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.refresh.ReloadSources(set, l.position(ctx), restart)
+	l.refresh.ReloadSources(set, restart)
 	set.OnRootsChanged(l.writer.RootsChanged)
 	l.set.Store(set)
 	l.writer.RootsChanged()
 }
 
-// rescope restarts id's refresh sink from the feed position now, dropping
-// the roots it held, after its scope bumped under the live Set.
-func (l *liveSources) rescope(ctx context.Context, id media.SourceID) {
+// rescope restarts id's refresh sink, dropping the roots it held, after its
+// scope bumped under the live Set.
+func (l *liveSources) rescope(id media.SourceID) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if set := l.load(); set != nil {
-		l.refresh.ReloadSources(set, l.position(ctx), []media.SourceID{id})
+		l.refresh.ReloadSources(set, []media.SourceID{id})
 	}
-}
-
-// position is the feed position now, read up to positionTries times; past
-// them it is the zero Position, whose sinks start at the head their first
-// read finds, losing only rescans the sources' next scans recover.
-func (l *liveSources) position(ctx context.Context) mediarefresh.Position {
-	var err error
-	for try := range positionTries {
-		if try > 0 && httpclient.SleepCtx(ctx, positionWait) != nil {
-			break
-		}
-		var d statedb.Delta
-		if d, err = l.store.Since(ctx, [16]byte{}, 0); err == nil {
-			return mediarefresh.Position{Epoch: d.Epoch, Rev: d.Rev}
-		}
-	}
-	if ctx.Err() == nil {
-		l.log.Warn("could not read the change feed position for the media sources; new sources' rescans start from the next write", "err", errtext.Line(err), "error_type", errtext.Type(err))
-	}
-	return mediarefresh.Position{}
 }
 
 func (l *liveSources) load() *mediasource.Set { return l.set.Load() }
@@ -195,11 +156,10 @@ func (l *liveSources) MediaRoots(ctx context.Context) ([]string, bool) {
 	}
 }
 
-// scopes is the store half of a source's scope: the fingerprint key, the
-// reconcile of an entry's fingerprints, and the roots of the current scope
-// a catalogue change reads otherwise.
+// scopes is the store half of a source's scope: the reconcile of an entry's
+// fingerprints, and the roots of the current scope a catalogue change reads
+// otherwise.
 type scopes interface {
-	FingerprintKey(context.Context) ([]byte, error)
 	ReconcileScope(context.Context, media.SourceID, mediasource.Fingerprints) (statedb.ScopeChange, error)
 	RereadRoots(context.Context, media.SourceID, media.Scheme) ([]mediasource.NativeRef, error)
 }
@@ -237,7 +197,7 @@ type mediaSources struct {
 // The Scanner is not running. Reconciling at boot sees an edit made while
 // subflux was stopped, or saved before a crash cut its reload short, and
 // such a source walks at its first good probe.
-func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, cats orderCatalogues, sc scopes, d scan.Deps, live *liveSources) (*mediaSources, error) {
+func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, cats orderCatalogues, sc scopes, fingerprintKey func(context.Context) ([]byte, error), d scan.Deps, live *liveSources) (*mediaSources, error) {
 	orders := cats(a.Metadata)
 	set, err := mediasource.NewSet(kinds, a.Sources, deps, orders)
 	if err != nil {
@@ -247,7 +207,7 @@ func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasourc
 	if log == nil {
 		log = slog.Default()
 	}
-	key, err := sc.FingerprintKey(ctx)
+	key, err := fingerprintKey(ctx)
 	if err != nil {
 		set.Close()
 		return nil, err
@@ -268,15 +228,15 @@ func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasourc
 	}
 	m.scan = scan.New(d, set)
 	m.scan.Rewalk(due)
-	live.publish(ctx, set, nil)
+	live.publish(set, nil)
 	return m, nil
 }
 
 // confirmBumped is the Scanner's Bumped: a scope ConfirmScope bumped drops
 // the source's order memos and restarts its refresh sink.
-func (m *mediaSources) confirmBumped(ctx context.Context, id media.SourceID) {
+func (m *mediaSources) confirmBumped(_ context.Context, id media.SourceID) {
 	m.forget([]media.SourceID{id})
-	m.live.rescope(ctx, id)
+	m.live.rescope(id)
 }
 
 func (m *mediaSources) forget(ids []media.SourceID) {
@@ -336,7 +296,7 @@ func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Act
 		}
 		m.forget(bumped)
 		set.Inherit(prev, bumped)
-		m.live.publish(ctx, set, bumped)
+		m.live.publish(set, bumped)
 		return bumped
 	})
 	if m.live.load() != set {
@@ -548,6 +508,7 @@ func catalogues(deps mediasource.Deps, store *statedb.Store) orderCatalogues {
 type sourcesWiring struct {
 	snapshot    func() settings.Snapshot
 	store       *statedb.Store
+	key         func(context.Context) ([]byte, error) // of the sources' fingerprints
 	status      *status.Store
 	metrics     *obs.Metrics
 	live        *liveSources
@@ -568,7 +529,7 @@ func newSourcesLoop(w *sourcesWiring) *sourcesLoop {
 		beforeApply: w.beforeApply,
 		retired:     w.retired,
 		build: func(ctx context.Context, a *settings.Active) (*mediaSources, error) {
-			ms, err := newMediaSources(ctx, a, sourceKinds, w.deps, w.orders, w.store, scan.Deps{Store: w.store, Status: w.status, Logger: w.deps.Logger}, w.live)
+			ms, err := newMediaSources(ctx, a, sourceKinds, w.deps, w.orders, w.store, w.key, scan.Deps{Store: scan.Library{Store: w.store}, Status: w.status, Logger: w.deps.Logger}, w.live)
 			if err != nil {
 				return nil, err
 			}

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/enumtext"
 )
 
 // FolderState is what one check of a reported folder found. Zero is
@@ -25,28 +25,22 @@ const (
 	FolderMissing
 )
 
-var folderText = [...]string{FolderOutside: "outside", FolderUnavailable: "unavailable", FolderFound: "found", FolderMissing: "missing"}
+var folderText = []string{FolderOutside: "outside", FolderUnavailable: "unavailable", FolderFound: "found", FolderMissing: "missing"}
 
 // MarshalText is outside, unavailable, found or missing, refusing any other
 // value.
 func (s FolderState) MarshalText() ([]byte, error) {
-	if s < FolderOutside || s > FolderMissing {
-		return nil, errtext.Errorf("the folder state %d is not outside, unavailable, found or missing", s)
-	}
-	return []byte(folderText[s]), nil
+	return enumtext.Marshal(folderText, "folder state", s)
 }
 
 // UnmarshalText reads exactly what MarshalText writes, leaving s unchanged
 // on a refusal.
 func (s *FolderState) UnmarshalText(b []byte) error {
-	for v := FolderOutside; v <= FolderMissing; v++ {
-		if string(b) == folderText[v] {
-			*s = v
-			return nil
-		}
-	}
-	return errtext.Errorf("a folder state of %d bytes is not outside, unavailable, found or missing", len(b))
+	return enumtext.Unmarshal(folderText, "folder state", b, s)
 }
+
+// Values lists the words MarshalText writes.
+func (FolderState) Values() []string { return enumtext.Values(folderText) }
 
 // FolderState checks path with one Lstat through the deepest containing
 // root's os.Root (its live handle, else one opened for the call and closed

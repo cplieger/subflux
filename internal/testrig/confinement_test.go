@@ -19,11 +19,11 @@ const modulePath = "github.com/cplieger/subflux"
 
 // importRules is the package confinement table.
 var importRules = []importrules.Rule{
-	importrules.OnlyFrom("github.com/cplieger/arrapi/v4/releasename/...", "./internal/rank").
+	importrules.OnlyFrom("github.com/cplieger/releasename/...", "./internal/rank").
 		Because("only rank may directly import the release-name reader, and it owns the comparison policy over its facts"),
-	importrules.OnlyImports("./internal/rank", "./internal/epmarker", "./internal/errtext", "./internal/media",
-		"github.com/cplieger/arrapi/v4/releasename", "github.com/cplieger/arrapi/v4/releasename/upstream").
-		Because("rank may directly import only the release-name reader, epmarker, errtext and media"),
+	importrules.OnlyImports("./internal/rank", "./internal/enumtext", "./internal/epmarker", "./internal/errtext", "./internal/media",
+		"github.com/cplieger/releasename", "github.com/cplieger/releasename/upstream").
+		Because("rank may directly import only the release-name reader, enumtext, epmarker, errtext and media"),
 	importrules.OnlyFrom("./internal/provider/internal/dialhook", "./internal/provider", "./internal/provider/providertest").Production().
 		Because("no adapter or other production code can carry a test dial past the Client's host pin"),
 	importrules.OnlyFrom("./internal/provider/providertest").Production().
@@ -35,7 +35,9 @@ var importRules = []importrules.Rule{
 	importrules.OnlyFrom("golang.org/x/sys/...", "./internal/mediawrite").Production().
 		Because("raw system calls stay in the one writer of files beside videos, whose publish chain owns their errno fallbacks"),
 	importrules.OnlyFrom("go.etcd.io/bbolt/...", "github.com/cplieger/bolttable/...").InDependencies(),
-	importrules.OnlyFrom("github.com/cplieger/bolttable/...", "./internal/statedb/..."),
+	importrules.OnlyFrom("github.com/cplieger/bolttable/...", "./internal/accountdb"),
+	importrules.OnlyFrom("modernc.org/sqlite/...", "github.com/cplieger/go/sqlitestore/...").InDependencies(),
+	importrules.OnlyFrom("github.com/cplieger/go/sqlitestore/...", "./internal/statedb/..."),
 	importrules.OnlyFrom("github.com/cplieger/plexapi/...", "./internal/mediaserver/plex").
 		Because("the Plex adapter turns plexapi's errors into the media server set's words"),
 	importrules.OnlyFrom("github.com/cplieger/jellyapi/...", "./internal/mediaserver/jellyfin").

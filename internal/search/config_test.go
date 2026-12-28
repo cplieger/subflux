@@ -13,6 +13,7 @@ import (
 )
 
 func TestSchemaFlatKeys(t *testing.T) {
+	t.Parallel()
 	keys := make([]string, len(search.Schema.Fields))
 	for i, f := range search.Schema.Fields {
 		keys[i] = f.Key
@@ -23,6 +24,7 @@ func TestSchemaFlatKeys(t *testing.T) {
 }
 
 func TestParseConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("an absent section takes the defaults", func(t *testing.T) {
 		got := defaults(t)
 		if got.MinFit != rank.Other || got.UpgradeWindowDays != 7 || got.ScanDelay != 5*time.Second || got.TargetMinFit != nil {
@@ -56,6 +58,7 @@ func TestParseConfig(t *testing.T) {
 }
 
 func TestParseConfigRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, text, path string }{
 		{"a section that is no mapping", "[min_fit]", "search"},
 		{"an unknown key", "min_score: 10", "search.min_score"},

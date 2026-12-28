@@ -15,8 +15,8 @@ func FuzzParseKey_roundtrip(f *testing.F) {
 	f.Add("", uint8(Movie), uint8(IMDb), uint64(1<<53-1), 0, 0)
 	f.Fuzz(func(t *testing.T, s string, kind, scheme uint8, id uint64, season, episode int) {
 		if k, err := ParseKey(s); err == nil {
-			if k.String() != s || len(k.Bytes()) != keyBytes {
-				t.Fatalf("ParseKey(%q) = %q (%d bytes); want it to re-render byte-equal", s, k, len(k.Bytes()))
+			if k.String() != s {
+				t.Fatalf("ParseKey(%q) = %q; want it to re-render byte-equal", s, k)
 			}
 		} else if k != (Key{}) {
 			t.Fatalf("ParseKey(%q) refused with a non-zero key", s)
@@ -41,8 +41,8 @@ func FuzzParseRootKey_roundtrip(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string, kind, scheme uint8, id uint64) {
 		if r, err := ParseRootKey(s); err == nil {
-			if r.String() != s || len(r.Bytes()) != rootKeyBytes {
-				t.Fatalf("ParseRootKey(%q) = %q (%d bytes); want it to re-render byte-equal", s, r, len(r.Bytes()))
+			if r.String() != s {
+				t.Fatalf("ParseRootKey(%q) = %q; want it to re-render byte-equal", s, r)
 			}
 		} else if r != (RootKey{}) {
 			t.Fatalf("ParseRootKey(%q) refused with a non-zero key", s)

@@ -11,20 +11,20 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/statedb"
 )
 
 // MethodRecord is the auth_method_state c publishes: password_login, the
 // issuer while oidc_enabled, the RP ID passkey_origins names, and SignIn's
 // keys as set whatever oidc_enabled says, the client secret as its SHA-256
 // only.
-func MethodRecord(cfg Config) statedb.AuthMethodState {
+func MethodRecord(cfg Config) accountdb.AuthMethodState {
 	c := cfg.get()
-	st := statedb.AuthMethodState{
+	st := accountdb.AuthMethodState{
 		PasswordLogin: c.passwordLogin,
 		RPID:          c.rpID,
-		SignIn: statedb.SignInKeys{
+		SignIn: accountdb.SignInKeys{
 			OIDCClientID:      c.clientID,
 			OIDCRedirectURL:   c.redirect,
 			OIDCAllowedGroups: setDigest(c.groups),
@@ -42,29 +42,29 @@ func MethodRecord(cfg Config) statedb.AuthMethodState {
 	return st
 }
 
-// setDigest is statedb.SetDigest's rule over values: the distinct ones,
+// setDigest is accountdb.SetDigest's rule over values: the distinct ones,
 // sorted, each preceded by its length as a big-endian uint32, so a reorder
 // or a duplicate changes nothing.
-func setDigest(values []string) statedb.SetDigest {
+func setDigest(values []string) accountdb.SetDigest {
 	set := slices.Compact(slices.Sorted(slices.Values(values)))
 	h := sha256.New()
 	for _, v := range set {
 		h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(v)))) //nolint:gosec // a settings value is bounded by the 1 MiB file
 		h.Write([]byte(v))
 	}
-	d := statedb.SetDigest{Count: len(set)}
+	d := accountdb.SetDigest{Count: len(set)}
 	h.Sum(d.SHA256[:0])
 	return d
 }
 
-// MethodGuard is activate's statedb.MethodGuard, at boot and on every Save.
+// MethodGuard is activate's accountdb.MethodGuard, at boot and on every Save.
 // Inside the Update it refuses next with *formschema.RefusedError, one field
 // error at the first key whose change takes a method away, when an enabled
 // user with a usable method under before has none under next; before is the
 // stored record, or MethodRecord of the section in force when none is
 // stored. Any other error, a store error included, is returned as it is.
-func (s *Service) MethodGuard() statedb.MethodGuard {
-	return func(ctx context.Context, tx account.Tx, before statedb.AuthMethodState, stored bool, next statedb.AuthMethodState) error {
+func (s *Service) MethodGuard() accountdb.MethodGuard {
+	return func(ctx context.Context, tx account.Tx, before accountdb.AuthMethodState, stored bool, next accountdb.AuthMethodState) error {
 		if !stored {
 			before = MethodRecord(s.config())
 		}
@@ -76,7 +76,7 @@ func (s *Service) MethodGuard() statedb.MethodGuard {
 // record, read through the store with no write. A read error answers no
 // field error: MethodGuard decides inside the Update.
 func (s *Service) PreCheckMethods(ctx context.Context, next Config) []formschema.FieldError {
-	before, stored, err := statedb.MethodStateOf(ctx, s.deps.Store)
+	before, stored, err := accountdb.MethodStateOf(ctx, s.deps.Store)
 	if err != nil {
 		return nil
 	}
@@ -95,7 +95,7 @@ func (s *Service) PreCheckMethods(ctx context.Context, next Config) []formschema
 // single sign-on on with no mode stored can take one away, at
 // oidc_enabled: the first resolution stores SSOForLinked, which keeps a
 // linked user's password dormant.
-func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) error {
+func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next *accountdb.AuthMethodState) error {
 	key, ok, err := removal(ctx, tx, before, next)
 	if err != nil || !ok {
 		return err
@@ -135,7 +135,7 @@ func (s *Service) guardMethods(ctx context.Context, tx account.Tx, before, next 
 // signs in, is refused at password_login when it turns password sign-in
 // off, else at key. CheckRules reads the users outside tx, through the
 // store. Any other error is returned as it is.
-func (s *Service) keepsBreakGlass(ctx context.Context, key string, next *statedb.AuthMethodState) error {
+func (s *Service) keepsBreakGlass(ctx context.Context, key string, next *accountdb.AuthMethodState) error {
 	err := s.account.CheckRules(ctx, s.rulesUnder(next))
 	rulesErr, ok := errors.AsType[*account.RulesError](err)
 	if !ok {
@@ -154,7 +154,7 @@ func (s *Service) keepsBreakGlass(ctx context.Context, key string, next *statedb
 
 // rulesUnder is the rules in force with next's methods: password sign-in as
 // next sets it, and each method usable as next publishes it.
-func (s *Service) rulesUnder(next *statedb.AuthMethodState) account.Rules {
+func (s *Service) rulesUnder(next *accountdb.AuthMethodState) account.Rules {
 	r := s.rules()
 	r.DisablePasswordLogin = !next.PasswordLogin
 	rpID := func() string { return next.RPID }
@@ -166,7 +166,7 @@ func (s *Service) rulesUnder(next *statedb.AuthMethodState) account.Rules {
 
 // removal is firstRemoval's key, or oidc_enabled for single sign-on turned
 // on while tx stores no SSO mode.
-func removal(ctx context.Context, tx account.Tx, before, next *statedb.AuthMethodState) (key string, ok bool, err error) {
+func removal(ctx context.Context, tx account.Tx, before, next *accountdb.AuthMethodState) (key string, ok bool, err error) {
 	if key, ok = firstRemoval(before, next); ok || before.OIDCIssuer != "" || next.OIDCIssuer == "" {
 		return key, ok, nil
 	}
@@ -178,7 +178,7 @@ func removal(ctx context.Context, tx account.Tx, before, next *statedb.AuthMetho
 // oidc_issuer, passkey_origins, whose change from before to next takes a
 // method away; false when none does, since a change that only adds a method
 // cannot strand a user.
-func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
+func firstRemoval(before, next *accountdb.AuthMethodState) (string, bool) {
 	switch {
 	case before.PasswordLogin && !next.PasswordLogin:
 		return keyPasswordLogin, true
@@ -200,7 +200,7 @@ func firstRemoval(before, next *statedb.AuthMethodState) (string, bool) {
 // dormant user counts by its link or, unlinked under SSOOnly with the
 // provider kept, by a temporary password whose one use links single sign-on;
 // any other password, while a temporary one can finish by passkey enrolment.
-func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *statedb.AuthMethodState) (bool, error) {
+func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, st *accountdb.AuthMethodState) (bool, error) {
 	r := s.rules()
 	r.DisablePasswordLogin, r.MethodUsable = !st.PasswordLogin, nil
 	av, err := s.account.UsableMethods(ctx, tx, id, account.MethodState{RPID: st.RPID, OIDCIssuer: st.OIDCIssuer, Rules: r})

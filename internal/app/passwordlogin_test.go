@@ -27,7 +27,7 @@ func loginService(t *testing.T, file *string, activateAuth func(context.Context,
 			t.Fatal(err)
 		}
 	}
-	reg := registries(providers.New(), filepath.Join(dir, "subflux.bolt"))
+	reg := registries(providers.New(), filepath.Join(dir, "sqlite-live"))
 	svc := settings.NewService(path, reg, settings.Load(path, reg), nil, activateAuth, nil)
 	if err := svc.Boot(t.Context()); err != nil {
 		t.Fatal(err)

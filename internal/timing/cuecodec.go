@@ -8,13 +8,9 @@ import (
 	"github.com/cplieger/subflux/internal/subtitleenc"
 )
 
-// CodecVersion names AppendTiming's and AppendCues' encodings and ParseCues'
-// event rules. Storage folds it into every codec holding them, so a change
-// to any of the three must bump it, or stored baselines re-parse to other
-// events than the ones their timings were fitted to.
-const CodecVersion uint16 = 1
-
-// cueLayout is AppendCues' first byte; a layout change bumps CodecVersion too.
+// cueLayout is AppendCues' first byte. The store keeps what AppendCues and
+// AppendTiming write for years, so a change to either, or to ParseCues' event
+// rules, needs a step in statedb that converts it.
 const cueLayout byte = 1
 
 // AppendCues appends c's encoding to b: a layout byte, the format and

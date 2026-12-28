@@ -22,8 +22,8 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -35,6 +35,7 @@ import (
 // store, writer, prober and status store over it, and an Aligner whose
 // ffmpeg and ffprobe are this test binary.
 type rig struct {
+	deps     syncsched.Deps
 	store    *statedb.Store
 	writer   *mediawrite.Writer
 	status   *status.Store
@@ -74,7 +75,7 @@ func newRig(t *testing.T, opts ...rigOption) *rig {
 	t.Helper()
 	r := &rig{calls: ffmpegtest.Calls(t), root: t.TempDir()}
 	r.video = filepath.Join(r.root, "Show", "Show S01E01.mkv")
-	setup := rigSetup{roots: func(root string) []string { return []string{root} }, persister: statustest.NewMemPersister()}
+	setup := rigSetup{roots: func(root string) []string { return []string{root} }}
 	for _, o := range opts {
 		o(&setup)
 	}
@@ -91,6 +92,9 @@ func newRig(t *testing.T, opts ...rigOption) *rig {
 	}
 	r.store = openStore(t)
 	r.inst = observe(t, r.store, r.video)
+	if setup.persister == nil {
+		setup.persister = r.store
+	}
 	st, err := status.New(t.Context(), setup.persister)
 	if err != nil {
 		t.Fatal(err)
@@ -98,11 +102,11 @@ func newRig(t *testing.T, opts ...rigOption) *rig {
 	r.status = st
 	policy := func() language.Policy { return enPolicy(t) }
 	r.writer = mediawrite.New(mediawrite.Deps{Store: r.store, Roots: fixedRoots(setup.roots(r.root)), Alerts: st, Policy: policy, Logger: quiet})
-	d := syncsched.Deps{Writer: r.writer, Prober: embedded.New(r.store), Status: st, Policy: policy, Logger: quiet}
+	d := syncsched.Deps{Store: r.store, Writer: r.writer, Prober: embedded.New(r.store), Status: st, Policy: policy, Logger: quiet}
 	for _, f := range setup.deps {
 		f(&d)
 	}
-	r.a = syncsched.New(d)
+	r.deps, r.a = d, syncsched.New(d)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -139,11 +143,7 @@ var quiet = slog.New(slog.DiscardHandler)
 
 func openStore(t *testing.T) *statedb.Store {
 	t.Helper()
-	s, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s := statedbtest.Open(t)
 	if err := s.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: enPolicy(t)}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,23 +168,20 @@ func enPolicy(t testing.TB) language.Policy {
 func observe(t *testing.T, s *statedb.Store, video string) statedb.InstanceID {
 	t.Helper()
 	ctx := t.Context()
-	pass, err := s.BeginPass(ctx, "sonarr", statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pass := s.BeginRead("sonarr", statedb.Scope{})
 	root := mediasource.Root{Native: mediasource.NativeRef{ID: "73", Kind: media.Episode}, Title: "Show", External: media.ExternalIDs{TVDB: 121361}, Scheme: media.TVDB}
 	item := mediasource.Item{
 		Native: "e1", Title: "Episode", VideoPath: video, ReleaseName: filepath.Base(video),
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},
 	}
-	if err := s.ObserveItems(ctx, "sonarr", pass, root, []mediasource.Item{item}); err != nil {
+	if _, err := pass.Report(ctx, &root, []mediasource.Item{item}); err != nil {
 		t.Fatal(err)
 	}
 	key, ok := media.Choose(media.Episode, root.External, item.Numbering)
 	if !ok {
 		t.Fatal("no key")
 	}
-	row, found, err := s.ItemRow(ctx, key)
+	row, found, err := statedbtest.ItemRow(ctx, s, key)
 	if err != nil || !found || row.Inst == 0 {
 		t.Fatalf("ItemRow = %v, %v, %v", row.Inst, found, err)
 	}
@@ -287,9 +284,44 @@ func stamp(ms int64) string {
 // owner is the user every test job runs for.
 const owner int64 = 7
 
+// again is a second aligner in place of the one whose Run has ended, as the
+// next start of the program makes it.
+func (r *rig) again(t *testing.T) {
+	t.Helper()
+	r.a = syncsched.New(r.deps)
+	ctx, stop := context.WithCancel(context.Background())
+	ran := make(chan error, 1)
+	go func() { ran <- r.a.Run(ctx) }()
+	t.Cleanup(func() {
+		stop()
+		if err := <-ran; err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func resyncOf(files ...target) syncsched.ResyncRequest {
+	return syncsched.ResyncRequest{Owner: owner, Files: seen(files...), Method: timing.MethodReference}
+}
+
+// target is a file in the state its caller saw.
+type target struct {
+	File   mediawrite.FileRef
+	Expect mediawrite.Expectation
+}
+
+// seen are files as a Resync names them.
+func seen(files ...target) []syncsched.Target {
+	out := make([]syncsched.Target, len(files))
+	for i, f := range files {
+		out[i] = syncsched.Target{File: f.File, Version: f.Expect.Version()}
+	}
+	return out
+}
+
 // subtitle writes payload beside the rig's video as name: an unmanaged
 // file, with the expectation List would give it.
-func (r *rig) subtitle(t *testing.T, name string, payload []byte) syncsched.Target {
+func (r *rig) subtitle(t *testing.T, name string, payload []byte) target {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(filepath.Dir(r.video), name), payload, 0o600); err != nil {
 		t.Fatal(err)
@@ -298,12 +330,12 @@ func (r *rig) subtitle(t *testing.T, name string, payload []byte) syncsched.Targ
 	if err != nil {
 		t.Fatal(err)
 	}
-	return syncsched.Target{File: ref, Expect: mediawrite.Expectation{SHA256: sha256.Sum256(payload)}}
+	return target{File: ref, Expect: mediawrite.Expectation{SHA256: sha256.Sum256(payload)}}
 }
 
 // deliver has the writer deliver baseline as an English file at tm, with
 // facts and decision as its provenance.
-func (r *rig) deliver(t *testing.T, baseline []byte, tm timing.Timing, facts rank.Facts, d timing.Decision) syncsched.Target {
+func (r *rig) deliver(t *testing.T, baseline []byte, tm timing.Timing, facts rank.Facts, d timing.Decision) target {
 	t.Helper()
 	cues, err := timing.ParseCues(baseline)
 	if err != nil {
@@ -321,11 +353,11 @@ func (r *rig) deliver(t *testing.T, baseline []byte, tm timing.Timing, facts ran
 	if err != nil {
 		t.Fatal(err)
 	}
-	return syncsched.Target{File: mediawrite.RefOf(rec), Expect: mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}}
+	return target{File: mediawrite.RefOf(rec), Expect: mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}}
 }
 
 // read is the file f names, as it is on disk.
-func (r *rig) read(t *testing.T, f syncsched.Target) []byte {
+func (r *rig) read(t *testing.T, f target) []byte {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(r.video), f.File.Name()))
 	if err != nil {
@@ -335,7 +367,7 @@ func (r *rig) read(t *testing.T, f syncsched.Target) []byte {
 }
 
 // current is f as Current reads it now, and its expectation.
-func (r *rig) current(t *testing.T, f syncsched.Target) (mediawrite.Timed, syncsched.Target) {
+func (r *rig) current(t *testing.T, f target) (mediawrite.Timed, target) {
 	t.Helper()
 	inv, err := r.writer.List(t.Context(), r.inst, mediawrite.ListOptions{UnmanagedExpect: true})
 	if err != nil {
@@ -347,15 +379,15 @@ func (r *rig) current(t *testing.T, f syncsched.Target) (mediawrite.Timed, syncs
 			if err != nil {
 				t.Fatal(err)
 			}
-			return timed, syncsched.Target{File: found.File, Expect: found.Expect}
+			return timed, target{File: found.File, Expect: found.Expect}
 		}
 	}
 	t.Fatalf("%s is not listed", f.File.Name())
-	return mediawrite.Timed{}, syncsched.Target{}
+	return mediawrite.Timed{}, target{}
 }
 
 // propose starts owner's proposal for f by method and waits for its end.
-func (r *rig) propose(t *testing.T, f syncsched.Target, method timing.Method) status.Job {
+func (r *rig) propose(t *testing.T, f target, method timing.Method) status.Job {
 	t.Helper()
 	job, err := r.a.Propose(t.Context(), syncsched.ProposeRequest{Owner: owner, File: f.File, Expect: f.Expect, Method: method})
 	if err != nil {
@@ -365,9 +397,9 @@ func (r *rig) propose(t *testing.T, f syncsched.Target, method timing.Method) st
 }
 
 // resync starts owner's batch over files by method and waits for its end.
-func (r *rig) resync(t *testing.T, method timing.Method, files ...syncsched.Target) status.Job {
+func (r *rig) resync(t *testing.T, method timing.Method, files ...target) status.Job {
 	t.Helper()
-	job, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: files, Method: method})
+	job, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: seen(files...), Method: method})
 	if err != nil {
 		t.Fatal(err)
 	}

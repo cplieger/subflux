@@ -105,9 +105,7 @@ var stringConversions = map[string]string{
 	"internal/mediasource/sourcetest/fake.go Fake.Poster": "the fake source's poster body, which tests read back",
 	"internal/mediasource/sourcetest/contract.go fill":    "fixture titles and paths the fake library serves",
 	"internal/scan/start.go rootScope":                    "a refetch job's dedup scope, the key its request named",
-	"internal/statedb/keys.go appendNativeRef":            "store key encoding",
-	"internal/statedb/codecs.go itemRefKeys":              "store key encoding",
-	"internal/statedb/schema.go holdItemPrefix":           "store key encoding",
+	"internal/statedb/report.go idText":                   "a column of the store",
 }
 
 // stringAllowed reports whether decl in file is in stringConversions.

@@ -1,114 +1,90 @@
 # Database maintenance
 
-This page covers what happens to the subflux database, `/config/subflux.bolt`, when its format changes, when the file is damaged and when it grows, for readers whose container stops at boot or whose database has grown large. The commands use `/opt/appdata/subflux`, the host folder the example `compose.yaml` mounts at `/config`. Use your own folder if it differs.
+This page covers the two databases subflux keeps, what an update does to them, what to do when one cannot be opened, and how to look at their size. The commands use `/opt/appdata/subflux`, the host folder the example `compose.yaml` mounts at `/config`. Use your own folder if it differs.
 
-## When the format changes
+## The files
 
-A release that changes how subflux stores its data cannot convert what an older release stored. The database has two parts, the accounts and everything else, and the first start of such a release looks at what each changed part holds:
+| File | What it holds |
+| --- | --- |
+| `/config/sqlite-live/subflux.db` | your library as the media sources list it, the locks, the download history, the subtitles subflux manages with the text each had before subflux timed it, and the jobs |
+| `/config/accounts.bolt` | the people who sign in, their sessions and API keys, and the security log |
 
-- With a user account in the accounts, or a manual lock, a download or a subtitle subflux manages in the rest, subflux [refuses to start](#when-subflux-refuses-to-erase-your-data) and changes nothing.
-- With none of those, subflux resets the changed parts, and the next scan refills the library from your sources and the files on disk.
+Both have more files beside them while subflux runs, such as `subflux.db-wal`, which holds the newest saves. They belong together, so never move, copy or delete one alone.
 
-To reset, subflux:
+**Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Save the [backups](#backups) subflux makes instead.
 
-1. keeps the whole old file beside the new one as `subflux.bolt.<8 hex digits>.<UTC time>.old`, such as `subflux.bolt.0a1b2c3d.20261103T120000.000000000Z.old`,
-2. deletes all but the two newest `.old` copies,
-3. recreates the parts of the database whose format changed, empty,
-4. logs one `the state store's format changed; its changed parts were reset` warning naming each recreated part and the kept copy, once the database has opened.
+The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not start there.
 
-A reset of the part beside the accounts loses the job history, the waits after a search found nothing, queued work, unfinished subtitle writes and which provider credentials were disabled.
+## Backups
 
-Settings live in `config.yaml`, outside the database, so no reset touches them. An upgrade from 0.9 is the exception to the refusal: its first start resets the whole file, so its users, passkeys, API keys, manual locks and download history are not carried over.
+subflux makes a backup of the library database every night, into `/config/backups`, and keeps the newest 7. The [`backup` section](configuration.md) changes the hour, the number and the folder. Each one is a file such as `subflux-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
 
-The copy is complete before anything is recreated, so it is the way back whatever happens after it. The `.old` copies are only for you: subflux never reads them, so delete them once you no longer need them.
+A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It leaves out what subflux finds again by itself, such as the tracks inside each video. It does not hold the accounts, `config.yaml` or the TLS keys.
 
-### When subflux refuses to erase your data
-
-The start stops with this error in `docker logs subflux`:
-
-```text
-could not open the state store: it holds accounts, locks, download history or managed subtitles this version cannot convert and will not erase; nothing was changed, so run the previous version again, or see docs/database-maintenance.md
-```
-
-The database is as it was, so the release you ran before still opens it with everything in it. Set `image:` in your `compose.yaml` back to that release and run `docker compose up -d subflux`.
-
-To run the new release without the old data instead, start over with an empty database. That loses the accounts with their passkeys, second factors and API keys, the manual locks, the download history, the timing offsets and which subtitles subflux manages. Subtitle files stay on disk, and subflux lists them as not managed.
+To bring a backup back, with subflux stopped:
 
 1. Stop the container with `docker compose stop subflux`.
-2. Move the database aside with `mv /opt/appdata/subflux/subflux.bolt /opt/appdata/subflux/subflux.bolt.$(date +%F)`, and keep a copy of `config.yaml` beside it.
-3. Fix what the new release refuses in `config.yaml`, as its release notes list.
-4. Start the new release. It creates an empty database, and the next scan refills the library.
-5. Create the owner with `docker exec subflux /subflux create-user <name> --role admin`, which prints the owner's temporary password. If password sign-in is off in the settings subflux runs with, such as with `auth.password_login: false` in `config.yaml`, run `docker exec subflux /subflux enable-password-login` first.
-6. Recreate the other users with `create-user`. Have each user sign in with their temporary password and set their own credential; a password that expired unspent is replaced with `temporary-password <name>`.
-7. Only then mint new API keys with `create-key` and replace the old ones in every client: `temporary-password` revokes the user's keys.
+2. List the backups with `docker compose run --rm subflux store backups`.
+3. Bring one back with `docker compose run --rm subflux store restore <name>`.
+4. Start the container with `docker compose start subflux`. It reads each media source again with a full scan.
 
-To go back, stop subflux, put the two kept files back and start the old release.
+Everything saved since that backup is then no longer in the database. The replaced database stays for 30 days, and `store back` returns to it. `docker compose run --rm subflux store help` lists all commands, which also check the database, make a backup and start over with an empty one.
 
-## When the database cannot be opened
+## When an update changes the database
 
-Every failure to open the database stops the boot, with a `could not open the state store` error in `docker logs subflux`. What the start changed before the failure stays, such as a format reset, whose `.old` copy is the way back.
+An update that needs other tables changes the database at its first start and keeps everything in it. Before it does, it copies the database into `sqlite-live/before`, and the copy stays for 30 days. A start that is cut off in the middle leaves the database as it was, and the next start begins again.
 
-- `the state store is held by another process`: another program holds the database's lock file, `subflux.bolt.lock`, such as a second subflux container on the same folder. subflux waits 5 seconds for it, then stops. Stop the other program and start the container again.
-- `the store file is not a valid database`: the file is damaged or is not a database. Recover it as below.
+A version older than the one that wrote the database refuses to open it, and changes nothing.
 
-To recover a damaged file:
+## When a database cannot be opened
+
+A database that cannot be opened stops the start. `docker logs subflux` shows `could not open the state store` for the library or `could not open the accounts`, with one of these reasons:
+
+- `another program has the database open`: a second subflux runs on the same folder. Stop it and start the container again.
+- `the database lies on a network share, where it cannot work: move its folder to a local disk`: mount a folder of the host's own disk at `/config`.
+- `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Put back the ones that do, or bring a [backup](#backups) back.
+- `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version.
+- `the disk has no room for a copy of the database`: an update needs free space of about the size of the database. Make room and start again.
+- `the database is damaged`: bring a [backup](#backups) back, or start over as below.
+
+### Start over with an empty library
+
+An empty library fills itself again from your media sources and the files on disk. You lose the locks, the download history, and which subtitles subflux manages. The subtitle files stay on disk, and subflux lists them as not managed. The accounts stay, since they are in a file of their own.
 
 1. Stop the container with `docker compose stop subflux`.
-2. Move the damaged file aside with `mv /opt/appdata/subflux/subflux.bolt /opt/appdata/subflux/subflux.bolt.corrupt`.
-3. If you have a copy of the file from before the damage, copy it to `/opt/appdata/subflux/subflux.bolt`. Otherwise skip this step: with no file, the start creates an empty database when it opens the store.
-4. Start the container. An empty database is refilled by the next scan, and loses the same things [starting over](#when-subflux-refuses-to-erase-your-data) does.
+2. Run `docker compose run --rm subflux store reset subflux`. What was there stays for 30 days, and `store back` returns to it.
+3. Start the container.
 
-## Compaction
+### Start over with no accounts
 
-The database reuses its free space but does not shrink its file on its own while running. At each start, subflux tries to compact the file when its free pages make up at least half of it and at least 64 MiB. A compaction that finds the file is not a valid database stops the start, as [When the database cannot be opened](#when-the-database-cannot-be-opened) describes. After any other failed compaction subflux goes on to open the uncompacted file, and when the compacted file is in place but its folder cannot be flushed to disk, it goes on to open the compacted file. Once the database has opened, subflux logs `the state store was compacted`, or one of the warnings `the state store could not be compacted` and `the state store was compacted, but its folder could not be flushed to disk`. You never need to compact it by hand.
+1. Stop the container with `docker compose stop subflux`.
+2. Move the file aside with `mv /opt/appdata/subflux/accounts.bolt /opt/appdata/subflux/accounts.bolt.$(date +%F)`.
+3. Start the container.
+4. Create the owner with `docker exec subflux /subflux create-user <name> --role admin`, which prints the owner's temporary password. If password sign-in is off in the settings subflux runs with, such as with `auth.password_login: false` in `config.yaml`, run `docker exec subflux /subflux enable-password-login` first.
+5. Create the other users with `create-user`. Have each user sign in with their temporary password and set their own credential.
+6. Make new API keys with `create-key` and replace the old ones in every client.
 
-## Inspecting the database
+## When subflux stops by itself
 
-`subflux store` asks the running subflux for the database's counts and sizes, through the admin socket inside the container. Run it with `docker exec subflux /subflux store`. It needs the container running, since only the running process can open the file.
+If the disk fails in the middle of a save, nobody can know whether that save is stored. subflux then logs `the state store does not know what it has stored` and ends, and the restart reads what is on the disk. With `restart: unless-stopped` in your `compose.yaml` this needs nothing from you. If it happens again, check the disk.
+
+## Looking at the database
+
+`subflux store` asks the running subflux for the library database's counts and sizes. Run it with `docker exec subflux /subflux store`.
 
 - `subflux store` reads the counts and sizes and changes nothing.
-- `subflux store --verify` also rebuilds every index, counter and derived row (each item's subtitle coverage and the library counts) from the rows they come from, and lists each one that differs. It changes nothing, and on a large library it takes a while. It needs settings the running subflux has activated: until then, such as with no `config.yaml` or one that does not load, it fails with `no activation is in force yet`.
-- `subflux store --verify --repair` rewrites each index entry, counter and derived row that `--verify` found different. It never rewrites a primary row: a media item, a download, a lock or an account stays as stored. `--repair` without `--verify` is refused.
+- `subflux store --verify` also reads the whole file for damage and counts the missing subtitles of every title again. On a large library this takes a while.
 
-It prints one JSON object, holding no key, stored value or secret:
+It prints one JSON object, with no name, stored value or secret in it:
 
 | Field | What it holds |
 | --- | --- |
-| `Namespaces` | each part of the database: its `Name`, its `Format` digest and its `Tables`, each with a `Name`, its row count `Rows` and the `Bytes` its pages use |
-| `Mismatches` | with `--verify`, each table, index, counter or derived row that differs: its `Name`, the `Missing`, `Extra` and `Undecodable` entries, and `Repaired` when `--repair` rewrote it |
+| `Tables` | each table's `Name` and its number of `Rows` |
+| `FileBytes`, `FreeBytes`, `LogBytes` | the size of the file, the space in it that is free to use again, and the size of the newest saves beside it |
 | `Verified` | whether `--verify` ran |
-| `Rev`, `OldestRetained`, `ConfigRev` | the newest change revision, the oldest one still kept for live updates, and the revision of the settings in force |
-| `Commits` | the write transactions committed since subflux started |
-| `FileBytes`, `FreeBytes` | the file's size and its free space, which compaction returns |
-| `Epoch` | a random identity for this run's open of the file, new at every start |
+| `Damage` | with `--verify`, what SQLite found wrong in the file, nothing when it is sound |
+| `Miscounted` | with `--verify`, how many titles had a wrong number of missing subtitles, which is right again now |
 
-A row that cannot be decoded during `--verify` stops the command with a `could not verify the state store` error naming its table; recover the file as in [When the database cannot be opened](#when-the-database-cannot-be-opened).
+## Files of older versions
 
-## Removing unused database files
-
-subflux keeps its data in `/config/subflux.bolt`, the lock file `subflux.bolt.lock` beside it, and the `.old` copies a reset keeps. It never reads, prunes or deletes files named `subflux.db`, `subflux.db-wal`, `subflux.db-shm` or `subflux-<timestamp>.db`. If your settings folder holds any of them, they are unused and only take up space.
-
-To remove them:
-
-1. Stop the container with `docker compose stop subflux`.
-2. Delete them with `sudo rm -f /opt/appdata/subflux/subflux.db /opt/appdata/subflux/subflux.db-wal /opt/appdata/subflux/subflux.db-shm /opt/appdata/subflux/subflux-*.db`.
-3. Start the container.
-
-## Checking the host kernel
-
-ext4 with the `fast_commit` feature had a bug that could damage memory-mapped files on an unclean shutdown. subflux maps its database file into memory for reads, so the file is exposed to it. The fix is in Linux 5.10.94 and later on the 5.10 branch, and 5.15.17 and later on the 5.15 branch.
-
-Run `uname -r` on the host and compare the version with those two.
-
-| Platform | Kernel | Status |
-| --- | --- | --- |
-| TrueNAS Community (ZFS) | 6.x | Not affected, ZFS is not ext4 |
-| DietPi or Raspberry Pi | 6.x | Not affected, above the fixed versions |
-| Synology DSM | 4.4.x | Not affected |
-
-ZFS hosts are not affected, because ZFS uses its own copy-on-write transactions. TrueNAS and other ZFS-backed Docker hosts need no action.
-
-On an affected ext4 host, do one of these:
-
-- Unmount the filesystem and turn `fast_commit` off with `tune2fs -O ^fast_commit /dev/sdXn`.
-- Upgrade the kernel to a fixed version.
+Versions before this one kept everything in `/config/subflux.bolt`, with `subflux.bolt.lock` and copies ending in `.old` beside it, and versions before those in `subflux.db`. subflux never reads or deletes them. Nothing in them is carried over: once the new version has read your library, you can delete them with `sudo rm -f /opt/appdata/subflux/subflux.bolt* /opt/appdata/subflux/subflux*.db*`.

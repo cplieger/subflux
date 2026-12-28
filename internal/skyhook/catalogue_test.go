@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/seriesorder"
 	"github.com/cplieger/subflux/internal/skyhook"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -156,11 +157,7 @@ func newCatalogueRig(t *testing.T) *catalogueRig {
 	}
 	r := &catalogueRig{lib: &sourcetest.Library{}, dvd: read("78874-eng-dvd.json")}
 	r.sky = &skyHookServer{bodies: map[string][]byte{officialAt: read("78874-eng-official.json"), dvdAt: r.dvd}}
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := statedbtest.Open(t)
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
 		t.Fatal(err)
@@ -175,6 +172,7 @@ func newCatalogueRig(t *testing.T) *catalogueRig {
 	log := slog.New(slog.DiscardHandler)
 	caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Orders: true}}}
 	cat := seriesorder.New(seriesorder.SkyHook(skyhook.NewOver(r.sky)), db, log)
+	var err error
 	r.set, err = mediasource.NewSet([]mediasource.AdapterKind{sourcetest.FakeKind("fake", sourcetest.NewFake(r.lib, caps))},
 		[]mediasource.Config{{ID: "src", Type: "fake"}}, mediasource.Deps{Logger: log}, []mediasource.OrderCatalogue{cat})
 	if err != nil {
@@ -189,16 +187,14 @@ func newCatalogueRig(t *testing.T) *catalogueRig {
 func (r *catalogueRig) walk(t *testing.T) (mediasource.Root, []mediasource.Item) {
 	t.Helper()
 	ctx := t.Context()
-	pass, err := r.db.BeginPass(ctx, "src", statedb.PassScope{Kinds: []media.Kind{media.Episode}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pass := r.db.BeginRead("src", statedb.Scope{Kinds: []media.Kind{media.Episode}})
 	var root mediasource.Root
 	var items []mediasource.Item
 	n := 0
-	err = r.set.Items(ctx, "src", []media.Kind{media.Episode}, func(rt mediasource.Root, it []mediasource.Item) error {
+	err := r.set.Items(ctx, "src", []media.Kind{media.Episode}, func(rt mediasource.Root, it []mediasource.Item) error {
 		root, items, n = rt, it, n+1
-		return r.db.ObserveItems(ctx, "src", pass, rt, it)
+		_, err := pass.Report(ctx, &rt, it)
+		return err
 	}, mediasource.Unread{
 		Root: func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
 			return fmt.Errorf("root %s unread: %w", ref.ID, se)
@@ -208,7 +204,7 @@ func (r *catalogueRig) walk(t *testing.T) (mediasource.Root, []mediasource.Item)
 	if err != nil || n != 1 {
 		t.Fatalf("Items = %v after %d roots; want the series yielded", err, n)
 	}
-	if _, err := r.db.FinishPass(ctx, "src", pass, true, statedb.PassEnd{Cursor: statedb.KeepCursor()}); err != nil {
+	if err := pass.End(ctx, statedb.End{Whole: true}); err != nil {
 		t.Fatal(err)
 	}
 	return root, items
@@ -244,7 +240,10 @@ func (r *catalogueRig) wantKeyed(t *testing.T, aired []wireEpisode, root *medias
 		if got, ok := media.Choose(media.Episode, it.External, it.Numbering); !ok || got != k || it.Unidentified != mediasource.ReasonNone {
 			t.Errorf("episode %d keyed %v (%v, reason %d); want its aired %v", id, got, ok, it.Unidentified, k)
 		}
-		stored, sr, found, err := r.db.Item(t.Context(), k)
+		item, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
+		stored := item.Item
+		series, _, _ := r.db.Root(t.Context(), k.Root())
+		sr := series.Root
 		if err != nil || !found || stored.Native != it.Native || sr.Outcome.Preserved {
 			t.Errorf("store holds %v: %q, found %v, err %v, root preserved %v; want episode %d, its root not preserved", k, stored.Native, found, err, sr.Outcome.Preserved, id)
 		}
@@ -300,7 +299,10 @@ func realCatalogueOutcomes(t *testing.T, withIDs bool) {
 		}
 		for _, e := range dvd {
 			k := airedKey(t, aired, e.ID)
-			stored, sr, found, err := r.db.Item(t.Context(), k)
+			item, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
+			stored := item.Item
+			series, _, _ := r.db.Root(t.Context(), k.Root())
+			sr := series.Root
 			if err != nil || !found || stored.Native != mediasource.NativeID(fmt.Sprint(e.ID)) || !sr.Outcome.Preserved {
 				t.Errorf("store holds %v: %q, found %v, err %v, root preserved %v; want episode %d kept under a preserved root", k, stored.Native, found, err, sr.Outcome.Preserved, e.ID)
 			}

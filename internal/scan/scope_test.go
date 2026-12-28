@@ -86,8 +86,8 @@ func TestPendingEditConfirmedBySameInstance(t *testing.T) {
 }
 
 // A pending connection edit answered by another instance, or by none, bumps
-// the scope before any pass: the older rows are hidden while the walk runs,
-// and the walk stores the new instance's head.
+// the scope before any pass: the titles of before stay listed until the walk
+// ends, and the walk stores the new instance's head.
 func TestPendingEditOfOtherInstanceBumps(t *testing.T) {
 	for _, instance := range []string{"i2", ""} {
 		t.Run("instance "+instance, func(t *testing.T) {
@@ -102,8 +102,8 @@ func TestPendingEditOfOtherInstanceBumps(t *testing.T) {
 				if !slices.Equal(bumped, []media.SourceID{src}) {
 					t.Errorf("Bumped called with %v, want the source once", bumped)
 				}
-				if got := r.listed(t); len(got) != 0 {
-					t.Errorf("listed %v during the walk, want the older scope's rows hidden", got)
+				if got := r.listed(t); !slices.Equal(got, []string{"Movie 1"}) {
+					t.Errorf("listed %v during the walk, want the titles of before", got)
 				}
 				if change := r.reconcile(t, rekeyedEntry); change != statedb.ScopeKept {
 					t.Errorf("after the probe answered %q the edit is %v, want settled", instance, change)

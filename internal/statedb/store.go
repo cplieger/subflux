@@ -1,0 +1,128 @@
+// Package statedb keeps what subflux knows and what people made, in one SQLite
+// file. No other package holds SQL.
+package statedb
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/status"
+)
+
+//go:embed tables.sql
+var tables string
+
+// file is the database's name in the live folder.
+const file = "subflux"
+
+// part is the app's tables. Those of NoBackup are seen on a disk or asked of a
+// catalogue again.
+func part() sqlitestore.Part {
+	return sqlitestore.Part{
+		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
+		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "resync_files"},
+		Restored: earlier, WentBack: earlier,
+	}
+}
+
+// Store is subflux's data.
+type Store struct {
+	set    *sqlitestore.Set
+	config Config
+	db     storeDB
+	now    func() time.Time
+	// version is subflux's.
+	version string
+	// reads are the reads under way; mu guards them and what they have seen.
+	reads map[*Read]bool
+	// rules are in force once the first Rules has answered.
+	rules atomic.Pointer[rules]
+	mu    sync.Mutex
+	// ready is WorkReady's one wake.
+	ready chan struct{}
+	// health is guarded by mu.
+	health WriteHealth
+}
+
+// Config is where the store lies and which version of subflux opens it. Answer
+// words a job as the answer of the call that starts it, which the store keeps
+// for that call sent again; nil where no call reaches the store.
+type Config struct {
+	Answer       func(*status.Job) any
+	Dir, Version string
+}
+
+func (c Config) set() sqlitestore.Config {
+	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{part(), storewire.Part()}}}}
+}
+
+// Open opens the store, and makes it where nothing of one is there.
+func Open(ctx context.Context, c Config) (*Store, error) {
+	set, err := sqlitestore.Open(ctx, c.set())
+	if errors.Is(err, sqlitestore.ErrMissing) {
+		set, err = sqlitestore.Create(ctx, c.set())
+	}
+	if err != nil {
+		return nil, errtext.Errorf("could not open the state store: %w", said(err))
+	}
+	db, err := set.DB(file)
+	if err != nil {
+		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
+	}
+	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s.wake()
+	return s, nil
+}
+
+// Answers keeps the answers of the calls that start a job, for httpwire.
+func (s *Store) Answers() httpwire.IdempotencyStore {
+	return storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.db.DB, nil })
+}
+
+// Close ends every save and closes the file.
+func (s *Store) Close(ctx context.Context) error { return said(s.set.Close(ctx)) }
+
+// save runs do as one save; what names it for the log.
+func (s *Store) save(ctx context.Context, what string, do func(context.Context, *sqlitestore.Tx) error) error {
+	err := s.db.Save(ctx, do)
+	switch {
+	case s.noteSave(what, err):
+		return errtext.Errorf("could not %s: %w: %w", errtext.Own(what), ErrCommit, err)
+	case err != nil:
+		return errtext.Errorf("could not %s: %w", errtext.Own(what), err)
+	}
+	return nil
+}
+
+// exec runs one statement.
+func exec(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) error {
+	_, err := tx.ExecContext(ctx, query, args...)
+	return err
+}
+
+// exists reports whether query finds a row.
+func exists(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) (bool, error) {
+	_, found, err := sqlitestore.One(ctx, tx, func(*sql.Rows) (struct{}, error) { return struct{}{}, nil }, query, args...)
+	return found, err
+}
+
+func scanInt(rs *sql.Rows) (int64, error) {
+	var n int64
+	err := rs.Scan(&n)
+	return n, err
+}
+
+func scanText(rs *sql.Rows) (string, error) {
+	var s string
+	err := rs.Scan(&s)
+	return s, err
+}

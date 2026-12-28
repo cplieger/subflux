@@ -14,6 +14,7 @@ import (
 var _ search.Aligner = (*syncsched.Aligner)(nil)
 
 func TestScriptedAlignerDrivesAttempts(t *testing.T) {
+	t.Parallel()
 	verdict := func(v timing.Verdict) searchtest.Result {
 		return searchtest.Result{Aligned: syncsched.Aligned{Outcome: timing.Outcome{Verdict: v}}}
 	}
@@ -37,6 +38,7 @@ func TestScriptedAlignerDrivesAttempts(t *testing.T) {
 }
 
 func TestScriptedAlignerAnswersPerMember(t *testing.T) {
+	t.Parallel()
 	al := searchtest.NewAligner(searchtest.Result{Err: syncsched.ErrDifferentCut})
 	al.Member("member B", searchtest.Result{Aligned: syncsched.Aligned{Outcome: timing.Outcome{Confidence: 0.8}}})
 	tag := policy(t).Targets()[0].Tag

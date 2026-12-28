@@ -1,0 +1,92 @@
+// Command wire-codegen writes the API's OpenAPI document and its reference pages from
+// the table that serves the calls. Run it from the module root.
+package main
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"os"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/wiregen/v3"
+	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/wirespec"
+)
+
+func main() {
+	if err := generate(context.Background(), "."); err != nil {
+		fmt.Fprintln(os.Stderr, "wire-codegen:", err)
+		os.Exit(1)
+	}
+}
+
+func generate(ctx context.Context, root string) error {
+	table, err := httpwire.Derive(wirespec.Table(), func(httpwire.Access) []errcode.Code { return nil })
+	if err != nil {
+		return err
+	}
+	r := wiregen.Registry{
+		Table:   table,
+		OpenAPI: wiregen.OpenAPIInfo{Title: "subflux"},
+		Enums: []wiregen.EnumRef{
+			wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
+			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](), wiregen.TextEnum[wirespec.RootSort](), wiregen.TextEnum[formschema.Kind](),
+			wiregen.TextEnum[language.Class](), wiregen.TextEnum[language.Closeness](), wiregen.TextEnum[language.Variant](),
+			wiregen.TextEnum[media.Kind](), wiregen.TextEnum[media.Scheme](), wiregen.TextEnum[mediasource.Reason](), wiregen.TextEnum[mediawrite.FolderState](),
+			wiregen.TextEnum[rank.Fit](), wiregen.TextEnum[rank.MatchedBy](), wiregen.TextEnum[rank.Tri](),
+			wiregen.TextEnum[search.Answer](), wiregen.TextEnum[search.WhyNot](), wiregen.TextEnum[settings.Mode](),
+			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
+			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
+			wiregen.TextEnum[wirespec.Scope](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.TestSection](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
+		},
+		TSNames: map[wiregen.Type]string{
+			wiregen.TypeRef[formschema.Kind]():    "FieldKind",
+			wiregen.TypeRef[media.Kind]():         "MediaKind",
+			wiregen.TypeRef[mediasource.Reason](): "UnidentifiedReason",
+			wiregen.TypeRef[media.Scheme]():       "NumberingScheme",
+			wiregen.TypeRef[status.Kind]():        "JobKind",
+			wiregen.TypeRef[status.State]():       "JobState",
+			wiregen.TypeRef[status.Outcome]():     "JobOutcome",
+			wiregen.TypeRef[status.Health]():      "ProviderHealth",
+			wiregen.TypeRef[language.Class]():     "LanguageClass",
+			wiregen.TypeRef[language.Closeness](): "LanguageCloseness",
+			wiregen.TypeRef[language.Variant]():   "SubtitleVariant",
+			wiregen.TypeRef[clientaddr.Reason]():  "ExposureReason",
+			wiregen.TypeRef[search.Answer]():      "ProviderAnswer",
+			wiregen.TypeRef[settings.Mode]():      "SettingsMode",
+			wiregen.TypeRef[rank.Tri]():           "Agreement",
+			wiregen.TypeRef[timing.Action]():      "TimingAction",
+			wiregen.TypeRef[timing.Method]():      "TimingMethod",
+			wiregen.TypeRef[timing.SkipReason]():  "TimingSkip",
+			wiregen.TypeRef[timing.Verdict]():     "TimingVerdict",
+		},
+		Unions: []wiregen.Union{timingUnion()},
+	}
+	return r.Generate(ctx, wiregen.WithOpenAPIFiles(root+"/internal/wirespec/openapi.gen.json", root+"/docs/openapi.json"),
+		wiregen.WithReferenceFiles(root+"/internal/wirespec/reference.gen.html", root+"/docs/api-reference.gen.md"), wiregen.WithRequireJSONTags(true))
+}
+
+// timingUnion is wirespec.TimingWire, whose every kind sends all its members.
+func timingUnion() wiregen.Union {
+	const scale = "scale"
+	members := map[string][]string{
+		"identity": {}, "shift": {"ms"}, "linear": {scale, "offset_ms"}, "piecewise": {scale, "segments"},
+	}
+	required := maps.Clone(members)
+	delete(required, "identity")
+	return wiregen.Union{Type: wiregen.TypeRef[wirespec.TimingWire](), Tag: "kind", Cases: members, Required: required}
+}

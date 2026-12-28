@@ -1,7 +1,7 @@
 // Package scan runs one loop per configured source: the whole passes and
-// change batches that bring a source's library into statedb through its pass
-// protocol. It is the one owner of the source and source_overlap
-// conditions, so no other reader can disagree about a source's health.
+// change batches that bring a source's library into statedb. It is the one
+// owner of the source condition, so no other reader can disagree about a
+// source's health.
 package scan
 
 import (
@@ -32,29 +32,40 @@ type sources interface {
 	Unserved(media.SourceID) *mediasource.SourceError
 }
 
-// passes is scan's subset of *statedb.Store.
-type passes interface {
-	SourceCursor(context.Context, media.SourceID) (statedb.StoredCursor, bool, error)
+// store is scan's subset of *statedb.Store.
+type store interface {
+	SourceCursor(context.Context, media.SourceID) (statedb.Cursor, bool, error)
 	DropCursor(context.Context, media.SourceID) error
 	ConfirmScope(ctx context.Context, src media.SourceID, instance string) (bool, error)
-	BeginPass(context.Context, media.SourceID, statedb.PassScope) (statedb.PassID, error)
-	ObserveItems(context.Context, media.SourceID, statedb.PassID, mediasource.Root, []mediasource.Item) error
-	Unseen(context.Context, media.SourceID, statedb.PassID, []media.Kind) ([]mediasource.NativeRef, error)
-	FinishPass(ctx context.Context, src media.SourceID, pass statedb.PassID, complete bool, end statedb.PassEnd) ([]media.SourceID, error)
+	BeginRead(media.SourceID, statedb.Scope) Read
 	SourceConditions(context.Context, media.SourceID) (statedb.StoredConditions, error)
+}
+
+// Read is one read of a source in the store; [statedb.Read] documents it.
+type Read interface {
+	Report(context.Context, *mediasource.Root, []mediasource.Item) (changed bool, err error)
+	Unseen(context.Context, []media.Kind) ([]mediasource.NativeRef, error)
+	End(context.Context, statedb.End) error
+}
+
+// Library is the store as a Scanner takes it.
+type Library struct{ *statedb.Store }
+
+// BeginRead is the store's.
+func (l Library) BeginRead(src media.SourceID, sc statedb.Scope) Read {
+	return l.Store.BeginRead(src, sc)
 }
 
 // jobs is scan's subset of *status.Store.
 type jobs interface {
-	Keyed(ctx context.Context, owner int64, k status.JobKey) (status.Job, bool, error)
-	Begin(context.Context, status.Job, func()) (status.Job, bool, error)
+	Begin(context.Context, status.Job, func()) (status.Job, error)
 	Update(status.JobID, func(*status.Job))
 	Report(status.ConditionCode, string, bool, health.Facts)
 }
 
 var (
 	_ sources = (*mediasource.Set)(nil)
-	_ passes  = (*statedb.Store)(nil)
+	_ store   = Library{}
 	_ jobs    = (*status.Store)(nil)
 )
 
@@ -62,7 +73,7 @@ var (
 // when set, is called with a source once its loop's ConfirmScope bumped
 // its scope, before the loop reads under the new one.
 type Deps struct {
-	Store    passes
+	Store    store
 	Status   jobs
 	Logger   *slog.Logger
 	Bumped   func(context.Context, media.SourceID)
@@ -82,7 +93,7 @@ const (
 
 // Scanner owns one loop per source of its Set.
 type Scanner struct {
-	store  passes
+	store  store
 	status jobs
 	log    *slog.Logger
 	bumped func(context.Context, media.SourceID)

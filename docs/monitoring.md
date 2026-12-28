@@ -22,9 +22,8 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 | `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
 | `subflux_scan_whole_interval_seconds` | scan | the `scan.whole_interval` setting in force |
 | `subflux_backup_enabled` | backup | 1 while `backup.enabled` is on, else 0 |
-| `subflux_backup_interval_seconds` | backup | the `backup.frequency` setting in force |
-| `subflux_backup_last_success_timestamp_seconds` | backup | when the newest backup in `backup.path` was made, read from its file name; 0 before any |
-| `subflux_backup_failures_total` | backup | scheduled backup runs that failed |
+| `subflux_backup_last_success_timestamp_seconds` | backup | when the newest good backup was made; 0 before any |
+| `subflux_backup_failures_total` | backup | nightly backups that failed |
 
 The `go_*` and `process_*` series, such as `process_start_time_seconds`, describe the subflux process itself.
 
@@ -52,7 +51,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | writes to the database have failed for 5m | critical |
-| `SubfluxBackupStale` | backups are on and none has succeeded for two backup intervals, on an instance that has run for an hour, for 15m | warning |
+| `SubfluxBackupStale` | backups are on and none has succeeded for 50 hours, on an instance that has run for an hour, for 15m | warning |
 | `SubfluxConfigFailed` | `config.yaml` has not loaded for 15m, so nothing is scanned or searched | warning |
 | `SubfluxConfigNotLive` | `config.yaml` may not have matched the live settings for 15m, after a failed restore | warning |
 | `SubfluxAdminSocketFailed` | the admin socket could not be opened at start, for 15m | warning |
@@ -60,7 +59,6 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxSubtitleWritesWaiting` | subtitle writes have waited 15m for their media folders, while no media root is unreadable | warning |
 | `SubfluxProviderDataStale` | data a subtitle site needs has failed to refresh for 15m | warning |
 | `SubfluxSourceDegraded` | a media source subflux reaches has reported a problem for 15m | warning |
-| `SubfluxSourceOverlapping` | a media source has reported videos another source owns for 15m | warning |
 | `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
 | `SubfluxTrustedProxyRefused` | a `server.trusted_proxies` entry has been refused for 15m, so that proxy is not trusted | warning |
 | `SubfluxTrustedProxiesUnverifiable` | the host's default gateway addresses could not be read or watched for 15m, so no listed network is trusted | warning |
@@ -83,14 +81,13 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `restart_pending` | a saved log format waits for a restart, or `config.yaml` sets `auth.disable_auth: true` while login is on | none |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
 | `store` | a write to the database failed | `SubfluxStoreWriteFailing` |
-| `backup` | a scheduled backup failed | none; `SubfluxBackupStale` pages when no backup succeeds for two backup intervals |
+| `backup` | the database has no backup of last night. The `state` fact says why: `late` by more than two hours, `failed`, or `folder_gone` when the folder in `backup.path` is not there, such as a share that is not mounted | none; `SubfluxBackupStale` pages when no backup succeeds for 50 hours |
 | `auth_disabled` | login is turned off by `auth.disable_auth` | none |
 | `admin_socket` | the admin socket could not be opened | `SubfluxAdminSocketFailed` |
 | `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
 | `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxProviderDataStale` |
 | `source` | a media source cannot be reached or needs attention. When a catalogue refused its token in subflux's settings or cannot place a root's episode order, the condition's `catalogue` fact names it, `tvdb` or `tmdb`, so you know which token to fix, and its `series` fact names the series as the source titles it | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxSourceDegraded` |
-| `source_overlap` | a media source reports videos or episodes another source already owns | `SubfluxSourceOverlapping` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `trusted_proxies_refused` | a `server.trusted_proxies` entry is neither an address nor a network, or covers every address, so it is left out. Its `id` is the entry's position in the list, from 0 | `SubfluxTrustedProxyRefused` |
@@ -103,4 +100,4 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `host_list_empty` | never raised: an empty `server.allowed_hosts` is a supported setup, reached by IP address | none |
 | `host_setting_refused` | never raised: each `server.allowed_hosts` entry is checked when `config.yaml` loads | none |
 
-`restart_pending` and `auth_disabled` page nobody, since one is a restart request and the other a setting you chose. `tls_leaf_file_unwritten`, `tls_candidate_root_invalid` and `host_list_refused` page nobody either, since the certificate in use still serves and the status header shows each one. `backup` pages nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed run that the next retry repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once. Today's build sets up no media server, so no `media_server` series appears until media server support ships.
+`restart_pending` and `auth_disabled` page nobody, since one is a restart request and the other a setting you chose. `tls_leaf_file_unwritten`, `tls_candidate_root_invalid` and `host_list_refused` page nobody either, since the certificate in use still serves and the status header shows each one. `backup` pages nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed backup that the next try repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once. Today's build sets up no media server, so no `media_server` series appears until media server support ships.

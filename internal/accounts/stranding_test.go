@@ -18,11 +18,11 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/settings"
-	"github.com/cplieger/subflux/internal/statedb"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -50,7 +50,7 @@ func (noDrops) IncAuthEventsDropped() {}
 // service over one directory, wired as app wires them: activate writes the
 // record judged by the method guard, and the pre-check runs in prepare.
 type world struct {
-	db          *statedb.Store
+	db          *accountdb.Store
 	s           *accounts.Service
 	svc         *settings.Service
 	acct        *account.Service
@@ -91,7 +91,7 @@ func buildWorld(t *testing.T, text string, alongside bool) *world {
 			t.Fatal(err)
 		}
 	}
-	db, err := statedb.Open(filepath.Join(dir, "subflux.bolt"))
+	db, err := accountdb.Open(filepath.Join(dir, "accounts.bolt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,9 +102,9 @@ func buildWorld(t *testing.T, text string, alongside bool) *world {
 			t.Fatal(err)
 		}
 	}
-	guard := func() statedb.MethodGuard {
+	guard := func() accountdb.MethodGuard {
 		g := w.s.MethodGuard()
-		return func(ctx context.Context, tx account.Tx, before statedb.AuthMethodState, stored bool, next statedb.AuthMethodState) error {
+		return func(ctx context.Context, tx account.Tx, before accountdb.AuthMethodState, stored bool, next accountdb.AuthMethodState) error {
 			if w.inUpdate != nil {
 				w.inUpdate()
 			}
@@ -120,14 +120,14 @@ func buildWorld(t *testing.T, text string, alongside bool) *world {
 			w.beforeActivate()
 		}
 		rec := accounts.MethodRecord(a.Auth)
-		err := db.Activate(ctx, statedb.Activation{Auth: &rec, Guard: guard(), Languages: a.Languages, IgnoredCodecs: a.Embedded.Ignored()})
+		err := db.Activate(ctx, rec, guard(), func(context.Context) error { return nil })
 		if err == nil && w.afterActivate != nil {
 			w.afterActivate()
 		}
 		return err
 	}
 	activateAuth := func(ctx context.Context, c accounts.Config) error {
-		return db.ActivateAuth(ctx, accounts.MethodRecord(c), guard())
+		return db.Activate(ctx, accounts.MethodRecord(c), guard(), func(context.Context) error { return nil })
 	}
 	check := func(ctx context.Context, _, next settings.Active) []formschema.FieldError {
 		if w.precheckFault {
@@ -261,9 +261,9 @@ func (w *world) save(t *testing.T, text string) ([]formschema.FieldError, error)
 	return errs, err
 }
 
-func (w *world) record(t *testing.T) (statedb.AuthMethodState, bool) {
+func (w *world) record(t *testing.T) (accountdb.AuthMethodState, bool) {
 	t.Helper()
-	rec, ok, err := statedb.MethodStateOf(t.Context(), w.db.Accounts())
+	rec, ok, err := accountdb.MethodStateOf(t.Context(), w.db.Accounts())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func (w *world) refusedWith(t *testing.T, text, path, want string) {
 	}
 }
 
-func (w *world) mustRecord(t *testing.T) statedb.AuthMethodState {
+func (w *world) mustRecord(t *testing.T) accountdb.AuthMethodState {
 	t.Helper()
 	rec, ok := w.record(t)
 	if !ok {

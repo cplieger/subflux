@@ -1,12 +1,13 @@
 package media
 
 import (
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
 var (
-	kindNames   = [...]string{Episode: "episode", Movie: "movie"}
-	schemeNames = [...]string{None: "none", TVDB: "tvdb", TMDB: "tmdb", IMDb: "imdb"}
+	kindNames   = []string{Episode: "episode", Movie: "movie"}
+	schemeNames = []string{None: "none", TVDB: "tvdb", TMDB: "tmdb", IMDb: "imdb"}
 )
 
 var errZeroKey = errtext.New("the zero key has no text")
@@ -47,34 +48,27 @@ func (r *RootKey) UnmarshalText(b []byte) error {
 }
 
 // MarshalText is episode or movie.
-func (k Kind) MarshalText() ([]byte, error) { return marshalName(kindNames[:], "kind", k, Episode) }
+func (k Kind) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(kindNames, "kind", k)
+}
 
 // UnmarshalText refuses every spelling but MarshalText's.
 func (k *Kind) UnmarshalText(b []byte) error {
-	return unmarshalName(kindNames[:], "kind", b, k, Episode)
+	return enumtext.Unmarshal(kindNames, "kind", b, k)
 }
 
+// Values lists the words MarshalText writes.
+func (Kind) Values() []string { return enumtext.Values(kindNames) }
+
 // MarshalText is none, tvdb, tmdb or imdb.
-func (s Scheme) MarshalText() ([]byte, error) { return marshalName(schemeNames[:], "scheme", s, None) }
+func (s Scheme) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(schemeNames, "scheme", s)
+}
 
 // UnmarshalText refuses every spelling but MarshalText's.
 func (s *Scheme) UnmarshalText(b []byte) error {
-	return unmarshalName(schemeNames[:], "scheme", b, s, None)
+	return enumtext.Unmarshal(schemeNames, "scheme", b, s)
 }
 
-func marshalName[E ~uint8](names []string, what string, v, first E) ([]byte, error) {
-	if v < first || int(v) >= len(names) {
-		return nil, errtext.Errorf("the %s %d is invalid", errtext.Own(what), uint8(v))
-	}
-	return []byte(names[v]), nil
-}
-
-func unmarshalName[E ~uint8](names []string, what string, b []byte, v *E, first E) error {
-	for i := int(first); i < len(names); i++ {
-		if string(b) == names[i] {
-			*v = E(i)
-			return nil
-		}
-	}
-	return errtext.Errorf("the %s is unknown", errtext.Own(what))
-}
+// Values lists the words MarshalText writes.
+func (Scheme) Values() []string { return enumtext.Values(schemeNames) }

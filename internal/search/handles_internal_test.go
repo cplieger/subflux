@@ -117,7 +117,7 @@ func TestSearchCapacity(t *testing.T) {
 		for o := range int64(20) {
 			fill(t, &s, o, 250, 50, now)
 		}
-		if !s.room(99, 1, now.Add(handleTTL)) {
+		if !s.room(99, 1, now.Add(HandleTTL)) {
 			t.Error("no room once every handle expired")
 		}
 		if len(s.byHandle) != 0 || len(s.owned) != 0 {

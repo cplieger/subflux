@@ -13,20 +13,16 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/syncsched"
-	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
-// TestKeyedRowsTakeAPIKeys: every Keyed row names the api_key scheme alone,
-// and every other row that is not Public takes the session and the API key.
-func TestKeyedRowsTakeAPIKeys(t *testing.T) {
+// TestRowsTakeBothSchemes: every row that is not Public, the Keyed ones too,
+// takes the session and the API key.
+func TestRowsTakeBothSchemes(t *testing.T) {
 	for _, ep := range derived(t).Endpoints {
 		want := []string{"session", "api_key"}
-		switch {
-		case ep.Access.Class == httpwire.Public:
+		if ep.Access.Class == httpwire.Public {
 			want = nil
-		case ep.Keyed:
-			want = []string{"api_key"}
 		}
 		if !slices.Equal(ep.Access.Schemes, want) {
 			t.Errorf("%s accepts %v, want %v", ep.Name, ep.Access.Schemes, want)
@@ -58,7 +54,7 @@ func TestResyncBatchBoundedBeforeHandler(t *testing.T) {
 			Ref:     wirespec.FileRefDoc{Name: "a.en.srt", InstanceID: statedb.InstanceID(1)},
 			Version: wirespec.FileTag(mediawrite.Expectation{Generation: 1}),
 		}
-		body, err := json.Marshal(wirespec.ResyncRequest{Files: slices.Repeat([]wirespec.ResyncFile{file}, n), Method: timing.MethodReference})
+		body, err := json.Marshal(wirespec.ResyncRequest{Files: slices.Repeat([]wirespec.ResyncFile{file}, n), Method: wirespec.SyncReference})
 		if err != nil {
 			t.Fatal(err)
 		}

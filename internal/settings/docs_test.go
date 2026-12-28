@@ -52,7 +52,7 @@ type docRow struct {
 type example struct{ text, at string }
 
 func TestConfigurationDocMatchesSchemas(t *testing.T) {
-	r := Registries{StoreDir: "/config", Sources: docSourceKinds, Providers: providers.New().Entries}
+	r := Registries{StoreDir: "/config/sqlite-live", Sources: docSourceKinds, Providers: providers.New().Entries}
 	config := readDoc(t, configurationDoc)
 	sectionRows := settingTables(t, config)
 	readme := referenceTable(t, readDoc(t, readmeDoc))

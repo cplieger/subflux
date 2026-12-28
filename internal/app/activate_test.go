@@ -8,9 +8,10 @@ import (
 	"testing"
 
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediawrite"
-	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
@@ -52,11 +53,7 @@ func TestActivateRetainsProviderAlerts(t *testing.T) {
 // sources; with nothing serving, the saved entries take effect at the next
 // start and the closed set keeps the entries it had.
 func TestActivateCommitsOnceTheProxySetIsClosed(t *testing.T) {
-	store, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := statedbtest.Open(t)
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
@@ -67,8 +64,8 @@ func TestActivateCommitsOnceTheProxySetIsClosed(t *testing.T) {
 	if err := proxies.close(); err != nil {
 		t.Fatal(err)
 	}
-	accept := func() statedb.MethodGuard {
-		return func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+	accept := func() accountdb.MethodGuard {
+		return func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 			return nil
 		}
 	}
@@ -76,7 +73,12 @@ func TestActivateCommitsOnceTheProxySetIsClosed(t *testing.T) {
 	if !ok {
 		t.Fatal("the fixture is not Active")
 	}
-	if err := newActivate(store, st, writer, accept, &retirements{}, proxies, newHostList(testCerts(t, a.Server), st, a.Server))(t.Context(), a); err != nil {
+	accts, err := accountdb.Open(filepath.Join(t.TempDir(), "accounts.bolt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = accts.Close() })
+	if err := newActivate(store, accts, st, writer, accept, &retirements{}, proxies, newHostList(testCerts(t, a.Server), st, a.Server))(t.Context(), a); err != nil {
 		t.Fatalf("activate after the proxy set closed = %v, want nil: the store already took it", err)
 	}
 	if !slices.Equal(proxies.entries, []string{"192.0.2.7"}) {

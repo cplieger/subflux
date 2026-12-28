@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg"
 )
@@ -22,11 +23,19 @@ import (
 // Deps is what New needs; every field but Logger is required. Policy reads
 // the language policy in force, which picks the reference track.
 type Deps struct {
+	Store  resyncs
 	Writer *mediawrite.Writer
 	Prober *embedded.Prober
 	Status *status.Store
 	Policy func() language.Policy
 	Logger *slog.Logger
+}
+
+// resyncs remembers what a sync of many files has still to do.
+type resyncs interface {
+	Resynced(ctx context.Context, job status.JobID, place int) error
+	ForgetResync(ctx context.Context, job status.JobID) error
+	Resyncs(ctx context.Context) ([]statedb.Resync, error)
 }
 
 // Aligner runs every alignment through its one slot. Construct it with New.
@@ -37,6 +46,7 @@ type Aligner struct {
 	status  *status.Store
 	policy  func() language.Policy
 	log     *slog.Logger
+	store   resyncs
 	writer  *mediawrite.Writer
 	spans   *spanCache
 	starts  *keylock.Set[startKey]
@@ -49,8 +59,8 @@ type Aligner struct {
 
 // New returns an Aligner over d. It panics on a missing required dependency.
 func New(d Deps) *Aligner {
-	if d.Writer == nil || d.Prober == nil || d.Status == nil || d.Policy == nil {
-		panic("syncsched: New needs Writer, Prober, Status and Policy")
+	if d.Store == nil || d.Writer == nil || d.Prober == nil || d.Status == nil || d.Policy == nil {
+		panic("syncsched: New needs Store, Writer, Prober, Status and Policy")
 	}
 	log := d.Logger
 	if log == nil {
@@ -58,6 +68,7 @@ func New(d Deps) *Aligner {
 	}
 	m := newMetrics()
 	return &Aligner{
+		store:   d.Store,
 		writer:  d.Writer,
 		prober:  d.Prober,
 		status:  d.Status,

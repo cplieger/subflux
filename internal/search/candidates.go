@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -90,26 +91,20 @@ const (
 	NotAsked
 )
 
-var answerText = [...]string{Answered: "answered", Paused: "paused", Disabled: "disabled", Failed: "failed", NotAsked: "not_asked"}
+var answerText = []string{Answered: "answered", Paused: "paused", Disabled: "disabled", Failed: "failed", NotAsked: "not_asked"}
 
 // MarshalText is the answer's wire spelling, refusing any other value.
 func (a Answer) MarshalText() ([]byte, error) {
-	if int(a) >= len(answerText) {
-		return nil, errtext.Errorf("no provider answer %d", a)
-	}
-	return []byte(answerText[a]), nil
+	return enumtext.Marshal(answerText, "provider answer", a)
 }
 
 // UnmarshalText reads an answer's wire spelling and refuses every other one.
 func (a *Answer) UnmarshalText(b []byte) error {
-	for v := range Answer(len(answerText)) {
-		if answerText[v] == string(b) {
-			*a = v
-			return nil
-		}
-	}
-	return errtext.Errorf("a %d-byte text is no provider answer", len(b))
+	return enumtext.Unmarshal(answerText, "provider answer", b, a)
 }
+
+// Values lists the words MarshalText writes.
+func (Answer) Values() []string { return enumtext.Values(answerText) }
 
 // Candidates is a manual search of one configured target of inst: every
 // enabled provider asked Interactive with the target's ManualQuery tags,
@@ -205,7 +200,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 func (e *Engine) variantsOf(ctx context.Context, r *run, target language.Tag) ([]language.Variant, error) {
 	var out []language.Variant
 	for i := range r.items {
-		rows, err := e.deps.Store.Coverage(ctx, r.items[i].key)
+		rows, err := e.deps.Store.Coverage(ctx, r.inst.ID, r.items[i].key)
 		if err != nil {
 			return nil, errtext.Errorf("could not read %s's coverage: %w", errtext.Own(r.items[i].key.String()), err)
 		}

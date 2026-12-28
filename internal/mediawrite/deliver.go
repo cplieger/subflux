@@ -25,7 +25,9 @@ const maxNameTries = 8
 // item of the instance. Candidate keys the delivered attempt in the attempt
 // memory; Rejected are the run's other attempts, all undelivered. Items
 // are the keys the attempt was planned for, nil for the instance's items
-// now; staging refuses keys the instance no longer serves.
+// now; staging refuses keys the instance no longer serves. Video is the version
+// of the video the subtitle was chosen for, zero for whatever is there; with
+// another one in its place nothing is written.
 type Delivery struct {
 	Timing     timing.Timing
 	Target     language.Tag
@@ -35,6 +37,7 @@ type Delivery struct {
 	Items      []media.Key
 	Cues       timing.Cues
 	Provenance statedb.Provenance
+	Video      statedb.VideoStamp
 	Attempt    int
 	Inst       statedb.InstanceID
 	Candidate  [32]byte
@@ -238,6 +241,10 @@ func (w *Writer) prepare(ctx context.Context, b *borrowed, d *Delivery, in *stat
 	if err != nil {
 		return nil, err
 	}
+	if err := sameVideo(l, filepath.Base(b.rel), d.Video); err != nil {
+		_ = l.dir.Close()
+		return nil, err
+	}
 	p := &prepared{
 		l: l, bytes: rendered, sum: sha256.Sum256(rendered), mtimeNs: time.Now().Truncate(time.Second).UnixNano(), op: statedb.Deliver,
 		d: d, baseline: baseline, items: in.Items,
@@ -282,8 +289,8 @@ func (w *Writer) render(d *Delivery) (baseline timing.Cues, rendered []byte, err
 
 // choose keeps every supersede that changed or that another configured
 // pair still needs, then picks the name: unnumbered unless d asks for a
-// number, when free or held by a supersede still removed; else the next
-// reserved ordinal whose name is free.
+// number, when free or held by a supersede still removed; else the next number
+// above those on disk whose name is free.
 func (w *Writer) choose(ctx context.Context, p *prepared, in *statedb.Instance) error {
 	set, err := w.removable(ctx, p, in)
 	if err != nil {
@@ -313,25 +320,20 @@ func (w *Writer) choose(ctx context.Context, p *prepared, in *statedb.Instance) 
 			return nil
 		}
 	}
-	p.name, err = w.numbered(ctx, p.l, p.d, ext)
+	p.name, err = w.numbered(p.l, p.d, ext)
 	return err
 }
 
-// numbered reserves ordinals above the highest on disk for d's tag and
-// flags until one names a free file, at most maxNameTries times.
-func (w *Writer) numbered(ctx context.Context, l *listing, d *Delivery, ext subtitlefile.Ext) (string, error) {
+// numbered counts on from the highest number on disk for d's tag and flags
+// until one names a free file, at most maxNameTries times.
+func (w *Writer) numbered(l *listing, d *Delivery, ext subtitlefile.Ext) (string, error) {
 	highest := 0
 	for _, e := range l.entries {
 		if n, ok := subtitlefile.Parse(l.stem, e.Name()); ok && n.Tag == d.Tag && n.Flags == d.Flags {
 			highest = max(highest, n.Ordinal)
 		}
 	}
-	key := statedb.OrdinalKey{Inst: d.Inst, Tag: d.Tag, Flags: d.Flags}
-	for range maxNameTries {
-		n, err := w.store.ReserveOrdinal(ctx, key, highest)
-		if err != nil {
-			return "", errtext.Errorf("could not reserve a file number for instance %d: %w", d.Inst, err)
-		}
+	for n := highest + 1; n <= highest+maxNameTries; n++ {
 		name, err := subtitlefile.Build(l.stem, subtitlefile.Name{Tag: d.Tag, Flags: d.Flags, Ordinal: n, Ext: ext})
 		if err != nil {
 			return "", errtext.Errorf("could not name the delivery: %w", err)
@@ -348,6 +350,21 @@ func (w *Writer) numbered(ctx context.Context, l *listing, d *Delivery, ext subt
 		}
 	}
 	return "", errtext.Errorf("%w: %d numbered names beside instance %d's video are taken", ErrNameContended, maxNameTries, d.Inst)
+}
+
+// sameVideo refuses a write made for another version of the video.
+func sameVideo(l *listing, name string, chosen statedb.VideoStamp) error {
+	if chosen == (statedb.VideoStamp{}) {
+		return nil
+	}
+	info, err := l.dir.Stat(name)
+	if err != nil {
+		return errtext.Errorf("could not look at the video of instance %d: %w", l.inst, err)
+	}
+	if now := (statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}); now != chosen {
+		return errtext.Errorf("%w: another file is in the place of instance %d's video since the subtitle was chosen", ErrExpectation, l.inst)
+	}
+	return nil
 }
 
 // free reports whether Lstat finds nothing at name, so on a

@@ -9,10 +9,12 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
@@ -61,6 +63,11 @@ type ItemParams struct {
 	Key media.Key `json:"key"`
 }
 
+// ItemQuery names one of the item's files; without it the first one is meant.
+type ItemQuery struct {
+	Instance *statedb.InstanceID `json:"instance,omitempty"`
+}
+
 // LockParams names one pair of one instance: a lock is set
 // for every item of the instance at once.
 type LockParams struct {
@@ -92,7 +99,7 @@ type SourceParams struct {
 
 // PreviewQuery starts a preview FromMs into the video.
 type PreviewQuery struct {
-	FromMs FromMs `json:"from_ms,omitempty"`
+	FromMs AtMs `json:"from_ms,omitempty"`
 }
 
 // RescanQuery names the scanning source; with one owning source it may
@@ -128,25 +135,61 @@ type UploadRequest struct {
 	Variant language.Variant `json:"variant"`
 }
 
-// TimingRequest carries exactly one of Timing (a user edit) and Proposal
-// (apply a sync proposal: its timing and outcome come from the server).
+// TimingRequest is a timing a person chose.
 type TimingRequest struct {
-	Timing   *TimingWire   `json:"timing,omitempty"`
-	Proposal *status.JobID `json:"proposal,omitempty"`
+	Timing TimingWire `json:"timing"`
 }
 
-// RenderRequest renders a timing preview. FromMs is the overlaid
-// preview's from_ms: RenderVTT renders that window shifted to start at 0, as the preview's timestamps do.
+// RenderRequest asks for a file's cues under a timing, from FromMs on, which is
+// that of the preview they lie over.
 type RenderRequest struct {
 	Version Version    `json:"version"`
 	Timing  TimingWire `json:"timing"`
-	FromMs  FromMs     `json:"from_ms,omitempty"`
+	FromMs  AtMs       `json:"from_ms,omitempty"`
+}
+
+// RenderDoc is ten minutes of a file's cues as WebVTT, which begins at 0 where
+// the asked window begins.
+type RenderDoc struct {
+	VTT string `json:"vtt"`
+}
+
+// SyncMethod is what a sync times a file against. The zero value is none.
+type SyncMethod uint8
+
+// The methods: another subtitle inside the video, or its sound.
+const (
+	SyncReference SyncMethod = iota + 1
+	SyncAudio
+)
+
+var syncMethodNames = []string{SyncReference: "reference", SyncAudio: "audio"}
+
+// MarshalText is reference or audio.
+func (m SyncMethod) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(syncMethodNames, "sync method", m)
+}
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (m *SyncMethod) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(syncMethodNames, "sync method", b, m)
+}
+
+// Values lists the words MarshalText writes.
+func (SyncMethod) Values() []string { return enumtext.Values(syncMethodNames) }
+
+// Timing is m as the aligner knows it.
+func (m SyncMethod) Timing() timing.Method {
+	if m == SyncAudio {
+		return timing.Audio
+	}
+	return timing.MethodReference
 }
 
 // SyncRequest asks for a timing for one file by Method.
 type SyncRequest struct {
-	Version Version       `json:"version"`
-	Method  timing.Method `json:"method"` // reference or audio
+	Version Version    `json:"version"`
+	Method  SyncMethod `json:"method"`
 }
 
 // ResyncFile is one file of a resync batch with the state the caller saw.
@@ -157,8 +200,8 @@ type ResyncFile struct {
 
 // ResyncRequest syncs a batch of files by Method.
 type ResyncRequest struct {
-	Files  ResyncFiles   `json:"files"`
-	Method timing.Method `json:"method"`
+	Files  ResyncFiles `json:"files"`
+	Method SyncMethod  `json:"method"`
 }
 
 // SettingsSaveRequest saves a settings document, keeping the secrets
@@ -199,26 +242,29 @@ var testSectionNames = []string{TestSources: "sources", TestMediaServers: "media
 // MarshalText answers sources, media_servers, providers or metadata and
 // refuses any other value.
 func (s TestSection) MarshalText() ([]byte, error) {
-	return marshalName(testSectionNames, "test section", uint8(s))
+	return enumtext.Marshal(testSectionNames, "test section", s)
 }
 
 // UnmarshalText reads MarshalText's spellings and refuses every other text.
 func (s *TestSection) UnmarshalText(b []byte) error {
-	return unmarshalName(s, testSectionNames, "test section", b)
+	return enumtext.Unmarshal(testSectionNames, "test section", b, s)
 }
+
+// Values lists the words MarshalText writes.
+func (TestSection) Values() []string { return enumtext.Values(testSectionNames) }
 
 // ExternalIDsDoc is media.ExternalIDs; a zero id is absent.
 type ExternalIDsDoc struct {
-	TVDB uint64 `json:"tvdb,omitempty"`
-	TMDB uint64 `json:"tmdb,omitempty"`
-	IMDb uint64 `json:"imdb,omitempty"`
+	TVDB Serial `json:"tvdb,omitempty"`
+	TMDB Serial `json:"tmdb,omitempty"`
+	IMDb Serial `json:"imdb,omitempty"`
 }
 
 // NumberingDoc is media.Numbering.
 type NumberingDoc struct {
 	Scheme  media.Scheme `json:"scheme"`
-	Season  int          `json:"season"`
-	Episode int          `json:"episode"`
+	Season  Count        `json:"season"`
+	Episode Count        `json:"episode"`
 }
 
 // FlagsDoc is language.Flags.
@@ -236,20 +282,23 @@ type RootDoc struct {
 	Counts     []CoverageCountDoc `json:"counts"`
 	External   ExternalIDsDoc     `json:"external"`
 	Key        media.RootKey      `json:"key"`
+	Year       Count              `json:"year,omitempty"`
 	Kind       media.Kind         `json:"kind"`
 	HasHistory bool               `json:"has_history"`
 }
 
 // CoverageCountDoc is statedb.CoverageCount with the target's English
-// name, as CoverageDoc carries it.
+// name, as CoverageDoc carries it. Unknown counts those of Missing that no
+// look at the video has settled yet.
 type CoverageCountDoc struct {
 	TargetName string           `json:"target_name"`
 	Target     language.Tag     `json:"target"`
-	Items      int              `json:"items"`
-	Exact      int              `json:"exact"`
-	Substitute int              `json:"substitute"`
-	Missing    int              `json:"missing"`
-	Locked     int              `json:"locked"`
+	Items      Count            `json:"items"`
+	Exact      Count            `json:"exact"`
+	Substitute Count            `json:"substitute"`
+	Missing    Count            `json:"missing"`
+	Unknown    Count            `json:"unknown"`
+	Locked     Count            `json:"locked"`
 	Variant    language.Variant `json:"variant"`
 }
 
@@ -271,7 +320,8 @@ type ItemRowDoc struct {
 	Coverage   []CoverageDoc      `json:"coverage"`
 	Key        media.Key          `json:"key"`
 	Numbering  NumberingDoc       `json:"numbering"`
-	Absolute   int                `json:"absolute,omitempty"`
+	AirDate    string             `json:"air_date,omitempty"` // as the source lists it, YYYY-MM-DD
+	Absolute   Count              `json:"absolute,omitempty"`
 	Instance   statedb.InstanceID `json:"instance,omitempty"` // 0: no video
 	Excluded   bool               `json:"excluded"`
 	HasHistory bool               `json:"has_history"`
@@ -304,40 +354,45 @@ type DecisionDoc struct {
 	Skip   timing.SkipReason `json:"skip"`
 }
 
-// OutcomeDoc is timing.Outcome.
+// OutcomeDoc is timing.Outcome. Decision is absent for a file subflux did not
+// download, for which it decided nothing.
 type OutcomeDoc struct {
 	Confidence float64        `json:"confidence"`
-	OffsetMs   int64          `json:"offset_ms"`
-	Decision   DecisionDoc    `json:"decision"`
+	OffsetMs   ShiftMs        `json:"offset_ms"`
+	Decision   *DecisionDoc   `json:"decision,omitempty"`
 	Method     timing.Method  `json:"method"`
 	Verdict    timing.Verdict `json:"verdict"`
 }
 
 // ProvenanceDoc is statedb.Provenance: where a downloaded file came from.
+// MatchedBy and Fit are absent for an upload, which nothing matched or graded,
+// and Timing when no timing ran.
 type ProvenanceDoc struct {
 	Provider          string         `json:"provider"`
 	Release           string         `json:"release"`
 	Manual            bool           `json:"manual"`
 	Uploaded          bool           `json:"uploaded"`
 	MachineTranslated bool           `json:"machine_translated"`
-	MatchedBy         rank.MatchedBy `json:"matched_by"`
+	MatchedBy         rank.MatchedBy `json:"matched_by,omitempty"`
 	Facts             FactsDoc       `json:"facts"`
-	Fit               rank.Fit       `json:"fit"`
-	Timing            OutcomeDoc     `json:"timing"`
+	Fit               rank.Fit       `json:"fit,omitempty"`
+	Timing            *OutcomeDoc    `json:"timing,omitempty"`
 }
 
-// FileDoc is one subtitle file beside a video.
+// FileDoc is one subtitle file beside a video. An Unreadable one, for lack of
+// rights or over 16 MiB, has no Version and cannot be changed.
 type FileDoc struct {
 	Provenance *ProvenanceDoc `json:"provenance"` // null: not downloaded by subflux
 	Timing     *TimingWire    `json:"timing,omitempty"`
-	Version    Version        `json:"version"`
+	Version    Version        `json:"version,omitempty"`
 	Ref        FileRefDoc     `json:"ref"`
 	TagName    string         `json:"tag_name"`
 	Tag        language.Tag   `json:"tag"`
-	Ordinal    int            `json:"ordinal,omitempty"`
+	Ordinal    Count          `json:"ordinal,omitempty"`
 	Flags      FlagsDoc       `json:"flags"`
 	Managed    bool           `json:"managed"`
 	Locked     bool           `json:"locked"`
+	Unreadable bool           `json:"unreadable,omitempty"`
 }
 
 // TrackDoc is one subtitle track embedded in a video.
@@ -345,7 +400,7 @@ type TrackDoc struct {
 	Codec   string       `json:"codec"`
 	Title   string       `json:"title"`
 	Tag     language.Tag `json:"tag"`
-	Index   int          `json:"index"`
+	Index   Count        `json:"index"`
 	Flags   FlagsDoc     `json:"flags"`
 	Ignored bool         `json:"ignored"`
 }
@@ -358,30 +413,77 @@ type LabelDoc struct {
 	Flags       FlagsDoc `json:"flags"`
 }
 
-// ServerLabelsDoc is one media server's labels for an item, or its Error.
+// ServerLabelsDoc is one media server's labels for a video, or its Error.
+// NotHeld: the server has no item at the video's path.
 type ServerLabelsDoc struct {
-	Server string     `json:"server"`
-	Error  string     `json:"error,omitempty"`
-	Labels []LabelDoc `json:"labels"`
+	Server  string     `json:"server"`
+	Error   string     `json:"error,omitempty"`
+	Labels  []LabelDoc `json:"labels"`
+	NotHeld bool       `json:"not_held,omitempty"`
 }
 
-// ItemDoc is the item page's one read. Files, Unparsed, Embedded and
-// MediaServerLabels are null outside Active (Live false).
+// LabelsDoc is what each media server makes of the subtitles beside one video.
+type LabelsDoc struct {
+	Servers []ServerLabelsDoc `json:"servers"`
+}
+
+// CopyDoc is one file of an item. Path is where subflux sees it, since copies in
+// two libraries often share their name.
+type CopyDoc struct {
+	VideoName string             `json:"video_name"`
+	Path      string             `json:"path"`
+	Instance  statedb.InstanceID `json:"instance"`
+}
+
+// ItemDoc is the item page's read, for one file of the item. Files, Unparsed
+// and Writing are null outside Active, for an item with no video (Live false)
+// and with an Unread. Embedded is null then too, and until somebody has looked
+// into the video.
 type ItemDoc struct {
-	VideoName         string            `json:"video_name,omitempty"` // the base name only
-	Root              RootDoc           `json:"root"`
-	OriginalLang      language.Tag      `json:"original_lang"`
-	AudioLangs        []language.Tag    `json:"audio_langs"`
-	Files             []FileDoc         `json:"files"`
-	Unparsed          []string          `json:"unparsed"`
-	Embedded          []TrackDoc        `json:"embedded"`
-	MediaServerLabels []ServerLabelsDoc `json:"media_server_labels"`
-	Item              ItemRowDoc        `json:"item"`
+	VideoName    string         `json:"video_name,omitempty"` // the base name only
+	Copies       []CopyDoc      `json:"copies"`               // every file of the item, this one included
+	Root         RootDoc        `json:"root"`
+	OriginalLang language.Tag   `json:"original_lang"`
+	AudioLangs   []language.Tag `json:"audio_langs"`
+	Files        []FileDoc      `json:"files"`
+	Unparsed     []string       `json:"unparsed"`
+	Writing      []string       `json:"writing"` // names whose last write has not ended; they are in no other list
+	Embedded     []TrackDoc     `json:"embedded"`
+	Item         ItemRowDoc     `json:"item"`
+	LengthMs     LengthMs       `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
 	// Unwritable: the writer last failed to create a file in the
 	// video's folder while its root accepted writes.
 	Unwritable bool `json:"unwritable"`
 	Live       bool `json:"live"`
+	// Unread is why Files and Unparsed are null although Live.
+	Unread Unread `json:"unread,omitempty"`
 }
+
+// Unread is why the files beside a video could not be read.
+type Unread uint8
+
+// The reasons: the video is not where its source says; its media folder is not
+// mounted, or not yet looked at; no media folder contains it; subflux may not
+// read it.
+const (
+	UnreadVideoGone Unread = iota + 1
+	UnreadRootUnavailable
+	UnreadOutsideRoot
+	UnreadDenied
+)
+
+var unreadNames = []string{UnreadVideoGone: "video_gone", UnreadRootUnavailable: "media_root_unavailable", UnreadOutsideRoot: "outside_root", UnreadDenied: "media_denied"}
+
+// MarshalText is the reason's word.
+func (u Unread) MarshalText() ([]byte, error) { return enumtext.Marshal(unreadNames, "reason", u) }
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (u *Unread) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(unreadNames, "reason", b, u)
+}
+
+// Values lists the words MarshalText writes.
+func (Unread) Values() []string { return enumtext.Values(unreadNames) }
 
 // ProposalDoc is a finished sync job's proposed timing for one file.
 type ProposalDoc struct {
@@ -404,7 +506,7 @@ type CandidateDoc struct {
 	Facts             FactsDoc           `json:"facts"`
 	Flags             FlagsDoc           `json:"flags"`
 	Closeness         language.Closeness `json:"closeness"`
-	MatchedBy         rank.MatchedBy     `json:"matched_by"`
+	MatchedBy         rank.MatchedBy     `json:"matched_by,omitempty"`
 	Class             language.Class     `json:"class"`
 	Fit               rank.Fit           `json:"fit"`
 	Automatic         bool               `json:"automatic"`
@@ -414,13 +516,20 @@ type CandidateDoc struct {
 
 // ProviderAnswerDoc is one enabled provider's outcome in a manual search:
 // count when answered, until when paused, cause when failed or
-// not_asked.
+// not_asked. Credit is what the provider's terms ask to be shown beside it.
 type ProviderAnswerDoc struct {
 	Until    *time.Time    `json:"until,omitempty"`
+	Credit   *CreditDoc    `json:"credit,omitempty"`
 	Provider string        `json:"provider"`
 	Cause    string        `json:"cause,omitempty"`
-	Count    int           `json:"count,omitempty"`
+	Count    Count         `json:"count,omitempty"`
 	Answer   search.Answer `json:"answer"`
+}
+
+// CreditDoc is a provider's credit line and where it links to.
+type CreditDoc struct {
+	Text string `json:"text"`
+	URL  string `json:"url"`
 }
 
 // JobDoc is status.Job.
@@ -432,10 +541,10 @@ type JobDoc struct {
 	Scope       string         `json:"scope"`
 	Cause       string         `json:"cause,omitempty"`
 	ID          status.JobID   `json:"id"`
-	Done        int            `json:"done"`
-	Total       int            `json:"total"`
-	OwnerID     int64          `json:"owner_id"` // 0: system, -1: auth disabled
-	Rev         uint64         `json:"rev"`
+	Done        Count          `json:"done"`
+	Total       Count          `json:"total"`
+	OwnerID     Owner          `json:"owner_id"`
+	Rev         Serial         `json:"rev"`
 	Cancellable bool           `json:"cancellable"`
 	Outcome     status.Outcome `json:"outcome"`
 	State       status.State   `json:"state"`
@@ -451,17 +560,14 @@ type ProviderDoc struct {
 }
 
 // StatusDoc is the published status. Seq counts snapshots published since
-// Boot; SettingsRev moves with each applied settings commit, so a client
-// seeing it move re-reads session.get. Jobs is a window of 50, unfinished
-// first (newest started first), then the latest ended.
+// Boot. Jobs is a window of the newest 50, newest started first.
 type StatusDoc struct {
-	Jobs        []JobDoc           `json:"jobs"`
-	Conditions  []health.Condition `json:"conditions"`
-	Providers   []ProviderDoc      `json:"providers"`
-	Seq         uint64             `json:"seq"`
-	SettingsRev uint64             `json:"settings_rev"`
-	Unfinished  int                `json:"unfinished"` // every unfinished job, every owner
-	Boot        Hex16              `json:"boot"`
+	Jobs       []JobDoc           `json:"jobs"`
+	Conditions []health.Condition `json:"conditions"`
+	Providers  []ProviderDoc      `json:"providers"`
+	Seq        Serial             `json:"seq"`
+	Unfinished Count              `json:"unfinished"` // every unfinished job, every owner
+	Boot       Hex16              `json:"boot"`
 }
 
 // HistoryDoc is one download attempt.
@@ -471,36 +577,31 @@ type HistoryDoc struct {
 	Target     language.Tag       `json:"target"`
 	Items      []media.Key        `json:"items"`
 	Provenance ProvenanceDoc      `json:"provenance"`
-	Attempt    int                `json:"attempt"`
-	Instance   statedb.InstanceID `json:"instance"`
+	Attempt    Count              `json:"attempt"`
+	Instance   statedb.InstanceID `json:"instance,omitempty"` // absent once the video is gone
 	Run        Hex16              `json:"run"`
 	Variant    language.Variant   `json:"variant"`
 	Delivered  bool               `json:"delivered"`
 }
 
-// ChangesDoc is the polled feed in the library frame's shape: the current
-// rows of roots changed after From, the deleted keys and the marks, or
-// Full alone.
-type ChangesDoc struct {
-	Upserts []RootDoc       `json:"upserts"`
-	Deletes []media.RootKey `json:"deletes"`
-	Marks   []string        `json:"marks"`
-	From    uint64          `json:"from"`
-	Rev     uint64          `json:"rev"`
-	Epoch   Hex16           `json:"epoch"`
-	Full    bool            `json:"full"`
-}
-
-// UnidentifiedDoc is one item a source reports without the id that keys it.
+// UnidentifiedDoc is one entry of a source that subflux cannot place, so no
+// search serves it, and why.
 type UnidentifiedDoc struct {
-	Source media.SourceID `json:"source"`
-	Root   RootDoc        `json:"root"`
-	Item   ItemRowDoc     `json:"item"`
+	Source    media.SourceID     `json:"source"`
+	Title     string             `json:"title"`          // the series' or the movie's
+	Link      string             `json:"link,omitempty"` // the source's page for it
+	ItemTitle string             `json:"item_title"`
+	Others    []string           `json:"others"`              // the titles that claim the same number, for a conflict
+	Numbering *NumberingDoc      `json:"numbering,omitempty"` // as the source numbers the episode
+	Year      Count              `json:"year,omitempty"`
+	Kind      media.Kind         `json:"kind"`
+	Reason    mediasource.Reason `json:"reason"`
 }
 
 // CandidateList is a manual search's candidates and each enabled
-// provider's outcome.
+// provider's outcome. Until is when the handles end.
 type CandidateList struct {
+	Until     time.Time           `json:"until"`
 	Items     []CandidateDoc      `json:"items"`
 	Providers []ProviderAnswerDoc `json:"providers"`
 }
@@ -517,8 +618,8 @@ type PrincipalDoc struct {
 	DisplayName      string    `json:"display_name,omitempty"`
 	Role             string    `json:"role"`
 	Method           string    `json:"method"`
-	UserID           int64     `json:"user_id"`
-	KeyID            int64     `json:"key_id,omitempty"`
+	UserID           Serial    `json:"user_id"`
+	KeyID            Serial    `json:"key_id,omitempty"`
 	Scope            Scope     `json:"scope"` // effective: min(key scope, role)
 }
 
@@ -575,27 +676,28 @@ type LanguagesDoc struct {
 	CloseVarieties bool        `json:"close_varieties"`
 }
 
-// CapabilitiesDoc is what a media source can do.
-type CapabilitiesDoc struct {
-	Kinds   []media.Kind `json:"kinds"`
-	Changes bool         `json:"changes"`
-	Rescan  bool         `json:"rescan"`
-	Tags    bool         `json:"tags"`
-	Posters bool         `json:"posters"`
+// SourceKindDoc is what a source can do for one kind of title it serves.
+type SourceKindDoc struct {
+	Kind    media.Kind `json:"kind"`
+	Changes bool       `json:"changes"` // subflux can ask what changed
+	Rescan  bool       `json:"rescan"`
+	Posters bool       `json:"posters"`
 }
 
 // SourceDoc is one configured media source and its source condition, null
 // when none is active.
 type SourceDoc struct {
-	Condition    *health.Condition `json:"condition"`
-	ID           media.SourceID    `json:"id"`
-	Type         string            `json:"type"`
-	Capabilities CapabilitiesDoc   `json:"capabilities"`
+	Condition *health.Condition `json:"condition"`
+	ID        media.SourceID    `json:"id"`
+	Type      string            `json:"type"`
+	Kinds     []SourceKindDoc   `json:"kinds"`
+	Events    bool              `json:"events"` // it pushes its changes
+	Tags      bool              `json:"tags"`
+	Probed    bool              `json:"probed"` // false until it answered once, with nothing known of the rest
 }
 
 // SourceHealthDoc is one connection check of a media source.
 type SourceHealthDoc struct {
-	Cause   string `json:"cause,omitempty"`
 	Message string `json:"message,omitempty"`
 	OK      bool   `json:"ok"`
 }
@@ -644,8 +746,8 @@ type FieldDoc struct {
 	Help     string          `json:"help,omitempty"`
 	Default  string          `json:"default,omitempty"`
 	Enum     []string        `json:"enum,omitempty"`
-	Min      int64           `json:"min,omitempty"`
-	Max      int64           `json:"max,omitempty"`
+	Min      Bound           `json:"min,omitempty"`
+	Max      Bound           `json:"max,omitempty"`
 	Kind     formschema.Kind `json:"kind"`
 	Required bool            `json:"required"`
 	BootOnly bool            `json:"boot_only,omitempty"`

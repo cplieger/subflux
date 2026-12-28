@@ -72,7 +72,7 @@ func (w *Writer) confirmed(p *prepared, s Superseded) *statedb.FileRecord {
 func (w *Writer) otherPairs(ctx context.Context, in *statedb.Instance, d *Delivery) ([]statedb.CoverageRow, error) {
 	var pairs []statedb.CoverageRow
 	for _, k := range in.Items {
-		rows, err := w.store.Coverage(ctx, k)
+		rows, err := w.store.Coverage(ctx, d.Inst, k)
 		if err != nil {
 			return nil, errtext.Errorf("could not read the configured languages of instance %d: %w", d.Inst, err)
 		}

@@ -15,6 +15,8 @@ var Owner = &httpwire.Owner{
 		"ErrOutsideRoot":      ErrOutsideRoot,
 		"ErrRootUnavailable":  ErrRootUnavailable,
 		"ErrOrderUnavailable": ErrOrderUnavailable,
+		"ErrVideoGone":        ErrVideoGone,
+		"ErrDenied":           ErrDenied,
 	},
 	Outside: map[string]string{
 		"ErrNameContended": "only Deliver returns it, and only search calls Deliver",
@@ -26,5 +28,7 @@ var Owner = &httpwire.Owner{
 		{Err: ErrOutsideRoot, Code: "outside_root"},
 		{Err: ErrRootUnavailable, Code: "media_root_unavailable"},
 		{Err: ErrOrderUnavailable, Code: "order_unavailable"},
+		{Err: ErrVideoGone, Code: "video_gone"},
+		{Err: ErrDenied, Code: "media_denied"},
 	},
 }

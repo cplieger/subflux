@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -57,7 +58,6 @@ const (
 // The sentinels the job calls return.
 var (
 	ErrJobUnrecorded  = errtext.New("the job was not recorded")
-	ErrKeyReused      = errtext.New("the idempotency key was already used for another request")
 	ErrJobCapacity    = errtext.New("the job records are full")
 	ErrNotCancellable = errtext.New("the job cannot be cancelled")
 	ErrUnknownJob     = errtext.New("the job is unknown")
@@ -68,17 +68,10 @@ var (
 // only errtext builds.
 type Cause = errtext.Text
 
-// JobKey is an Idempotency-Key as its owner sent it; the owner is Job.Owner.
-type JobKey struct {
-	Key         string
-	Fingerprint [32]byte
-}
-
 // Job is one unit of work as observers and the persister see it.
 type Job struct {
 	Started time.Time
 	Ended   time.Time
-	Key     *JobKey
 	ID      JobID
 	Scope   string
 	Phase   string
@@ -89,10 +82,14 @@ type Job struct {
 	// principal, SystemOwner only for scheduled work (OwnerOf).
 	Owner       int64
 	Done, Total int
-	Rev         uint64
-	Kind        Kind
-	State       State
-	Outcome     Outcome
+	// Rest is what the persister stores beside a new record in the same save:
+	// statedb.Resync or nothing. It is not part of the record and never read
+	// back.
+	Rest    any
+	Rev     uint64
+	Kind    Kind
+	State   State
+	Outcome Outcome
 	// Cancellable is derived by Update: a stop handle and State != Done.
 	Cancellable bool
 }
@@ -109,22 +106,12 @@ type liveJob struct {
 
 // Begin records job and makes it live: it assigns ID, Rev 1 and Queued and
 // inserts the record before returning, so the caller runs the work only
-// after a nil error with replayed false. A keyed resend of the same request
-// returns the existing job, its live state while live, with replayed true. A
-// SystemOwner job with a Key is ErrJobUnrecorded, writing nothing.
-// ErrKeyReused and ErrJobCapacity pass through; any other failure is
-// ErrJobUnrecorded.
-func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replayed bool, _ error) {
+// after a nil error. ErrJobCapacity passes through; any other failure is
+// ErrJobUnrecorded and wraps the store's error.
+func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 	if !validKind(job.Kind) {
 		slog.Error("a job of an invalid kind was refused", "kind", int(job.Kind))
-		return Job{}, false, ErrJobUnrecorded
-	}
-	if job.Key != nil {
-		if job.Owner == SystemOwner || job.Key.Key == "" {
-			slog.Error("a keyed job with no owner or an empty key was refused", "owner", job.Owner)
-			return Job{}, false, ErrJobUnrecorded
-		}
-		job.Key = &JobKey{Key: job.Key.Key, Fingerprint: job.Key.Fingerprint}
+		return Job{}, ErrJobUnrecorded
 	}
 	job.ID = newJobID()
 	job.Rev = 1
@@ -136,61 +123,47 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 	job.Ended = time.Time{}
 	job.Cancellable = stop != nil
 
-	stored, replay, err := s.p.InsertJob(ctx, job, DefaultLimits)
-	switch {
-	case errors.Is(err, ErrKeyReused):
-		return Job{}, false, ErrKeyReused
+	switch err := s.p.InsertJob(ctx, job, DefaultLimits); {
 	case errors.Is(err, ErrJobCapacity):
 		if job.Owner == SystemOwner {
 			slog.Error("the system's job records are full of unfinished jobs", "kind", job.Kind.String())
 		}
-		return Job{}, false, ErrJobCapacity
+		return Job{}, ErrJobCapacity
 	case err != nil:
 		slog.Error("could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return Job{}, false, ErrJobUnrecorded
+		return Job{}, errtext.Errorf("%w: %w", ErrJobUnrecorded, err)
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if replay {
-		if l, ok := s.live[stored.ID]; ok {
-			return cloneJob(l.job), true, nil
-		}
-		return stored, true, nil
-	}
+	job.Rest = nil
 	s.live[job.ID] = &liveJob{job: job, stop: stop, durable: true}
 	s.bump()
-	return cloneJob(job), false, nil
+	return job, nil
 }
 
-// Keyed is the job owner started under k.Key while the persister holds its
-// record, read as the live job when it is live. A job under that key with
-// another fingerprint is ErrKeyReused; a failed read is ErrJobUnrecorded.
-func (s *Store) Keyed(ctx context.Context, owner int64, k JobKey) (Job, bool, error) {
-	j, ok, err := s.p.JobByKey(ctx, owner, k.Key)
+// Answer is job id as the answer of the call ctx belongs to, which asked for
+// what that job already does; a call sent again gets the same one.
+func (s *Store) Answer(ctx context.Context, id JobID) (Job, error) {
+	j, found, err := s.Get(ctx, id)
+	if err == nil && !found {
+		return Job{}, ErrUnknownJob
+	}
+	if err == nil {
+		err = s.p.AnswerJob(ctx, j)
+	}
 	if err != nil {
-		slog.Error("could not read a keyed job", "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return Job{}, false, ErrJobUnrecorded
+		slog.Error("could not answer with a job", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return Job{}, errtext.Errorf("%w: %w", ErrJobUnrecorded, err)
 	}
-	if !ok {
-		return Job{}, false, nil
-	}
-	if j.Key == nil || j.Key.Fingerprint != k.Fingerprint {
-		return Job{}, false, ErrKeyReused
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if l, ok := s.live[j.ID]; ok {
-		return cloneJob(l.job), true, nil
-	}
-	return j, true, nil
+	return j, nil
 }
 
 // Get answers the live job, then the stored record.
 func (s *Store) Get(ctx context.Context, id JobID) (Job, bool, error) {
 	s.mu.Lock()
 	if l, ok := s.live[id]; ok {
-		j := cloneJob(l.job)
+		j := l.job
 		s.mu.Unlock()
 		return j, true, nil
 	}
@@ -203,7 +176,7 @@ func (s *Store) Get(ctx context.Context, id JobID) (Job, bool, error) {
 }
 
 // Update applies fn to a copy of the live job and keeps what callers may not
-// change: ID, Kind, Scope, Owner, Key, Started, Rev and Cancellable, which is
+// change: ID, Kind, Scope, Owner, Started, Rev and Cancellable, which is
 // derived as a stop handle and State != Done. A transition to Done needs an
 // Outcome other than None (else Failed, with ERROR), sets Ended, drops the
 // stop handle and is final; it stores the terminal record before returning,
@@ -216,9 +189,9 @@ func (s *Store) Update(id JobID, fn func(*Job)) {
 		return
 	}
 	prev := l.job
-	next := cloneJob(prev)
+	next := prev
 	fn(&next)
-	next.ID, next.Kind, next.Scope, next.Owner, next.Key, next.Started = prev.ID, prev.Kind, prev.Scope, prev.Owner, prev.Key, prev.Started
+	next.ID, next.Kind, next.Scope, next.Owner, next.Started = prev.ID, prev.Kind, prev.Scope, prev.Owner, prev.Started
 	next.Rev = prev.Rev + 1
 	if !validState(next.State) {
 		slog.Error("a job update set an invalid state", "job", string(id), "state", int(next.State))
@@ -280,19 +253,11 @@ func (s *Store) liveJobs(keep func(*Job) bool) []Job {
 	jobs := make([]Job, 0, len(s.live))
 	for _, l := range s.live {
 		if keep(&l.job) {
-			jobs = append(jobs, cloneJob(l.job))
+			jobs = append(jobs, l.job)
 		}
 	}
 	slices.SortFunc(jobs, func(a, b Job) int { return jobOrder(&a, b.Started, b.ID) })
 	return jobs
-}
-
-func cloneJob(j Job) Job {
-	if j.Key != nil {
-		k := *j.Key
-		j.Key = &k
-	}
-	return j
 }
 
 func newJobID() JobID {
@@ -305,51 +270,77 @@ func validKind(k Kind) bool    { return k >= Scan && k <= Backup }
 func validState(st State) bool { return st >= Queued && st <= Done }
 
 var (
-	kindNames    = [...]string{Scan: "scan", Import: "import", ItemScan: "item_scan", Download: "download", Sync: "sync", Backup: "backup"}
-	stateNames   = [...]string{Queued: "queued", Running: "running", Done: "done"}
-	outcomeNames = [...]string{None: "none", Succeeded: "succeeded", Failed: "failed", Cancelled: "cancelled", Partial: "partial", Interrupted: "interrupted"}
-	healthNames  = [...]string{OK: "ok", Degraded: "degraded", Disabled: "disabled"}
+	kindNames    = []string{Scan: "scan", Import: "import", ItemScan: "item_scan", Download: "download", Sync: "sync", Backup: "backup"}
+	stateNames   = []string{Queued: "queued", Running: "running", Done: "done"}
+	outcomeNames = []string{None: "none", Succeeded: "succeeded", Failed: "failed", Cancelled: "cancelled", Partial: "partial", Interrupted: "interrupted"}
+	healthNames  = []string{OK: "ok", Degraded: "degraded", Disabled: "disabled"}
 )
 
 // String is k's text form, or "kind(<n>)" for a value no constant names.
-func (k Kind) String() string { return nameOf(kindNames[:], k, "kind") }
+func (k Kind) String() string { return nameOf(kindNames, k, "kind") }
 
 // String is st's text form, or "state(<n>)" for a value no constant names.
-func (st State) String() string { return nameOf(stateNames[:], st, "state") }
+func (st State) String() string { return nameOf(stateNames, st, "state") }
 
 // String is o's text form, or "outcome(<n>)" for a value no constant names.
-func (o Outcome) String() string { return nameOf(outcomeNames[:], o, "outcome") }
+func (o Outcome) String() string { return nameOf(outcomeNames, o, "outcome") }
 
 // MarshalText writes the kind's snake_case name; a value no constant names
 // is an error.
-func (k Kind) MarshalText() ([]byte, error) { return marshalName(kindNames[:], k, "kind") }
+func (k Kind) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(kindNames, "kind", k)
+}
 
 // UnmarshalText reads a kind's snake_case name, refusing every other text.
-func (k *Kind) UnmarshalText(b []byte) error { return unmarshalName(kindNames[:], b, k, "kind") }
+func (k *Kind) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(kindNames, "kind", b, k)
+}
+
+// Values lists the words MarshalText writes.
+func (Kind) Values() []string { return enumtext.Values(kindNames) }
 
 // MarshalText writes the state's snake_case name; a value no constant names
 // is an error.
-func (st State) MarshalText() ([]byte, error) { return marshalName(stateNames[:], st, "state") }
+func (st State) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(stateNames, "state", st)
+}
 
 // UnmarshalText reads a state's snake_case name, refusing every other text.
-func (st *State) UnmarshalText(b []byte) error { return unmarshalName(stateNames[:], b, st, "state") }
+func (st *State) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(stateNames, "state", b, st)
+}
+
+// Values lists the words MarshalText writes.
+func (State) Values() []string { return enumtext.Values(stateNames) }
 
 // MarshalText writes the outcome's snake_case name, None as "none"; a value
 // no constant names is an error.
-func (o Outcome) MarshalText() ([]byte, error) { return marshalName(outcomeNames[:], o, "outcome") }
+func (o Outcome) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(outcomeNames, "outcome", o)
+}
 
 // UnmarshalText reads an outcome's snake_case name, refusing every other
 // text.
 func (o *Outcome) UnmarshalText(b []byte) error {
-	return unmarshalName(outcomeNames[:], b, o, "outcome")
+	return enumtext.Unmarshal(outcomeNames, "outcome", b, o)
 }
+
+// Values lists the words MarshalText writes.
+func (Outcome) Values() []string { return enumtext.Values(outcomeNames) }
 
 // MarshalText writes the health's snake_case name; a value no constant names
 // is an error.
-func (h Health) MarshalText() ([]byte, error) { return marshalName(healthNames[:], h, "health") }
+func (h Health) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(healthNames, "health", h)
+}
 
 // UnmarshalText reads a health's snake_case name, refusing every other text.
-func (h *Health) UnmarshalText(b []byte) error { return unmarshalName(healthNames[:], b, h, "health") }
+func (h *Health) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(healthNames, "health", b, h)
+}
+
+// Values lists the words MarshalText writes.
+func (Health) Values() []string { return enumtext.Values(healthNames) }
 
 // MarshalText writes the id as is; anything but 32 lowercase hex digits is an
 // error, so no id Begin did not assign reaches the wire.
@@ -380,19 +371,4 @@ func nameOf[T ~uint8](names []string, v T, what string) string {
 		return names[v]
 	}
 	return what + "(" + strconv.Itoa(int(v)) + ")"
-}
-
-func marshalName[T ~uint8](names []string, v T, what string) ([]byte, error) {
-	if int(v) < len(names) && names[v] != "" {
-		return []byte(names[v]), nil
-	}
-	return nil, errtext.Errorf("no %s is named %d", errtext.Own(what), uint8(v))
-}
-
-func unmarshalName[T ~uint8](names []string, b []byte, v *T, what string) error {
-	if i := slices.Index(names, string(b)); i >= 0 && names[i] != "" {
-		*v = T(i)
-		return nil
-	}
-	return errtext.Errorf("the %s is unknown", errtext.Own(what))
 }

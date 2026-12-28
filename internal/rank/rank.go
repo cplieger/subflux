@@ -3,7 +3,7 @@ package rank
 import (
 	"strings"
 
-	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/enumtext"
 )
 
 // Tri is one fact's answer; Same and Differs need both sides known.
@@ -137,40 +137,42 @@ var (
 	fitNames   = []string{Conflict: "conflict", Other: "other", SameSource: "same_source", SameRelease: "same_release", Exact: "exact"}
 )
 
-// marshalName is names[v], refusing a value without a name.
-func marshalName[T ~uint8](kind string, names []string, v T) ([]byte, error) {
-	if int(v) < len(names) && names[v] != "" {
-		return []byte(names[v]), nil
-	}
-	return nil, errtext.Errorf("the %s %d has no name", errtext.Own(kind), uint8(v))
-}
-
-// unmarshalName reads one of names exactly.
-func unmarshalName[T ~uint8](kind string, names []string, text []byte, v *T) error {
-	for i, n := range names {
-		if n != "" && n == string(text) {
-			*v = T(i)
-			return nil
-		}
-	}
-	return errtext.Errorf("a %d-byte text is not a %s", len(text), errtext.Own(kind))
-}
-
 // MarshalText is unknown, same or differs.
-func (t Tri) MarshalText() ([]byte, error) { return marshalName("tri", triNames, t) }
+func (t Tri) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(triNames, "tri", t)
+}
 
 // UnmarshalText reads unknown, same or differs and refuses every other spelling.
-func (t *Tri) UnmarshalText(b []byte) error { return unmarshalName("tri", triNames, b, t) }
+func (t *Tri) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(triNames, "tri", b, t)
+}
+
+// Values lists the words MarshalText writes.
+func (Tri) Values() []string { return enumtext.Values(triNames) }
 
 // MarshalText is title, id or hash; the zero value has no name.
-func (m MatchedBy) MarshalText() ([]byte, error) { return marshalName("match", matchNames, m) }
+func (m MatchedBy) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(matchNames, "match", m)
+}
 
 // UnmarshalText reads title, id or hash and refuses every other spelling.
-func (m *MatchedBy) UnmarshalText(b []byte) error { return unmarshalName("match", matchNames, b, m) }
+func (m *MatchedBy) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(matchNames, "match", b, m)
+}
+
+// Values lists the words MarshalText writes.
+func (MatchedBy) Values() []string { return enumtext.Values(matchNames) }
 
 // MarshalText is conflict, other, same_source, same_release or exact; the
 // zero value has no name.
-func (f Fit) MarshalText() ([]byte, error) { return marshalName("fit", fitNames, f) }
+func (f Fit) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(fitNames, "fit", f)
+}
 
 // UnmarshalText reads a grade's name and refuses every other spelling.
-func (f *Fit) UnmarshalText(b []byte) error { return unmarshalName("fit", fitNames, b, f) }
+func (f *Fit) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(fitNames, "fit", b, f)
+}
+
+// Values lists the words MarshalText writes.
+func (Fit) Values() []string { return enumtext.Values(fitNames) }

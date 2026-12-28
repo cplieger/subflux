@@ -180,50 +180,42 @@ func parseNode(t *testing.T, text string) *yaml.Node {
 	return doc.Content[0]
 }
 
-// TestNullOptionalMemberRefused: a null on files.timing.save's optional
-// timing member answers invalid_body at that member before the handler.
-func TestNullOptionalMemberRefused(t *testing.T) {
-	tbl := wirespec.Table()
-	i := slices.IndexFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return ep.Path == "/instances/{instance}/files/{name}/timing" })
-	if i < 0 {
-		t.Fatal("the table has no file timing row")
-	}
-	ep := tbl.Endpoints[i]
-	ran := false
-	req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"timing":null,"proposal":"00000000000000000000000000000000"}`)
-	req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
-	rec, e := serveOne(t, ep, httpwire.Bind(ep.Name,
-		func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {
-			ran = true
-			return wirespec.FileDoc{}, nil
-		}), req)
-	if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || ran || !slices.Equal(fieldsOf(e), [][2]string{{"timing", "malformed"}}) {
-		t.Errorf("a null timing answered %d %s with fields %v, ran %v; want 400 invalid_body at timing malformed before the handler", rec.Code, e.Code, fieldsOf(e), ran)
-	}
-}
-
-// TestTimingRefusalAnswersInvalidBody: ToTiming's refusal from a
-// files.timing.save handler answers 400 invalid_body with its field.
-func TestTimingRefusalAnswersInvalidBody(t *testing.T) {
-	tbl := wirespec.Table()
-	for _, c := range []struct {
-		w    wirespec.TimingWire
+// TestTimingShapeRefusedAtTheBinder: a timing that lacks a member of its kind
+// or holds another kind's answers invalid_body at that member before the
+// handler.
+func TestTimingShapeRefusedAtTheBinder(t *testing.T) {
+	const segments = `[{"from_ms":0,"to_ms":500,"offset_ms":1},{"from_ms":500,"to_ms":0,"offset_ms":2}]`
+	for name, c := range map[string]struct {
+		body string
 		want [2]string
 	}{
-		{wirespec.TimingWire{Kind: wirespec.TimingShift}, [2]string{"ms", "required"}},
-		{wirespec.TimingWire{Kind: wirespec.TimingIdentity, Ms: new(int64(5))}, [2]string{"ms", "union"}},
+		"no kind":                       {`{}`, [2]string{"timing.kind", "required"}},
+		"an unknown kind":               {`{"kind":"warp"}`, [2]string{"timing.kind", "union"}},
+		"an identity with ms":           {`{"kind":"identity","ms":0}`, [2]string{"timing.ms", "union"}},
+		"a shift without ms":            {`{"kind":"shift"}`, [2]string{"timing.ms", "required"}},
+		"a shift with a scale":          {`{"kind":"shift","ms":1,"scale":1}`, [2]string{"timing.scale", "union"}},
+		"a shift past 6 h":              {`{"kind":"shift","ms":21600001}`, [2]string{"timing.ms", "range"}},
+		"a linear without offset_ms":    {`{"kind":"linear","scale":1.05}`, [2]string{"timing.offset_ms", "required"}},
+		"a linear with segments":        {`{"kind":"linear","scale":1.05,"offset_ms":0,"segments":` + segments + `}`, [2]string{"timing.segments", "union"}},
+		"a piecewise without a scale":   {`{"kind":"piecewise","segments":` + segments + `}`, [2]string{"timing.scale", "required"}},
+		"a piecewise with offset_ms":    {`{"kind":"piecewise","scale":1,"offset_ms":0,"segments":` + segments + `}`, [2]string{"timing.offset_ms", "union"}},
+		"a piecewise without segments":  {`{"kind":"piecewise","scale":1}`, [2]string{"timing.segments", "required"}},
+		"a piecewise with one segment":  {`{"kind":"piecewise","scale":1,"segments":[{"from_ms":0,"to_ms":0,"offset_ms":1}]}`, [2]string{"timing.segments", "range"}},
+		"a segment that starts at -1 s": {`{"kind":"piecewise","scale":1,"segments":[{"from_ms":-1000,"to_ms":0,"offset_ms":1},{"from_ms":0,"to_ms":0,"offset_ms":1}]}`, [2]string{"timing.segments[0].from_ms", "range"}},
 	} {
-		_, refusal := wirespec.ToTiming(c.w)
-		set := *row(t, tbl, "files.timing.save")
-		req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"proposal":"00000000000000000000000000000000"}`)
-		req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
-		rec, e := serveOne(t, set, httpwire.Bind(set.Name,
-			func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {
-				return wirespec.FileDoc{}, refusal
-			}), req)
-		if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || !slices.Equal(fieldsOf(e), [][2]string{c.want}) {
-			t.Errorf("files.timing.save answered %d %s with fields %v; want 400 invalid_body with %v", rec.Code, e.Code, fieldsOf(e), c.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			set, ran := *row(t, wirespec.Table(), "files.timing.save"), false
+			req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"timing":`+c.body+`}`)
+			req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
+			rec, e := serveOne(t, set, httpwire.Bind(set.Name,
+				func(context.Context, httpwire.Call[wirespec.FileParams, httpwire.None, wirespec.TimingRequest, httpwire.None]) (wirespec.FileDoc, error) {
+					ran = true
+					return wirespec.FileDoc{}, nil
+				}), req)
+			if rec.Code != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || ran || !slices.Equal(fieldsOf(e), [][2]string{c.want}) {
+				t.Errorf("answered %d %s with fields %v, ran %v; want 400 invalid_body with %v before the handler", rec.Code, e.Code, fieldsOf(e), ran, c.want)
+			}
+		})
 	}
 }
 
@@ -267,20 +259,20 @@ var ownerCodes = []struct {
 }{
 	{statedb.Owner, map[error]errcode.Code{statedb.ErrNotLockable: "not_lockable"}},
 	{status.Owner, map[error]errcode.Code{
-		status.ErrKeyReused: httpwire.CodeIdempotencyKeyReused, status.ErrJobCapacity: "job_capacity", status.ErrJobUnrecorded: "job_unrecorded",
+		status.ErrJobCapacity: "job_capacity", status.ErrJobUnrecorded: "job_unrecorded",
 		status.ErrUnknownJob: "job_unknown", status.ErrNotCancellable: "job_not_cancellable",
 	}},
 	{status.CancelOwner, map[error]errcode.Code{status.ErrJobNotOwned: "job_not_owned"}},
 	{mediawrite.Owner, map[error]errcode.Code{
 		mediawrite.ErrInvalidRef: httpwire.CodeNotFound, mediawrite.ErrExpectation: httpwire.CodeStaleVersion, mediawrite.ErrPathPending: "write_pending",
-		mediawrite.ErrOutsideRoot: "outside_root", mediawrite.ErrRootUnavailable: "media_root_unavailable", mediawrite.ErrOrderUnavailable: "order_unavailable",
+		mediawrite.ErrOutsideRoot: "outside_root", mediawrite.ErrRootUnavailable: "media_root_unavailable", mediawrite.ErrVideoGone: "video_gone", mediawrite.ErrDenied: "media_denied", mediawrite.ErrOrderUnavailable: "order_unavailable",
 	}},
 	{timing.Owner, map[error]errcode.Code{timing.ErrTimingInvalid: "timing_invalid", timing.ErrFormatUnsupported: "format_unsupported"}},
 	{search.Owner, map[error]errcode.Code{
 		search.ErrVariantUnserved: "variant_unserved", search.ErrCandidateUnknown: "candidate_unknown", search.ErrSearchCapacity: "search_capacity",
 		search.ErrInstanceUnknown: "instance_unknown", search.ErrTargetUnconfigured: "target_unconfigured", search.ErrOrderUnavailable: "order_unavailable",
 	}},
-	{scan.Owner, map[error]errcode.Code{scan.ErrScanCapacity: "scan_capacity"}},
+	{scan.Owner, map[error]errcode.Code{scan.ErrScanCapacity: "scan_capacity", scan.ErrReloading: "source_reloading"}},
 	{syncsched.Owner, map[error]errcode.Code{
 		syncsched.ErrSyncCapacity: "sync_capacity", syncsched.ErrPreviewCapacity: "preview_capacity", syncsched.ErrPreviewRange: "preview_range",
 	}},

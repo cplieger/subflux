@@ -6,6 +6,8 @@ This page explains how subflux finds, ranks, times and saves subtitles, and what
 
 subflux reads your library from its media sources, Sonarr and Radarr instances, and keeps no library of its own. It checks each source's import history every 30 seconds by default (`scan.change_interval`), so a new download gets subtitles soon after it is imported. When a source refuses its API key or cannot be reached, subflux checks it again 1 minute later, then waits twice as long after each failed check, up to 30 minutes; a good check made when you save its settings ends the wait. A full library scan runs once a day by default (`scan.whole_interval`), 30 seconds after the container starts and then 24 hours after the previous scan ends. It fills gaps and looks for better matches.
 
+A series or film the source no longer lists leaves subflux at the next full scan. Your locks and the search history stay, and count again when the title comes back. When a source suddenly lists less than half of its titles, and more than 10 are missing, subflux reports a problem with the source and keeps them all, because an application that starts with an empty database looks the same. The shorter list is accepted when you start a scan of the source, or after a day.
+
 A full scan that is cut short by a restart resumes where it stopped. Items scanned within the last `scan.whole_interval` are skipped. Before each full scan, subflux compares its database with the files on disk, so it corrects itself after you add or delete subtitle files by hand.
 
 ## Search and fit
@@ -40,6 +42,8 @@ A subtitle you downloaded or uploaded by hand, a locked one and a file subflux d
 ## Languages
 
 Language rules are keyed on the audio track. You map each detected audio language to the subtitle languages you want. Japanese audio can get different subtitles than English audio, for example. Each target can ask for the `standard`, `forced` or `hi` variant. A hearing-impaired subtitle the video already has counts as having the language, unless the target says `hi_counts: false` or asks for `hi` itself. Each target can also have its own minimum fit in `search.min_fit_by_target`. A fallback list covers files whose audio matches no rule.
+
+A video needs no subtitle when every audio track in it is marked as having no speech, with the language code `zxx`. subflux does not count such a video as missing one, and searches for it only when you ask.
 
 ## Episode numbering
 
@@ -146,7 +150,7 @@ subflux is one static Go program with no Python and no runtime dependencies, on 
 
 The bundled FFmpeg is about 5 MB, plus about 2 MB for ffprobe. It holds decoders for the common video and audio codecs and for SRT, ASS, MOV text, WebVTT, PGS, DVD and DVB subtitles, one x264 encoder for the 360p preview, and no network support. It detects tracks, extracts subtitles and audio and streams the preview.
 
-All state is one file, `/config/subflux.bolt`, kept with bbolt, a database written in Go. A write is safe on disk once it returns. Scheduled backups are available in the `backup` section.
+Your library, the locks and the history are in an SQLite database in `/config/sqlite-live`, and the accounts are in a file of their own, `/config/accounts.bolt`. A write is safe on disk once it returns. The `backup` section makes scheduled copies of the library database. [Database maintenance](database-maintenance.md) says more about both.
 
 ## Limits
 

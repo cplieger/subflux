@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 	"go.yaml.in/yaml/v4"
@@ -166,11 +167,7 @@ func openStore(t *testing.T) *statedb.Store {
 // sonarr active and policy, a languages section, in force.
 func openStoreAt(t *testing.T, path, policy string) *statedb.Store {
 	t.Helper()
-	s, err := statedb.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s := statedbtest.OpenAt(t, path)
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(policy), &doc); err != nil {
 		t.Fatal(err)
@@ -197,16 +194,13 @@ func seed(t *testing.T, s *statedb.Store, videos ...string) []statedb.InstanceID
 func seedKeys(t *testing.T, s *statedb.Store, videos ...string) ([]statedb.InstanceID, []media.Key) {
 	t.Helper()
 	ctx := t.Context()
-	p, err := s.BeginPass(ctx, "sonarr", statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	observe(t, s, p, videos...)
+	p := s.BeginRead("sonarr", statedb.Scope{})
+	observe(t, p, videos...)
 	ids := make([]statedb.InstanceID, 0, len(videos))
 	keys := make([]media.Key, 0, len(videos))
 	for i := range videos {
 		k := episodeKey(t, i+1)
-		row, found, err := s.ItemRow(ctx, k)
+		row, found, err := statedbtest.ItemRow(ctx, s, k)
 		if err != nil || !found || row.Inst == 0 {
 			t.Fatalf("ItemRow(%d) = %v, %v, %v", i+1, row.Inst, found, err)
 		}
@@ -220,15 +214,11 @@ func seedKeys(t *testing.T, s *statedb.Store, videos ...string) ([]statedb.Insta
 // numbered from 1, and nothing else.
 func completePass(t *testing.T, s *statedb.Store, videos ...string) error {
 	t.Helper()
-	p, err := s.BeginPass(t.Context(), "sonarr", statedb.PassScope{})
-	if err != nil {
+	p := s.BeginRead("sonarr", statedb.Scope{})
+	if _, err := p.Report(t.Context(), &showRoot, episodes(videos)); err != nil {
 		return err
 	}
-	if err := s.ObserveItems(t.Context(), "sonarr", p, showRoot, episodes(videos)); err != nil {
-		return err
-	}
-	_, err = s.FinishPass(t.Context(), "sonarr", p, true, statedb.PassEnd{})
-	return err
+	return p.End(t.Context(), statedb.End{Whole: true})
 }
 
 func episodeKey(t *testing.T, n int) media.Key {
@@ -240,10 +230,10 @@ func episodeKey(t *testing.T, n int) media.Key {
 	return k
 }
 
-// observe has pass p see the episodes at videos, numbered from 1.
-func observe(t *testing.T, s *statedb.Store, p statedb.PassID, videos ...string) {
+// observe has read p see the episodes at videos, numbered from 1.
+func observe(t *testing.T, p *statedb.Read, videos ...string) {
 	t.Helper()
-	if err := s.ObserveItems(t.Context(), "sonarr", p, showRoot, episodes(videos)); err != nil {
+	if _, err := p.Report(t.Context(), &showRoot, episodes(videos)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -440,7 +430,8 @@ func delivery(t *testing.T, inst statedb.InstanceID, text string) mediawrite.Del
 // history is every download row naming k, newest first.
 func history(t *testing.T, s *statedb.Store, k media.Key) []statedb.Download {
 	t.Helper()
-	rows, _, err := s.History(t.Context(), statedb.ItemHistory(k), "", 500)
+	rowsPage, err := s.History(t.Context(), statedb.ItemHistory(k), statedb.From{}, 500)
+	rows := rowsPage.Rows
 	if err != nil {
 		t.Fatal(err)
 	}

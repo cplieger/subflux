@@ -51,15 +51,11 @@ const (
 	RefusalWriteFailed = "write_failed"
 )
 
-// storedRefusal is s when it is a spelling NoteRefusal is given (a WhyNot's
-// or a payload refusal's), else "": a stored row can be edited, and the
-// reason reaches a job's cause.
+// storedRefusal is s when it is a WhyNot's word, as every refusal NoteRefusal is
+// given is, else "": a stored row can be edited, and the reason reaches a job's
+// cause.
 func storedRefusal(s string) string {
-	switch s {
-	case RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined:
-		return s
-	}
-	if slices.Contains(whyNotText[:], s) {
+	if slices.Contains(whyNotText, s) {
 		return s
 	}
 	return ""

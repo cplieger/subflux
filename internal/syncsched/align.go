@@ -86,6 +86,7 @@ type pass struct {
 // none ran), its settled timing and verdict, and a stage failure no
 // verified fit outran.
 type result struct {
+	video   statedb.VideoStamp // the version the fit was made on
 	timing  timing.Timing
 	failure error
 	fit     subsync.Result
@@ -136,18 +137,23 @@ func unverified(failure error) result {
 
 // align is one pass in the slot. Its error is the context's or
 // ErrDifferentCut; every other failure is the result's.
-func (a *Aligner) align(ctx context.Context, p *pass) (result, error) {
+func (a *Aligner) align(ctx context.Context, p *pass) (r result, err error) {
 	video, err := a.writer.OpenVideo(ctx, p.inst)
 	if err != nil {
 		return a.failed(ctx, stageOpen, err)
 	}
 	defer video.Close()
+	info, err := video.Stat()
+	if err != nil {
+		return a.failed(ctx, stageOpen, err)
+	}
+	defer func() { r.video = statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()} }()
 	inc := subsync.DialogueSpans(p.cues)
 	fit, guarded, failure := a.reference(ctx, p, video, inc)
 	if ctx.Err() != nil {
 		return result{}, ctx.Err()
 	}
-	r := unverified(failure)
+	r = unverified(failure)
 	audio := p.audio && !errors.Is(failure, ffmpeg.ErrUnavailable)
 	if fit != nil && p.reference {
 		if r, err = settle(fit, p, failure); err != nil || r.verdict == timing.Verified {

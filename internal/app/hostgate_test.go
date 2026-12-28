@@ -27,7 +27,7 @@ func loaded(t *testing.T, text string) settings.Snapshot {
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return settings.Load(path, registries(providers.New(), filepath.Join(dir, "subflux.bolt")))
+	return settings.Load(path, registries(providers.New(), filepath.Join(dir, "sqlite-live")))
 }
 
 // tlsRequest is a GET of path from peer with host, over a TLS connection.

@@ -58,30 +58,3 @@ func TestInstanceIDText(t *testing.T) {
 		}
 	})
 }
-
-func TestCoverageText(t *testing.T) {
-	t.Parallel()
-	for c, text := range map[Coverage]string{Missing: "missing", Substitute: "substitute", Exact: "exact"} {
-		t.Run(text, func(t *testing.T) {
-			b, err := c.MarshalText()
-			if err != nil || string(b) != text {
-				t.Errorf("MarshalText(%d) = %q, %v; want %q", c, b, err, text)
-			}
-			var got Coverage
-			if err := got.UnmarshalText([]byte(text)); err != nil || got != c {
-				t.Errorf("UnmarshalText(%q) = %d, %v; want %d", text, got, err, c)
-			}
-		})
-	}
-	for _, c := range []Coverage{0, Exact + 1} {
-		if _, err := c.MarshalText(); err == nil {
-			t.Errorf("MarshalText(%d) succeeded", c)
-		}
-	}
-	for _, text := range []string{"", "Exact", "EXACT", "none", "exact "} {
-		c := Substitute
-		if err := c.UnmarshalText([]byte(text)); err == nil || c != Substitute {
-			t.Errorf("UnmarshalText(%q) = %v, %d; want a refusal leaving substitute", text, err, c)
-		}
-	}
-}

@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -61,7 +62,7 @@ func (r *rig) settled(id status.JobID) status.Job {
 // job.
 func (r *rig) downloaded(e *search.Engine, h search.Handle, v language.Variant) status.Job {
 	r.t.Helper()
-	j, err := e.Download(r.t.Context(), owner, h, v, nil)
+	j, err := e.Download(r.t.Context(), owner, h, v)
 	if err != nil {
 		r.t.Fatalf("Download: %v", err)
 	}
@@ -79,6 +80,7 @@ func (r *rig) manual() (*scripted, statedb.InstanceID, *search.Engine, search.Ha
 }
 
 func TestDownloadTakesHandleOnly(t *testing.T) {
+	t.Parallel()
 	m, ok := reflect.TypeFor[*search.Engine]().MethodByName("Download")
 	if !ok {
 		t.Fatal("no Download")
@@ -127,45 +129,42 @@ func TestDownloadTakesHandleOnly(t *testing.T) {
 }
 
 func TestHandleSingleUse(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		_, _, e, h := r.manual()
 		r.script(alignedAs(t, timing.Verified))
-		if _, err := e.Download(t.Context(), owner+1, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner+1, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("another owner's download = %v, want ErrCandidateUnknown", err)
 		}
 		r.downloaded(e, h, language.Standard)
-		if _, err := e.Download(t.Context(), owner, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("a second download = %v, want ErrCandidateUnknown", err)
 		}
-		if _, err := e.Download(t.Context(), owner, "AAAAAAAAAAAAAAAAAAAAAA", language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, "AAAAAAAAAAAAAAAAAAAAAA", language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("an unknown handle = %v, want ErrCandidateUnknown", err)
 		}
 	})
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		_, _, e, h := r.manual()
 		time.Sleep(search.HandleTTL)
-		if _, err := e.Download(t.Context(), owner, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("an expired handle = %v, want ErrCandidateUnknown", err)
 		}
 	})
 }
 
 func TestHandleRestoredOnUnrecorded(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
-		inst := r.seed(show, nil, ep1)[0]
-		e := r.engine()
-		got, err := e.Candidates(t.Context(), status.SystemOwner, inst, mustTag("en"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		h := handleOf(t, got)
-		key := &status.JobKey{Key: "k"}
-		if _, err := e.Download(t.Context(), status.SystemOwner, h, language.Standard, key); !errors.Is(err, status.ErrJobUnrecorded) {
+		p := r.hooked()
+		_, _, e, h := r.manual()
+		p.fault = errors.New("disk full")
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, status.ErrJobUnrecorded) {
 			t.Fatalf("Download = %v, want ErrJobUnrecorded", err)
 		}
+		p.fault = nil
 		r.script(alignedAs(t, timing.Verified))
-		j, err := e.Download(t.Context(), status.SystemOwner, h, language.Standard, nil)
+		j, err := e.Download(t.Context(), owner, h, language.Standard)
 		if err != nil {
 			t.Fatalf("the handle after an unrecorded job = %v, want it given back", err)
 		}
@@ -176,6 +175,7 @@ func TestHandleRestoredOnUnrecorded(t *testing.T) {
 }
 
 func TestVariantUnserved(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en, variants: [standard, hi]}]", func(t *testing.T, r *rig) {
 		hiForced := func(c *provider.Candidate) { c.Flags = language.Flags{HI: true, Forced: true} }
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"), hiForced)).serve("a", nil, srtBytes)
@@ -183,7 +183,7 @@ func TestVariantUnserved(t *testing.T) {
 		e := r.engine()
 		h := handleOf(t, r.candidates(e, inst, "en"))
 		for _, v := range []language.Variant{language.Standard, language.Forced} {
-			if _, err := e.Download(t.Context(), owner, h, v, nil); !errors.Is(err, search.ErrVariantUnserved) {
+			if _, err := e.Download(t.Context(), owner, h, v); !errors.Is(err, search.ErrVariantUnserved) {
 				t.Errorf("variant %d = %v, want ErrVariantUnserved", v, err)
 			}
 		}
@@ -194,43 +194,8 @@ func TestVariantUnserved(t *testing.T) {
 	})
 }
 
-func TestDownloadKeyedReplay(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p, _, e, h := r.manual()
-		r.script(alignedAs(t, timing.Verified))
-		key := &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}
-		var (
-			wg   sync.WaitGroup
-			ids  [2]status.JobID
-			errs [2]error
-		)
-		for i := range 2 {
-			wg.Go(func() {
-				j, err := e.Download(t.Context(), owner, h, language.Standard, key)
-				ids[i], errs[i] = j.ID, err
-			})
-		}
-		wg.Wait()
-		if errs[0] != nil || errs[1] != nil || ids[0] != ids[1] || ids[0] == "" {
-			t.Fatalf("concurrent same-key downloads = %v %v, %v; want one job", ids, errs[0], errs[1])
-		}
-		r.settled(ids[0])
-		swapped := r.engine()
-		if j, err := swapped.Download(t.Context(), owner, h, language.Standard, key); err != nil || j.ID != ids[0] {
-			t.Errorf("the resend on the next engine = %v, %v; want job %s", j.ID, err, ids[0])
-		}
-		if got := p.fetches(); len(got) != 1 {
-			t.Errorf("fetched %q, want the handle taken once", got)
-		}
-		for name, k := range map[string]*status.JobKey{"another key": {Key: "other"}, "no key": nil} {
-			if _, err := e.Download(t.Context(), owner, h, language.Standard, k); !errors.Is(err, search.ErrCandidateUnknown) {
-				t.Errorf("%s = %v, want ErrCandidateUnknown", name, err)
-			}
-		}
-	})
-}
-
 func TestDownloadCausesClosed(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		arrange func(r *rig, p *scripted)
 		name    string
@@ -273,7 +238,7 @@ func TestDownloadCausesClosed(t *testing.T) {
 			r.reobserve("sonarr", corrected, ep1)
 		}},
 		{name: "the store refusing the delivery", want: "write_failed", outcome: status.Failed, arrange: func(r *rig, p *scripted) {
-			p.onFetch = func(context.Context) error { return r.db.Close() }
+			p.onFetch = func(context.Context) error { return r.db.Close(context.Background()) }
 		}},
 		{name: "drained", want: "settings_changed", outcome: status.Interrupted, arrange: func(_ *rig, p *scripted) {
 			p.onFetch = func(ctx context.Context) error {
@@ -310,7 +275,7 @@ func TestDownloadCausesClosed(t *testing.T) {
 				var j status.Job
 				if c.name == "drained" {
 					stop := r.drain(e)
-					started, err := e.Download(t.Context(), owner, h, language.Standard, nil)
+					started, err := e.Download(t.Context(), owner, h, language.Standard)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -354,7 +319,7 @@ func (r *rig) rootGoneFromHook() error {
 // seededInst is the rig's one seeded instance.
 func (r *rig) seededInst() statedb.InstanceID {
 	r.t.Helper()
-	row, found, err := r.db.ItemRow(r.t.Context(), keyOf(r.t, show, ep1))
+	row, found, err := statedbtest.ItemRow(r.t.Context(), r.db, keyOf(r.t, show, ep1))
 	if err != nil || !found {
 		r.t.Fatalf("ItemRow = %v, %v", found, err)
 	}
@@ -362,6 +327,7 @@ func (r *rig) seededInst() statedb.InstanceID {
 }
 
 func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
@@ -376,7 +342,7 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 			)
 			wg.Go(func() { _ = stop() })
 			wg.Go(func() {
-				j, err := e.Download(t.Context(), owner, handleOf(t, hs), language.Standard, nil)
+				j, err := e.Download(t.Context(), owner, handleOf(t, hs), language.Standard)
 				if errors.Is(err, search.ErrCandidateUnknown) {
 					return
 				}
@@ -400,23 +366,24 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 		if err := r.drain(e)(); !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-		if _, err := e.Download(t.Context(), owner, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("a handle of a drained engine = %v, want ErrCandidateUnknown: its handles went", err)
 		}
 		draining := r.engine()
 		h = handleOf(t, r.candidates(draining, inst, "en"))
 		search.BeginDrain(draining)
-		j, err := draining.Download(t.Context(), owner, h, language.Standard, nil)
+		j, err := draining.Download(t.Context(), owner, h, language.Standard)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
-			t.Errorf("a download finding the engine draining answered %+v, want Interrupted, settings_changed", j)
+		if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
+			t.Errorf("a download finding the engine draining ends as %+v, want Interrupted, settings_changed", j)
 		}
 	})
 }
 
 func TestManualDownloadDrainRecordsFailed(t *testing.T) {
+	t.Parallel()
 	for _, failing := range []bool{false, true} {
 		name := "recorded"
 		if failing {
@@ -427,7 +394,7 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 				p, _, e, h := r.manual()
 				p.onFetch = func(ctx context.Context) error {
 					if failing {
-						if err := r.db.Close(); err != nil {
+						if err := r.db.Close(context.Background()); err != nil {
 							t.Error(err)
 						}
 					}
@@ -435,7 +402,7 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 					return ctx.Err()
 				}
 				stop := r.drain(e)
-				j, err := e.Download(t.Context(), owner, h, language.Standard, nil)
+				j, err := e.Download(t.Context(), owner, h, language.Standard)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -462,12 +429,13 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 }
 
 func TestManualDownloadOutlivesRequest(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		_, inst, e, h := r.manual()
 		r.script(alignedAs(t, timing.Verified))
 		defer r.drain(e)()
 		ctx, cancel := context.WithCancel(t.Context())
-		j, err := e.Download(ctx, owner, h, language.Standard, nil)
+		j, err := e.Download(ctx, owner, h, language.Standard)
 		cancel()
 		if err != nil {
 			t.Fatal(err)
@@ -482,6 +450,7 @@ func TestManualDownloadOutlivesRequest(t *testing.T) {
 }
 
 func TestManualDownloadOutsideRunLimit(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		ids := r.instances(search.RunsInFlight + 1)
@@ -504,6 +473,7 @@ func TestManualDownloadOutsideRunLimit(t *testing.T) {
 }
 
 func TestManualPickRunsPlan(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		edit func(*provider.Candidate)
 		name string
@@ -531,6 +501,7 @@ func TestManualPickRunsPlan(t *testing.T) {
 }
 
 func TestManualDownloadWaitsForItemSlot(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		ids := r.instances(search.ItemRunsInFlight + 1)
@@ -543,7 +514,7 @@ func TestManualDownloadWaitsForItemSlot(t *testing.T) {
 		synctest.Wait()
 		h := handleOf(t, r.candidates(e, ids[0], "en"))
 		r.script(alignedAs(t, timing.Verified))
-		j, err := e.Download(t.Context(), owner, h, language.Standard, nil)
+		j, err := e.Download(t.Context(), owner, h, language.Standard)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -565,11 +536,8 @@ func (r *rig) reobserve(src media.SourceID, root mediasource.Root, items ...medi
 	for i := range items {
 		items[i].VideoPath = filepath.Join(r.dir, items[i].VideoPath)
 	}
-	pass, err := r.db.BeginPass(r.t.Context(), src, statedb.PassScope{})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	if err := r.db.ObserveItems(r.t.Context(), src, pass, root, items); err != nil {
+	pass := r.db.BeginRead(src, statedb.Scope{})
+	if _, err := pass.Report(r.t.Context(), &root, items); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -577,6 +545,7 @@ func (r *rig) reobserve(src media.SourceID, root mediasource.Root, items ...medi
 // TestDownloadRefusesACorrectedKey: a handle from a search before the
 // source corrected the movie's id delivers nothing under the new key.
 func TestDownloadRefusesACorrectedKey(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		it := movie()

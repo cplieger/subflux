@@ -2,7 +2,6 @@ package backup
 
 import (
 	"testing"
-	"time"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -16,39 +15,29 @@ func section(t *testing.T, src string) *yaml.Node {
 	return doc.Content[0]
 }
 
-const storeDir = "/config"
+const storeDir = "/config/sqlite-live"
 
-func TestBackupDefaults(t *testing.T) {
-	c, errs := ParseConfig(section(t, "enabled: true\n"), storeDir)
-	if want := (Config{enabled: true, frequency: 24 * time.Hour, retention: 7, path: "/config/backups"}); len(errs) > 0 || c != want {
-		t.Errorf("ParseConfig(enabled: true) = %+v, %v; want %+v", c, errs, want)
+func TestParseConfig(t *testing.T) {
+	if c, errs := ParseConfig(nil, storeDir); len(errs) > 0 || c != (Config{Enabled: true, Hour: 2, Keep: 7}) {
+		t.Errorf("an absent section = %+v, %v; want seven backups, one every night at 2", c, errs)
 	}
-	if c, errs := ParseConfig(nil, storeDir); len(errs) > 0 || c.enabled {
-		t.Errorf("an absent section = %+v, %v; want backups off", c, errs)
+	want := Config{Hour: 0, Keep: 365, Path: "/config/backups"}
+	if c, errs := ParseConfig(section(t, "{enabled: false, hour: 0, keep: 365, path: /config/backups}"), storeDir); len(errs) > 0 || c != want {
+		t.Errorf("%+v, %v; want %+v", c, errs, want)
 	}
-	for name, tc := range map[string]struct {
-		src, path string
-	}{
-		"a relative path":        {"path: backups\n", "backup.path"},
-		"a trailing slash":       {"path: /srv/backups/\n", "backup.path"},
-		"a dot-dot part":         {"path: /srv/../config\n", "backup.path"},
-		"the store's own folder": {"path: /config\n", "backup.path"},
-		"a 30-minute frequency":  {"frequency: 30m\n", "backup.frequency"},
-		"a 31-day frequency":     {"frequency: 744h\n", "backup.frequency"},
-		"no copy kept":           {"retention: 0\n", "backup.retention"},
-		"366 copies":             {"retention: 366\n", "backup.retention"},
+	for src, path := range map[string]string{
+		"path: backups":                     "backup.path",
+		"path: /srv/backups/":               "backup.path",
+		"path: /srv/../config":              "backup.path",
+		"path: /config/sqlite-live":         "backup.path",
+		"path: /config/sqlite-live/backups": "backup.path",
+		"hour: 24":                          "backup.hour",
+		"hour: -1":                          "backup.hour",
+		"keep: 0":                           "backup.keep",
+		"keep: 366":                         "backup.keep",
 	} {
-		t.Run(name, func(t *testing.T) {
-			c, errs := ParseConfig(section(t, "enabled: true\n"+tc.src), storeDir)
-			if len(errs) != 1 || errs[0].Path != tc.path || c != (Config{}) {
-				t.Errorf("ParseConfig = %+v, %v; want the zero Config and one field error at %s", c, errs, tc.path)
-			}
-		})
-	}
-	if _, errs := ParseConfig(section(t, "path: /config\n"), storeDir); len(errs) != 1 || errs[0].Message != "must not be the database's own folder" {
-		t.Errorf("the store's own folder = %v, want one field error naming no folder", errs)
-	}
-	if _, errs := ParseConfig(section(t, "path: /config/backups\n"), storeDir); len(errs) != 0 {
-		t.Errorf("a folder under the store's own = %v, want it accepted", errs)
+		if c, errs := ParseConfig(section(t, src), storeDir); len(errs) != 1 || errs[0].Path != path || c != (Config{}) {
+			t.Errorf("%s = %+v, %v; want the zero Config and one error at %s", src, c, errs, path)
+		}
 	}
 }

@@ -32,16 +32,12 @@ func codeOf(err error, owners ...*httpwire.Owner) errcode.Code {
 	return ""
 }
 
-// startArms reach every refusal of Keyed and Begin.
+// startArms reach every refusal of Begin.
 func startArms(t *testing.T) []codeArm {
 	t.Helper()
-	keyed := open(t, statustest.NewMemPersister())
-	k := status.JobKey{Key: "K", Fingerprint: [32]byte{1}}
-	begin(t, keyed, 7, &k, nil)
-
 	full := open(t, statustest.NewMemPersister())
 	for range status.DefaultLimits.PerOwner {
-		begin(t, full, 7, nil, nil)
+		begin(t, full, 7, nil)
 	}
 
 	h := newHook()
@@ -50,15 +46,11 @@ func startArms(t *testing.T) []codeArm {
 
 	return []codeArm{
 		{func() error {
-			_, _, err := keyed.Keyed(t.Context(), 7, status.JobKey{Key: "K", Fingerprint: [32]byte{2}})
-			return err
-		}, "Keyed with a used key and another fingerprint", httpwire.CodeIdempotencyKeyReused},
-		{func() error {
-			_, _, err := full.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7}, nil)
+			_, err := full.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7}, nil)
 			return err
 		}, "Begin past the owner's unfinished records", "job_capacity"},
 		{func() error {
-			_, _, err := failing.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7}, nil)
+			_, err := failing.Begin(t.Context(), status.Job{Kind: status.Scan, Owner: 7}, nil)
 			return err
 		}, "Begin whose insert fails", "job_unrecorded"},
 	}
@@ -66,9 +58,9 @@ func startArms(t *testing.T) []codeArm {
 
 func TestCodesCoverFailureTable(t *testing.T) {
 	s := open(t, statustest.NewMemPersister())
-	done := begin(t, s, 7, nil, func() {})
+	done := begin(t, s, 7, func() {})
 	finish(s, done.ID, status.Succeeded)
-	live := begin(t, s, 7, nil, func() {})
+	live := begin(t, s, 7, func() {})
 	arms := append(startArms(t),
 		codeArm{func() error { return s.Cancel("00000000000000000000000000000000", status.Caller{Owner: 7}) }, "Cancel of an unknown id", "job_unknown"},
 		codeArm{func() error { return s.Cancel(done.ID, status.Caller{Owner: 7}) }, "Cancel of a Done job", "job_not_cancellable"},

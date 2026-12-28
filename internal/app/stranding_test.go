@@ -22,13 +22,13 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/settings"
-	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -45,7 +45,7 @@ const (
 // the account service and whether the media sources ever built a scanner.
 type signInSite struct {
 	*booted
-	store     *statedb.Store
+	store     *accountdb.Store
 	accts     *accounts.Service
 	mux       *http.ServeMux
 	loginPath string
@@ -54,15 +54,15 @@ type signInSite struct {
 	ready     chan struct{}
 }
 
-// bootSite boots text over a store seed prepares (nothing when nil).
-func bootSite(t *testing.T, text string, seed func(t *testing.T, storePath string)) *signInSite {
+// bootSite boots text over accounts seed prepares (nothing when nil).
+func bootSite(t *testing.T, text string, seed func(t *testing.T, path string)) *signInSite {
 	t.Helper()
 	s := &signInSite{ready: make(chan struct{})}
 	s.booted = boot(t, text, func(cfg *Config) {
 		if seed != nil {
-			seed(t, cfg.Paths.Store)
+			seed(t, cfg.Paths.Accounts)
 		}
-		cfg.Store = func(st *statedb.Store) { s.store = st }
+		cfg.AccountStore = func(st *accountdb.Store) { s.store = st }
 		cfg.Accounts = func(a *accounts.Service) { s.accts = a }
 		cfg.Scanner = func(*scan.Scanner) { s.scanned.Store(true) }
 		cfg.Routes = func(mux *http.ServeMux) {
@@ -114,9 +114,9 @@ func (s *signInSite) login(t *testing.T, peer, name string) (int, string) {
 	return w.Code, answer.Code
 }
 
-func (s *signInSite) record(t *testing.T) (statedb.AuthMethodState, bool) {
+func (s *signInSite) record(t *testing.T) (accountdb.AuthMethodState, bool) {
 	t.Helper()
-	rec, ok, err := statedb.MethodStateOf(t.Context(), s.store.Accounts())
+	rec, ok, err := accountdb.MethodStateOf(t.Context(), s.store.Accounts())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func authOf(t *testing.T, text string) accounts.Config {
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, ok := settings.Load(path, registries(providers.New(), filepath.Join(t.TempDir(), "subflux.bolt"))).Auth()
+	c, ok := settings.Load(path, registries(providers.New(), filepath.Join(t.TempDir(), "sqlite-live"))).Auth()
 	if !ok {
 		t.Fatalf("the auth section of %q does not parse", text)
 	}
@@ -148,28 +148,34 @@ func authOf(t *testing.T, text string) accounts.Config {
 }
 
 // recordOf is the method record of text's auth section.
-func recordOf(t *testing.T, text string) statedb.AuthMethodState {
+func recordOf(t *testing.T, text string) accountdb.AuthMethodState {
 	t.Helper()
 	return accounts.MethodRecord(authOf(t, text))
 }
 
+func openAccounts(t *testing.T, path string) *accountdb.Store {
+	t.Helper()
+	db, err := accountdb.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
 // seedStore seeds a store a configured run left: rec as its record and users.
-func seedStore(rec *statedb.AuthMethodState, users ...*access.User) func(*testing.T, string) {
+func seedStore(rec *accountdb.AuthMethodState, users ...*access.User) func(*testing.T, string) {
 	return func(t *testing.T, path string) {
 		t.Helper()
-		db, err := statedb.Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		db := openAccounts(t, path)
 		defer func() {
 			if err := db.Close(); err != nil {
 				t.Fatal(err)
 			}
 		}()
 		if rec != nil {
-			if err := db.ActivateAuth(t.Context(), *rec, func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+			if err := db.Activate(t.Context(), *rec, func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 				return nil
-			}); err != nil {
+			}, func(context.Context) error { return nil }); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -183,7 +189,7 @@ func seedStore(rec *statedb.AuthMethodState, users ...*access.User) func(*testin
 
 // linkedSeed seeds rec, the owner dan and eve, an admin holding a password
 // and a link of issuerA, with SSOAlongside stored when alongside.
-func linkedSeed(t *testing.T, rec *statedb.AuthMethodState, alongside bool) func(*testing.T, string) {
+func linkedSeed(t *testing.T, rec *accountdb.AuthMethodState, alongside bool) func(*testing.T, string) {
 	t.Helper()
 	owner := admin(t, "dan", true, "")
 	owner.Owner = true
@@ -194,10 +200,7 @@ func linkedSeed(t *testing.T, rec *statedb.AuthMethodState, alongside bool) func
 		if !alongside {
 			return
 		}
-		db, err := statedb.Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		db := openAccounts(t, path)
 		defer func() { _ = db.Close() }()
 		if err := db.Accounts().SetSSOMode(t.Context(), account.SSOAlongside); err != nil {
 			t.Fatal(err)
@@ -231,8 +234,8 @@ func admin(t *testing.T, name string, withPassword bool, issuer string) *access.
 func countedGuard(t *testing.T) *atomic.Int64 {
 	t.Helper()
 	var n atomic.Int64
-	shorten(t, &wrapGuard, func(g statedb.MethodGuard) statedb.MethodGuard {
-		return func(ctx context.Context, tx account.Tx, before statedb.AuthMethodState, stored bool, next statedb.AuthMethodState) error {
+	shorten(t, &wrapGuard, func(g accountdb.MethodGuard) accountdb.MethodGuard {
+		return func(ctx context.Context, tx account.Tx, before accountdb.AuthMethodState, stored bool, next accountdb.AuthMethodState) error {
 			return g(ctx, countingTx{tx, &n}, before, stored, next)
 		}
 	})

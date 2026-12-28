@@ -31,6 +31,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
@@ -97,7 +98,8 @@ func (r *rig) mustRun(inst statedb.InstanceID, cause statedb.WorkCause) {
 // history is k's download log, newest first.
 func (r *rig) history(k media.Key) []statedb.Download {
 	r.t.Helper()
-	rows, _, err := r.db.History(r.t.Context(), statedb.ItemHistory(k), "", 100)
+	rowsPage, err := r.db.History(r.t.Context(), statedb.ItemHistory(k), statedb.From{}, 100)
+	rows := rowsPage.Rows
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -107,10 +109,11 @@ func (r *rig) history(k media.Key) []statedb.Download {
 // lastRefusal is the refusal noted on k's pair of target and v.
 func (r *rig) lastRefusal(k media.Key, target string, v language.Variant) string {
 	r.t.Helper()
-	rows, err := r.db.Coverage(r.t.Context(), k)
+	item, _, err := statedbtest.ItemRow(r.t.Context(), r.db, k)
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	rows := item.Coverage
 	for _, row := range rows {
 		if row.Target == mustTag(target) && row.Variant == v {
 			return row.LastRefusal
@@ -193,6 +196,7 @@ func rowOf(t *testing.T, rows []statedb.Download, id, token string) statedb.Down
 func keyFor(id, token string) [32]byte { return sha256.Sum256([]byte(keyenc.Join(id, token))) }
 
 func TestEndedFetchRecordsFailed(t *testing.T) {
+	t.Parallel()
 	t.Run("recorded", func(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 			p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
@@ -220,7 +224,7 @@ func TestEndedFetchRecordsFailed(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			p.onFetch = func(fctx context.Context) error {
-				if err := r.db.Close(); err != nil {
+				if err := r.db.Close(context.Background()); err != nil {
 					t.Error(err)
 				}
 				cancel()
@@ -236,6 +240,7 @@ func TestEndedFetchRecordsFailed(t *testing.T) {
 }
 
 func TestAllAttemptsRefusedNotesDifferentCut(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
@@ -253,6 +258,7 @@ func TestAllAttemptsRefusedNotesDifferentCut(t *testing.T) {
 }
 
 func TestNothingRankedNotesSkip(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil).answer(nil, cand(1, "en")).
 			serve("ref-en-01", provider.Fail(provider.Transient, errtext.Say("busy")), nil)
@@ -273,6 +279,7 @@ func TestNothingRankedNotesSkip(t *testing.T) {
 }
 
 func TestDeliveryRecordsMachineTranslated(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		machine := func(c *provider.Candidate) { c.MachineTranslated = true }
 		r.provider("p", "en").answer(nil, cand(1, "en", machine)).serve("ref-en-01", nil, srtBytes)
@@ -290,6 +297,7 @@ func TestDeliveryRecordsMachineTranslated(t *testing.T) {
 }
 
 func TestNoRefetchWithinAttemptMemory(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).
 			answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
@@ -306,6 +314,7 @@ func TestNoRefetchWithinAttemptMemory(t *testing.T) {
 }
 
 func TestDeliveredAttemptKeyedByCandidate(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
@@ -334,6 +343,7 @@ func TestDeliveredAttemptKeyedByCandidate(t *testing.T) {
 }
 
 func TestFetchGoneRemembered(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", provider.Fail(provider.NotFound, errtext.Say("gone")), nil)
 		inst := r.seed(show, nil, ep1)[0]
@@ -349,6 +359,7 @@ func TestFetchGoneRemembered(t *testing.T) {
 }
 
 func TestFetchTransientRetried(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", provider.Fail(provider.Transient, errtext.Say("status 503")), nil)
 		inst := r.seed(show, nil, ep1)[0]
@@ -364,6 +375,7 @@ func TestFetchTransientRetried(t *testing.T) {
 }
 
 func TestFetchOverCapRetried(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
 		r.entries[0].Exception = true
@@ -395,6 +407,7 @@ func TestFetchOverCapRetried(t *testing.T) {
 // TestFetchAnswerTurnsNextScan: a refusal of what a redirect chain or the
 // resolver answered is fetch_failed, and the next scan fetches again.
 func TestFetchAnswerTurnsNextScan(t *testing.T) {
+	t.Parallel()
 	const site = "api.example.test"
 	for name, first := range map[string]func(t *testing.T) context.Context{
 		"a redirect loop": func(t *testing.T) context.Context {
@@ -431,6 +444,7 @@ func (redirectLoop) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestFetchFailureLogsNoLink(t *testing.T) {
+	t.Parallel()
 	const token = "dl-TOKEN-9876543210"
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
@@ -449,6 +463,7 @@ func TestFetchFailureLogsNoLink(t *testing.T) {
 }
 
 func TestRefusalSpellingsClosed(t *testing.T) {
+	t.Parallel()
 	for name, s := range map[string]string{
 		"different cut": search.RefusalDifferentCut, "format unsupported": search.RefusalFormatUnsupported,
 		"fetch gone": search.RefusalFetchGone, "fetch failed": search.RefusalFetchFailed,
@@ -545,6 +560,7 @@ func TestRefusalSpellingsClosed(t *testing.T) {
 }
 
 func TestOneDeliveryPerPair(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}, {tag: fr}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en", "fr")
 		var cands []provider.Candidate
@@ -572,6 +588,7 @@ func TestOneDeliveryPerPair(t *testing.T) {
 }
 
 func TestNoConfidenceRetryBeforeSE3(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
@@ -588,6 +605,7 @@ func TestNoConfidenceRetryBeforeSE3(t *testing.T) {
 }
 
 func TestUnverifiedUpgradeNeedsVerifiedBeforeSE3(t *testing.T) {
+	t.Parallel()
 	two := func(r *rig) *scripted {
 		return r.provider("p", "en").answer(nil, cand(1, "en", sameRelease, withRef("a")), cand(1, "en", sameRelease, withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
@@ -641,6 +659,7 @@ func TestUnverifiedUpgradeNeedsVerifiedBeforeSE3(t *testing.T) {
 }
 
 func TestRefusedPayloadUsesTrialNeverDelivered(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		var cands []provider.Candidate
@@ -665,6 +684,7 @@ func TestRefusedPayloadUsesTrialNeverDelivered(t *testing.T) {
 }
 
 func TestOnlyDeliveredPublishedAllRecorded(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
@@ -703,6 +723,7 @@ func readerFails(e *search.Engine, n int) {
 // TestUnreadArchiveTriesNext: an archive its reader gave no answer for fails
 // like a fetch, and the run goes on to the next candidate.
 func TestUnreadArchiveTriesNext(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
 			serve("a", nil, zipOf(t, "a.srt")).serve("b", nil, srtBytes)
@@ -720,6 +741,7 @@ func TestUnreadArchiveTriesNext(t *testing.T) {
 }
 
 func TestRefusedCallWritesNoRow(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a1")), cand(1, "en", withRef("a2")), cand(1, "en", withRef("a3"))).
 			serve("a1", &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: time.Hour}, nil).
@@ -752,6 +774,7 @@ func (r *rig) rootsChanged() {
 }
 
 func TestDeliveryWriterRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		hook func(r *rig, inst statedb.InstanceID) error
 		want error
@@ -805,6 +828,7 @@ func TestDeliveryWriterRefusals(t *testing.T) {
 }
 
 func TestRunFetchesCandidateOnce(t *testing.T) {
+	t.Parallel()
 	inRig(t, "close_varieties: true\ndefault: [{tag: pt-BR}, {tag: pt-PT}]", func(t *testing.T, r *rig) {
 		p := r.provider("p", "pt-BR", "pt-PT").answer(nil, cand(1, "pt-PT", sameRelease, withRef("x"))).serve("x", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
@@ -853,6 +877,7 @@ func gzipOf(t *testing.T, data []byte) []byte {
 }
 
 func TestPayloadUnpackedForItem(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		payload func(t *testing.T) []byte
 		name    string
@@ -904,6 +929,7 @@ func TestPayloadUnpackedForItem(t *testing.T) {
 }
 
 func TestSupersedesOnlyAutomatic(t *testing.T) {
+	t.Parallel()
 	for _, manual := range []bool{false, true} {
 		name := "an automatic substitute is replaced"
 		if manual {
@@ -933,6 +959,7 @@ func TestSupersedesOnlyAutomatic(t *testing.T) {
 }
 
 func TestWriteRefusalRetried(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p, inst := r.deliverable()
 		p.onFetch = func(context.Context) error {
@@ -959,6 +986,7 @@ func TestWriteRefusalRetried(t *testing.T) {
 // delivery and an upload refusal log no release or file name: the provider
 // or the uploader chose it, and it can echo a credential.
 func TestAttemptLogsNoReleaseName(t *testing.T) {
+	t.Parallel()
 	const marker = "MARKERa1b2c3d4"
 	named := func(c *provider.Candidate) { c.Release = stem(1) + "." + marker }
 	for name, arrange := range map[string]func(*rig, *scripted){

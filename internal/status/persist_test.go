@@ -70,7 +70,7 @@ func TestTerminalPersistRetried(t *testing.T) {
 				done := make(chan error)
 				go func() { done <- s.Run(ctx) }()
 				calls := failTerminal(h, 2, landed)
-				j := begin(t, s, 7, nil, nil)
+				j := begin(t, s, 7, nil)
 				finish(s, j.ID, status.Succeeded)
 				if !hasCondition(s, status.CodeJobRecords) {
 					t.Fatal("a failed terminal write raised no job_records alert")
@@ -113,7 +113,7 @@ func TestShutdownMakesLastAttempt(t *testing.T) {
 		done := make(chan error)
 		go func() { done <- s.Run(ctx) }()
 		failTerminal(h, 1, false)
-		j := begin(t, s, 7, nil, nil)
+		j := begin(t, s, 7, nil)
 		finish(s, j.ID, status.Failed)
 		cancel()
 		if err := <-done; err != nil {
@@ -138,7 +138,7 @@ func TestTerminalPersistIsDetached(t *testing.T) {
 			deadline = time.Until(d)
 			return nil
 		})
-		j := begin(t, s, 7, nil, nil)
+		j := begin(t, s, 7, nil)
 		finish(s, j.ID, status.Succeeded)
 		if deadline != 5*time.Second {
 			t.Errorf("terminal write budget %v, want 5s", deadline)
@@ -153,7 +153,7 @@ func TestRunSweepsOldRecords(t *testing.T) {
 		now := time.Now()
 		ins := func(id status.JobID, ended time.Time) {
 			j := status.Job{ID: id, Kind: status.Scan, Owner: 7, State: status.Done, Outcome: status.Succeeded, Ended: ended, Rev: 1}
-			if _, _, err := mem.InsertJob(t.Context(), j, status.DefaultLimits); err != nil {
+			if err := mem.InsertJob(t.Context(), j, status.DefaultLimits); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -237,7 +237,7 @@ func TestNewFailures(t *testing.T) {
 		t.Error("New over a failing read succeeded")
 	}
 	mem := statustest.NewMemPersister()
-	if _, _, err := mem.InsertJob(t.Context(), status.Job{ID: "00000000000000000000000000000003", Kind: status.Scan, Owner: 7, State: status.Running, Rev: 1}, status.DefaultLimits); err != nil {
+	if err := mem.InsertJob(t.Context(), status.Job{ID: "00000000000000000000000000000003", Kind: status.Scan, Owner: 7, State: status.Running, Rev: 1}, status.DefaultLimits); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := status.New(t.Context(), failingOpen{MemPersister: mem, write: true}); err == nil {

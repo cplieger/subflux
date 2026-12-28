@@ -65,6 +65,7 @@ func named(release string) provider.Candidate {
 }
 
 func TestIdentityAcceptsAiredClaimOnDVDItem(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		aired := "Firefly.S01E03.Serenity.720p.HDTV.x264-A"
 		disc := "Firefly.S01E01.Serenity.720p.HDTV.x264-B"
@@ -80,6 +81,7 @@ func TestIdentityAcceptsAiredClaimOnDVDItem(t *testing.T) {
 }
 
 func TestIdentityRejectsTitleElsewhere(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, named("Firefly.S01E01.The.Train.Job.720p.HDTV.x264-A"))
 		inst := r.seedFirefly("Firefly.S01E01.1080p.BluRay.x264-GRP")
@@ -90,6 +92,7 @@ func TestIdentityRejectsTitleElsewhere(t *testing.T) {
 }
 
 func TestIdentityEvidenceStoreErrorFailsRun(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, named("Firefly.S01E01.Serenity"))
 		inst := r.seedFirefly("Firefly.S01E01.1080p.BluRay.x264-GRP")
@@ -102,6 +105,7 @@ func TestIdentityEvidenceStoreErrorFailsRun(t *testing.T) {
 }
 
 func TestSingleNameByNumberNeverSkipsSameRelease(t *testing.T) {
+	t.Parallel()
 	const name = "Firefly.S01E01.1080p.BluRay.x264-GRP"
 	cases := []struct {
 		seed func(r *rig) statedb.InstanceID
@@ -136,6 +140,7 @@ func TestSingleNameByNumberNeverSkipsSameRelease(t *testing.T) {
 }
 
 func TestEvidenceFromItemRoot(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		rootA, rootB := show, show
 		rootB.Native.ID = "b73"
@@ -168,6 +173,7 @@ func TestEvidenceFromItemRoot(t *testing.T) {
 // to TMDB order leaves the TVDB one, is no reading: Gamma, which A's
 // reading would refuse, is matched by its number alone.
 func TestEvidenceOfAnotherSeriesUnread(t *testing.T) {
+	t.Parallel()
 	moved := show
 	moved.Scheme, moved.External = media.TMDB, media.ExternalIDs{TVDB: show.External.TVDB, TMDB: 4242}
 	moved.Order = mediasource.Order{ID: "official", KeyOrder: true}
@@ -201,6 +207,7 @@ func TestEvidenceOfAnotherSeriesUnread(t *testing.T) {
 }
 
 func TestIdentitySingleOrderSkipsTitles(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		e1, e2 := episode(1), episode(2)
 		r.readings[evidenceKey{src: "sonarr", root: show.Native}] = new(airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, nil))
@@ -213,6 +220,7 @@ func TestIdentitySingleOrderSkipsTitles(t *testing.T) {
 }
 
 func TestEvidenceMissingLanguageMatchedWithout(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: fr}]", func(t *testing.T, r *rig) {
 		c := named("Firefly.S01E01.Serenity.720p.HDTV.x264-A")
 		c.Lang = mustTag("fr")
@@ -241,6 +249,7 @@ var _ search.Evidence = rigEvidence{}
 // series id between two reads leaves it, is searched and written for
 // neither until a scan places it again.
 func TestInstanceOfTwoSeriesUnplaced(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p, inst, e, h := r.manual()
 		other := show

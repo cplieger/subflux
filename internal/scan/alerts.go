@@ -4,11 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"slices"
 
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -64,16 +61,4 @@ func (l *loop) latestRetryErr() *mediasource.SourceError {
 		}
 	}
 	return latest.err
-}
-
-// reconcileOverlap reports source_overlap after a FinishPass that
-// returned no error: raised while owners, every other source owning what
-// this one reports, is not empty.
-func (l *loop) reconcileOverlap(owners []media.SourceID) {
-	var facts health.Facts
-	if len(owners) > 0 {
-		facts.SetText(status.FactOwner, health.Text(slices.Min(owners)))
-		facts.SetNumber(status.FactOwnerCount, float64(len(owners)))
-	}
-	l.s.status.Report(status.CodeSourceOverlap, string(l.src), len(owners) > 0, facts)
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/subsync"
@@ -119,11 +120,7 @@ func (fixedRoots) RootOrigins(string) []string { return nil }
 func newRig(t *testing.T, root string, videos []string) *rig {
 	t.Helper()
 	policy := enPolicy(t)
-	store, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := statedbtest.Open(t)
 	ctx := t.Context()
 	if err := store.Activate(ctx, statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: policy}); err != nil {
 		t.Fatal(err)
@@ -136,7 +133,7 @@ func newRig(t *testing.T, root string, videos []string) *rig {
 	quiet := slog.New(slog.DiscardHandler)
 	pol := func() language.Policy { return policy }
 	w := mediawrite.New(mediawrite.Deps{Store: store, Roots: fixedRoots{root}, Alerts: st, Policy: pol, Logger: quiet})
-	r.a = syncsched.New(syncsched.Deps{Writer: w, Prober: embedded.New(store), Status: st, Policy: pol, Logger: quiet})
+	r.a = syncsched.New(syncsched.Deps{Store: store, Writer: w, Prober: embedded.New(store), Status: st, Policy: pol, Logger: quiet})
 	var ran sync.WaitGroup
 	ran.Go(func() { _ = w.Run(ctx) })
 	t.Cleanup(ran.Wait)
@@ -200,10 +197,7 @@ func enPolicy(t testing.TB) language.Policy {
 func observe(t *testing.T, s *statedb.Store, root string, videos []string) []statedb.InstanceID {
 	t.Helper()
 	ctx := t.Context()
-	pass, err := s.BeginPass(ctx, "sonarr", statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pass := s.BeginRead("sonarr", statedb.Scope{})
 	show := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Episode}, Title: "Corpus", External: media.ExternalIDs{TVDB: 1}, Scheme: media.TVDB}
 	items := make([]mediasource.Item, len(videos))
 	for i, v := range videos {
@@ -212,7 +206,7 @@ func observe(t *testing.T, s *statedb.Store, root string, videos []string) []sta
 			Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: i + 1},
 		}
 	}
-	if err := s.ObserveItems(ctx, "sonarr", pass, show, items); err != nil {
+	if _, err := pass.Report(ctx, &show, items); err != nil {
 		t.Fatal(err)
 	}
 	insts := make([]statedb.InstanceID, len(items))
@@ -221,7 +215,7 @@ func observe(t *testing.T, s *statedb.Store, root string, videos []string) []sta
 		if !ok {
 			t.Fatalf("no key for episode %d", i+1)
 		}
-		row, found, err := s.ItemRow(ctx, key)
+		row, found, err := statedbtest.ItemRow(ctx, s, key)
 		if err != nil || !found || row.Inst == 0 {
 			t.Fatalf("ItemRow(%s) = %v, %v, %v", item.Title, row.Inst, found, err)
 		}

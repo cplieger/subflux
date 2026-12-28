@@ -1,6 +1,6 @@
 package timing
 
-import "github.com/cplieger/subflux/internal/errtext"
+import "github.com/cplieger/subflux/internal/enumtext"
 
 // Action is what a timing pass does with a subtitle.
 type Action uint8
@@ -77,70 +77,64 @@ var (
 	formatNames     = []string{"", "srt", "ass", "ssa"}
 )
 
-func marshalName(names []string, typ string, v uint8) ([]byte, error) {
-	if int(v) >= len(names) || names[v] == "" {
-		return nil, errtext.Errorf("the %s %d has no name", errtext.Own(typ), v)
-	}
-	return []byte(names[v]), nil
-}
-
-// unmarshalName leaves *dst unchanged on error.
-func unmarshalName[T ~uint8](dst *T, names []string, typ string, b []byte) error {
-	for i, n := range names {
-		if n != "" && n == string(b) {
-			*dst = T(i)
-			return nil
-		}
-	}
-	return errtext.Errorf("the %s of %d bytes is unknown", errtext.Own(typ), len(b))
-}
-
 // MarshalText answers the action's snake_case name and refuses the zero Action.
 func (a Action) MarshalText() ([]byte, error) {
-	return marshalName(actionNames, "timing action", uint8(a))
+	return enumtext.Marshal(actionNames, "timing action", a)
 }
 
 // UnmarshalText reads a name MarshalText writes and leaves a on error.
 func (a *Action) UnmarshalText(b []byte) error {
-	return unmarshalName(a, actionNames, "timing action", b)
+	return enumtext.Unmarshal(actionNames, "timing action", b, a)
 }
+
+// Values lists the words MarshalText writes.
+func (Action) Values() []string { return enumtext.Values(actionNames) }
 
 // MarshalText answers the reason's snake_case name, "none" included.
 func (s SkipReason) MarshalText() ([]byte, error) {
-	return marshalName(skipReasonNames, "timing skip reason", uint8(s))
+	return enumtext.Marshal(skipReasonNames, "timing skip reason", s)
 }
 
 // UnmarshalText reads a name MarshalText writes and leaves s on error.
 func (s *SkipReason) UnmarshalText(b []byte) error {
-	return unmarshalName(s, skipReasonNames, "timing skip reason", b)
+	return enumtext.Unmarshal(skipReasonNames, "timing skip reason", b, s)
 }
+
+// Values lists the words MarshalText writes.
+func (SkipReason) Values() []string { return enumtext.Values(skipReasonNames) }
 
 // MarshalText answers the method's snake_case name, "none" included.
 func (m Method) MarshalText() ([]byte, error) {
-	return marshalName(methodNames, "timing method", uint8(m))
+	return enumtext.Marshal(methodNames, "timing method", m)
 }
 
 // UnmarshalText reads a name MarshalText writes and leaves m on error.
 func (m *Method) UnmarshalText(b []byte) error {
-	return unmarshalName(m, methodNames, "timing method", b)
+	return enumtext.Unmarshal(methodNames, "timing method", b, m)
 }
+
+// Values lists the words MarshalText writes.
+func (Method) Values() []string { return enumtext.Values(methodNames) }
 
 // MarshalText answers the verdict's snake_case name and refuses the zero Verdict.
 func (v Verdict) MarshalText() ([]byte, error) {
-	return marshalName(verdictNames, "timing verdict", uint8(v))
+	return enumtext.Marshal(verdictNames, "timing verdict", v)
 }
 
 // UnmarshalText reads a name MarshalText writes and leaves v on error.
 func (v *Verdict) UnmarshalText(b []byte) error {
-	return unmarshalName(v, verdictNames, "timing verdict", b)
+	return enumtext.Unmarshal(verdictNames, "timing verdict", b, v)
 }
+
+// Values lists the words MarshalText writes.
+func (Verdict) Values() []string { return enumtext.Values(verdictNames) }
 
 // MarshalText answers srt, ass or ssa and refuses the zero Format.
 func (f Format) MarshalText() ([]byte, error) {
-	return marshalName(formatNames, "subtitle format", uint8(f))
+	return enumtext.Marshal(formatNames, "subtitle format", f)
 }
 
 // UnmarshalText reads a name MarshalText writes and leaves f on error.
 func (f *Format) UnmarshalText(b []byte) error {
-	return unmarshalName(f, formatNames, "subtitle format", b)
+	return enumtext.Unmarshal(formatNames, "subtitle format", b, f)
 }

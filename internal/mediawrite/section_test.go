@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
 	"go.yaml.in/yaml/v4"
 )
@@ -146,7 +147,7 @@ func TestNormalizeFalseThroughDeliverAndRetime(t *testing.T) {
 	if got := readFile(t, l.path(rec.Name)); got != doc {
 		t.Fatalf("delivered %q, want the windows-1252 bytes kept", got)
 	}
-	retimed, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 1000}, nil)
+	retimed, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{})
 	if err != nil {
 		t.Fatal(err)
 	}

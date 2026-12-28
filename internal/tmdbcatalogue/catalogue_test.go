@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/seriesorder"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 	"go.yaml.in/yaml/v4"
 )
@@ -64,11 +64,7 @@ type catalogueRig struct {
 // TMDB reader and the fake server.
 func newCatalogueRig(t *testing.T) *catalogueRig {
 	t.Helper()
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := statedbtest.Open(t)
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
 		t.Fatal(err)
@@ -108,16 +104,14 @@ func (r *catalogueRig) token(t *testing.T, set bool) {
 func (r *catalogueRig) walk(t *testing.T) (mediasource.Root, []mediasource.Item) {
 	t.Helper()
 	ctx := t.Context()
-	pass, err := r.db.BeginPass(ctx, "src", statedb.PassScope{Kinds: []media.Kind{media.Episode}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pass := r.db.BeginRead("src", statedb.Scope{Kinds: []media.Kind{media.Episode}})
 	var root mediasource.Root
 	var items []mediasource.Item
 	n := 0
-	err = r.set.Items(ctx, "src", []media.Kind{media.Episode}, func(rt mediasource.Root, it []mediasource.Item) error {
+	err := r.set.Items(ctx, "src", []media.Kind{media.Episode}, func(rt mediasource.Root, it []mediasource.Item) error {
 		root, items, n = rt, it, n+1
-		return r.db.ObserveItems(ctx, "src", pass, rt, it)
+		_, err := pass.Report(ctx, &rt, it)
+		return err
 	}, mediasource.Unread{
 		Root: func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
 			return fmt.Errorf("root %s unread: %w", ref.ID, se)
@@ -127,7 +121,7 @@ func (r *catalogueRig) walk(t *testing.T) (mediasource.Root, []mediasource.Item)
 	if err != nil || n != 1 {
 		t.Fatalf("Items = %v after %d roots; want the series yielded", err, n)
 	}
-	if _, err := r.db.FinishPass(ctx, "src", pass, true, statedb.PassEnd{Cursor: statedb.KeepCursor()}); err != nil {
+	if err := pass.End(ctx, statedb.End{Whole: true}); err != nil {
 		t.Fatal(err)
 	}
 	return root, items
@@ -173,11 +167,11 @@ func (r *catalogueRig) wantKeyed(t *testing.T, root *mediasource.Root, items []m
 		if got, ok := media.Choose(media.Episode, it.External, it.Numbering); !ok || got != k || it.Unidentified != mediasource.ReasonNone {
 			t.Errorf("episode %s keyed %v (%v, reason %d); want %v", it.Native, got, ok, it.Unidentified, k)
 		}
-		row, found, err := r.db.ItemRow(t.Context(), k)
+		row, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
 		if err != nil || !found || row.Item.Native != it.Native {
 			t.Errorf("store holds %v: %q, found %v, err %v; want episode %s", k, row.Item.Native, found, err, it.Native)
 		}
-		if _, sr, _, _ := r.db.Item(t.Context(), k); sr.Outcome.Preserved {
+		if sr, _, _ := r.db.Root(t.Context(), k.Root()); sr.Root.Outcome.Preserved {
 			t.Errorf("%v's root stored preserved; want it read", k)
 		}
 		inst[k] = row.Inst
@@ -198,11 +192,12 @@ func (r *catalogueRig) wantOrderUnknown(t *testing.T, root *mediasource.Root, it
 		if it.Numbering != (media.Numbering{}) || it.Unidentified != mediasource.ReasonOrderUnknown {
 			t.Errorf("episode %s numbered %+v, reason %d; want none, order_unknown", it.Native, it.Numbering, it.Unidentified)
 		}
-		if _, found, err := r.db.ItemRow(t.Context(), r.keyOf(t, nativeOf(it))); err != nil || found {
+		if _, found, err := statedbtest.ItemRow(t.Context(), r.db, r.keyOf(t, nativeOf(it))); err != nil || found {
 			t.Errorf("episode %s's key listed (%v, %v); want it held", it.Native, found, err)
 		}
 	}
-	rows, _, err := r.db.Unidentified(t.Context(), "", 500)
+	rowsPage, err := r.db.Unidentified(t.Context(), statedb.From{}, 500)
+	rows := rowsPage.Rows
 	if err != nil || len(rows) != len(items) {
 		t.Fatalf("Unidentified = %d rows, %v; want the %d episodes", len(rows), err, len(items))
 	}
@@ -237,7 +232,7 @@ func (r *catalogueRig) lock(t *testing.T, keyed map[media.Key]statedb.InstanceID
 func (r *catalogueRig) wantLocked(t *testing.T, keyed map[media.Key]statedb.InstanceID) {
 	t.Helper()
 	for k, inst := range keyed {
-		row, found, err := r.db.ItemRow(t.Context(), k)
+		row, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
 		if err != nil || !found || row.Inst != inst {
 			t.Errorf("store holds %v: instance %v, found %v, err %v; want instance %v", k, row.Inst, found, err, inst)
 		}

@@ -37,10 +37,11 @@ type Found struct {
 // names the grammar reads, Unparsed the owned names it does not (or a name
 // two videos sharing a stem both claim). Unwritable is set while the video
 // directory is remembered as refusing stage creation under a root whose
-// write probe passed.
+// write probe passed. Writing are the names present whose write has not ended.
 type Inventory struct {
 	Files      []Found
 	Unparsed   []string
+	Writing    []string
 	Unwritable bool
 }
 
@@ -58,7 +59,8 @@ type ListOptions struct{ UnmanagedExpect bool }
 // rename a preserved root or held key refuses. A managed file confirms by
 // size and mtime, else by hash; one unread lists with its record's expectation.
 // A directory unreadable or no longer holding the video changes nothing.
-func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (Inventory, error) {
+func (w *Writer) List(ctx context.Context, inst statedb.InstanceID, opts ListOptions) (_ Inventory, err error) {
+	defer func() { err = told(err) }()
 	for try := 1; ; try++ {
 		inv, err := w.list(ctx, inst, opts)
 		switch {
@@ -129,7 +131,7 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 	l := &listing{b: b, inst: inst, dirRel: filepath.Dir(b.rel), stem: subtitlefile.Stem(filepath.Base(b.rel))}
 	dir, err := w.fs.OpenDir(b.h.root, l.dirRel)
 	if err != nil {
-		return nil, errtext.Errorf("could not open the video directory of instance %d: %w", inst, err)
+		return nil, errtext.Errorf("could not open the video directory of instance %d: %w", inst, gone(err))
 	}
 	l.dir = dir
 	if l.entries, err = w.fs.ReadDir(dir); err != nil {
@@ -146,7 +148,7 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 	}
 	if !held {
 		_ = dir.Close()
-		return nil, errtext.Errorf("the video of instance %d is gone from its directory: %w", inst, fs.ErrNotExist)
+		return nil, errtext.Errorf("the video of instance %d is gone from its directory: %w", inst, gone(fs.ErrNotExist))
 	}
 	recs, err := w.store.Files(ctx, inst)
 	if err == nil {
@@ -272,7 +274,11 @@ func (l *listing) inventory(w *Writer, opts ListOptions) (Inventory, []*statedb.
 	var drop []*statedb.FileRecord
 	seen := map[string]bool{}
 	for _, e := range l.entries {
-		if !e.Type().IsRegular() || !subtitleext.OnDisk(e.Name()) || l.pending[e.Name()] {
+		if !e.Type().IsRegular() || !subtitleext.OnDisk(e.Name()) {
+			continue
+		}
+		if l.pending[e.Name()] {
+			inv.Writing = append(inv.Writing, e.Name())
 			continue
 		}
 		r := l.read(w, opts, e)

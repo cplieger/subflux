@@ -43,7 +43,7 @@ func closeOf(t *testing.T, tag string) []string {
 		if n.Tag.String() == tag {
 			out := make([]string, len(n.Close))
 			for i, c := range n.Close {
-				out[i] = fmt.Sprintf("%s %s", c.Tag, classNames[c.Class-1])
+				out[i] = fmt.Sprintf("%s %s", c.Tag, classNames[c.Class])
 			}
 			return out
 		}
@@ -99,7 +99,7 @@ func TestNamesGolden(t *testing.T) {
 	for _, n := range ns {
 		fmt.Fprintf(&b, "%s\t%s\n", n.Tag, n.English)
 		for _, c := range n.Close {
-			fmt.Fprintf(&b, "\t%s\t%s\t%s\n", c.Tag, classNames[c.Class-1], closenessNames[c.Closeness-1])
+			fmt.Fprintf(&b, "\t%s\t%s\t%s\n", c.Tag, classNames[c.Class], closenessNames[c.Closeness])
 		}
 	}
 	if len(ns) != 195 {

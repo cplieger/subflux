@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"go.yaml.in/yaml/v4"
@@ -33,11 +34,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	ffmpegtest.OnPath(t, "ffprobe")
 	dir := t.TempDir()
-	s, err := statedb.Open(filepath.Join(dir, "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
+	s := statedbtest.OpenAt(t, filepath.Join(dir, "subflux.bolt"))
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
 		t.Fatal(err)
@@ -54,10 +51,7 @@ func newRig(t *testing.T) *rig {
 	if err := os.WriteFile(path, []byte("video"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	pass, err := s.BeginPass(ctx, "sonarr", statedb.PassScope{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	pass := s.BeginRead("sonarr", statedb.Scope{})
 	root := mediasource.Root{
 		Native: mediasource.NativeRef{ID: "73", Kind: media.Episode}, Title: "Show",
 		External: media.ExternalIDs{TVDB: 121361},
@@ -67,14 +61,14 @@ func newRig(t *testing.T) *rig {
 		Native: "e1", Title: "Episode", VideoPath: path, ReleaseName: filepath.Base(path),
 		Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1},
 	}
-	if err := s.ObserveItems(ctx, "sonarr", pass, root, []mediasource.Item{item}); err != nil {
+	if _, err := pass.Report(ctx, &root, []mediasource.Item{item}); err != nil {
 		t.Fatal(err)
 	}
 	key, ok := media.Choose(media.Episode, root.External, item.Numbering)
 	if !ok {
 		t.Fatal("no key")
 	}
-	row, found, err := s.ItemRow(ctx, key)
+	row, found, err := statedbtest.ItemRow(ctx, s, key)
 	if err != nil || !found || row.Inst == 0 {
 		t.Fatalf("ItemRow = %v, %v, %v", row.Inst, found, err)
 	}
@@ -240,6 +234,30 @@ func TestProbeNormalizesCodecs(t *testing.T) {
 	}
 	if got := p.Tracks[len(cases)].Codec; got != "arib_caption" {
 		t.Errorf("an unknown ffprobe codec stored as %q, want ffprobe's name", got)
+	}
+}
+
+func TestProbeStoresSpeechless(t *testing.T) {
+	const picture, silent, spoken = `{"index":0,"codec_type":"video"}`, `{"index":1,"codec_type":"audio","tags":{"language":"zxx"}}`, `{"index":2,"codec_type":"audio","tags":{"language":"eng"}}`
+	for _, tt := range []struct {
+		name    string
+		streams []string
+		want    bool
+	}{
+		{"one track without speech", []string{picture, silent}, true},
+		{"one with and one without", []string{picture, silent, spoken}, false},
+		{"a track that does not say", []string{picture, `{"index":1,"codec_type":"audio"}`}, false},
+		{"no sound at all", []string{picture}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			if _, err := r.probe(t, answer(tt.streams...)); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := r.stored(t); got.Speechless != tt.want {
+				t.Errorf("stored Speechless = %v, want %v", got.Speechless, tt.want)
+			}
+		})
 	}
 }
 

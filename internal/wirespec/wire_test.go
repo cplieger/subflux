@@ -15,8 +15,6 @@ import (
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
-func jsonName(f reflect.StructField) string { return tagName(f.Name, string(f.Tag)) }
-
 func tagName(name, tag string) string {
 	if n, _, _ := strings.Cut(reflect.StructTag(tag).Get("json"), ","); n != "" {
 		return n
@@ -212,12 +210,6 @@ func TestEnumText(t *testing.T) {
 			[]string{"sources", "media_servers", "providers", "metadata"},
 			wirespec.TestSection(0),
 			func(b []byte) (textEnum, error) { var v wirespec.TestSection; err := v.UnmarshalText(b); return v, err },
-		},
-		"TimingKind": {
-			[]textEnum{wirespec.TimingIdentity, wirespec.TimingShift, wirespec.TimingLinear, wirespec.TimingPiecewise},
-			[]string{"identity", "shift", "linear", "piecewise"},
-			wirespec.TimingKind(0),
-			func(b []byte) (textEnum, error) { var v wirespec.TimingKind; err := v.UnmarshalText(b); return v, err },
 		},
 	}
 	for name, c := range cases {

@@ -96,7 +96,7 @@ func TestFailedRunJoinsTheSources(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	paths := app.Paths{
-		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "subflux.bolt"), Socket: filepath.Join(sock, "admin.sock"),
+		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Accounts: filepath.Join(dir, "accounts.bolt"), Socket: filepath.Join(sock, "admin.sock"),
 		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
 	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.URL() + "', api_key: " + arrtest.Key + "}\n"

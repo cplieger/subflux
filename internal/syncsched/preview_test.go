@@ -163,7 +163,7 @@ func TestPreviewAndApplyRenderBaseline(t *testing.T) {
 		return vtt
 	}
 	before := track()
-	if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome); err != nil {
+	if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome, statedb.VideoStamp{}); err != nil {
 		t.Fatal(err)
 	}
 	if stale := track(); !bytes.Equal(stale, before) {
@@ -176,7 +176,7 @@ func TestPreviewAndApplyRenderBaseline(t *testing.T) {
 	if first := onDisk.Events()[0]; first.StartMs != video[0].StartMs {
 		t.Errorf("the applied file's first cue starts at %d ms, want the video's %d", first.StartMs, video[0].StartMs)
 	}
-	if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome); !errors.Is(err, mediawrite.ErrExpectation) {
+	if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome, statedb.VideoStamp{}); !errors.Is(err, mediawrite.ErrExpectation) {
 		t.Errorf("applying the proposal twice: %v, want ErrExpectation", err)
 	}
 }

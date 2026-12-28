@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -22,6 +21,7 @@ import (
 	"github.com/cplieger/subflux/internal/seriesorder"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
@@ -107,11 +107,7 @@ func newTokenRig(t *testing.T) *tokenRig {
 	lib.Put(tmdbSeries(airedRoot, 2000, mediasource.Order{ID: "aired", Label: "Aired", KeyOrder: true}, 1))
 	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}})
 	r := &tokenRig{kinds: []mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}}
-	db, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := statedbtest.Open(t)
 	p, errs := language.ParsePolicy(parseNode(t, "default: [{tag: en}]"))
 	if len(errs) > 0 {
 		t.Fatal(errs)
@@ -119,6 +115,7 @@ func newTokenRig(t *testing.T) *tokenRig {
 	if err := db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{"tv"}, Languages: p}); err != nil {
 		t.Fatal(err)
 	}
+	var err error
 	if r.jobs, err = status.New(t.Context(), statustest.NewMemPersister()); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +147,7 @@ func (r *tokenRig) start(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: r.db, Logger: log}), mediawrite.Deps{Store: r.db, Alerts: r.jobs, Policy: r.db.Policy, Logger: log})
 	var err error
-	if r.m, err = newMediaSources(t.Context(), &r.a, r.kinds, mediasource.Deps{Logger: log}, r.catalogues, r.db, scan.Deps{Store: r.db, Status: r.jobs, Logger: log}, live); err != nil {
+	if r.m, err = newMediaSources(t.Context(), &r.a, r.kinds, mediasource.Deps{Logger: log}, r.catalogues, r.db, testFingerprints, scan.Deps{Store: scan.Library{Store: r.db}, Status: r.jobs, Logger: log}, live); err != nil {
 		t.Fatal(err)
 	}
 	r.reg = measure.NewRegistry("subflux")
@@ -220,18 +217,19 @@ func episodeKey(t *testing.T, id uint64, e int) media.Key {
 func (r *tokenRig) want(t *testing.T, step string, keyed bool, preserved []statedb.PreservedRoot) {
 	t.Helper()
 	for e := 1; e <= 2; e++ {
-		if _, found, err := r.db.ItemRow(t.Context(), episodeKey(t, 1399, e)); err != nil || found != keyed {
+		if _, found, err := statedbtest.ItemRow(t.Context(), r.db, episodeKey(t, 1399, e)); err != nil || found != keyed {
 			t.Errorf("%s: DVD episode %d keyed %v, %v; want %v", step, e, found, err, keyed)
 		}
 	}
-	if _, found, err := r.db.ItemRow(t.Context(), episodeKey(t, 2000, 1)); err != nil || !found {
+	if _, found, err := statedbtest.ItemRow(t.Context(), r.db, episodeKey(t, 2000, 1)); err != nil || !found {
 		t.Errorf("%s: the series in TMDB's own order keyed %v, %v; want keyed without a catalogue", step, found, err)
 	}
 	conds, err := r.db.SourceConditions(t.Context(), "tv")
 	if err != nil || !slices.Equal(conds.Preserved, preserved) {
 		t.Errorf("%s: preserved roots %+v, %v; want %+v", step, conds.Preserved, err, preserved)
 	}
-	rows, _, err := r.db.Unidentified(t.Context(), "", 10)
+	rowsPage, err := r.db.Unidentified(t.Context(), statedb.From{}, 10)
+	rows := rowsPage.Rows
 	if err != nil {
 		t.Fatal(err)
 	}

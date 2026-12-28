@@ -15,7 +15,8 @@ import (
 // Delete removes ref's file after confirming expect under the leases, with
 // its record, or for an unmanaged file its place among the local files. A
 // .sub is ErrFormatUnsupported: removing it alone would orphan its .idx.
-func (w *Writer) Delete(ctx context.Context, ref FileRef, expect Expectation) error {
+func (w *Writer) Delete(ctx context.Context, ref FileRef, expect Expectation) (err error) {
+	defer func() { err = told(err) }()
 	t, err := w.acquire(ctx, ref)
 	if err != nil {
 		return w.refused(ref.inst, err)
@@ -55,6 +56,9 @@ func (w *Writer) remove(ctx context.Context, t *target, s *staged) error {
 		return w.abandon(ctx, s, "", errtext.Errorf("%w: the subtitle changed before its removal", ErrExpectation))
 	}
 	if err := w.fs.Remove(t.l.dir, t.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if denied(err) { // the file is there, and its caller hears no; nothing removes it later
+			return w.abandon(ctx, s, "", w.writeErr(ctx, t.b, err))
+		}
 		return w.leave(s, w.writeErr(ctx, t.b, err))
 	}
 	w.fs.Step("removed")

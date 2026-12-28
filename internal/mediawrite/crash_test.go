@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -116,7 +117,7 @@ func (l *lib) launch(inject func(*mediawrite.Faults)) {
 func (l *lib) restart(between func(), inject func(*mediawrite.Faults)) {
 	l.t.Helper()
 	l.stop()
-	if err := l.store.Close(); err != nil {
+	if err := l.store.Close(context.Background()); err != nil {
 		l.t.Fatal(err)
 	}
 	if between != nil {
@@ -203,10 +204,11 @@ func (l *lib) attempts(k media.Key, candidate [32]byte) []statedb.Download {
 // locked reports whether k's en Standard pair is locked.
 func (l *lib) locked(k media.Key) bool {
 	l.t.Helper()
-	rows, err := l.store.Coverage(l.t.Context(), k)
+	item, _, err := statedbtest.ItemRow(l.t.Context(), l.store, k)
 	if err != nil {
 		l.t.Fatal(err)
 	}
+	rows := item.Coverage
 	for _, r := range rows {
 		if r.Target == enTag {
 			return r.Locked
@@ -564,7 +566,7 @@ func scenarios() []scenario {
 			setup: func(l *lib) { landRecord(l.t, l.store, l.insts[0], l.keys[0], l.path(ep1), srtOf("old")) },
 			act: func(l *lib) error {
 				rec, _ := l.record(l.insts[0], ep1)
-				_, err := l.w.Retime(l.t.Context(), l.ref(l.insts[0], ep1), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, timing.Shift{Ms: 1000}, nil)
+				_, err := l.w.Retime(l.t.Context(), l.ref(l.insts[0], ep1), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{})
 				return err
 			},
 			check: func(l *lib, landed bool) {

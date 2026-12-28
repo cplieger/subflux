@@ -1,7 +1,11 @@
 package mediawrite
 
 import (
+	"context"
+	"encoding/hex"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -54,4 +58,25 @@ func ValidName(name string) error {
 type Expectation struct {
 	Generation uint64
 	SHA256     [32]byte
+}
+
+// Version is e as a caller keeps it: the first 8 bytes of the SHA-256 in
+// lowercase hex, a dot and the generation. A content change or a rewrite
+// changes it, a restart does not.
+func (e Expectation) Version() string {
+	return hex.EncodeToString(e.SHA256[:8]) + "." + strconv.FormatUint(e.Generation, 10)
+}
+
+// Expected is the state of ref while version still names it, else
+// ErrExpectation.
+func (w *Writer) Expected(ctx context.Context, ref FileRef, version string) (Expectation, error) {
+	inv, err := w.List(ctx, ref.inst, ListOptions{UnmanagedExpect: true})
+	if err != nil {
+		return Expectation{}, err
+	}
+	i := slices.IndexFunc(inv.Files, func(f Found) bool { return f.Name == ref.name })
+	if i < 0 || inv.Files[i].Expect == (Expectation{}) || inv.Files[i].Expect.Version() != version {
+		return Expectation{}, ErrExpectation
+	}
+	return inv.Files[i].Expect, nil
 }

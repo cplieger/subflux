@@ -28,6 +28,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -55,10 +56,10 @@ type rig struct {
 	logger     *slog.Logger
 	logs       *capture.Recorder
 	stopWriter func()
-	starts     *search.Starts
 	// seeded are each series root's items as seed saw them, its default
 	// reading; readings replaces one, and evidenceErr fails every read.
 	seeded map[mediasource.NativeRef][]mediasource.Item
+	listed map[titleOf][]mediasource.Item
 	// series are each series root as seed saw it.
 	series      map[mediasource.NativeRef]mediasource.Root
 	readings    map[evidenceKey]*mediasource.SeriesEvidence
@@ -86,8 +87,8 @@ func newRig(t *testing.T, policyYAML string) *rig {
 	t.Helper()
 	r := &rig{t: t, dir: t.TempDir(), providers: map[provider.ProviderID]*scripted{}}
 	r.roots = []string{r.dir}
-	r.starts = search.NewStarts()
 	r.seeded = map[mediasource.NativeRef][]mediasource.Item{}
+	r.listed = map[titleOf][]mediasource.Item{}
 	r.series = map[mediasource.NativeRef]mediasource.Root{}
 	r.readings = map[evidenceKey]*mediasource.SeriesEvidence{}
 	r.dbPath = filepath.Join(t.TempDir(), "state.bolt")
@@ -115,10 +116,7 @@ func newRig(t *testing.T, policyYAML string) *rig {
 // over it.
 func (r *rig) open() {
 	r.t.Helper()
-	db, err := statedb.Open(r.dbPath)
-	if err != nil {
-		r.t.Fatal(err)
-	}
+	db := statedbtest.OpenAt(r.t, r.dbPath)
 	r.db = db
 	if err := db.Activate(r.t.Context(), statedb.Activation{Sources: []media.SourceID{"radarr", "sonarr", "sonarr-b"}, Languages: r.policy}); err != nil {
 		r.t.Fatal(err)
@@ -144,7 +142,7 @@ func (r *rig) close() {
 		r.stopWriter = nil
 	}
 	if r.db != nil {
-		_ = r.db.Close()
+		_ = r.db.Close(context.Background())
 		r.db = nil
 	}
 }
@@ -336,6 +334,12 @@ func (r *rig) seed(root mediasource.Root, tracks []statedb.EmbeddedTrack, items 
 	return r.seedFrom(src, root, tracks, items...)
 }
 
+// titleOf is a title one source lists.
+type titleOf struct {
+	src media.SourceID
+	ref mediasource.NativeRef
+}
+
 // seedFrom is seed with src the root's source.
 func (r *rig) seedFrom(src media.SourceID, root mediasource.Root, tracks []statedb.EmbeddedTrack, items ...mediasource.Item) []statedb.InstanceID {
 	r.t.Helper()
@@ -350,16 +354,22 @@ func (r *rig) seedFrom(src media.SourceID, root mediasource.Root, tracks []state
 		r.series[root.Native] = root
 		r.evidenceMu.Unlock()
 	}
-	pass, err := r.db.BeginPass(ctx, src, statedb.PassScope{})
-	if err != nil {
+	// A report is a whole title, so what an earlier seed listed is in it too.
+	listed := titleOf{src, root.Native}
+	r.listed[listed] = append(r.listed[listed], items...)
+	pass := r.db.BeginRead(src, statedb.Scope{})
+	if _, err := pass.Report(ctx, &root, r.listed[listed]); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := r.db.ObserveItems(ctx, src, pass, root, items); err != nil {
+	// The new files wait to be searched; a test says itself what is due.
+	if ws, err := r.db.NextWork(ctx, 1000); err != nil {
+		r.t.Fatal(err)
+	} else if err := r.db.AckWork(ctx, ws); err != nil {
 		r.t.Fatal(err)
 	}
 	var ids []statedb.InstanceID
 	for _, it := range items {
-		row, found, err := r.db.ItemRow(ctx, keyOf(r.t, root, it))
+		row, found, err := statedbtest.ItemRow(ctx, r.db, keyOf(r.t, root, it))
 		if err != nil || !found || row.Inst == 0 {
 			r.t.Fatalf("ItemRow = %v, %v, %v", row.Inst, found, err)
 		}
@@ -425,7 +435,7 @@ func (r *rig) provider(id provider.ProviderID, tags ...string) *scripted {
 func (r *rig) engine() *search.Engine {
 	r.t.Helper()
 	deps := search.Deps{
-		Starts: r.starts, Store: r.db, Funnel: r.funnel, Writer: r.writer,
+		Store: r.db, Funnel: r.funnel, Writer: r.writer,
 		Prober: embedded.New(r.db), Aligner: rigAligner{r}, Evidence: rigEvidence{r}, Status: r.st, Logger: r.logger,
 	}
 	e, err := search.New(deps, r.entries, r.cfgs, r.policy, r.cfg, r.timing)

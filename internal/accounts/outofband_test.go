@@ -21,7 +21,7 @@ import (
 	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/access/account"
-	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -285,9 +285,9 @@ func TestCommandsActAsAdminSocket(t *testing.T) {
 		db := openStore(t)
 		e := newEnv()
 		e.auth = parsed(t, map[string]any{keyPasswordLogin: "false", keyPasskeyOrigins: []string{siteOrigin}})
-		if err := db.ActivateAuth(t.Context(), MethodRecord(e.auth), func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+		if err := db.Activate(t.Context(), MethodRecord(e.auth), func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 			return nil
-		}); err != nil {
+		}, func(context.Context) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
 		d := e.deps()
@@ -935,10 +935,10 @@ func TestWithPasswordLogin(t *testing.T) {
 // find users and no admin, and a first admin is the owner at once and after
 // the store reopens.
 func TestCreateUserOnEmptyStoreMakesTheOwner(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "subflux.bolt")
-	start := func() (*Service, *statedb.Store) {
+	path := filepath.Join(t.TempDir(), "accounts.bolt")
+	start := func() (*Service, *accountdb.Store) {
 		t.Helper()
-		st, err := statedb.Open(path)
+		st, err := accountdb.Open(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -951,7 +951,7 @@ func TestCreateUserOnEmptyStoreMakesTheOwner(t *testing.T) {
 		}
 		return s, st
 	}
-	owner := func(st *statedb.Store) bool {
+	owner := func(st *accountdb.Store) bool {
 		t.Helper()
 		u, ok, err := st.Accounts().UserByUsername(t.Context(), "alice")
 		if err != nil || !ok {
@@ -997,7 +997,7 @@ var errOwnerCommit = errors.New("disk full")
 // ownerFault is a store whose Update hands access the real transaction and
 // fails, before commit, any Update that left an owner stored, so the owner
 // flag access set is rolled back.
-type ownerFault struct{ *statedb.AccountStore }
+type ownerFault struct{ *accountdb.AccountStore }
 
 func (s ownerFault) Update(ctx context.Context, fn func(account.Tx) error) error {
 	return s.AccountStore.Update(ctx, func(tx account.Tx) error {
@@ -1024,9 +1024,9 @@ func (s ownerFault) Update(ctx context.Context, fn func(account.Tx) error) error
 // new temporary password keeps it the one the start marks; beside an owner
 // a creation is access's one call.
 func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
-	open := func(t *testing.T) *statedb.Store {
+	open := func(t *testing.T) *accountdb.Store {
 		t.Helper()
-		st, err := statedb.Open(filepath.Join(t.TempDir(), "subflux.bolt"))
+		st, err := accountdb.Open(filepath.Join(t.TempDir(), "accounts.bolt"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1079,9 +1079,9 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		off := parsed(t, map[string]any{keyPasswordLogin: "false", keyPasskeyOrigins: []string{"https://nas.example"}})
 		activate := func(c Config) {
 			t.Helper()
-			if err := st.ActivateAuth(t.Context(), MethodRecord(c), func(context.Context, account.Tx, statedb.AuthMethodState, bool, statedb.AuthMethodState) error {
+			if err := st.Activate(t.Context(), MethodRecord(c), func(context.Context, account.Tx, accountdb.AuthMethodState, bool, accountdb.AuthMethodState) error {
 				return nil
-			}); err != nil {
+			}, func(context.Context) error { return nil }); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -1134,8 +1134,8 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		}
 	})
 	t.Run("an admin a failed owner write left refuses others until the next start", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "subflux.bolt")
-		st, err := statedb.Open(path)
+		path := filepath.Join(t.TempDir(), "accounts.bolt")
+		st, err := accountdb.Open(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1158,7 +1158,7 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 		if err := st.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if st, err = statedb.Open(path); err != nil {
+		if st, err = accountdb.Open(path); err != nil {
 			t.Fatal(err)
 		}
 		s = start(t, newEnv(), st.Accounts())
@@ -1203,7 +1203,7 @@ func TestCreateUserFirstOwnerOnRealStore(t *testing.T) {
 }
 
 // mustUserIn reads name from db's accounts.
-func mustUserIn(t *testing.T, db *statedb.Store, name string) *access.User {
+func mustUserIn(t *testing.T, db *accountdb.Store, name string) *access.User {
 	t.Helper()
 	u, ok, err := db.Accounts().UserByUsername(t.Context(), name)
 	if err != nil || !ok {
@@ -1215,7 +1215,7 @@ func mustUserIn(t *testing.T, db *statedb.Store, name string) *access.User {
 // holdAfter is a store that, once the Update storing the user name has
 // committed, signals entered and waits for release before returning.
 type holdAfter struct {
-	*statedb.AccountStore
+	*accountdb.AccountStore
 	entered, release chan struct{}
 	name             string
 	held             atomic.Bool
@@ -1235,7 +1235,7 @@ func (s *holdAfter) Update(ctx context.Context, fn func(account.Tx) error) error
 // listAfter is a store whose ListUsers outside a transaction fails once the
 // user name is stored.
 type listAfter struct {
-	*statedb.AccountStore
+	*accountdb.AccountStore
 	name string
 }
 
@@ -1251,7 +1251,7 @@ func (s *listAfter) ListUsers(ctx context.Context) ([]access.User, error) {
 // start and its Update, and whose ListUsers outside a transaction fails
 // once an owner is stored.
 type ownerArrives struct {
-	*statedb.AccountStore
+	*accountdb.AccountStore
 	arrive func()
 	once   sync.Once
 }

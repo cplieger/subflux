@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
@@ -114,10 +115,26 @@ const (
 	// ReasonConflict means another root of the source claims the same
 	// identifying id; the store alone sets it, before every other reason.
 	ReasonConflict
-	// ReasonDuplicate means the source lists another file for the item and
-	// the store keeps one per key; the store alone sets it.
+	// ReasonDuplicate means the source gives another episode of the series the
+	// same number; the store alone sets it.
 	ReasonDuplicate
 )
+
+var reasonNames = []string{
+	ReasonNone: "none", ReasonNoID: "no_id", ReasonSchemeUnknown: "scheme_unknown", ReasonNoNumber: "no_number", ReasonOrderUnknown: "order_unknown",
+	ReasonNotInCatalogue: "not_in_catalogue", ReasonConflict: "conflict", ReasonDuplicate: "duplicate",
+}
+
+// MarshalText is the reason's snake_case word.
+func (r Reason) MarshalText() ([]byte, error) { return enumtext.Marshal(reasonNames, "reason", r) }
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (r *Reason) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(reasonNames, "reason", b, r)
+}
+
+// Values lists the words MarshalText writes.
+func (Reason) Values() []string { return enumtext.Values(reasonNames) }
 
 // Item is one episode or movie of a Root, whose kind it shares.
 type Item struct {

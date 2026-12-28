@@ -19,8 +19,8 @@ import (
 const (
 	// maxCandidates bounds one manual search's answer.
 	maxCandidates = 50
-	// handleTTL is how long a handle downloads.
-	handleTTL = 15 * time.Minute
+	// HandleTTL is how long a handle downloads.
+	HandleTTL = 15 * time.Minute
 	// maxHandles bounds the live handles of every owner together.
 	maxHandles = 5_000
 	// maxHandlesPerOwner bounds one owner's; a new search past it evicts
@@ -105,7 +105,7 @@ func (s *handleStore) insert(owner int64, hs []*held, now time.Time) ([]Handle, 
 	search := &heldSearch{handles: make([]Handle, 0, len(hs))}
 	for _, h := range hs {
 		id := s.freshLocked()
-		h.owner, h.search, h.expires = owner, search, now.Add(handleTTL)
+		h.owner, h.search, h.expires = owner, search, now.Add(HandleTTL)
 		s.byHandle[id] = h
 		search.handles = append(search.handles, id)
 	}

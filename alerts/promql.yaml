@@ -113,27 +113,28 @@ groups:
         annotations:
           summary: "subflux cannot write its database"
           description: >
-            The last write to /config/subflux.bolt failed and none has
+            The last write to a database in /config failed and none has
             succeeded since. The /config volume may be full, read-only or
             failing. The log names the error.
-      # Backups are on and none has succeeded for two backup intervals, an
-      # instance that never made one included, since its last-success series
-      # is 0. The uptime guard gives a fresh start an hour for its first copy.
+      # Backups are on and none has succeeded for 50 hours, which is two
+      # nights, an instance that never made one included, since its
+      # last-success series is 0. The uptime guard gives a fresh start an hour
+      # for its first backup.
       - alert: SubfluxBackupStale
         expr: >
           subflux_backup_enabled == 1
           and on(job, instance) (time() - subflux_backup_last_success_timestamp_seconds)
-          > on(job, instance) (2 * subflux_backup_interval_seconds)
+          > 50 * 3600
           and on(job, instance) (time() - process_start_time_seconds) > 3600
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "subflux has not made a backup in two backup intervals"
+          summary: "subflux has not made a backup for two nights"
           description: >
-            Scheduled backups are on, but none has succeeded for twice the
-            backup frequency. The subflux log names the error of each failed
-            run; check that the backup folder is writable and has space.
+            Nightly backups are on, but none has succeeded for 50 hours. The
+            subflux log names the error of each failed one; check that the
+            backup folder is there, is writable and has space.
       # backup is left to SubfluxBackupStale above, and restart_pending and
       # auth_disabled, a restart request and a setting you chose, page nobody.
       - alert: SubfluxConfigNotLive
@@ -224,17 +225,6 @@ groups:
             subflux reaches this media source but has reported a problem with
             it for 15m, such as a folder it could not scan, a setting the
             source no longer serves or two items claiming one id.
-      - alert: SubfluxSourceOverlapping
-        expr: subflux_condition{code="source_overlap"} == 1
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: "the media source {{ $labels.id }} overlaps another source"
-          description: >
-            This source reports videos or episodes another source already
-            owns, so subflux attaches nothing for them. Point each source at
-            its own folders.
       - alert: SubfluxMediaServerUnusable
         expr: subflux_condition{code="media_server"} == 1
         for: 15m

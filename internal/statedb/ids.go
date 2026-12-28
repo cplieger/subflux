@@ -1,13 +1,9 @@
-// Package statedb is subflux's one store: the core namespace of a bolttable
-// file holding source facts, ownership, coverage, locks, the write protocol's
-// rows, history, work, jobs and credentials.
 package statedb
 
 import (
 	"strconv"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/language"
 )
 
 // InstanceID names one video file's instance. Zero is invalid.
@@ -55,65 +51,3 @@ func (id *InstanceID) UnmarshalText(b []byte) error {
 	*id = v
 	return nil
 }
-
-// OrdinalKey names one sequence of numbered files of an instance: the files
-// of one tag and flags.
-type OrdinalKey struct {
-	Tag   language.Tag
-	Inst  InstanceID
-	Flags language.Flags
-}
-
-// Coverage is how well an item's files serve one configured pair. Zero is
-// invalid.
-type Coverage uint8
-
-// The coverages, worst first.
-const (
-	Missing Coverage = iota + 1
-	Substitute
-	Exact
-)
-
-var coverageText = [...]string{Missing: "missing", Substitute: "substitute", Exact: "exact"}
-
-// MarshalText is missing, substitute or exact, refusing any other value.
-func (c Coverage) MarshalText() ([]byte, error) {
-	if c < Missing || c > Exact {
-		return nil, errtext.Errorf("coverage %d is not missing, substitute or exact", c)
-	}
-	return []byte(coverageText[c]), nil
-}
-
-// UnmarshalText reads exactly what MarshalText writes, leaving c unchanged on
-// a refusal.
-func (c *Coverage) UnmarshalText(b []byte) error {
-	for v := Missing; v <= Exact; v++ {
-		if string(b) == coverageText[v] {
-			*c = v
-			return nil
-		}
-	}
-	return errtext.Errorf("a coverage of %d bytes is not missing, substitute or exact", len(b))
-}
-
-// WorkCause is why an instance is queued for work; Item outranks Import,
-// which outranks Scan. Zero is invalid.
-type WorkCause uint8
-
-// The work causes.
-const (
-	Scan WorkCause = iota + 1
-	Import
-	Item
-)
-
-// Op is a pending write-protocol operation. Zero is invalid.
-type Op uint8
-
-// The operations.
-const (
-	Deliver Op = iota + 1
-	Retime
-	Delete
-)

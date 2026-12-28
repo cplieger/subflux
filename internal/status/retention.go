@@ -23,7 +23,7 @@ func (s *Store) evictExpired() {
 
 // evictLocked drops ended jobs older than liveMaxAge, then the oldest ended
 // beyond liveMaxDone, and reports whether it dropped one. A job whose
-// terminal record is not yet stored stays, so Get and Keyed never fall back
+// terminal record is not yet stored stays, so Get never falls back
 // to its Queued record. s.mu is held.
 func (s *Store) evictLocked(now time.Time) bool {
 	var ended []*liveJob

@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -267,12 +268,14 @@ func TestExcludedNeverObservedUnmarked(t *testing.T) {
 		}
 		r.ad.Fail("Tags", nil)
 		advance(time.Minute)
-		rows, _, err := r.db.Roots(t.Context(), "", 10)
+		rowsPage, err := r.db.Roots(t.Context(), statedb.RootFilter{}, statedb.From{}, 10)
+		rows := rowsPage.Rows
 		if err != nil || len(rows) != 2 {
 			t.Fatalf("Roots = %d rows, %v; want both movies after the retry", len(rows), err)
 		}
 		for _, row := range rows {
-			items, _, err := r.db.Items(t.Context(), row.Key, "", 10)
+			itemsPage, err := r.db.Items(t.Context(), row.Key, statedb.From{}, 10)
+			items := itemsPage.Rows
 			if err != nil || len(items) != 1 {
 				t.Fatalf("Items(%s) = %d, %v", row.Root.Title, len(items), err)
 			}
@@ -464,8 +467,8 @@ func TestUnreadableRootDoesNotStopWholePassWork(t *testing.T) {
 				t.Errorf("%s, unread, was retired: %v", kept, listed)
 			}
 		}
-		if n := r.scanWork(t); n != 18 {
-			t.Errorf("the pass queued %d Scan work, want one per instance of the 18 read roots", n)
+		if n := r.scanWork(t); n != 20 {
+			t.Errorf("the pass queued %d Scan work, want one for each of the 20 films", n)
 		}
 		a, ok := r.alert(sourceAlert)
 		if !ok {
@@ -647,6 +650,54 @@ func TestPassNowRunsWholePassPerSource(t *testing.T) {
 		case <-walking:
 		default:
 			t.Error("no second walk started after the gated one")
+		}
+	})
+}
+
+// TestShrunkListIsBelievedAfterADay: a source that lists a fraction of what it
+// did keeps its titles until it has done so for a day, or somebody asks.
+func TestShrunkListIsBelievedAfterADay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, moviesOnly, daily)
+		r.put(1, 21)
+		r.start(t)
+		advance(30 * time.Second)
+		for n := 1; n <= 15; n++ {
+			r.lib.Remove(movieRef(n))
+		}
+		advance(daily.Whole)
+		if got := r.listed(t); len(got) != 21 {
+			t.Fatalf("after one short list %d films are listed, want all 21", len(got))
+		}
+		advance(20 * time.Hour)
+		if got := r.listed(t); len(got) != 21 {
+			t.Fatalf("after most of a day %d films are listed, want all 21", len(got))
+		}
+		if a, ok := r.alert(sourceAlert); !ok {
+			t.Errorf("nobody is told of the short list: %+v", a)
+		}
+		advance(8 * time.Hour)
+		if got := r.listed(t); len(got) != 6 {
+			t.Errorf("after a day of short lists %d films are listed, want the 6 left", len(got))
+		}
+		if a, ok := r.alert(sourceAlert); ok {
+			t.Errorf("the accepted list is still a problem: %+v", a)
+		}
+		r.put(1, 40)
+		advance(daily.Whole)
+		for n := 1; n <= 30; n++ {
+			r.lib.Remove(movieRef(n))
+		}
+		advance(daily.Whole)
+		if got := r.listed(t); len(got) != 40 {
+			t.Errorf("a later short list is believed at once: %d films, want 40", len(got))
+		}
+		if _, err := r.scanner.Start(t.Context(), scan.Request{Source: src, Owner: 7}); err != nil {
+			t.Fatal(err)
+		}
+		advance(10 * time.Minute) // past the wait after the failed pass
+		if got := r.listed(t); len(got) != 10 {
+			t.Errorf("after a scan somebody asked for %d films are listed, want the 10 left", len(got))
 		}
 	})
 }

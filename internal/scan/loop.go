@@ -111,6 +111,10 @@ type loop struct {
 	// published snapshot starts a tick at once.
 	unprobed    bool
 	storedStale bool
+	// shrunk is since when the whole passes end on a list which has lost most
+	// of its titles, zero for not. It is believed once somebody asks for a scan
+	// or it has said so for shrunkFor.
+	shrunk time.Time
 	// held, under s.mu, is set by Reload before it stops a rekeyed loop it
 	// may resume, so run keeps the queued requests.
 	held bool
@@ -372,7 +376,7 @@ func (l *loop) markReach(ctx context.Context, probed bool, err error) {
 		case mediasource.Unreachable, mediasource.Unauthorized, mediasource.NotFound, mediasource.Protocol:
 			l.s.metrics.reach(l.src, false)
 			return
-		case mediasource.Unsupported, mediasource.UnknownSource, mediasource.Expired:
+		case mediasource.Unsupported, mediasource.UnknownSource, mediasource.Expired, mediasource.Shrunk:
 			// these say nothing of the source's reach: the probe decides below
 		}
 	}
@@ -467,8 +471,8 @@ func (l *loop) readCursor(ctx context.Context) error {
 		return err
 	}
 	l.cursorRead = true
-	if found && !c.Cursor.IsZero() {
-		l.cur, l.curInstance, l.curKinds, l.haveCur = c.Cursor, c.Instance, c.Kinds, true
+	if found && !c.Position.IsZero() {
+		l.cur, l.curInstance, l.curKinds, l.haveCur = c.Position, c.Proof, c.Kinds, true
 	}
 	return nil
 }

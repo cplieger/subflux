@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -143,14 +144,10 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 	if kinds != nil {
 		w.served = slices.Clone(kinds)
 	}
-	pass, err := l.s.store.BeginPass(ctx, l.src, statedb.PassScope{Kinds: w.served})
-	if err != nil {
-		w.err = err
-		return w
-	}
+	read := l.s.store.BeginRead(l.src, statedb.Scope{Kinds: w.served})
 	observe := func(r mediasource.Root, items []mediasource.Item) error {
-		if oerr := l.s.store.ObserveItems(ctx, l.src, pass, r, items); oerr != nil {
-			return oerr
+		if rerr := report(ctx, read, &r, items); rerr != nil {
+			return rerr
 		}
 		l.storedStale = true
 		switch _, retried := l.retry[r.Native]; {
@@ -163,19 +160,19 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		pj.progress(w.roots, 0)
 		return nil
 	}
-	err = set.Items(ctx, l.src, w.served, observe, w.reports())
+	err := set.Items(ctx, l.src, w.served, observe, w.reports())
 	if err == nil {
-		err = l.confirm(ctx, set, caps, pass, &w, observe)
+		err = l.confirm(ctx, set, caps, read, &w, observe)
 	}
 	if err == nil && (len(w.unread) > 0 || len(w.unfinished) > 0) {
 		_, err = l.probe(ctx, set)
 	}
 	if err == nil {
-		err = l.finishWalk(ctx, pass, &w)
+		err = l.finishWalk(ctx, read, &w, pj.asked())
 	}
 	if err != nil {
 		w.err = err
-		l.abandon(ctx, pass, unreplaced(l.invalid))
+		l.abandon(ctx, read, unreplaced(l.invalid))
 	}
 	return w
 }
@@ -199,7 +196,7 @@ func (l *loop) takeHead(ctx context.Context, set sources, probe *mediasource.Pro
 // confirm reads with Root every root of a finished ListBestEffort kind of
 // the walk that it did not list and did not report unread, so one an
 // offset page skipped is observed rather than retired.
-func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capabilities, pass statedb.PassID, w *walked, observe func(mediasource.Root, []mediasource.Item) error) error {
+func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capabilities, read Read, w *walked, observe func(mediasource.Root, []mediasource.Item) error) error {
 	var kinds []media.Kind
 	for _, k := range w.served {
 		if caps.Kinds[k].Listing == mediasource.ListBestEffort && !slices.Contains(w.unfinished, k) {
@@ -209,7 +206,7 @@ func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capab
 	if len(kinds) == 0 {
 		return nil
 	}
-	unseen, err := l.s.store.Unseen(ctx, l.src, pass, kinds)
+	unseen, err := read.Unseen(ctx, kinds)
 	if err != nil {
 		return err
 	}
@@ -222,26 +219,61 @@ func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capab
 	return set.Confirm(ctx, l.src, unseen, len(w.unread), observe, w.reports().Root)
 }
 
-// finishWalk completes the walk's pass; an unfinished kind then fails it.
-func (l *loop) finishWalk(ctx context.Context, pass statedb.PassID, w *walked) error {
-	owners, err := l.s.store.FinishPass(ctx, l.src, pass, true, w.end(l.invalid))
+// shrunkFor is how long a source has to list a fraction of what it did before
+// that is believed with nobody asking, and shrunkDetail what a person is told.
+const (
+	shrunkFor    = 24 * time.Hour
+	shrunkDetail = "subflux keeps them all for now; if they are really gone, start a scan of this source, or wait a day"
+)
+
+// finishWalk ends the walk's read, which asked says somebody asked for; an
+// unfinished kind then fails it.
+func (l *loop) finishWalk(ctx context.Context, read Read, w *walked, asked bool) error {
+	end := w.end(l.invalid)
+	end.Shrunk = !l.shrunk.IsZero() && (asked || time.Since(l.shrunk) >= shrunkFor)
+	err := read.End(ctx, end)
+	if _, short := errors.AsType[*statedb.ShrunkError](err); short {
+		if l.shrunk.IsZero() {
+			l.shrunk = time.Now()
+		}
+		return &mediasource.SourceError{Source: l.src, Op: "Items", Cause: mediasource.Shrunk, Detail: shrunkDetail, Err: err}
+	}
 	if err != nil {
 		return err
 	}
+	l.shrunk = time.Time{}
 	l.storedStale = true
-	l.reconcileOverlap(owners)
 	if w.kindErr != nil {
 		w.err = w.kindErr
 	}
 	return nil
 }
 
-// unreplaced is the cursor update of a pass that stores no head.
-func unreplaced(invalid bool) statedb.CursorUpdate {
+// unreplaced is the cursor of a pass that stores no head: none, which keeps the
+// stored one, or the zero one, which drops it.
+func unreplaced(invalid bool) *statedb.Cursor {
 	if invalid {
-		return statedb.InvalidateCursor()
+		return &statedb.Cursor{}
 	}
-	return statedb.KeepCursor()
+	return nil
+}
+
+// A report waits while a subtitle of its title is being written.
+const (
+	writeWait  = time.Second
+	writeTries = 10
+)
+
+func report(ctx context.Context, read Read, r *mediasource.Root, items []mediasource.Item) error {
+	for try := 1; ; try++ {
+		_, err := read.Report(ctx, r, items)
+		if !errors.Is(err, statedb.ErrWriting) || try == writeTries {
+			return err
+		}
+		if serr := httpclient.SleepCtx(ctx, writeWait); serr != nil {
+			return serr
+		}
+	}
 }
 
 // reports collects the walk's unread roots and its first unfinished kind.
@@ -265,10 +297,10 @@ func (w *walked) reports() mediasource.Unread {
 
 // end is a complete walk's end: the head it took replaces the cursor once
 // every kind finished.
-func (w *walked) end(invalid bool) statedb.PassEnd {
-	end := statedb.PassEnd{Keep: w.keep(), Unfinished: w.unfinished, Cursor: unreplaced(invalid)}
+func (w *walked) end(invalid bool) statedb.End {
+	end := statedb.End{Whole: true, Unread: w.keep(), Unfinished: w.unfinished, Cursor: unreplaced(invalid)}
 	if w.tookHead && w.unfinished == nil {
-		end.Cursor = statedb.ReplaceCursor(w.head, w.instance, w.kinds)
+		end.Cursor = &statedb.Cursor{Position: w.head, Proof: w.instance, Kinds: w.kinds}
 	}
 	return end
 }
@@ -285,13 +317,13 @@ func (w *walked) keep() []mediasource.NativeRef {
 	return refs
 }
 
-// abandon closes a failed pass incomplete on a detached context, so a
-// cancelled pass still closes; storage retires nothing for it.
-func (l *loop) abandon(ctx context.Context, pass statedb.PassID, cu statedb.CursorUpdate) {
+// abandon ends a failed read on a detached context, so a cancelled one still
+// ends; the store removes nothing for it.
+func (l *loop) abandon(ctx context.Context, read Read, c *statedb.Cursor) {
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
-	if _, err := l.s.store.FinishPass(fctx, l.src, pass, false, statedb.PassEnd{Cursor: cu}); err != nil {
-		l.s.log.Warn("cannot close a failed scan pass", "source", l.src, "pass", uint64(pass), "error", errtext.Line(err), "error_type", errtext.Type(err))
+	if err := read.End(fctx, statedb.End{Cursor: c}); err != nil {
+		l.s.log.Warn("cannot close a failed scan pass", "source", l.src, "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 }
 

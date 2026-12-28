@@ -15,9 +15,9 @@ import (
 	"github.com/cplieger/access/oidc"
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/access/webauthn"
+	"github.com/cplieger/subflux/internal/accountdb"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/statedb"
 )
 
 // cookies is the cookie configuration access sets every cookie under.
@@ -36,7 +36,7 @@ type droppedCounter interface{ IncAuthEventsDropped() }
 
 // Deps is what New composes over. Every field is required.
 type Deps struct {
-	Store *statedb.AccountStore
+	Store *accountdb.AccountStore
 	// Config is the auth section in force; false means it failed to parse,
 	// and password sign-in is then refused to every client that is not
 	// local.
@@ -60,7 +60,7 @@ type Deps struct {
 	// when none was or before it returns: disable_auth's only source, read
 	// per request.
 	Boot    func() Config
-	Secrets statedb.AuthSecrets
+	Secrets accountdb.AuthSecrets
 }
 
 // Service is subflux's composition of the access library.

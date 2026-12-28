@@ -49,6 +49,8 @@ type run struct {
 	held    heldEvidence
 	query   provider.Query
 	fps     float64
+	// version is that of the video the run opened; a delivery is for it alone.
+	version statedb.VideoStamp
 	cause   statedb.WorkCause
 	// mixed: the items name two roots, as a source correcting a series id
 	// between two reads leaves them.
@@ -171,7 +173,7 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 		return nil, e.unopened(&inst, err)
 	}
 	defer func() { _ = video.Close() }()
-	r.arrived = modified(video)
+	r.opened(video)
 	probe, err := e.probe(ctx, inst.ID, video)
 	if err != nil {
 		return nil, err
@@ -180,7 +182,7 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.heldBack(inv.Unwritable) {
+	if r.heldBack(inv.Unwritable || probe.Speechless) {
 		return nil, nil
 	}
 	if err := r.planWants(ctx, e, inv, probe); err != nil {
@@ -190,22 +192,30 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if err := r.planAsks(ctx, e); err != nil {
 		return nil, err
 	}
-	if len(r.asks) > 0 {
-		if err := r.readSeries(ctx, e); err != nil {
-			return nil, err
-		}
-		r.query.OSHash = e.hash(inst.ID, video)
-	}
-	return r, nil
+	serr := r.planSeries(ctx, e, video)
+	return r, serr
 }
 
-// modified is f's modification time, zero when it cannot be read.
-func modified(f *os.File) time.Time {
+// planSeries adds to the query what only a run that asks somebody needs.
+func (r *run) planSeries(ctx context.Context, e *Engine, video *os.File) error {
+	if len(r.asks) == 0 {
+		return nil
+	}
+	if err := r.readSeries(ctx, e); err != nil {
+		return err
+	}
+	r.query.OSHash = e.hash(r.inst.ID, video)
+	return nil
+}
+
+// opened notes which version of the video f is, nothing when it cannot be read.
+func (r *run) opened(f *os.File) {
 	info, err := f.Stat()
 	if err != nil {
-		return time.Time{}
+		return
 	}
-	return info.ModTime()
+	r.arrived = info.ModTime()
+	r.version = statedb.VideoStamp{Size: info.Size(), MtimeNs: r.arrived.UnixNano()}
 }
 
 // readSeries reads, for an episode, what 8.11's steps check names against:
@@ -226,21 +236,9 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	if found && ev.Catalogue.Scheme == root.Scheme() && ev.Catalogue.ID == root.ID() {
 		ser.Reading = &ev
 	}
-	var cursor statedb.ListCursor
-	at := map[media.Key]int{}
-	for {
-		rows, next, err := e.deps.Store.Items(ctx, root, cursor, rootItemsPage)
-		if err != nil {
-			return errtext.Errorf("could not read the items of instance %d's root: %w", r.inst.ID, err)
-		}
-		for i := range rows {
-			at[rows[i].Key] = len(ser.Items)
-			ser.Items = append(ser.Items, rows[i].Item)
-		}
-		if next == "" {
-			break
-		}
-		cursor = next
+	at, err := e.rootItems(ctx, root, &ser)
+	if err != nil {
+		return errtext.Errorf("could not read the items of instance %d's root: %w", r.inst.ID, err)
 	}
 	r.subject.index = make([]int, len(r.items))
 	for i := range r.items {
@@ -253,6 +251,27 @@ func (r *run) readSeries(ctx context.Context, e *Engine) error {
 	}
 	r.subject.series = ser
 	return nil
+}
+
+// rootItems adds root's items to ser and answers where each stands. Another file of
+// the same episode is no other episode.
+func (e *Engine) rootItems(ctx context.Context, root media.RootKey, ser *episodematch.Series) (map[media.Key]int, error) {
+	at := map[media.Key]int{}
+	for from, more := (statedb.From{}), true; more; {
+		page, err := e.deps.Store.Items(ctx, root, from, rootItemsPage)
+		if err != nil {
+			return nil, err
+		}
+		for i := range page.Rows {
+			row := &page.Rows[i]
+			if _, copied := at[row.Key]; !copied {
+				at[row.Key] = len(ser.Items)
+				ser.Items = append(ser.Items, row.Item)
+			}
+		}
+		from, more = page.Next()
+	}
+	return at, nil
 }
 
 // rootItemsPage is how many of a root's items one Items read takes.
@@ -274,11 +293,11 @@ func (r *run) planned() error {
 // keys': under a preserved root, or items naming two roots.
 func (r *run) unplaced() bool { return r.root.Outcome.Preserved || r.mixed }
 
-// heldBack reports whether an automatic run plans nothing for the
-// instance: while an item is excluded or the video's directory refuses
-// writes, which a user's run ignores.
-func (r *run) heldBack(unwritable bool) bool {
-	return r.cause != statedb.Item && (unwritable || slices.ContainsFunc(r.items, func(it runItem) bool { return it.item.Excluded }))
+// heldBack reports whether an automatic run plans nothing for the instance:
+// while an item is excluded, or by is set, for a directory that refuses writes
+// or a video in which nobody speaks. A user's run ignores all of it.
+func (r *run) heldBack(by bool) bool {
+	return r.cause != statedb.Item && (by || slices.ContainsFunc(r.items, func(it runItem) bool { return it.item.Excluded }))
 }
 
 // unopened is plan's answer to OpenVideo's error: an unavailable root is
@@ -342,7 +361,7 @@ func (e *Engine) hash(inst statedb.InstanceID, video *os.File) uint64 {
 // whose record went since the instance was read is left out.
 func (r *run) readItems(ctx context.Context, e *Engine) error {
 	for _, k := range r.inst.Items {
-		item, root, found, err := e.deps.Store.Item(ctx, k)
+		item, root, found, err := e.deps.Store.Item(ctx, r.inst.ID, k)
 		if err != nil {
 			return errtext.Errorf("could not read item %s: %w", errtext.Own(k.String()), err)
 		}
@@ -371,7 +390,7 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 	var cov coverage
 	for i := range r.items {
 		it := &r.items[i]
-		rows, err := e.deps.Store.Coverage(ctx, it.key)
+		rows, err := e.deps.Store.Coverage(ctx, r.inst.ID, it.key)
 		if err != nil {
 			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(it.key.String()), err)
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
@@ -106,7 +107,7 @@ func TestProposeRefusesBadMethod(t *testing.T) {
 		if _, err := r.a.Propose(t.Context(), syncsched.ProposeRequest{Owner: owner, File: f.File, Expect: f.Expect, Method: m}); err == nil {
 			t.Errorf("Propose by method %d: nil error", m)
 		}
-		if _, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: []syncsched.Target{f}, Method: m}); err == nil {
+		if _, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: seen(f), Method: m}); err == nil {
 			t.Errorf("Resync by method %d: nil error", m)
 		}
 	}
@@ -136,33 +137,6 @@ func TestLiveProposalReturned(t *testing.T) {
 	}
 	if n := r.calls(ffmpegtest.Extract); n != 1 {
 		t.Errorf("%d extractions, want the span cache's 1", n)
-	}
-}
-
-func TestKeyedProposeReplays(t *testing.T) {
-	video := episode(26, 150)
-	r := newRig(t)
-	withReference(t, map[int][]byte{2: srt(video)}, japanese)
-	f := r.subtitle(t, "Show S01E01.en.srt", srt(shifted(video, -1_500)))
-	key := &status.JobKey{Key: "k1", Fingerprint: [32]byte{1}}
-	req := syncsched.ProposeRequest{Owner: owner, File: f.File, Expect: f.Expect, Method: timing.MethodReference, Key: key}
-	first, err := r.a.Propose(t.Context(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.wait(t, first.ID)
-	// The applied proposal changes the file, so only the key finds the job.
-	p, _ := r.a.Proposal(owner, first.ID)
-	if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome); err != nil {
-		t.Fatal(err)
-	}
-	again, err := r.a.Propose(t.Context(), req)
-	if err != nil || again.ID != first.ID {
-		t.Errorf("a keyed resend = %s, %v; want job %s", again.ID, err, first.ID)
-	}
-	req.Key = &status.JobKey{Key: "k1", Fingerprint: [32]byte{2}}
-	if _, err := r.a.Propose(t.Context(), req); !errors.Is(err, status.ErrKeyReused) {
-		t.Errorf("the key with another request: %v, want status.ErrKeyReused", err)
 	}
 }
 
@@ -201,7 +175,7 @@ func TestRigidFileJobs(t *testing.T) {
 			if !ok || p.Timing != (timing.Shift{Ms: 1_500}) {
 				t.Fatalf("a reference proposal on a rigid file: %+v, %#v; want Shift{1500}", ref, p.Timing)
 			}
-			if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome); err != nil {
+			if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome, statedb.VideoStamp{}); err != nil {
 				t.Fatal(err)
 			}
 			timed, now := r.current(t, f)
@@ -313,7 +287,7 @@ func TestProposalBounds(t *testing.T) {
 		video := episode(32, 16)
 		r := newRig(t)
 		withReference(t, map[int][]byte{2: srt(video)}, japanese)
-		var files []syncsched.Target
+		var files []target
 		for i := range syncsched.MaxProposalsPerOwner + 1 {
 			name := "Show S01E01.en.srt"
 			if i > 0 {
@@ -321,7 +295,7 @@ func TestProposalBounds(t *testing.T) {
 			}
 			files = append(files, r.subtitle(t, name, srt(shifted(video, -int64(100*(i+1))))))
 		}
-		propose := func(o int64, f syncsched.Target) (status.Job, error) {
+		propose := func(o int64, f target) (status.Job, error) {
 			return r.a.Propose(t.Context(), syncsched.ProposeRequest{Owner: o, File: f.File, Expect: f.Expect, Method: timing.MethodReference})
 		}
 		var first status.JobID

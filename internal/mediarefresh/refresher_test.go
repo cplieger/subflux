@@ -86,41 +86,24 @@ func TestSameIDReplacement(t *testing.T) {
 	})
 }
 
-func TestFullMovesToHead(t *testing.T) {
-	t.Run("at start", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := newRig(t)
-			r.list(srcA, firstShow)
-			rec := r.deliver(r.ep(srcA, 100, 1))
-			r.reload(srcA)
-			after(settle)
-			if got := r.src(srcA).refs(); len(got) != 0 {
-				t.Errorf("a new sink rescanned %v, written before it started", got)
-			}
-			r.retime(rec)
-			after(settle)
-			if got := len(r.src(srcA).sent(firstShow.ref())); got != 1 {
-				t.Errorf("a write after the start: %d rescans, want 1", got)
-			}
-		})
-	})
-	t.Run("an activation", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := newRig(t, srcA)
-			r.list(srcA, firstShow)
-			after(settle)
-			rec := r.deliver(r.ep(srcA, 100, 1))
-			r.activate("en", "fr")
-			after(settle)
-			if got := r.src(srcA).refs(); len(got) != 0 {
-				t.Errorf("a batch read Full after an activation rescanned %v", got)
-			}
-			r.retime(rec)
-			after(settle)
-			if got := len(r.src(srcA).sent(firstShow.ref())); got != 1 {
-				t.Errorf("a write after the activation: %d rescans, want 1", got)
-			}
-		})
+// TestNewSourceHearsOfNothingBefore: what was written before a source came is not
+// rescanned, and what is written after it is.
+func TestNewSourceHearsOfNothingBefore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.list(srcA, firstShow)
+		rec := r.deliver(r.ep(srcA, 100, 1))
+		synctest.Wait()
+		r.reload(srcA)
+		after(settle)
+		if got := r.src(srcA).refs(); len(got) != 0 {
+			t.Errorf("a new source rescanned %v, written before it came", got)
+		}
+		r.retime(rec)
+		after(settle)
+		if got := len(r.src(srcA).sent(firstShow.ref())); got != 1 {
+			t.Errorf("a write after it came: %d rescans, want 1", got)
+		}
 	})
 }
 
