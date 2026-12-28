@@ -14,7 +14,8 @@ import (
 // decompression-bomb guard before any read.
 const bombRatio = 50
 
-// member is one archive entry, whichever container produced it.
+// member is one archive entry, whichever container produced it. An opened
+// archive holds those that pass gate.
 type member struct {
 	// read returns the member's content, at most maxMember bytes, or a
 	// refusal.
@@ -39,7 +40,7 @@ func declaredSize(n uint64) (int64, bool) {
 	return int64(n), true
 }
 
-// gate is whether a member is offered to choose at all.
+// gate is whether a member may be a subtitle at all.
 func gate(m member) bool {
 	switch {
 	case m.isDir, !subtitleext.ArchiveInput(m.name):

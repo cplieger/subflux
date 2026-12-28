@@ -17,7 +17,8 @@ const (
 	// runsInFlight bounds the Scan and Import runs at once.
 	runsInFlight = 4
 	// itemRunsInFlight bounds the Item runs and manual downloads at once,
-	// apart from runsInFlight, so a user's run never waits behind a scan.
+	// apart from runsInFlight, so a user's run waits behind a scan only for its
+	// turn at reading a rar.
 	itemRunsInFlight = 4
 	// workBatch is how many rows one poll may start.
 	workBatch = 16

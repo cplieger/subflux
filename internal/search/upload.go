@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -109,10 +111,14 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	t := &trial{r: r, want: &want{target: f.Target, variant: f.Variant}, item: item, id: newRunID(), manual: true}
 	j := &judged{offer: &offer{cand: &provider.Candidate{Lang: f.Target, Release: f.Name, Flags: f.Variant.Flags()}}}
 	var a aligned
-	err := e.alignPayload(ctx, t, j, f.Bytes, &a)
+	p := e.open(ctx, f.Bytes)
+	err := e.alignPayload(ctx, t, j, &p, &a)
 	switch {
 	case ctx.Err() != nil:
 		return status.Interrupted, causeSettingsChanged
+	case errors.Is(err, archive.ErrReader):
+		e.log.Warn("the uploaded archive could not be read now", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		return status.Failed, causeArchiveUnread
 	case err != nil:
 		return status.Failed, e.writeCause(inst, err)
 	case a.refusal != refusalNone:

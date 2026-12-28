@@ -236,7 +236,7 @@ func TestSubsRoFetch(t *testing.T) {
 			t.Fatalf("fetch: %d bytes, want the %d recorded", len(rar), len(want))
 		}
 		var chosen string
-		_, err = archive.Extract(rar, func(names []string) (int, error) {
+		_, err = archive.Extract(t.Context(), rar, func(names []string) (int, error) {
 			ch := episodematch.Select(&episodematch.Input{Series: season(1, 7), Members: members(names), Item: 2, Variant: language.Standard})
 			if ch.Member < 0 {
 				return 0, errors.New("no member")
@@ -252,7 +252,7 @@ func TestSubsRoFetch(t *testing.T) {
 			t.Fatalf("fetch the zip: %v", err)
 		}
 		var listed []string
-		if _, err := archive.Extract(zip, func(names []string) (int, error) { listed = names; return 0, nil }); err != nil || !slices.Equal(listed, []string{"Inception (2010).Eng.srt"}) {
+		if _, err := archive.Extract(t.Context(), zip, func(names []string) (int, error) { listed = names; return 0, nil }); err != nil || !slices.Equal(listed, []string{"Inception (2010).Eng.srt"}) {
 			t.Errorf("the zip offers %q (%v), want its one member", listed, err)
 		}
 		for _, tok := range []string{"https://" + foreign + "/v1.0/subtitle/1/download", "1/../../quota", "0", "-1", "080010", ""} {

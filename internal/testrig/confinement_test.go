@@ -30,8 +30,8 @@ var importRules = []importrules.Rule{
 		Because("the in-memory provider server stays out of every production build"),
 	importrules.OnlyFrom("./internal/proxytest").Production().
 		Because("the proxy test rig stays out of every production build"),
-	importrules.OnlyFrom("os/exec", "./internal/subsync/ffmpeg", "./internal/proxytest").Production().
-		Because("the ffmpeg runner owns its children's deadlines and output caps; proxytest restarts the test binary"),
+	importrules.OnlyFrom("os/exec", "./internal/subsync/ffmpeg", "./internal/provider/archive", "./internal/proxytest").Production().
+		Because("the ffmpeg runner and the reader of rar files own their children's deadlines and output caps; proxytest restarts the test binary"),
 	importrules.OnlyFrom("golang.org/x/sys/...", "./internal/mediawrite").Production().
 		Because("raw system calls stay in the one writer of files beside videos, whose publish chain owns their errno fallbacks"),
 	importrules.OnlyFrom("go.etcd.io/bbolt/...", "github.com/cplieger/bolttable/...").InDependencies(),

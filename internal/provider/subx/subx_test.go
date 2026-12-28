@@ -401,7 +401,7 @@ func TestSubXFetch(t *testing.T) {
 			t.Fatalf("fetch the zip: %v", err)
 		}
 		var listed []string
-		if _, err := archive.Extract(z, func(names []string) (int, error) { listed = names; return 0, nil }); err != nil ||
+		if _, err := archive.Extract(t.Context(), z, func(names []string) (int, error) { listed = names; return 0, nil }); err != nil ||
 			!slices.Equal(listed, []string{"Inception (2010).spa.srt", "Inception (2010).eng.srt"}) {
 			t.Errorf("the zip offers %q (%v), want its two members", listed, err)
 		}

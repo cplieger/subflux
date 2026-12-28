@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -46,14 +47,15 @@ type Engine struct {
 	deps  Deps
 	items errgroup.Group
 	scans errgroup.Group
-	// run, next, begin and deliverTo are one row's run, the drainer's store
-	// read, the status store's Begin and the writer's Deliver; tests wrap
-	// them.
-	run       func(ctx context.Context, w statedb.Work) (runReport, error)
-	begin     func(ctx context.Context, job status.Job, stop func()) (status.Job, bool, error)
-	deliverTo func(ctx context.Context, d mediawrite.Delivery) (statedb.FileRecord, error)
-	log       *slog.Logger
-	gate      *keylock.Set[statedb.InstanceID]
+	// run, next, begin, deliverTo and openArchive are one row's run, the
+	// drainer's store read, the status store's Begin, the writer's Deliver and
+	// archive.Open; tests wrap them.
+	run         func(ctx context.Context, w statedb.Work) (runReport, error)
+	openArchive func(ctx context.Context, data []byte) (pack, error)
+	begin       func(ctx context.Context, job status.Job, stop func()) (status.Job, bool, error)
+	deliverTo   func(ctx context.Context, d mediawrite.Delivery) (statedb.FileRecord, error)
+	log         *slog.Logger
+	gate        *keylock.Set[statedb.InstanceID]
 	// done coalesces the wakes of runs that returned.
 	done chan struct{}
 	// slots bounds the Item group: Item rows and manual downloads.
@@ -120,7 +122,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 		inFlight: map[statedb.InstanceID]bool{}, leftSince: map[statedb.InstanceID]bool{}, retries: map[statedb.InstanceID]*retry{},
 		jobs: map[status.JobID]context.CancelFunc{}, slots: make(chan struct{}, itemRunsInFlight),
 		waiters: map[statedb.InstanceID][]*waiter{}, running: map[statedb.InstanceID]*itemRun{},
-		handles: newHandleStore(), kept: newKeptPayloads(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver,
+		handles: newHandleStore(), kept: newKeptPayloads(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver, openArchive: func(ctx context.Context, data []byte) (pack, error) { return archive.Open(ctx, data) },
 	}
 	e.run = e.work
 	e.scans.SetLimit(runsInFlight)

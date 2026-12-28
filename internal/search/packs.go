@@ -33,41 +33,68 @@ type aligned struct {
 	failed bool
 }
 
-// errNoMember is choose's answer when 8.11 gives the item no member.
+// errNoMember says that 8.11 gives the item no member.
 var errNoMember = errtext.New("no member is the item's")
 
-// alignPayload decompresses payload, takes the item's member when it is an
-// archive (8.11; bytes that are no archive are a single name) and aligns
-// it into out. Its error is ctx's, or an Align failure that is no refusal.
-func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload []byte, out *aligned) error {
-	*out = aligned{facts: j.facts, flags: j.cand.Flags}
-	b, err := archive.Decompress(payload)
+// opened is a payload without its compression and the archive it is, or why it
+// is none.
+type opened struct {
+	archive pack
+	err     error
+	text    []byte
+}
+
+// pack is an opened *archive.Archive.
+type pack interface {
+	Names() []string
+	Load(ctx context.Context, which ...int) error
+	Read(i int) ([]byte, error)
+}
+
+// open opens payload.
+func (e *Engine) open(ctx context.Context, payload []byte) opened {
+	text, err := archive.Decompress(payload)
 	if err != nil {
-		out.refusal, out.cause = RefusalFormatUnsupported, err
-		return nil
+		return opened{err: err}
 	}
-	var ch episodematch.Choice
-	var chosen bool
-	member, err := archive.Extract(b, func(names []string) (int, error) {
-		ch, chosen = t.choose(j.cand, names), true
-		if ch.Member >= 0 {
-			return ch.Member, nil
-		}
-		return 0, errNoMember
-	})
+	a, err := e.openArchive(ctx, text)
+	return opened{archive: a, err: err, text: text}
+}
+
+// unknown reports whether err says nothing of the archive it was met at.
+func unknown(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, archive.ErrReader)
+}
+
+// alignPayload takes the item's member of p when it is an archive (8.11; bytes
+// that are no archive are a single name) and aligns it into out. Its error is
+// ctx's, archive.ErrReader, or an Align failure that is no refusal.
+func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, p *opened, out *aligned) error {
+	*out = aligned{facts: j.facts, flags: j.cand.Flags}
 	switch {
-	case errors.Is(err, archive.ErrNotArchive):
-		return e.alignSingle(ctx, t, j, b, boundedBase(j.cand.Release), out)
+	case errors.Is(p.err, archive.ErrNotArchive):
+		return e.alignSingle(ctx, t, j, p.text, boundedBase(j.cand.Release), out)
+	case p.err != nil:
+		return out.damaged(ctx, p.err)
+	}
+	a := p.archive
+	ch := t.choose(j.cand, a.Names())
+	var err error
+	switch {
 	case len(ch.Compare) > 0:
 		out.facts.EpisodeByNumber = ch.ByNumber
-		err = e.compare(ctx, t, j, b, ch.Compare, out)
+		err = e.compare(ctx, t, j, a, ch.Compare, out)
 		if err == nil && ch.Doubtful {
 			t.verify(out, RefusalOrderUndetermined)
 		}
 		return err
-	case err != nil:
-		out.refusal, out.cause, out.unread = packRefusal(chosen, ch.Refusal), err, ch.Member >= 0
+	case ch.Member < 0:
+		out.refusal, out.cause = packRefusal(ch.Refusal), errNoMember
 		return nil
+	}
+	member, err := readOne(ctx, a, ch.Member)
+	if err != nil {
+		return out.damaged(ctx, err)
 	}
 	out.facts.EpisodeByNumber = ch.ByNumber
 	out.flags = t.members[ch.Member].flags
@@ -80,6 +107,23 @@ func (e *Engine) alignPayload(ctx context.Context, t *trial, j *judged, payload 
 		return e.alignOne(ctx, t, j, member, out, RefusalDifferentEpisode)
 	}
 	return e.alignOne(ctx, t, j, member, out, RefusalDifferentCut)
+}
+
+func readOne(ctx context.Context, a pack, m int) ([]byte, error) {
+	if err := a.Load(ctx, m); err != nil {
+		return nil, err
+	}
+	return a.Read(m)
+}
+
+// damaged refuses out for err, met at opening or reading an archive, or returns
+// err when it says nothing of the archive.
+func (a *aligned) damaged(ctx context.Context, err error) error {
+	if unknown(ctx, err) {
+		return err
+	}
+	a.refusal, a.cause, a.unread = RefusalFormatUnsupported, err, true
+	return nil
 }
 
 // alignSingle is alignOne for a file that stands alone, named name. For an
@@ -153,21 +197,23 @@ func alignRefusal(err error, cut string) string {
 }
 
 // packRefusal spells an archive that gave the item nothing: 8.11's count
-// rule or an undetermined order when choose refused so, else the
-// archive's refusal.
-func packRefusal(chosen bool, r episodematch.Refusal) string {
-	switch {
-	case !chosen:
-	case r == episodematch.EpisodeCount:
+// rule, an undetermined order, or no member that can be read.
+func packRefusal(r episodematch.Refusal) string {
+	switch r {
+	case episodematch.EpisodeCount:
 		return RefusalEpisodeCount
-	case r == episodematch.OrderUndetermined:
+	case episodematch.OrderUndetermined:
 		return RefusalOrderUndetermined
 	}
 	return RefusalFormatUnsupported
 }
 
-// maxCompared bounds the members one comparison aligns.
-const maxCompared = 32
+// maxCompared bounds the members one comparison aligns, and maxLoads how often
+// it has the archive read for them.
+const (
+	maxCompared = 32
+	maxLoads    = 3
+)
 
 // comparison is what measuring members said: the most confident fit, the
 // first member left unmeasured, -1 for none of either, and why a member was
@@ -176,6 +222,8 @@ type comparison struct {
 	fit                      syncsched.Aligned
 	unmeasured, off, damaged error
 	best, open               int
+	// failures are the members the reference could not be read for.
+	failures int
 	// failed: a member was left so by a failed reading of the video.
 	failed bool
 }
@@ -186,17 +234,17 @@ type comparison struct {
 // never wins beside an unmeasured member, which may be the right one, unless
 // t is sure of them all: then it does, and with no fit the first unmeasured
 // member is aligned as a single one would be.
-func (e *Engine) compare(ctx context.Context, t *trial, j *judged, b []byte, members []int, out *aligned) error {
+func (e *Engine) compare(ctx context.Context, t *trial, j *judged, a pack, members []int, out *aligned) error {
 	film := t.r.subject.kind == media.Movie
 	members = slices.SortedStableFunc(slices.Values(members), t.closer)
-	r, err := e.measureAll(ctx, t, j, b, members)
+	r, err := e.measureAll(ctx, t, j, a, members)
 	switch {
 	case err != nil:
 		return err
 	case r.best >= 0 && (r.open < 0 || t.sure || r.fit.Outcome.Verdict == timing.Verified):
 		out.Aligned, out.flags, out.failed = r.fit, t.members[r.best].flags, r.failed
 	case r.open >= 0 && t.sure:
-		return e.alignMember(ctx, t, j, b, r.open, out)
+		return e.alignMember(ctx, t, j, a, r.open, out)
 	default:
 		out.refusal, out.cause = r.refusal(film)
 	}
@@ -221,12 +269,11 @@ func (r *comparison) refusal(film bool) (spelling string, cause error) {
 	return RefusalFormatUnsupported, r.damaged
 }
 
-// alignMember aligns member m of a film's archive b as a single one.
-func (e *Engine) alignMember(ctx context.Context, t *trial, j *judged, b []byte, m int, out *aligned) error {
-	data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
+// alignMember aligns member m of the archive a as a single one.
+func (e *Engine) alignMember(ctx context.Context, t *trial, j *judged, a pack, m int, out *aligned) error {
+	data, err := readOne(ctx, a, m)
 	if err != nil {
-		out.refusal, out.cause, out.unread = RefusalFormatUnsupported, err, true
-		return nil
+		return out.damaged(ctx, err)
 	}
 	out.flags = t.members[m].flags
 	return e.alignOne(ctx, t, j, data, out, RefusalDifferentCut)
@@ -239,39 +286,81 @@ var (
 	errTooMany     = errtext.New("the archive holds more equal files than one comparison measures")
 )
 
-// measureAll measures at most maxCompared of members. A failed read of the
-// reference is the video's, not the member's, and can last minutes, so the
-// second one ends the measuring; the first may be of a track that another
-// member need not rest on.
-func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, b []byte, members []int) (comparison, error) {
+// measureAll measures at most maxCompared of members, those the archive has no
+// room for beside the others after them.
+func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, from pack, members []int) (comparison, error) {
 	r := comparison{best: -1, open: -1}
-	failures := 0
-	for k, m := range members {
-		if err := ctx.Err(); err != nil {
-			return r, err
-		}
-		if k == maxCompared || failures == 2 {
-			r.leave(m, errTooMany)
+	rest := members[:min(len(members), maxCompared)]
+	for range maxLoads {
+		if len(rest) == 0 || r.failures == maxFailures {
 			break
 		}
-		if t.members[m].flags.Forced {
+		var err error
+		if rest, err = e.measure(ctx, t, j, from, rest, &r); err != nil {
+			return r, err
+		}
+	}
+	if len(rest) > 0 {
+		r.leave(rest[0], archive.ErrTooMuch)
+	}
+	if len(members) > maxCompared {
+		r.leave(members[maxCompared], errTooMany)
+	}
+	return r, nil
+}
+
+// maxFailures ends the measuring. A failed read of the reference is the
+// video's, not the member's, and can last minutes, so the second one does; the
+// first may be of a track that another member need not rest on.
+const maxFailures = 2
+
+// measure measures members into r, and answers those the archive had no room for.
+func (e *Engine) measure(ctx context.Context, t *trial, j *judged, from pack, members []int, r *comparison) (large []int, err error) {
+	if err := from.Load(ctx, t.unforced(members)...); err != nil {
+		return nil, r.unread(ctx, err)
+	}
+	for _, m := range members {
+		switch {
+		case r.failures == maxFailures:
+			r.leave(m, errTooMany)
+			return nil, nil
+		case t.members[m].flags.Forced:
 			r.leave(m, errForced)
 			continue
 		}
-		data, err := archive.Extract(b, func([]string) (int, error) { return m, nil })
-		if err != nil {
+		data, err := from.Read(m)
+		switch {
+		case errors.Is(err, archive.ErrTooMuch):
+			large = append(large, m)
+			continue
+		case err != nil:
 			r.damaged = err
 			continue
 		}
 		a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
 		if errors.Is(err, syncsched.ErrSyncFailed) && a.Outcome.Method == timing.MethodNone {
-			failures++
+			r.failures++
 		}
 		if ended := r.note(m, a, err); ended != nil {
-			return r, ended
+			return nil, ended
 		}
 	}
-	return r, nil
+	return large, nil
+}
+
+// unforced are those of members that are measured.
+func (t *trial) unforced(members []int) []int {
+	return slices.DeleteFunc(slices.Clone(members), func(m int) bool { return t.members[m].flags.Forced })
+}
+
+// unread records err as the members' damage, or returns it when it says nothing
+// of the archive.
+func (r *comparison) unread(ctx context.Context, err error) error {
+	if unknown(ctx, err) {
+		return err
+	}
+	r.damaged = err
+	return nil
 }
 
 // note records what aligning member m answered. Its error is Align's when it

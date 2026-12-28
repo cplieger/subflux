@@ -116,6 +116,15 @@ type DeliverFunc = func(ctx context.Context, d mediawrite.Delivery) (statedb.Fil
 // WrapDeliver has e deliver through wrap of the writer's Deliver.
 func WrapDeliver(e *Engine, wrap func(DeliverFunc) DeliverFunc) { e.deliverTo = wrap(e.deliverTo) }
 
+// Pack is an opened archive, and OpenFunc is archive.Open.
+type (
+	Pack     = pack
+	OpenFunc = func(ctx context.Context, data []byte) (Pack, error)
+)
+
+// WrapOpen has e open archives through wrap of archive.Open.
+func WrapOpen(e *Engine, wrap func(OpenFunc) OpenFunc) { e.openArchive = wrap(e.openArchive) }
+
 // FillHandles has e hold placeholder handles until MaxHandles are held,
 // MaxHandlesPerOwner per owner from owner 1000 on.
 func FillHandles(e *Engine) {
