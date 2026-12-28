@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/panicguard"
+	"github.com/cplieger/subflux/internal/provider/archive"
 )
 
 // maxMsg bounds a Failure's Msg once the wrapper returns it.
@@ -25,8 +26,8 @@ const redactMark = "[redacted]"
 // calls e.New and wraps the adapter. Every error the wrapped Search, Fetch or
 // Test returns leaves it as a *Failure (any other error classed by
 // transportFailure) whose Msg is one line of at most 256 bytes with cfg's
-// Secret values redacted, but a *Skipped returned before any request, which
-// passes through; every Search answer is bounded as MaxAnswer's block says.
+// Secret values redacted, but a *Skipped returned before any request and
+// archive.ErrReader, which pass through; every Search answer is bounded as MaxAnswer's block says.
 // The wrapped adapter implements Tester exactly when e.New's does.
 func Build(e Entry, cfg Config, robots *Robots, proxy func(*http.Request) (*url.URL, error)) (Adapter, error) {
 	if cfg.ID != e.ID {
@@ -139,6 +140,9 @@ func (w *wrapped) guard(call func() error) error {
 func (w *wrapped) fail(ctx context.Context, err error, sent *atomic.Int64) error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, archive.ErrReader) {
+		return archive.ErrReader // this machine's fault, not the provider's
 	}
 	if s := (*Skipped)(nil); errors.As(err, &s) {
 		cause := errtext.Redact(s.Cause, maxSkipCause, redactMark, w.secrets...)

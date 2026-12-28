@@ -2,6 +2,7 @@ package archive
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"testing"
 
@@ -22,7 +23,7 @@ func FuzzExtract_bounded(f *testing.F) {
 	f.Add([]byte(srt), uint8(0))
 	f.Fuzz(func(t *testing.T, data []byte, pick uint8) {
 		calls := 0
-		got, err := Extract(data, func(names []string) (int, error) {
+		got, err := Extract(context.Background(), data, func(names []string) (int, error) {
 			calls++
 			if len(names) == 0 {
 				t.Fatal("choose called with no names")

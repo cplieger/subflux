@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"cmp"
+	"context"
 	"fmt"
 	"hash/crc32"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
@@ -635,6 +637,99 @@ func TestComparisonAlignsEveryMember(t *testing.T) {
 			})
 		})
 	}
+}
+
+// tight is a pack with room for so many members at once, counted from the first
+// one asked for, or one that cannot be loaded.
+type tight struct {
+	search.Pack
+	fails  error
+	loaded map[int]bool
+	room   int
+	loads  int
+}
+
+func (p *tight) Load(ctx context.Context, which ...int) error {
+	p.loads++
+	p.loaded = map[int]bool{}
+	for _, i := range which[:min(len(which), p.room)] {
+		p.loaded[i] = true
+	}
+	return cmp.Or(p.fails, p.Pack.Load(ctx, which...))
+}
+
+func (p *tight) Read(i int) ([]byte, error) {
+	if !p.loaded[i] {
+		return nil, archive.ErrTooMuch
+	}
+	return p.Pack.Read(i)
+}
+
+func tighten(e *search.Engine, p *tight) {
+	search.WrapOpen(e, func(open search.OpenFunc) search.OpenFunc {
+		return func(ctx context.Context, data []byte) (search.Pack, error) {
+			a, err := open(ctx, data)
+			p.Pack = a
+			return p, err
+		}
+	})
+}
+
+// TestComparisonOfLargeMembers: members the archive had no room for beside the
+// others are measured after them, and one that never has any keeps a fit that is
+// not verified from winning.
+func TestComparisonOfLargeMembers(t *testing.T) {
+	t.Parallel()
+	a1, a2 := "Firefly.S01E01.720p.HDTV.x264-A1.srt", "Firefly.S01E01.720p.HDTV.x264-A2.srt"
+	b1 := fireflyUntitled[fireflySerenity-1]
+	for _, c := range []struct {
+		name  string
+		row   string
+		room  int
+		loads int
+	}{
+		{name: "one at a time", room: 1, loads: 3, row: ""},
+		{name: "never any room", room: 0, loads: 3, row: "order_undetermined"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+				const rel = "Firefly.S01.720p.HDTV.x264"
+				names := append([]string{a1, a2}, fireflyUntitled[1:]...)
+				r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, names...))
+				s := firefly14(true)
+				inst := r.seedSeries(&s, fireflySerenity)
+				r.script().Member(a1, refusedCut).Member(a2, refusedCut).Member(b1, confident(t, 0.80))
+				e, p := r.engine(), &tight{room: c.room}
+				tighten(e, p)
+				if err := search.RunFor(t.Context(), e, statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+					t.Error(err)
+				}
+				k := keyOf(t, s.root, mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: fireflySerenity}})
+				if got := spellings(r.history(k)); !slices.Equal(got, []string{c.row}) || p.loads != c.loads {
+					t.Errorf("rows %q after %d readings, want %q after %d", got, p.loads, c.row, c.loads)
+				}
+			})
+		})
+	}
+}
+
+// TestUnreadMemberTriesNext: an archive whose list was read and whose member
+// was not fails like a fetch.
+func TestUnreadMemberTriesNext(t *testing.T) {
+	t.Parallel()
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, zipOf(t, "a.srt"))
+		inst := r.seed(show, nil, ep1)[0]
+		r.script(alignedAs(t, timing.Verified))
+		e := r.engine()
+		tighten(e, &tight{fails: archive.ErrReader})
+		if err := search.RunFor(t.Context(), e, statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+			t.Error(err)
+		}
+		if got := spellings(r.history(keyOf(t, show, ep1))); !slices.Equal(got, []string{"fetch_failed"}) {
+			t.Errorf("rows %q, want fetch_failed", got)
+		}
+	})
 }
 
 func TestComparisonUsesOneTrial(t *testing.T) {

@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
@@ -703,6 +704,38 @@ func TestOnlyDeliveredPublishedAllRecorded(t *testing.T) {
 		}
 		if !b.Delivered || b.Attempt != 2 {
 			t.Errorf("second attempt %+v, want b delivered", b)
+		}
+	})
+}
+
+// readerFails has e's reader of archives give no answer for its first n.
+func readerFails(e *search.Engine, n int) {
+	search.WrapOpen(e, func(open search.OpenFunc) search.OpenFunc {
+		return func(ctx context.Context, data []byte) (search.Pack, error) {
+			if n--; n >= 0 {
+				return nil, archive.ErrReader
+			}
+			return open(ctx, data)
+		}
+	})
+}
+
+// TestUnreadArchiveTriesNext: an archive its reader gave no answer for fails
+// like a fetch, and the run goes on to the next candidate.
+func TestUnreadArchiveTriesNext(t *testing.T) {
+	t.Parallel()
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
+			serve("a", nil, zipOf(t, "a.srt")).serve("b", nil, srtBytes)
+		inst := r.seed(show, nil, ep1)[0]
+		r.script(alignedAs(t, timing.Verified))
+		e := r.engine()
+		readerFails(e, 1)
+		if err := search.RunFor(t.Context(), e, statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+			t.Errorf("run: %v, want none", err)
+		}
+		if got := spellings(r.history(keyOf(t, show, ep1))); !slices.Equal(got, []string{"fetch_failed", ""}) {
+			t.Errorf("rows %q, want fetch_failed, then the next candidate's delivery", got)
 		}
 	})
 }

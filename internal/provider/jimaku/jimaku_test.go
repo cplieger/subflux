@@ -271,7 +271,7 @@ func TestJimakuPacks(t *testing.T) {
 		}
 		zip := fetch(t, ctx, a, got, "pack-442-443.zip")
 		var listed []string
-		if _, err := archive.Extract(zip, func(names []string) (int, error) {
+		if _, err := archive.Extract(t.Context(), zip, func(names []string) (int, error) {
 			listed = names
 			return 0, nil
 		}); err != nil {
@@ -282,7 +282,7 @@ func TestJimakuPacks(t *testing.T) {
 		}
 		rar := fetch(t, ctx, a, got, "pack-207-219.rar")
 		var chosen string
-		_, err = archive.Extract(rar, func(names []string) (int, error) {
+		_, err = archive.Extract(t.Context(), rar, func(names []string) (int, error) {
 			ch := episodematch.Select(&episodematch.Input{Series: season(9, 207, 13), Members: members(names), Item: 210 - 207, Variant: language.Standard})
 			if ch.Member < 0 {
 				return 0, fmt.Errorf("no member: refusal %d", ch.Refusal)
