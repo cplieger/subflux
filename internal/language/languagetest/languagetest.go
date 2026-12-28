@@ -8,11 +8,15 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 )
 
+// NoHI is what takes subtitles for the deaf out of a language.
+const NoHI = "nohi"
+
 // Close is what turns the close varieties on among Policy's languages.
 const Close = "close"
 
 // Policy wants langs for every video, each one a tag with the variants after
-// a colon, "en" or "en:standard,hi", the standard one when none is named.
+// a colon, "en" or "en:standard,hi", the standard one when none is named. With
+// NoHI among them no subtitle for the deaf counts.
 func Policy(t testing.TB, langs ...string) language.Policy {
 	t.Helper()
 	s := language.Settings{}
@@ -38,6 +42,10 @@ func wanted(t testing.TB, text string) language.Wanted {
 	}
 	w := language.Wanted{Tag: tag, HICounts: true}
 	for v := range strings.SplitSeq(variants, ",") {
+		if v == NoHI {
+			w.HICounts = false
+			continue
+		}
 		var one language.Variant
 		if err := one.UnmarshalText([]byte(v)); err != nil {
 			t.Fatalf("languagetest: %q: %v", text, err)

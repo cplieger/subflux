@@ -148,6 +148,16 @@ func put[T any](t *testing.T, db *sqlitestore.DB, s *sections.Section[T], edit f
 	}
 }
 
+// tagOf is s's tag, which a save has to name.
+func tagOf[T any](t *testing.T, tx *sqlitestore.Tx, s *sections.Section[T]) string {
+	t.Helper()
+	now, err := s.Get(t.Context(), tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return now.Tag
+}
+
 // reach saves how subflux is reached.
 func (s *stores) reach(t *testing.T, r accounts.Reach) {
 	t.Helper()
@@ -908,15 +918,15 @@ func TestConfiguredSecrets(t *testing.T) {
 		return map[string]sections.SecretChange{name: sections.Replace(masked.NewSecret(text))}
 	}
 	secret(all.library.DB(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := all.settings.Metadata.Set(ctx, tx, "me", sections.Input[tmdbcatalogue.Metadata]{Secrets: change("tmdb_token", "tmdb-token")})
+		_, err := all.settings.Metadata.Set(ctx, tx, "me", sections.Input[tmdbcatalogue.Metadata]{Tag: tagOf(t, tx, all.settings.Metadata), Secrets: change("tmdb_token", "tmdb-token")})
 		i := slices.IndexFunc(all.settings.Sites, func(s settings.Site) bool { return s.Entry.ID == "subdl" })
 		if err == nil {
-			_, err = all.settings.Sites[i].Section.Set(ctx, tx, "me", sections.Input[provider.Site]{Secrets: change("api_key", "subdl-key")})
+			_, err = all.settings.Sites[i].Section.Set(ctx, tx, "me", sections.Input[provider.Site]{Tag: tagOf(t, tx, all.settings.Sites[i].Section), Secrets: change("api_key", "subdl-key")})
 		}
 		return err
 	})
 	secret(all.accounts, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := all.signIn.SingleSignOn.Set(ctx, tx, "me", sections.Input[accounts.SingleSignOn]{Value: accounts.SingleSignOn{AllowedGroups: []string{}}, Secrets: change("client_secret", "sso-secret")})
+		_, err := all.signIn.SingleSignOn.Set(ctx, tx, "me", sections.Input[accounts.SingleSignOn]{Tag: tagOf(t, tx, all.signIn.SingleSignOn), Value: accounts.SingleSignOn{AllowedGroups: []string{}}, Secrets: change("client_secret", "sso-secret")})
 		return err
 	})
 	now, err := all.read(t.Context())

@@ -139,9 +139,9 @@ func TestTriedOnlyAnswerBacksOff(t *testing.T) {
 func TestNoResultVariantOrderFree(t *testing.T) {
 	for _, answer := range []string{"hi", "forced"} {
 		var rows [2][]string
-		for i, order := range []string{"[standard, hi, forced]", "[forced, hi, standard]"} {
+		for i, order := range []string{"standard,hi,forced", "forced,hi,standard"} {
 			t.Run(answer+" "+order, func(t *testing.T) {
-				inRig(t, "en"+order+"}]", func(t *testing.T, r *rig) {
+				inRig(t, "en:"+order, func(t *testing.T, r *rig) {
 					c := cand(1, "en", func(c *provider.Candidate) {
 						c.Flags = language.Flags{HI: answer == "hi", Forced: answer == "forced"}
 					})

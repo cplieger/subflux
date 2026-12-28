@@ -167,6 +167,7 @@ func TestRunSendsSignInThroughTheProxySetAtStart(t *testing.T) {
 		s.reach(t, accounts.Reach{Address: "https://subflux.example", Names: []string{}, TrustedProxies: []string{}})
 		if err := s.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 			_, err := s.signIn.SingleSignOn.Set(ctx, tx, "me", sections.Input[accounts.SingleSignOn]{
+				Tag:     tagOf(t, tx, s.signIn.SingleSignOn),
 				Value:   accounts.SingleSignOn{Enabled: true, Issuer: "https://idp.example", ClientID: "subflux", ProviderName: "Login", AllowedGroups: []string{}},
 				Secrets: map[string]sections.SecretChange{"client_secret": sections.Replace(masked.NewSecret("sso"))},
 			})

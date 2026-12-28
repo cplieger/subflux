@@ -78,7 +78,7 @@ func TestCandidatesReportsProviderAnswers(t *testing.T) {
 		r.provider("timesout", "en").onSearch = func(context.Context) error {
 			return errtext.Errorf("site timed out: %w", context.DeadlineExceeded)
 		}
-		fp := keyenc.Join("old-key")
+		fp := keyenc.Join("", "", "old-key")
 		if err := r.db.PutCredentialDisable(t.Context(), statedb.CredentialDisable{At: time.Now(), Provider: "disabled", Fingerprint: fp, Reason: "refused"}); err != nil {
 			t.Fatal(err)
 		}

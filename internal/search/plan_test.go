@@ -30,7 +30,7 @@ const day = 24 * time.Hour
 // TestHITrackAsksNobody: a video with a subtitle for the deaf in the language
 // is searched for only when the setting says that it does not count.
 func TestHITrackAsksNobody(t *testing.T) {
-	for policy, want := range map[string]int{"en": 0, "default: [{tag: en, hi_counts: false}]": 1} {
+	for policy, want := range map[string]int{"en": 0, "en:standard,nohi": 1} {
 		t.Run(policy, func(t *testing.T) {
 			inRig(t, policy, func(t *testing.T, r *rig) {
 				p := r.provider("p", "en")

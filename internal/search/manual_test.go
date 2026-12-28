@@ -60,7 +60,7 @@ func TestProviderAnswerCredit(t *testing.T) {
 		{name: "paused", want: search.Paused, add: func(r *rig, id provider.ProviderID) { r.provider(id, "en").answer(slow) }},
 		{name: "disabled", want: search.Disabled, add: func(r *rig, id provider.ProviderID) {
 			r.credentialed(id, "old-key", "en")
-			if err := r.db.PutCredentialDisable(r.t.Context(), statedb.CredentialDisable{At: time.Now(), Provider: string(id), Fingerprint: keyenc.Join("old-key"), Reason: "refused"}); err != nil {
+			if err := r.db.PutCredentialDisable(r.t.Context(), statedb.CredentialDisable{At: time.Now(), Provider: string(id), Fingerprint: keyenc.Join("", "", "old-key"), Reason: "refused"}); err != nil {
 				r.t.Fatal(err)
 			}
 		}},

@@ -54,8 +54,7 @@ var subfluxCodes = map[errcode.Code]struct {
 	"source_unsupported":     {http.StatusBadRequest, "This source does not serve that kind of root."},
 	"scan_capacity":          {http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."},
 	"source_reloading":       {http.StatusServiceUnavailable, "Retry in a few seconds; new settings are being applied to this source."},
-	"activation_failed":      {http.StatusInternalServerError, "The previous settings stay live; check the store condition, then save again."},
-	"settings_closing":       {http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."},
+	"connections_full":       {http.StatusConflict, "Delete one first: there can be 16 sources and 8 media servers."},
 }
 
 func TestCatalog(t *testing.T) {
@@ -82,7 +81,7 @@ func TestCatalog(t *testing.T) {
 		})
 	}
 	host, ok := wirecodes.Catalog.Lookup(httpwire.CodeHostNotAllowed)
-	if want := "Add this request's host name to server.allowed_hosts, or use a host name it lists."; !ok || host.Remediation != want || host.Status != http.StatusForbidden {
+	if want := "Add this request's host name to reach.names, or use a host name it lists."; !ok || host.Remediation != want || host.Status != http.StatusForbidden {
 		t.Errorf("host_not_allowed = %+v, %v; want 403 with %q", host, ok, want)
 	}
 }

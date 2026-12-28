@@ -53,7 +53,11 @@ func TestReadWhatWasSaved(t *testing.T) {
 	}
 	want := provider.Site{Enabled: true, Priority: 3, Username: "me", Options: &provider.Options{IncludeAI: true}}
 	if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := section.Set(ctx, tx, "me", settings.Input[provider.Site]{Value: want, Secrets: map[string]settings.SecretChange{
+		now, err := section.Get(ctx, tx)
+		if err != nil {
+			return err
+		}
+		_, err = section.Set(ctx, tx, "me", settings.Input[provider.Site]{Tag: now.Tag, Value: want, Secrets: map[string]settings.SecretChange{
 			"password": settings.Replace(masked.NewSecret("pw")), "api_key": settings.Replace(masked.NewSecret("key")),
 		}})
 		return err

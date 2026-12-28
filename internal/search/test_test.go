@@ -163,7 +163,7 @@ func TestTestAnswers(t *testing.T) {
 // disable stores a disable record for the tested entry's credential k.
 func disable(t *testing.T, r *rig) {
 	t.Helper()
-	if err := r.db.PutCredentialDisable(t.Context(), statedb.CredentialDisable{At: time.Now(), Provider: "tested", Fingerprint: keyenc.Join("k"), Reason: "refused"}); err != nil {
+	if err := r.db.PutCredentialDisable(t.Context(), statedb.CredentialDisable{At: time.Now(), Provider: "tested", Fingerprint: keyenc.Join("", "", "k"), Reason: "refused"}); err != nil {
 		t.Fatal(err)
 	}
 }

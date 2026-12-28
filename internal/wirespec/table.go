@@ -117,7 +117,6 @@ var areas = []httpwire.Area{
 	{Name: "languages", Description: "The configured target languages and their variants."},
 	{Name: "sources", Description: "The media sources subflux reads its library from."},
 	{Name: "media_servers", Description: "The media servers subflux asks to refresh after a write."},
-	{Name: "settings", Description: "The settings document: reading, testing and saving it."},
 }
 
 func sessionRows() []httpwire.Endpoint {
