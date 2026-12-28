@@ -23,7 +23,7 @@ require (
 	github.com/cplieger/go/ownersock v1.1.0-dev.19
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/slogx v1.2.0-dev.8
-	github.com/cplieger/go/sqlitestore v0.0.0-20261228002720-9f688fcf6626
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.1.0.20261228031222-b7741c8a21fa
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.23
 	github.com/cplieger/go/textsafe v1.2.0-dev.4
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
