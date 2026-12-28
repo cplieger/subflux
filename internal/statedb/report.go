@@ -502,7 +502,7 @@ func (r *reporting) replan(ctx context.Context, from, to string) error {
 
 // search is what a person may call t.
 func (t *titleRow) search() string {
-	names := []string{titlenorm.Normalize(t.Title)}
+	names := append(make([]string, 0, 1+len(t.Facts.Titles)), titlenorm.Normalize(t.Title))
 	for _, other := range t.Facts.Titles {
 		names = append(names, titlenorm.Normalize(other))
 	}
