@@ -24,7 +24,7 @@ require (
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/slogx v1.2.0-dev.8
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.8
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.23
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.24
 	github.com/cplieger/go/storewire v1.0.0-dev.1
 	github.com/cplieger/go/textsafe v1.2.0-dev.4
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.96
@@ -49,7 +49,7 @@ require (
 	github.com/cplieger/go/jsonx v1.2.0-dev.10 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.3 // indirect
 	github.com/cplieger/go/sealed/v2 v2.0.0-dev.20 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.46 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.49 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.6 // indirect
 	github.com/cplieger/go/xmlx v1.2.0-dev.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
