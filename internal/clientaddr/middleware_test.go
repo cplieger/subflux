@@ -41,14 +41,14 @@ func TestMiddlewareResolvesOncePerRequest(t *testing.T) {
 
 	t.Run("an untrusted forwarder is not local", func(t *testing.T) {
 		serve(t)
-		if local(handled, noForwarder) || handled.Via != access.ViaUntrustedForwarding {
+		if local(handled, noForwarder) || handled.Direct || handled.Forwarded.IsValid() {
 			t.Errorf("From = %+v, want an untrusted forwarder that is not local", handled)
 		}
 	})
 	t.Run("a trusted_proxies change reaches the next request", func(t *testing.T) {
 		current = New(listedProxy)
 		serve(t)
-		if local(handled, noForwarder) || handled.Via != access.ViaProxy || handled.IP().String() != "192.168.1.9" {
+		if local(handled, noForwarder) || !handled.Forwarded.IsValid() || handled.IP().String() != "192.168.1.9" {
 			t.Errorf("From = %+v, want the forwarded private client, not local", handled)
 		}
 	})

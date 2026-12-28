@@ -75,18 +75,16 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 		})
 	}
 	loop := netip.MustParseAddr("127.0.0.1")
-	t.Run("only ViaDirect is local", func(t *testing.T) {
+	t.Run("only a direct client is local", func(t *testing.T) {
 		for _, c := range []access.ClientAddr{
 			{Peer: loop},
-			{Peer: loop, Via: access.ViaProxy, Forwarded: loop},
-			{Peer: loop, Via: access.ViaProxyNoClient},
-			{Peer: loop, Via: access.ViaUntrustedForwarding},
+			{Peer: loop, Forwarded: loop},
 		} {
 			if local(c, noForwarder) {
 				t.Errorf("local(%+v) = true, want false", c)
 			}
 		}
-		if !local(access.ClientAddr{Peer: loop, Via: access.ViaDirect}, noForwarder) {
+		if !local(access.ClientAddr{Peer: loop, Direct: true}, noForwarder) {
 			t.Error("local(a direct loopback peer) = false, want true")
 		}
 	})
@@ -110,7 +108,7 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 	t.Run("a failed forwarder read is not local", func(t *testing.T) {
 		quiet := httpserver.WithForwarderLogger(slog.New(slog.DiscardHandler))
 		noIfaces := httpserver.WithInterfaceAddrs(func() ([]httpserver.InterfaceAddrs, error) { return nil, nil })
-		direct := access.ClientAddr{Peer: netip.MustParseAddr("192.168.1.5"), Via: access.ViaDirect}
+		direct := access.ClientAddr{Peer: netip.MustParseAddr("192.168.1.5"), Direct: true}
 		failed := httpserver.NewForwarderCheck(httpserver.WithRouteFiles(filepath.Join(t.TempDir(), "absent"), ""), noIfaces, quiet)
 		if local(direct, failed.IsForwarder) {
 			t.Error("Local with an unreadable route table = true, want false")
@@ -126,14 +124,14 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 		}
 	})
 	t.Run("a nil forwarder makes no client local", func(t *testing.T) {
-		if local(access.ClientAddr{Peer: loop, Via: access.ViaDirect}, nil) {
+		if local(access.ClientAddr{Peer: loop, Direct: true}, nil) {
 			t.Error("local(direct loopback, nil) = true, want false")
 		}
 	})
 	t.Run("the zero resolver trusts no proxy", func(t *testing.T) {
 		var zero Resolver
 		c := zero.Client(request(proxyAddr+":443", "X-Forwarded-For", "192.168.1.9"))
-		if c.Via != access.ViaUntrustedForwarding || local(c, noForwarder) {
+		if c.Direct || c.Forwarded.IsValid() || local(c, noForwarder) {
 			t.Errorf("zero resolver: %+v, want an untrusted forwarding, non-local client", c)
 		}
 	})
@@ -150,27 +148,27 @@ func TestClientCarriesProvenance(t *testing.T) {
 		{
 			name: "a listed proxy forwarding a client",
 			req:  request(proxyAddr+":443", "X-Forwarded-For", "203.0.113.7"),
-			want: access.ClientAddr{Peer: proxy, Forwarded: netip.MustParseAddr("203.0.113.7"), Via: access.ViaProxy},
+			want: access.ClientAddr{Peer: proxy, Forwarded: netip.MustParseAddr("203.0.113.7")},
 		},
 		{
 			name: "a listed proxy forwarding nothing",
 			req:  request(proxyAddr + ":443"),
-			want: access.ClientAddr{Peer: proxy, Via: access.ViaProxyNoClient},
+			want: access.ClientAddr{Peer: proxy},
 		},
 		{
 			name: "a listed proxy forwarding only listed hops",
 			req:  request(proxyAddr+":443", "X-Forwarded-For", "192.0.2.3"),
-			want: access.ClientAddr{Peer: proxy, Via: access.ViaProxyNoClient},
+			want: access.ClientAddr{Peer: proxy},
 		},
 		{
 			name: "an unlisted peer forwarding",
 			req:  request("192.168.1.5:5000", "X-Forwarded-For", "203.0.113.7"),
-			want: access.ClientAddr{Peer: peer, Via: access.ViaUntrustedForwarding},
+			want: access.ClientAddr{Peer: peer},
 		},
 		{
 			name: "an unlisted peer sending nothing",
 			req:  request("192.168.1.5:5000"),
-			want: access.ClientAddr{Peer: peer, Via: access.ViaDirect},
+			want: access.ClientAddr{Peer: peer, Direct: true},
 		},
 	}
 	for _, c := range cases {
@@ -186,7 +184,7 @@ func TestNewCopiesTrusted(t *testing.T) {
 	trusted := []netip.Prefix{netip.MustParsePrefix(proxyAddr + "/32")}
 	r := New(trusted)
 	trusted[0] = netip.MustParsePrefix("192.0.2.0/24")
-	if r.Client(request(proxyAddr+":443", "X-Forwarded-For", "192.168.1.9")).Via != access.ViaProxy {
+	if !r.Client(request(proxyAddr+":443", "X-Forwarded-For", "192.168.1.9")).Forwarded.IsValid() {
 		t.Error("a change to the caller's slice reached the resolver")
 	}
 }

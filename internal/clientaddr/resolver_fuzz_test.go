@@ -4,8 +4,6 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
-
-	"github.com/cplieger/access"
 )
 
 // FuzzLocal_untrustedHeadersNeverLocalize: whatever forwarding headers a
@@ -33,7 +31,7 @@ func FuzzLocal_untrustedHeadersNeverLocalize(f *testing.F) {
 		req := request(netip.AddrPortFrom(peer, 443).String(),
 			"X-Forwarded-For", xff, "X-Real-IP", realIP, "Forwarded", forwarded, "X-Forwarded-Proto", proto)
 		c := r.Client(req)
-		if c.IP() != peer || c.Via == access.ViaProxy {
+		if c.IP() != peer || c.Forwarded.IsValid() {
 			t.Fatalf("Client = %+v, want the peer %v unproxied", c, peer)
 		}
 		if local(c, noForwarder) {
