@@ -10,8 +10,8 @@ github.com/cplieger/arrapi/v4 v4.0.0-dev.95 h1:ustE/TY8ygOZvVoJa2rTymkWf1T7b5u0b
 github.com/cplieger/arrapi/v4 v4.0.0-dev.95/go.mod h1:Jlp/0L4n1jNcKUMZe8B+weLIZG71CNVGHK3AsuVoP+M=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
-github.com/cplieger/go/apptest v1.0.0-dev.28 h1:pRTZS9a0sbC20CB4j18MQNg02I/f6sU1LDqE45ha2QQ=
-github.com/cplieger/go/apptest v1.0.0-dev.28/go.mod h1:KkVUOocFNAgd3uFI6yV8gWGeINyGF4a/cgl3I+/mtPg=
+github.com/cplieger/go/apptest v1.0.0-dev.29 h1:M01P4P6/S6n9TMJuWVstoMHUAfj3/NLExR6SOo7/+WU=
+github.com/cplieger/go/apptest v1.0.0-dev.29/go.mod h1:q13iTrwNLtq+OHHGoDnskI/55oclrs1YdRPLxY6umoo=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.24 h1:NJQsluV1ngrQX8AXWvOioPoKsqVvOuqEK08dkzXqutk=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.24/go.mod h1:5thj4ZKyp3VXLvv4nbdmGtDevZvtoOYxVslQhfpSw1c=
 github.com/cplieger/go/errcode v1.0.0-dev.9 h1:EiWsHdI7gobSlYHJZiY8zWpR83GqfjLBAr+z5ITMldQ=
