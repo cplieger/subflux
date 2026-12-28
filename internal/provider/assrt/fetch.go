@@ -48,7 +48,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	member, err := archive.Extract(data, func(names []string) (int, error) {
+	member, err := archive.Extract(ctx, data, func(names []string) (int, error) {
 		for i, n := range names {
 			if n == name {
 				return i, nil
@@ -59,6 +59,10 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	switch {
 	case errors.Is(err, archive.ErrNotArchive) && sub.Filename == name:
 		return data, nil
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case errors.Is(err, archive.ErrReader):
+		return nil, provider.Fail(provider.Transient, errtext.Say("could not read the Assrt archive: %w", err))
 	case err != nil:
 		return nil, provider.Fail(provider.Permanent, errtext.Say("could not read the Assrt archive: %w", err))
 	}

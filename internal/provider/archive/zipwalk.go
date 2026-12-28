@@ -37,7 +37,9 @@ func zipMembers(data []byte) ([]member, error) {
 	}
 	ms := make([]member, 0, len(r.File))
 	for _, f := range r.File {
-		ms = append(ms, zipMember(f))
+		if m := zipMember(f); gate(m) {
+			ms = append(ms, m)
+		}
 	}
 	return ms, nil
 }

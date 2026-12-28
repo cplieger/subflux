@@ -34,7 +34,7 @@ type capsCase struct {
 }
 
 var capsCases = map[string]capsCase{
-	"rar_dictionary":  {hostileRAR, extractAny, 80 << 20, true},
+	"rar_dictionary":  {hostileRAR, readAnyRAR, 80 << 20, true},
 	"xz_dictionary":   {hostileXZ, decompressAny, 80 << 20, true},
 	"xz_hidden_block": {hiddenXZBlock, decompressAny, 80 << 20, true},
 	"xz_dictionaries": {xzDictionaryPerBlock, decompressAny, 80 << 20, false},
@@ -54,6 +54,9 @@ type capsVerdict struct {
 func TestMain(m *testing.M) {
 	if name := os.Getenv(capsCaseEnv); name != "" {
 		os.Exit(runCapsChild(name))
+	}
+	if name := os.Getenv(boundCaseEnv); name != "" {
+		os.Exit(runBoundChild(name))
 	}
 	os.Exit(m.Run())
 }
@@ -224,8 +227,15 @@ func understatedZipSize() []byte {
 	return append(bytes.Clone(recs), end...)
 }
 
+// readAnyRAR is the reading as its own process does it, here in the one that is
+// measured.
+func readAnyRAR(data []byte) error {
+	_, err := readRAR(data)
+	return err
+}
+
 func extractAny(data []byte) error {
-	_, err := Extract(data, first)
+	_, err := Extract(context.Background(), data, first)
 	return err
 }
 

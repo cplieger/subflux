@@ -113,7 +113,7 @@ func (e *Engine) fetch(ctx context.Context, t *trial, j *judged, unread []byte) 
 		return fetched{body: p.body, stale: !p.renewed}, true, nil
 	}
 	f.body, admitted, err = j.from.fetch(ctx, t.class, j.cand.Ref)
-	if err == nil && severalMembers(f.body) {
+	if err == nil && severalMembers(ctx, f.body) {
 		e.kept.put(keptPayload{at: time.Now(), body: f.body, key: j.key, renewed: unread != nil})
 	} else if unread != nil {
 		e.kept.settle(j.key)
@@ -124,13 +124,11 @@ func (e *Engine) fetch(ctx context.Context, t *trial, j *judged, unread []byte) 
 // severalMembers reports whether payload is an archive of more than one
 // subtitle. Anything else, one whose list cannot be read included, is asked
 // for again.
-func severalMembers(payload []byte) bool {
-	n := 0
-	if b, err := archive.Decompress(payload); err == nil {
-		_, _ = archive.Extract(b, func(names []string) (int, error) {
-			n = len(names)
-			return 0, errNoMember
-		})
+func severalMembers(ctx context.Context, payload []byte) bool {
+	b, err := archive.Decompress(payload)
+	if err != nil {
+		return false
 	}
-	return n > 1
+	a, err := archive.Open(ctx, b)
+	return err == nil && len(a.Names()) > 1
 }

@@ -339,7 +339,7 @@ func extract(t *testing.T, name string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := archive.Extract(b, func(names []string) (int, error) { return slices.Index(names, name), nil })
+	m, err := archive.Extract(t.Context(), b, func(names []string) (int, error) { return slices.Index(names, name), nil })
 	if err != nil {
 		t.Fatal(err)
 	}
