@@ -39,6 +39,19 @@ func (r *rig) read(name string) string {
 	return string(b)
 }
 
+func TestGetFile(t *testing.T) {
+	r := newRig(t)
+	files := "/api/instances/" + r.beside().String() + "/files/"
+	if got := get[wirespec.FileDoc](r, "files.get", files+"1.en.srt"); string(got.Version) != r.version() || got.Ref.Name != "1.en.srt" || got.TagName != "English" {
+		t.Errorf("the file: %+v", got)
+	}
+	for _, name := range []string{"1.fr.srt", "1.mkv"} {
+		if status, e := r.call("files.get", http.MethodGet, files+name, "", nil); status != http.StatusNotFound {
+			t.Errorf("%s = %d %s, want 404", name, status, e.Code)
+		}
+	}
+}
+
 func TestSaveTiming(t *testing.T) {
 	r := newRig(t)
 	target := "/api/instances/" + r.beside().String() + "/files/1.en.srt/timing"

@@ -60,6 +60,7 @@ func (s *server) beside(ctx context.Context, doc *wirespec.ItemDoc, row *statedb
 	if err != nil {
 		return err
 	}
+	doc.LengthMs = wirespec.AtMs(probe.Length.Milliseconds())
 	doc.Embedded = each(probe.Tracks, func(t *statedb.EmbeddedTrack) wirespec.TrackDoc {
 		return wirespec.TrackDoc{
 			Codec: t.Codec, Title: t.Title, Tag: t.Tag, Index: wirespec.Count(t.Index), Flags: wirespec.FlagsDoc(t.Flags), Ignored: slices.Contains(a.IgnoredCodecs, t.Codec),
@@ -77,12 +78,7 @@ func (s *server) beside(ctx context.Context, doc *wirespec.ItemDoc, row *statedb
 		return err
 	}
 	doc.Unparsed, doc.Unwritable = append([]string{}, inv.Unparsed...), inv.Unwritable
-	doc.Files = each(inv.Files, func(f *mediawrite.Found) wirespec.FileDoc {
-		if i := slices.IndexFunc(ours, func(r statedb.FileRecord) bool { return f.Managed && r.Name == f.Name }); i >= 0 {
-			return fileDoc(f, &ours[i])
-		}
-		return fileDoc(f, nil)
-	})
+	doc.Files = each(inv.Files, func(f *mediawrite.Found) wirespec.FileDoc { return known(f, ours) })
 	return nil
 }
 

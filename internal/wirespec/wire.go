@@ -411,6 +411,7 @@ type ItemDoc struct {
 	Unparsed     []string       `json:"unparsed"`
 	Embedded     []TrackDoc     `json:"embedded"`
 	Item         ItemRowDoc     `json:"item"`
+	LengthMs     AtMs           `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
 	// Unwritable: the writer last failed to create a file in the
 	// video's folder while its root accepted writes.
 	Unwritable bool `json:"unwritable"`

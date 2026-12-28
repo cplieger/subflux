@@ -14,6 +14,7 @@ import (
 
 func (s *server) files() []httpwire.Binding {
 	return []httpwire.Binding{
+		httpwire.Bind("files.get", s.getFile),
 		httpwire.Bind("files.timing.save", s.saveTiming),
 		httpwire.Bind("files.render", s.render),
 		httpwire.Bind("files.delete", s.deleteFile),
@@ -21,21 +22,43 @@ func (s *server) files() []httpwire.Binding {
 	}
 }
 
-// file is the subtitle name beside inst as it is now, once it is still the
-// version its caller saw.
-func (s *server) file(ctx context.Context, inst statedb.InstanceID, name wirespec.FileName, version wirespec.Version) (mediawrite.Found, error) {
+// found is the subtitle name beside inst as it is now.
+func (s *server) found(ctx context.Context, inst statedb.InstanceID, name wirespec.FileName) (f mediawrite.Found, err error) {
 	inv, err := s.Writer.List(ctx, inst, mediawrite.ListOptions{UnmanagedExpect: true})
 	if err != nil {
-		return mediawrite.Found{}, err
+		return f, err
 	}
 	i := slices.IndexFunc(inv.Files, func(f mediawrite.Found) bool { return f.Name == string(name) })
-	switch {
-	case i < 0:
-		return mediawrite.Found{}, refused(httpwire.CodeNotFound, "no subtitle of this name lies beside the video")
-	case wirespec.FileTag(inv.Files[i].Expect) != version:
-		return mediawrite.Found{}, mediawrite.ErrExpectation
+	if i < 0 {
+		return f, refused(httpwire.CodeNotFound, "no subtitle of this name lies beside the video")
 	}
 	return inv.Files[i], nil
+}
+
+// file is found, once it is still the version its caller saw.
+func (s *server) file(ctx context.Context, inst statedb.InstanceID, name wirespec.FileName, version wirespec.Version) (mediawrite.Found, error) {
+	f, err := s.found(ctx, inst, name)
+	if err == nil && wirespec.FileTag(f.Expect) != version {
+		err = mediawrite.ErrExpectation
+	}
+	return f, err
+}
+
+func (s *server) getFile(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, none, none]) (doc wirespec.FileDoc, err error) {
+	f, err := s.found(ctx, c.Params.Instance, c.Params.Name)
+	if err != nil {
+		return doc, err
+	}
+	ours, err := s.Store.Files(ctx, c.Params.Instance)
+	return known(&f, ours), err
+}
+
+// known is f with what ours, the store's records beside its video, says of it.
+func known(f *mediawrite.Found, ours []statedb.FileRecord) wirespec.FileDoc {
+	if i := slices.IndexFunc(ours, func(r statedb.FileRecord) bool { return f.Managed && r.Name == f.Name }); i >= 0 {
+		return fileDoc(f, &ours[i])
+	}
+	return fileDoc(f, nil)
 }
 
 func (s *server) saveTiming(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, wirespec.TimingRequest, none]) (doc wirespec.FileDoc, err error) {

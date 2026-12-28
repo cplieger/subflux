@@ -22,6 +22,7 @@ Version\: `1.0`
   - [`GET /api/version` document.version](#get-apiversion-documentversion)
 - [Area `files`](#area-files)
   - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete)
+  - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget)
   - [`POST /api/instances/{instance}/files/{name}/render` files.render](#post-apiinstancesinstancefilesnamerender-filesrender)
   - [`POST /api/files/resync` files.resync](#post-apifilesresync-filesresync)
   - [`POST /api/instances/{instance}/files/{name}/sync` files.sync](#post-apiinstancesinstancefilesnamesync-filessync)
@@ -531,6 +532,44 @@ Errors of files.delete
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+
+### `GET /api/instances/{instance}/files/{name}` files.get
+
+One subtitle file
+
+A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.
+
+Access\: an API key with scope `read`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+
+Parameters of files.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `name` | path | yes | string | `1` to `255` bytes | |
+
+Answers of files.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`FileDoc`](#shape-filedoc) |
+
+Errors of files.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`timing_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`write_pending`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
@@ -2368,6 +2407,7 @@ Members of ItemDoc
 | `embedded` | array of [`TrackDoc`](#shape-trackdoc) or null | yes | |
 | `files` | array of [`FileDoc`](#shape-filedoc) or null | yes | |
 | `item` | [`ItemRowDoc`](#shape-itemrowdoc) | yes | |
+| `length_ms` | integer | no | `0` to `86400000` |
 | `live` | boolean | yes | |
 | `original_lang` | string | yes | |
 | `root` | [`RootDoc`](#shape-rootdoc) | yes | |

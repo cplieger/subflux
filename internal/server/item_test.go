@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -39,12 +40,12 @@ func TestItemShowsWhatLiesBesideTheVideo(t *testing.T) {
 	r.file("1.fr.srt", line)
 	r.file("1.what.srt", line)
 	r.must(r.db.PutEmbedded(t.Context(), inst, statedb.VideoProbe{
-		Stamp: statedb.VideoStamp{Size: 5, MtimeNs: 1}, Tracks: []statedb.EmbeddedTrack{{Codec: "pgs", Title: "Signs", Tag: english(t), Index: 2}, {Codec: "srt", Tag: english(t), Index: 3}},
+		Stamp: statedb.VideoStamp{Size: 5, MtimeNs: 1}, Length: 44 * time.Minute, Tracks: []statedb.EmbeddedTrack{{Codec: "pgs", Title: "Signs", Tag: english(t), Index: 2}, {Codec: "srt", Tag: english(t), Index: 3}},
 	}))
 
 	target := "/api/library/items/tvdb-1-s01e01?instance=" + inst.String()
 	got := get[wirespec.ItemDoc](r, "library.item.get", target)
-	if !got.Live || got.Unwritable || got.VideoName != "1.mkv" || got.Root.Title != "Ex" || got.Item.Key != key || got.Item.Instance != inst {
+	if !got.Live || got.Unwritable || got.VideoName != "1.mkv" || got.LengthMs != 44*60*1000 || got.Root.Title != "Ex" || got.Item.Key != key || got.Item.Instance != inst {
 		t.Errorf("the item: %+v", got)
 	}
 	if len(got.Copies) != 2 || !slices.Contains(got.Copies, wirespec.CopyDoc{Instance: inst, VideoName: "1.mkv"}) || !slices.Contains(got.Copies, wirespec.CopyDoc{Instance: twin, VideoName: "1 - 4K.mkv"}) {

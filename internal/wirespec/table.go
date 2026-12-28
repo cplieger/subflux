@@ -213,6 +213,11 @@ func fileRows() []httpwire.Endpoint {
 			Summary: "Upload a subtitle", Description: "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
 		}),
 		{
+			Name: "files.get", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}", Access: scoped(Read),
+			Params: reflect.TypeFor[FileParams](), Response: reflect.TypeFor[FileDoc](), Owners: writeOwners(),
+			Summary: "One subtitle file", Description: "A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.",
+		},
+		{
 			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
 			Owners:  writeOwners(),
