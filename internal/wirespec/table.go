@@ -24,9 +24,10 @@ import (
 
 // The codes several rows answer themselves.
 const (
-	notConfigured errcode.Code = "not_configured"
-	rootUnknown   errcode.Code = "root_unknown"
-	noInstance    errcode.Code = "instance_unknown"
+	notConfigured  errcode.Code = "not_configured"
+	rootUnknown    errcode.Code = "root_unknown"
+	noInstance     errcode.Code = "instance_unknown"
+	fileUnreadable errcode.Code = "file_unreadable"
 )
 
 // Body caps beyond the table's 64 KiB default.
@@ -221,13 +222,13 @@ func fileRows() []httpwire.Endpoint {
 		{
 			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
-			Codes: []errcode.Code{"file_unreadable"}, Owners: writeOwners(),
+			Codes: []errcode.Code{fileUnreadable}, Owners: writeOwners(),
 			Summary: "Save a file's timing", Description: "Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
 		},
 		{
 			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: scoped(Read), MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[RenderRequest](), Response: reflect.TypeFor[RenderDoc](),
-			Codes: []errcode.Code{"file_unreadable"}, Owners: writeOwners(),
+			Codes: []errcode.Code{fileUnreadable}, Owners: writeOwners(),
 			Summary: "Preview a timing as WebVTT", Description: "The file's cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from_ms, shifted so the window starts at 0; send the from_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.",
 		},
 		jobStart(&httpwire.Endpoint{
@@ -238,7 +239,7 @@ func fileRows() []httpwire.Endpoint {
 		{
 			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: scoped(Operate), IfMatch: true,
 			Params: reflect.TypeFor[FileParams](),
-			Codes:  []errcode.Code{"file_unreadable"}, Owners: writeOwners(),
+			Codes:  []errcode.Code{fileUnreadable}, Owners: writeOwners(),
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 412 stale_version although the file is gone: reload the item.",
 		},
 		jobStart(&httpwire.Endpoint{
