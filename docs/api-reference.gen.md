@@ -2164,7 +2164,7 @@ Errors of security.import
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`proxy_is_network`](#errors), [`proxy_is_gateway`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`proxy_is_network`](#errors), [`settings_file_foreign`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -2252,7 +2252,7 @@ Errors of security.reach.save
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`proxy_is_network`](#errors), [`proxy_is_gateway`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`proxy_is_network`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -2302,7 +2302,7 @@ Errors of security.reach.save.check
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`proxy_is_network`](#errors), [`proxy_is_gateway`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`proxy_is_network`](#errors), [`settings_file_foreign`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -4433,7 +4433,7 @@ Errors of sources.root\_folders
 
 Change a source
 
-Saves the source whole; without an api\_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has named it again. Change the address and the path mappings one after the other\: both at once is address\_first at path\_mappings. The type cannot change.
+Saves the source whole; without an api\_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other\: both at once is address\_first at path\_mappings. The type cannot change.
 
 Access\: an API key with scope `connections`
 
@@ -4689,7 +4689,6 @@ Every error code
 | `preview_range` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Seek within 0 to 24 hours. |
 | `preview_replaced` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nothing to do\: a newer preview from the same user replaced this one. |
 | `proposal_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Propose the sync again\: a proposal is kept 15 minutes after its job ends, for its starter. |
-| `proxy_is_gateway` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Name the proxy's own address\: every visitor can arrive from this one, such as the gateway of the Docker network. |
 | `proxy_is_network` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give the proxy a fixed address and name that one\: in a network every machine could claim to be any visitor. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |

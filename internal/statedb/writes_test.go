@@ -502,7 +502,7 @@ func TestAnotherCopyIsNoRename(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := writing(t)
-			l.config.There = func(path string) bool { return path == a && c.there }
+			l.there = func(path string) bool { return path == a && c.there }
 			l.report("anime", series("y", 1), ep("9", 1, theirs))
 			mine := cues(t, "mine")
 			rec := FileRecord{Inst: l.video(a), Name: "a.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}

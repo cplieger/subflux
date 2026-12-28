@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 )
 
 // owner makes the first account through the API, as a person does at the first
@@ -248,10 +249,18 @@ func TestSetupAfterReset(t *testing.T) {
 	if code := StoreCommand(t.Context(), &paths, []string{"reset", "accounts"}, &out, &said); code != 0 {
 		t.Fatalf("store reset accounts = %d, %s %s", code, out.String(), said.String())
 	}
-	b := boot(t, nil, func(c *Config) { c.Paths = paths })
-	if _, state := askAPI(t, b, "/api/auth/state", ""); state["setup_token_required"] != true {
-		t.Errorf("after a reset: %v, want the code asked for", state)
+	asked := func(t *testing.T, b *booted) {
+		t.Helper()
+		if _, state := askAPI(t, b, "/api/auth/state", ""); state["setup_token_required"] != true {
+			t.Errorf("%v, want the code asked for", state)
+		}
 	}
+	t.Run("what the reset replaced is there", func(t *testing.T) {
+		asked(t, boot(t, nil, func(c *Config) { c.Paths = paths }))
+	})
+	t.Run("only a library is left", func(t *testing.T) {
+		asked(t, boot(t, func(s *stores) { statedbtest.AddSources(t, s.library, "tv") }, nil))
+	})
 }
 
 // TestSecurityCalls: how people sign in is an owner's to change, in person.

@@ -339,7 +339,7 @@ func connectionRows() []httpwire.Endpoint {
 		{
 			Name: "sources.save", Method: http.MethodPut, Path: sourcePath, IfMatch: true, Access: Right(access.RightConnections),
 			Params: source, Request: reflect.TypeFor[SourceSaveRequest](), Response: reflect.TypeFor[SourceSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, sourceUnknown, statedb.FieldAddressFirst}, Owners: connectionOwners(),
-			Summary: "Change a source", Description: "Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has named it again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
+			Summary: "Change a source", Description: "Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
 		},
 		{
 			Name: "sources.delete", Method: http.MethodDelete, Path: sourcePath, IfMatch: true, Gone: sourceUnknown, Access: Right(access.RightConnections),

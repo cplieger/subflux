@@ -190,6 +190,16 @@ func TestReport(t *testing.T) {
 			"ours " + first: "/tv/X/b.en.srt of " + b, "ours " + second: "/tv/X/c.en.srt of " + c,
 		}))
 	})
+	t.Run("a chain of three, with a file at every old name", func(t *testing.T) {
+		const d = "/tv/X/d.mkv"
+		l := start(t)
+		l.there = func(string) bool { return true }
+		l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b), ep("3", 3, c))
+		l.report("sonarr", x, ep("1", 1, b), ep("2", 2, c), ep("3", 3, d))
+		l.want(together(moved(first, "tvdb-1 1x1"), moved(second, "tvdb-1 1x2"), map[string]string{
+			"ours " + first: "/tv/X/b.en.srt of " + b, "ours " + second: "/tv/X/c.en.srt of " + c,
+		}))
+	})
 	t.Run("into a place with a lock nobody leaves", func(t *testing.T) {
 		l := start(t)
 		l.made("tvdb-1", 3, "")

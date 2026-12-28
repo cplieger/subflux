@@ -168,7 +168,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if p.stores, err = openStores(ctx, &cfg.Paths, p.providers.Entries); err != nil {
 		return err
 	}
-	p.copied = p.copied || p.stores.replaced
+	p.copied = p.copied || p.stores.leftBehind
 	sv, err := serve(ctx, &cfg, p)
 	if err != nil {
 		slog.Error("could not start", "error", errtext.Line(err), "error_type", errtext.Type(err))

@@ -38,7 +38,7 @@ type broughtRow struct {
 // that is there already stays as it is.
 func (s *Store) TakeSources(kinds []mediasource.AdapterKind) settings.TakeRows {
 	return func(ctx context.Context, tx *sqlitestore.Tx, rows []map[string]any) error {
-		return s.take(ctx, tx, sourcesTable, mediasource.MaxSources, rows, func(r *broughtRow) error {
+		return take(ctx, tx, sourcesTable, mediasource.MaxSources, rows, func(r *broughtRow) error {
 			c := &mediasource.Config{ID: media.SourceID(r.ID), Type: r.Kind, URL: r.URL, PublicURL: r.PublicURL, PathMappings: r.mappings, ExcludeTags: r.tags, Enabled: r.Enabled != 0}
 			if wrong := c.Check(kinds); len(wrong) > 0 {
 				return wrong
@@ -52,7 +52,7 @@ func (s *Store) TakeSources(kinds []mediasource.AdapterKind) settings.TakeRows {
 // TakeMediaServers is TakeSources for the media servers.
 func (s *Store) TakeMediaServers(kinds []mediaserver.AdapterKind) settings.TakeRows {
 	return func(ctx context.Context, tx *sqlitestore.Tx, rows []map[string]any) error {
-		return s.take(ctx, tx, serversTable, mediaserver.MaxServers, rows, func(r *broughtRow) error {
+		return take(ctx, tx, serversTable, mediaserver.MaxServers, rows, func(r *broughtRow) error {
 			c := &mediaserver.Config{ID: r.ID, Type: r.Kind, URL: r.URL, PathMappings: r.mappings, Enabled: r.Enabled != 0}
 			if wrong := c.Check(kinds); len(wrong) > 0 {
 				return wrong
@@ -65,7 +65,7 @@ func (s *Store) TakeMediaServers(kinds []mediaserver.AdapterKind) settings.TakeR
 
 // take gives add each row of an exported file that table does not have yet. What is
 // wrong is named by the table and the row's place in it.
-func (s *Store) take(ctx context.Context, tx *sqlitestore.Tx, table string, limit int64, rows []map[string]any, add func(*broughtRow) error) error {
+func take(ctx context.Context, tx *sqlitestore.Tx, table string, limit int64, rows []map[string]any, add func(*broughtRow) error) error {
 	for i, row := range rows {
 		at := fmt.Sprintf("%s[%d]", table, i)
 		r, err := brought(row)

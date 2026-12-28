@@ -148,8 +148,10 @@ func handle(path string) string {
 
 // reporting is one title's save.
 type reporting struct {
-	tx    *sqlitestore.Tx
-	there func(path string) bool
+	tx *sqlitestore.Tx
+	// there says of old files whether they still are, and ask are those it lacks.
+	there map[string]bool
+	ask   []string
 	src   string
 	now   int64
 	// id is the title's row, 0 while it has none.
@@ -175,13 +177,39 @@ func (s *Store) report(ctx context.Context, src media.SourceID, number int64, ro
 	if cerr := checkReport(root, items); cerr != nil {
 		return false, cerr
 	}
-	next := rowsOf(root, items)
+	// Whether an old file is still there is looked up between two tries, since a
+	// save waits for no disk.
+	there := map[string]bool{}
+	for {
+		var ask []string
+		changed, ask, err = s.storeTitle(ctx, src, number, root, rowsOf(root, items), cause, there)
+		if len(ask) == 0 {
+			break
+		}
+		for _, path := range ask {
+			there[path] = s.there(path)
+		}
+	}
+	if err == nil && changed {
+		s.wake()
+	}
+	return changed, err
+}
+
+// errAsk ends a save that needs to know whether files are there.
+var errAsk = errtext.New("a report has to know which files are there")
+
+// storeTitle is one try of report. With paths to ask for it has stored nothing.
+func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, next titleRow, cause WorkCause, there map[string]bool) (changed bool, ask []string, err error) {
 	err = s.saveOf(ctx, src, number, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
-		r := &reporting{tx: tx, there: s.config.There, src: string(src), now: s.now().UnixMilli()}
+		r := &reporting{tx: tx, there: there, src: string(src), now: s.now().UnixMilli()}
 		if root.Outcome.Preserved || root.Outcome.Excluded {
 			changed, serr = r.preserve(ctx, root, &next)
 		} else {
 			changed, serr = r.replace(ctx, &next)
+		}
+		if ask = r.ask; len(ask) > 0 {
+			return errAsk
 		}
 		if serr == nil && r.id != 0 && !root.Outcome.Preserved && !root.Outcome.Excluded {
 			serr = r.putOrders(ctx, root)
@@ -194,10 +222,7 @@ func (s *Store) report(ctx context.Context, src media.SourceID, number int64, ro
 		}
 		return r.enqueue(ctx, cause)
 	})
-	if err == nil && changed {
-		s.wake()
-	}
-	return changed, err
+	return changed, ask, err
 }
 
 // enqueue puts the title's videos in line; cause 0 asks for nothing.
@@ -448,16 +473,23 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 }
 
 // stays reports whether what belongs to the old file of n stays with it: another
-// title still names it, or n is no rename at all. Then subflux knows a video at the
-// new path already and the old file is still there, so the source names another copy
+// title still names it, or n is no rename at all. Then the new path is a video of
+// another title and the old file is still there, so the source names another copy
 // now, as after an edit of its path mappings.
 func (r *reporting) stays(ctx context.Context, n rename) (bool, error) {
 	others, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.from, r.id)
 	if err != nil || others {
 		return others, err
 	}
-	known, err := exists(ctx, r.tx, "select 1 from videos where path = ?", n.to)
-	return known && r.there != nil && r.there(n.from), err
+	known, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.to, r.id)
+	if err != nil || !known {
+		return false, err
+	}
+	there, looked := r.there[n.from]
+	if !looked {
+		r.ask = append(r.ask, n.from)
+	}
+	return there, nil
 }
 
 // rename gives our subtitles their new names and videos. One whose name is taken

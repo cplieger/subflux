@@ -19119,7 +19119,6 @@
                         "address_missing",
                         "name_in_use",
                         "proxy_is_network",
-                        "proxy_is_gateway",
                         "settings_file_foreign"
                       ]
                     },
@@ -19137,7 +19136,6 @@
               "address_missing",
               "name_in_use",
               "proxy_is_network",
-              "proxy_is_gateway",
               "settings_file_foreign"
             ]
           },
@@ -19869,7 +19867,6 @@
                         "name_in_use",
                         "owner_locked_out",
                         "proxy_is_network",
-                        "proxy_is_gateway",
                         "settings_file_foreign"
                       ]
                     },
@@ -19886,7 +19883,6 @@
               "name_in_use",
               "owner_locked_out",
               "proxy_is_network",
-              "proxy_is_gateway",
               "settings_file_foreign"
             ]
           },
@@ -20320,7 +20316,6 @@
                         "name_in_use",
                         "owner_locked_out",
                         "proxy_is_network",
-                        "proxy_is_gateway",
                         "settings_file_foreign"
                       ]
                     },
@@ -20337,7 +20332,6 @@
               "name_in_use",
               "owner_locked_out",
               "proxy_is_network",
-              "proxy_is_gateway",
               "settings_file_foreign"
             ]
           },
@@ -39729,7 +39723,7 @@
         }
       },
       "put": {
-        "description": "Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has named it again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
+        "description": "Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
         "operationId": "sources.save",
         "parameters": [
           {
@@ -41906,11 +41900,6 @@
       "no_effect": true,
       "remediation": "Propose the sync again: a proposal is kept 15 minutes after its job ends, for its starter.",
       "status": 404
-    },
-    "proxy_is_gateway": {
-      "no_effect": true,
-      "remediation": "Name the proxy's own address: every visitor can arrive from this one, such as the gateway of the Docker network.",
-      "status": 422
     },
     "proxy_is_network": {
       "no_effect": true,

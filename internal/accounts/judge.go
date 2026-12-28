@@ -3,8 +3,6 @@ package accounts
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/netip"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
@@ -18,13 +16,8 @@ import (
 // in that works when everything else fails.
 const CodeOwnerLockedOut errcode.Code = "owner_locked_out"
 
-const (
-	// CodeProxyNetwork refuses a network as a trusted proxy.
-	CodeProxyNetwork errcode.Code = "proxy_is_network"
-	// CodeProxyGateway refuses an address every client can come from, such as the
-	// gateway of Docker's network.
-	CodeProxyGateway errcode.Code = "proxy_is_gateway"
-)
+// CodeProxyNetwork refuses a network as a trusted proxy.
+const CodeProxyNetwork errcode.Code = "proxy_is_network"
 
 // Findings is where a judge refuses a value.
 type Findings interface {
@@ -41,11 +34,6 @@ func (s *Service) JudgeReach(ctx context.Context, tx *sqlitestore.Tx, f Findings
 		return 0, err
 	}
 	v.Reach = next
-	for i, e := range next.TrustedProxies {
-		if ip, perr := netip.ParseAddr(e); perr == nil && s.deps.Forwarder(ip.Unmap()) {
-			f.Refuse(fmt.Sprintf("%s[%d]", fieldProxies, i), CodeProxyGateway, fieldProxies)
-		}
-	}
 	if v.SSO.Enabled && next.Address == "" {
 		f.Refuse(fieldAddress, errcode.FieldRequired, fieldAddress)
 		return 0, nil

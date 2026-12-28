@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"io/fs"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -46,6 +48,8 @@ type Store struct {
 	config Config
 	db     storeDB
 	now    func() time.Time
+	// there reports whether a file is at a path, or may be.
+	there func(path string) bool
 	// version is subflux's.
 	version string
 	// reads are the reads under way; mu guards them and what they have seen.
@@ -71,8 +75,6 @@ type Config struct {
 	Dir, Version string
 	Settings     []sqlitestore.Part
 	Accounts     []sqlitestore.Part
-	// There reports whether a file is at a path; nil for never.
-	There func(path string) bool
 }
 
 func (c Config) set() sqlitestore.Config {
@@ -96,7 +98,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
 	}
-	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
 }
@@ -107,6 +109,15 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 func (c Config) Replaced() bool {
 	kept, err := sqlitestore.Earlier(c.set())
 	return err != nil || slices.ContainsFunc(kept, func(p sqlitestore.Past) bool { return p.By != "update" })
+}
+
+// Used reports whether anything of somebody is in the library's file.
+func (s *Store) Used(ctx context.Context) (used bool, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		used, rerr = exists(ctx, tx, "select 1 from sources union all select 1 from media_servers union all select 1 from titles union all select 1 from history")
+		return rerr
+	})
+	return used, err
 }
 
 // Answers keeps the answers of the calls that start a job, for httpwire.
@@ -157,4 +168,10 @@ func scanText(rs *sql.Rows) (string, error) {
 	var s string
 	err := rs.Scan(&s)
 	return s, err
+}
+
+// onDisk reports whether a file is at path. One that cannot be looked at may be.
+func onDisk(path string) bool {
+	_, err := os.Lstat(path)
+	return !errors.Is(err, fs.ErrNotExist)
 }

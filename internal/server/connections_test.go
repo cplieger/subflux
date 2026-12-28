@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -194,6 +195,11 @@ func TestMediaServerTest(t *testing.T) {
 	if got := try(); !got.OK || r.askedServer.APIKey.Reveal() != "typed" {
 		t.Errorf("one that answers: %+v", got)
 	}
+	r.unread = []media.SourceID{sonarr}
+	if got := try(); !got.OK || got.Message == "" {
+		t.Errorf("one that answers while no source has told its folders: %+v, want it said", got)
+	}
+	r.unread = nil
 	r.serverFails = mediaserver.Classified(mediaserver.CauseStatus, http.StatusUnauthorized, true, errStranger{})
 	if got := try(); got.OK || got.Reason != wirespec.TestUnauthorized || strings.Contains(got.Message, "typed") {
 		t.Errorf("one that refuses the key: %+v, want why in subflux's own words", got)

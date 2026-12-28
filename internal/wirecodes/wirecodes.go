@@ -99,7 +99,6 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"address_missing":      refused(http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."),
 	"name_in_use":          refused(http.StatusUnprocessableEntity, "Open subflux by a name that stays, then save this again: you are using one that would go."),
 	"proxy_is_network":     refused(http.StatusUnprocessableEntity, "Give the proxy a fixed address and name that one: in a network every machine could claim to be any visitor."),
-	"proxy_is_gateway":     refused(http.StatusUnprocessableEntity, "Name the proxy's own address: every visitor can arrive from this one, such as the gateway of the Docker network."),
 	"people_stranded":      refused(http.StatusUnprocessableEntity, "Tell the people it concerns first: some of them sign in only in a way that would end."),
 	"address_first":        refused(http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."),
 	"source_ambiguous": {

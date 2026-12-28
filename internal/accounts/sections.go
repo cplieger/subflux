@@ -246,14 +246,29 @@ func checkReach(f settings.Findings, v Reach) {
 	}
 	entries(f, "names", v.Names, authorityHost)
 	entries(f, fieldProxies, v.TrustedProxies, func(string) bool { return true })
-	for _, i := range refusedProxies(v.TrustedProxies) {
-		f.Refuse(fmt.Sprintf("%s[%d]", fieldProxies, i), errcode.FieldMalformed, fieldProxies)
-	}
+	refused := refusedProxies(v.TrustedProxies)
 	for i, e := range v.TrustedProxies {
-		if p, err := netip.ParsePrefix(e); err == nil && !p.IsSingleIP() && p.Bits() > 0 {
-			f.Refuse(fmt.Sprintf("%s[%d]", fieldProxies, i), CodeProxyNetwork, fieldProxies)
+		code := proxyWrong(e)
+		if code == "" && slices.Contains(refused, i) {
+			code = errcode.FieldMalformed
+		}
+		if code != "" {
+			f.Refuse(fmt.Sprintf("%s[%d]", fieldProxies, i), code, fieldProxies)
 		}
 	}
+}
+
+// proxyWrong is what is wrong with e as the one address of a proxy, "" for nothing.
+// Another spelling of an address, such as with a /32, is refused too, so that no
+// spelling gets around what looks for one.
+func proxyWrong(e string) errcode.Code {
+	if a, err := netip.ParseAddr(e); err == nil && a.String() == e && !a.Is4In6() && !a.IsUnspecified() {
+		return ""
+	}
+	if p, err := netip.ParsePrefix(strings.TrimSpace(e)); err == nil && !p.IsSingleIP() {
+		return CodeProxyNetwork
+	}
+	return errcode.FieldMalformed
 }
 
 // refusedProxies are the places of the entries httpserver takes for no proxy:

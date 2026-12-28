@@ -150,7 +150,7 @@ func (c *Config) security() settingsapi.Set {
 			},
 			&settingsapi.Section[accounts.Reach, settingsapi.NoSecrets]{
 				Section: of.Reach, Title: "How subflux is reached", Rule: c.reach,
-				Codes: []errcode.Code{codeOwnerRequired, codeNameInUse, accounts.CodeOwnerLockedOut, accounts.CodeProxyNetwork, accounts.CodeProxyGateway}, Warns: []errcode.Code{codeStranded},
+				Codes: []errcode.Code{codeOwnerRequired, codeNameInUse, accounts.CodeOwnerLockedOut, accounts.CodeProxyNetwork}, Warns: []errcode.Code{codeStranded},
 			},
 		},
 	}
@@ -167,28 +167,30 @@ func (c *Config) owner(ctx context.Context) error {
 var errNoTx = errors.New("the rule was not given the transaction of the save")
 
 func (c *Config) singleSignOn(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *accounts.SingleSignOn, now accounts.SingleSignOn) error {
-	const secret = "client_secret"
-	if now.Enabled && f.Secret(secret) != storesettings.Usable {
-		f.RefuseSecret(secret, errcode.FieldRequired, "enabled")
-		return nil
-	}
-	return judged(ctx, c, q, f, now, c.Judge.JudgeSingleSignOn)
-}
-
-func (c *Config) reach(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *accounts.Reach, now accounts.Reach) error {
-	if host, ok := httpserver.MatchedAuthority(ctx); ok && !now.Answers(host) {
-		f.Refuse("names", codeNameInUse)
-	}
-	return judged(ctx, c, q, f, now, c.Judge.JudgeReach)
-}
-
-// judged holds now against the accounts, once an owner asks for it.
-func judged[T any](ctx context.Context, c *Config, q sqlitestore.Queryer, f *settingsapi.Findings, now T,
-	judge func(context.Context, *sqlitestore.Tx, accounts.Findings, T) (int, error),
-) error {
 	if err := c.owner(ctx); err != nil {
 		return err
 	}
+	const secret = "client_secret"
+	if now.Enabled && f.Secret(secret) != storesettings.Usable {
+		f.RefuseSecret(secret, errcode.FieldRequired, "enabled")
+	}
+	return judged(ctx, q, f, now, c.Judge.JudgeSingleSignOn)
+}
+
+func (c *Config) reach(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *accounts.Reach, now accounts.Reach) error {
+	if err := c.owner(ctx); err != nil {
+		return err
+	}
+	if host, ok := httpserver.MatchedAuthority(ctx); ok && !now.Answers(host) {
+		f.Refuse("names", codeNameInUse)
+	}
+	return judged(ctx, q, f, now, c.Judge.JudgeReach)
+}
+
+// judged holds now against the accounts.
+func judged[T any](ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, now T,
+	judge func(context.Context, *sqlitestore.Tx, accounts.Findings, T) (int, error),
+) error {
 	tx, ok := q.(*sqlitestore.Tx)
 	if !ok {
 		return errNoTx

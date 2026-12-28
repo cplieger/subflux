@@ -227,7 +227,7 @@ func TestChecks(t *testing.T) {
 		"an address in clear":           {func(f settings.Findings) { checkReach(f, Reach{Address: "http://subflux.example.com"}) }, found{"address", "malformed"}},
 		"an address with a path":        {func(f settings.Findings) { checkReach(f, Reach{Address: home + "/"}) }, found{"address", "malformed"}},
 		"a name that is none":           {func(f settings.Findings) { checkReach(f, Reach{Names: []string{"nas.lan", "a b"}}) }, found{"names[1]", "malformed"}},
-		"everybody as a proxy":          {func(f settings.Findings) { checkReach(f, Reach{TrustedProxies: []string{"0.0.0.0/0"}}) }, found{"trusted_proxies[0]", "malformed"}},
+		"everybody as a proxy":          {func(f settings.Findings) { checkReach(f, Reach{TrustedProxies: []string{"0.0.0.0/0"}}) }, found{"trusted_proxies[0]", "proxy_is_network"}},
 		"thirty-three names, one digit": {func(f settings.Findings) { checkReach(f, Reach{Names: slices.Repeat([]string{"a"}, maxEntries+1)}) }, found{"names", "range"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -261,26 +261,35 @@ func TestANewAddressEndsPasskeys(t *testing.T) {
 	}
 }
 
-// TestTrustedProxies: a proxy is named by its one address, and never by one that
-// everybody can come from.
+// TestTrustedProxies: a proxy is named by its one address, in its one spelling.
 func TestTrustedProxies(t *testing.T) {
-	r := newRig(t)
-	r.owner()
-	r.deps.Forwarder = func(a netip.Addr) bool { return a == netip.MustParseAddr("172.18.0.1") }
-	for entry, want := range map[string]found{
-		"172.18.0.7": nil, "172.18.0.7/32": nil, "2001:db8::7": nil,
-		"172.18.0.1": {"trusted_proxies[0]", string(CodeProxyGateway)}, "::ffff:172.18.0.1": {"trusted_proxies[0]", string(CodeProxyGateway)},
+	for entry, want := range map[string]errcode.Code{
+		"172.18.0.7": "", "2001:db8::7": "",
+		"172.18.0.0/16": CodeProxyNetwork, " 172.18.0.0/16": CodeProxyNetwork, "2001:db8::/64": CodeProxyNetwork, "0.0.0.0/0": CodeProxyNetwork,
+		"172.18.0.7/32": errcode.FieldMalformed, " 172.18.0.7": errcode.FieldMalformed, "::ffff:172.18.0.7": errcode.FieldMalformed, "2001:DB8::7": errcode.FieldMalformed,
+		"0.0.0.0": errcode.FieldMalformed, "proxy": errcode.FieldMalformed, "": errcode.FieldMalformed,
 	} {
-		if _, against := r.setReach(Reach{TrustedProxies: []string{entry}}); !slices.Equal(against, want) {
-			t.Errorf("%s: %q, want %q", entry, against, want)
-		}
-	}
-	for entry, want := range map[string]errcode.Code{"172.18.0.0/16": CodeProxyNetwork, "2001:db8::/64": CodeProxyNetwork, "0.0.0.0/0": errcode.FieldMalformed, "proxy": errcode.FieldMalformed} {
 		var against found
 		checkReach(&against, Reach{TrustedProxies: []string{entry}})
-		if !slices.Equal(against, found{"trusted_proxies[0]", string(want)}) {
-			t.Errorf("%s: %q, want %s", entry, against, want)
+		if want == "" && against != nil || want != "" && (len(against) < 2 || against[0] != "trusted_proxies[0]" || !slices.Contains(against, string(want))) {
+			t.Errorf("%q: %q, want %q", entry, against, want)
 		}
+	}
+}
+
+// TestApplyTakesWhatItIsGiven: the settings in force are those the caller has read,
+// not those a later save has put in their place since.
+func TestApplyTakesWhatItIsGiven(t *testing.T) {
+	r := newRig(t)
+	r.owner()
+	r.setReach(Reach{Address: home})
+	was := r.Values()
+	r.must(r.db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return put(ctx, tx, r.deps.Settings.Reach, Reach{Address: "https://later.example"}, nil)
+	}))
+	r.must(r.Apply(t.Context(), &was))
+	if got := r.Values().Reach.Address; got != home {
+		t.Errorf("in force is %q, want %q", got, home)
 	}
 }
 

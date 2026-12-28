@@ -424,3 +424,25 @@ func TestDropDuringCount(t *testing.T) {
 		t.Errorf("the first title was counted %d times and the count stands at %d; want it counted again after the drop, and the count at its end", first, done)
 	}
 }
+
+// TestActivateSaysWhenItDidNotCount: a count that failed is an error, so that whoever
+// put the rules in force tries again, and then it is done.
+func TestActivateSaysWhenItDidNotCount(t *testing.T) {
+	ctx := t.Context()
+	l := newLibrary(t, "sonarr")
+	l.report("sonarr", series("x", 1), ep("1", 1, a))
+	run := func(q string) {
+		t.Helper()
+		l.change(func(ctx context.Context, tx *sqlitestore.Tx) error { _, err := tx.ExecContext(ctx, q); return err })
+	}
+	run("create temp trigger no_count before insert on main.missing begin select raise(abort, 'the disk is full'); end")
+	rules := Activation{Languages: policyOf(t, "en")}
+	if err := l.Activate(ctx, rules); err == nil {
+		t.Error("Activate = nil though nothing was counted")
+	}
+	run("drop trigger no_count")
+	l.must(l.Activate(ctx, rules))
+	if got := l.gaps(); len(got) != 1 {
+		t.Errorf("gaps %q after the second try, want the one title's", got)
+	}
+}

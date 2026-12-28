@@ -91,6 +91,7 @@ type rig struct {
 	asked       *mediasource.Config
 	askedServer *mediaserver.Config
 	serverFails error
+	unread      []media.SourceID // whose folders nobody knows yet
 	// signedIn is the last login the site was built with, siteRefuses what it answers.
 	signedIn    provider.Account
 	siteRefuses error
@@ -272,7 +273,7 @@ func (r *rig) servers(alerts *status.Store) *mediaserver.Set {
 }
 
 func (r *rig) reachable(context.Context) ([]string, []media.SourceID) {
-	return []string{r.media}, nil
+	return []string{r.media}, r.unread
 }
 
 // serverKinds are a Plex that holds each video, and a Jellyfin that holds none.

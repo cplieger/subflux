@@ -95,7 +95,7 @@ Without an `api_key` the stored one stays, also for a new address. This removes 
 api -X DELETE -H "If-Match: \"$(tag sources/tv)\"" "$url/sources/tv"
 ```
 
-**Change the address and the paths in two saves, not in one.** Another address can mean another installation, so subflux reads the source whole again, and writes nothing for a title before the source has named it again. With both changed at once it could not tell its own subtitles from yours, so such a save is refused with `address_first`. Wait between the two: `api "$url/sources/tv"` shows `read_whole_at` again once subflux has read the source.
+**Change the address and the paths in two saves, not in one.** Another address can mean another installation, so subflux reads the source whole again, and writes nothing for a title before the source has named it again or told that it is the same installation. With both changed at once it could not tell its own subtitles from yours, so such a save is refused with `address_first`. Wait between the two: `api "$url/sources/tv"` shows `read_whole_at` again once subflux has read the source.
 
 ### Media folders
 
