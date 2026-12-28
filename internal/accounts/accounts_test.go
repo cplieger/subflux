@@ -222,7 +222,7 @@ func TestChecks(t *testing.T) {
 		}, found{"allowed_groups[1]", "malformed"}},
 		"no address": {func(f settings.Findings) { checkReach(f, Reach{}) }, nil},
 		"an address with names": {func(f settings.Findings) {
-			checkReach(f, Reach{Address: home, Names: []string{"nas.lan", "nas.lan:8443"}, TrustedProxies: []string{"172.18.0.2", "172.19.0.0/16"}})
+			checkReach(f, Reach{Address: home, Names: []string{"nas.lan", "nas.lan:8443"}, TrustedProxies: []string{"172.18.0.2", "2001:db8::2"}})
 		}, nil},
 		"an address in clear":           {func(f settings.Findings) { checkReach(f, Reach{Address: "http://subflux.example.com"}) }, found{"address", "malformed"}},
 		"an address with a path":        {func(f settings.Findings) { checkReach(f, Reach{Address: home + "/"}) }, found{"address", "malformed"}},
@@ -258,6 +258,29 @@ func TestANewAddressEndsPasskeys(t *testing.T) {
 	}
 	if got := r.passkeys.get(r.values.Load()).ID(); got != "subs.example.net" {
 		t.Errorf("passkeys are of %q now", got)
+	}
+}
+
+// TestTrustedProxies: a proxy is named by its one address, and never by one that
+// everybody can come from.
+func TestTrustedProxies(t *testing.T) {
+	r := newRig(t)
+	r.owner()
+	r.deps.Forwarder = func(a netip.Addr) bool { return a == netip.MustParseAddr("172.18.0.1") }
+	for entry, want := range map[string]found{
+		"172.18.0.7": nil, "172.18.0.7/32": nil, "2001:db8::7": nil,
+		"172.18.0.1": {"trusted_proxies[0]", string(CodeProxyGateway)}, "::ffff:172.18.0.1": {"trusted_proxies[0]", string(CodeProxyGateway)},
+	} {
+		if _, against := r.setReach(Reach{TrustedProxies: []string{entry}}); !slices.Equal(against, want) {
+			t.Errorf("%s: %q, want %q", entry, against, want)
+		}
+	}
+	for entry, want := range map[string]errcode.Code{"172.18.0.0/16": CodeProxyNetwork, "2001:db8::/64": CodeProxyNetwork, "0.0.0.0/0": errcode.FieldMalformed, "proxy": errcode.FieldMalformed} {
+		var against found
+		checkReach(&against, Reach{TrustedProxies: []string{entry}})
+		if !slices.Equal(against, found{"trusted_proxies[0]", string(want)}) {
+			t.Errorf("%s: %q, want %s", entry, against, want)
+		}
 	}
 }
 

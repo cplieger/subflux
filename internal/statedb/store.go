@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -70,6 +71,8 @@ type Config struct {
 	Dir, Version string
 	Settings     []sqlitestore.Part
 	Accounts     []sqlitestore.Part
+	// There reports whether a file is at a path; nil for never.
+	There func(path string) bool
 }
 
 func (c Config) set() sqlitestore.Config {
@@ -96,6 +99,14 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
+}
+
+// Replaced reports whether a person has put another state in the place of c's
+// databases, by a reset, a restore or the way back, and what was there is still
+// kept. What cannot be read counts as one.
+func (c Config) Replaced() bool {
+	kept, err := sqlitestore.Earlier(c.set())
+	return err != nil || slices.ContainsFunc(kept, func(p sqlitestore.Past) bool { return p.By != "update" })
 }
 
 // Answers keeps the answers of the calls that start a job, for httpwire.

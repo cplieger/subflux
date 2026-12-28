@@ -148,9 +148,10 @@ func handle(path string) string {
 
 // reporting is one title's save.
 type reporting struct {
-	tx  *sqlitestore.Tx
-	src string
-	now int64
+	tx    *sqlitestore.Tx
+	there func(path string) bool
+	src   string
+	now   int64
 	// id is the title's row, 0 while it has none.
 	id int64
 	// other says that old was read from another install of the source.
@@ -176,7 +177,7 @@ func (s *Store) report(ctx context.Context, src media.SourceID, number int64, ro
 	}
 	next := rowsOf(root, items)
 	err = s.saveOf(ctx, src, number, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
-		r := &reporting{tx: tx, src: string(src), now: s.now().UnixMilli()}
+		r := &reporting{tx: tx, there: s.config.There, src: string(src), now: s.now().UnixMilli()}
 		if root.Outcome.Preserved || root.Outcome.Excluded {
 			changed, serr = r.preserve(ctx, root, &next)
 		} else {
@@ -408,11 +409,17 @@ type ourFile struct {
 
 // follow takes a video's row, so what is known of it, the records of our subtitles
 // and an unfinished write along with renames. A file another title still names
-// stays.
+// stays, and so does one that has not moved.
 func (r *reporting) follow(ctx context.Context, renames []rename) error {
 	var mine []rename
 	for _, n := range renames {
 		others, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.from, r.id)
+		if err != nil {
+			return err
+		}
+		if !others {
+			others, err = r.stays(ctx, n)
+		}
 		if err != nil {
 			return err
 		}
@@ -444,6 +451,14 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 		return err
 	}
 	return r.rename(ctx, ours)
+}
+
+// stays reports whether n is no rename at all: subflux knows a video at the new
+// path already, and the old file is still there. So the source names another copy
+// now, as after an edit of its path mappings.
+func (r *reporting) stays(ctx context.Context, n rename) (bool, error) {
+	known, err := exists(ctx, r.tx, "select 1 from videos where path = ?", n.to)
+	return known && r.there != nil && r.there(n.from), err
 }
 
 // rename gives our subtitles their new names and videos. One whose name is taken

@@ -21,7 +21,7 @@ subflux makes a backup of both databases every night, into `/config/backups`, an
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
-**No backup holds a password, a key or a token,** of you or of a service. So keep a copy of `/config/keys` and of `/config/tls/root.pem` in another safe place.
+**No backup holds a password, a key or a token,** of you or of a service. So keep a copy of `/config/keys` and of `/config/tls/root.pem` in another safe place. Without its key file, subflux makes a new one at the next start, says so in its log, and asks for each password and key again.
 
 To bring a backup back, with subflux stopped:
 

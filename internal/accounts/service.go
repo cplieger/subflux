@@ -91,6 +91,8 @@ type Service struct {
 	// ready is set once account is assigned: before, no provider is built, so
 	// account.New runs no discovery.
 	ready atomic.Bool
+	// setUp is set once somebody has an account, which stays so.
+	setUp atomic.Bool
 	deps  Deps
 }
 
@@ -248,6 +250,16 @@ func (s *Service) Refresh(ctx context.Context) error {
 	if err := s.read(ctx); err != nil {
 		return err
 	}
+	return s.use(ctx)
+}
+
+// Apply is Refresh for settings that are read already.
+func (s *Service) Apply(ctx context.Context, v *Values) error {
+	s.values.Store(v)
+	return s.use(ctx)
+}
+
+func (s *Service) use(ctx context.Context) error {
 	if s.provider(ctx) == nil {
 		return nil
 	}
@@ -309,6 +321,19 @@ func (s *Service) Run(ctx context.Context) error {
 
 func (s *Service) shutdown(ctx context.Context) error {
 	return errors.Join(s.account.Shutdown(ctx), s.limiter.Shutdown(ctx))
+}
+
+// SetUp reports whether anybody has an account yet.
+func (s *Service) SetUp(ctx context.Context) bool {
+	if s.setUp.Load() {
+		return true
+	}
+	st, err := s.account.State(ctx, account.Client{})
+	if err != nil || st.SetupRequired {
+		return false
+	}
+	s.setUp.Store(true)
+	return true
 }
 
 // Account is access's service, for its guard, its routes and its commands.

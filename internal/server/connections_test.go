@@ -103,6 +103,21 @@ func TestSourceRefusals(t *testing.T) {
 	}
 }
 
+// TestTriedAddressInTheLog: the log says who sent a key where, and nothing of the
+// address' path, which can hold a secret of a proxy.
+func TestTriedAddressInTheLog(t *testing.T) {
+	r := newRig(t)
+	var doc wirespec.TestDoc
+	if status, e := r.call("sources.test", http.MethodPost, "/api/sources/test", `{"api_key":"typed",`+strings.Replace(tv, "sonarr:8989", "sonarr:8989/s3cret/base", 1)+`}`, &doc); status != http.StatusOK {
+		t.Fatalf("test = %d %s %+v", status, e.Code, e.Fields)
+	}
+	at, _ := r.logs.AttrValue("trying a connection", "address")
+	by, _ := r.logs.AttrValue("trying a connection", "by")
+	if at != "http://sonarr:8989" || by != "somebody" {
+		t.Errorf("the log says %q by %q, want the host and who", at, by)
+	}
+}
+
 func TestSourceTest(t *testing.T) {
 	r := newRig(t)
 	try := func(body string) (doc wirespec.TestDoc) {

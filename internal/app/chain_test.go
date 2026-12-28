@@ -21,8 +21,6 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
-	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/wirecodes"
 )
 
@@ -33,11 +31,7 @@ func noProxies() []netip.Prefix { return nil }
 // r's names and a proxy set over its proxies, both closed when t ends.
 func gatedHandler(t *testing.T, m *obs.Metrics, r accounts.Reach, routes func(*http.ServeMux)) http.Handler {
 	t.Helper()
-	st, err := status.New(t.Context(), statustest.NewMemPersister())
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := newProxySet(t.Context(), r.TrustedProxies, st)
+	p := newProxySet(t.Context(), r.TrustedProxies)
 	t.Cleanup(func() { _ = p.close() })
 	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, t.TempDir(), &r), p.set, sessionCookie))
 	if err != nil {

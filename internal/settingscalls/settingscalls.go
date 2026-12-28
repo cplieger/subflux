@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	storesettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/backup"
@@ -142,7 +143,7 @@ func (c *Config) security() settingsapi.Set {
 			},
 			&settingsapi.Section[accounts.Reach, settingsapi.NoSecrets]{
 				Section: of.Reach, Title: "How subflux is reached", Rule: c.reach,
-				Codes: []errcode.Code{codeOwnerRequired, codeNameInUse, accounts.CodeOwnerLockedOut}, Warns: []errcode.Code{codeStranded},
+				Codes: []errcode.Code{codeOwnerRequired, codeNameInUse, accounts.CodeOwnerLockedOut, accounts.CodeProxyNetwork, accounts.CodeProxyGateway}, Warns: []errcode.Code{codeStranded},
 			},
 		},
 	}
@@ -159,6 +160,11 @@ func (c *Config) owner(ctx context.Context) error {
 var errNoTx = errors.New("the rule was not given the transaction of the save")
 
 func (c *Config) singleSignOn(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *accounts.SingleSignOn, now accounts.SingleSignOn) error {
+	const secret = "client_secret"
+	if now.Enabled && f.Secret(secret) != storesettings.Usable {
+		f.RefuseSecret(secret, errcode.FieldRequired, "enabled")
+		return nil
+	}
 	return judged(ctx, c, q, f, now, c.Judge.JudgeSingleSignOn)
 }
 

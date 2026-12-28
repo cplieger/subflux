@@ -53,9 +53,15 @@ func (s *server) sources(ctx context.Context, c httpwire.Call[none, wirespec.Lis
 	read := s.Sources()
 	snap, _ := s.Status.Snapshot()
 	return page(ctx, &c, few(rows, func(r *statedb.SourceRow) string { return string(r.ID) }), func(r *statedb.SourceRow) wirespec.SourceDoc {
-		return sourceDoc(&r.Config, answered(read, r.ID), condition(snap.Conditions, status.CodeSource, string(r.ID)))
+		d := sourceDoc(&r.Config, answered(read, r.ID), condition(snap.Conditions, status.CodeSource, string(r.ID)))
+		held := s.Scan.Held(r.ID)
+		d.Held, d.HeldCount = append([]string{}, held[:min(len(held), maxHeld)]...), wirespec.Count(len(held))
+		return d
 	})
 }
+
+// maxHeld bounds the titles a source names of those that are held.
+const maxHeld = 100
 
 // answered is what the source id has told of itself, nothing for one that is not
 // read.

@@ -293,10 +293,13 @@ func tagsText(tags []string) (sql.NullString, error) {
 // Under another address or key it may be another install: while nobody knows,
 // nothing is written for its titles, and where it never told which one it is,
 // it counts as another. Other paths or tags ask for a whole read.
-func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *mediasource.Config) (SourceRow, error) {
+func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *mediasource.Config) (r SourceRow, only int, err error) {
 	was, repeated, err := s.source(ctx, tx, c.ID, by)
-	if err != nil || repeated {
-		return was, err
+	if err != nil {
+		return was, 0, err
+	}
+	if only, err = onlyHere(ctx, tx, c.ID); err != nil || repeated {
+		return was, only, err
 	}
 	next := *c
 	if next.APIKey.IsZero() {
@@ -304,20 +307,17 @@ func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *
 	}
 	switch edit := mediasource.Compare(&was.Config, &next); {
 	case next.Type != was.Type:
-		return was, errcode.FieldErrors{{Path: "type", Code: errcode.FieldEnum}}
+		return was, only, errcode.FieldErrors{{Path: "type", Code: errcode.FieldEnum}}
 	case next.URL != was.URL && !slices.Equal(next.PathMappings, was.PathMappings):
-		return was, errcode.FieldErrors{{Path: "path_mappings", Code: FieldAddressFirst}}
+		return was, only, errcode.FieldErrors{{Path: "path_mappings", Code: FieldAddressFirst}}
 	default:
 		err = s.putSource(ctx, tx, by, &was, &next, edit)
 	}
 	if err != nil {
-		return was, err
+		return was, only, err
 	}
-	rows, err := s.sourceRows(ctx, tx, c.ID)
-	if err != nil {
-		return was, err
-	}
-	return rows[0], nil
+	r, err = first(s.sourceRows(ctx, tx, c.ID))
+	return r, only, err
 }
 
 func (s *Store) putSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, was *SourceRow, next *mediasource.Config, edit mediasource.Edit) error {

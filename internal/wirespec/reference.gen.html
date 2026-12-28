@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="2d7932967972c5c3">
+<meta name="document-digest" content="1ef426824046a858">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -2520,7 +2520,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a>, <a href="#errors"><code>upload_over_cap</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>owner_locked_out</code></a>, <a href="#errors"><code>address_missing</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>owner_locked_out</code></a>, <a href="#errors"><code>address_missing</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>proxy_is_network</code></a>, <a href="#errors"><code>proxy_is_gateway</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
@@ -2621,7 +2621,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>owner_locked_out</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>owner_locked_out</code></a>, <a href="#errors"><code>proxy_is_network</code></a>, <a href="#errors"><code>proxy_is_gateway</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -2679,7 +2679,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>owner_locked_out</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>owner_locked_out</code></a>, <a href="#errors"><code>proxy_is_network</code></a>, <a href="#errors"><code>proxy_is_gateway</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
@@ -5151,7 +5151,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSourcesSave"><code>PUT /api/sources/{source}</code> sources.save</h3>
 <p>Change a source</p>
-<p>Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again before anything is written for its titles. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.</p>
+<p>Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has named it again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -5446,6 +5446,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>preview_range</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Seek within 0 to 24 hours.</td></tr>
 <tr><td><code>preview_replaced</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Nothing to do: a newer preview from the same user replaced this one.</td></tr>
 <tr><td><code>proposal_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Propose the sync again: a proposal is kept 15 minutes after its job ends, for its starter.</td></tr>
+<tr><td><code>proxy_is_gateway</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name the proxy&#39;s own address: every visitor can arrive from this one, such as the gateway of the Docker network.</td></tr>
+<tr><td><code>proxy_is_network</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give the proxy a fixed address and name that one: in a network every machine could claim to be any visitor.</td></tr>
 <tr><td><code>rate_limited</code></td><td>429</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an administrator for the right that the message names.</td></tr>
 <tr><td><code>root_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List roots at /api/library/roots.</td></tr>
@@ -7400,6 +7402,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>condition</code></td><td><a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>events</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>held</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>held_count</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>kinds</code></td><td>array of <a href="#shapeSourceKindDoc"><code>SourceKindDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>probed</code></td><td>boolean</td><td>yes</td><td></td></tr>

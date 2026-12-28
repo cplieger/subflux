@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
@@ -93,6 +94,7 @@ type rig struct {
 	// signedIn is the last login the site was built with, siteRefuses what it answers.
 	signedIn    provider.Account
 	siteRefuses error
+	logs        *capture.Recorder // what the calls log
 	// tried is the TMDB token that was tried last, and tokenRefused what TMDB says.
 	tried        string
 	tokenRefused error
@@ -139,8 +141,10 @@ func newRig(t *testing.T, roots ...string) *rig {
 	r.active.Search = r.engine()
 	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
 	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.working)
+	logger, logs := capture.New()
+	r.logs = logs
 	r.start = func() *httpwire.API {
-		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: logger, Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
 			if r.active == nil {
 				return server.Active{}, false
 			}

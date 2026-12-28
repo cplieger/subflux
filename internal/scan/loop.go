@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -53,6 +54,10 @@ type loop struct {
 	// stored are the store's conditions for the source, read again once
 	// storedStale says a write since may have moved them.
 	stored []condition
+	// storedHeld are the titles the store keeps for an order nobody can tell now,
+	// read with stored, and noOrder those and the ones no read has got yet.
+	storedHeld map[mediasource.NativeRef]string
+	noOrder    atomic.Pointer[[]string]
 
 	// retry holds the roots whose read failed while the source still
 	// answered, at most one entry per root; it lives in memory, since a

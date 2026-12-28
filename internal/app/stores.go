@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/cplieger/access/accessdb"
@@ -25,6 +27,9 @@ type stores struct {
 	accounts *sqlitestore.DB
 	settings *settings.Sections
 	signIn   *accounts.Settings
+	// replaced says that a person has put another state in the place of the
+	// databases, such as by a reset.
+	replaced bool
 }
 
 // openStores opens all of it or nothing, and makes what is not there.
@@ -37,7 +42,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 		}
 	}()
 	var err error
-	if s.keys, err = openKeys(ctx, paths.Keys); err != nil {
+	if s.keys, err = openKeys(ctx, paths); err != nil {
 		return nil, err
 	}
 	c, err := s.config(paths, sites)
@@ -47,6 +52,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 	if s.library, err = statedb.Open(ctx, c); err != nil {
 		return nil, err
 	}
+	s.replaced = c.Replaced()
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
 	}
@@ -64,6 +70,7 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 	}
 	return statedb.Config{
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
+		There:    func(path string) bool { _, err := os.Lstat(path); return err == nil },
 		Settings: []sqlitestore.Part{s.settings.All.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
 	}, nil
 }
@@ -74,12 +81,12 @@ var keysWait = 5 * time.Second
 
 var errRunning = errtext.New("subflux is running on these files already; stop it first")
 
-// openKeys opens the key file at path, and makes one where none is. Under a new
+// openKeys opens the key file of paths, and makes one where none is. Under a new
 // key every stored password and key has to be given again.
-func openKeys(ctx context.Context, path string) (*sealed.KeyFile, error) {
+func openKeys(ctx context.Context, paths *Paths) (*sealed.KeyFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, keysWait)
 	defer cancel()
-	keys, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(slog.Default()))
+	keys, err := sealed.OpenKeyFile(ctx, paths.Keys, sealed.WithLogger(slog.Default()))
 	if errors.Is(err, sealed.ErrKeyFileInUse) {
 		return nil, errRunning
 	}
@@ -88,6 +95,9 @@ func openKeys(ctx context.Context, path string) (*sealed.KeyFile, error) {
 	}
 	if keys.Sealer().KeyIDs().Current != "" {
 		return keys, nil
+	}
+	if kept, _ := filepath.Glob(filepath.Join(paths.Store, "*.db")); len(kept) > 0 {
+		slog.Warn("the key file is gone, so a new one is made and every stored password and key has to be given again; if you have a copy, stop subflux and put it back", "file", paths.Keys)
 	}
 	if err := keys.Create(ctx); err != nil {
 		return nil, errtext.Errorf("could not make the key file: %w", errors.Join(err, keys.Close()))

@@ -2,6 +2,7 @@ package tmdbcatalogue
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -20,20 +21,37 @@ func (hung) RoundTrip(r *http.Request) (*http.Response, error) {
 	return nil, r.Context().Err()
 }
 
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 // TestTokenTest: TMDB is asked once for a token that is right, and what is wrong is
 // told apart without a word of the token.
 func TestTokenTest(t *testing.T) {
 	t.Run("one it takes", func(t *testing.T) {
-		f := &FakeTMDB{Status: http.StatusOK}
+		var reqs []*http.Request
+		f := roundTrip(func(r *http.Request) (*http.Response, error) {
+			reqs = append(reqs, r)
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"success":true,"status_code":1,"status_message":"Success."}`))}, nil
+		})
 		if err := NewOver(f, token).Test(t.Context()); err != nil {
 			t.Errorf("Test = %v", err)
 		}
-		reqs := f.Set(func(*FakeTMDB) {})
 		if len(reqs) != 1 {
 			t.Fatalf("%d requests, want 1", len(reqs))
 		}
 		if r := reqs[0]; r.Method != http.MethodGet || r.URL.String() != origin+"/3/authentication" || r.Header.Get("Authorization") != "Bearer "+token {
 			t.Errorf("request %s %s, Authorization %q; want GET %s/3/authentication with the bearer", r.Method, r.URL, r.Header.Get("Authorization"), origin)
+		}
+	})
+	t.Run("another program's page", func(t *testing.T) {
+		for _, body := range []string{"", "<html>", `{"success":false}`, "{}"} {
+			f := roundTrip(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			if err := NewOver(f, token).Test(t.Context()); !errors.Is(err, errNotTMDB) {
+				t.Errorf("Test over the answer %q = %v, want it told from TMDB's", body, err)
+			}
 		}
 	})
 	t.Run("one it refuses", func(t *testing.T) {

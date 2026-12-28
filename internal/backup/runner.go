@@ -34,6 +34,9 @@ type Deps struct {
 	Metrics metrics
 	// Config is the backup section in force, read once per tick.
 	Config func() Config
+	// SetUp reports whether anybody uses subflux yet: before, there is nothing
+	// to keep, and a backup is taken for the sign of somebody who did.
+	SetUp  func(ctx context.Context) bool
 	Logger *slog.Logger
 }
 
@@ -76,8 +79,9 @@ func (r *Runner) Run(ctx context.Context) error {
 
 func (r *Runner) check(ctx context.Context) {
 	cfg := r.d.Config()
-	r.d.Metrics.SetBackupEnabled(cfg.Enabled)
-	if !cfg.Enabled {
+	on := cfg.Enabled && r.d.SetUp(ctx)
+	r.d.Metrics.SetBackupEnabled(on)
+	if !on {
 		r.backups = nil
 		r.report("")
 		return

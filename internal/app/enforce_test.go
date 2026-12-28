@@ -56,7 +56,7 @@ func newEnforcer(t *testing.T) (*enforcer, *countedResets) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proxies := newProxySet(t.Context(), nil, st)
+	proxies := newProxySet(t.Context(), nil)
 	resets := &countedResets{}
 	e := &enforcer{
 		stores: all, accounts: accts, level: new(slog.LevelVar), format: slogx.JSON, alerts: st, wake: make(chan struct{}, 1),

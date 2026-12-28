@@ -213,7 +213,7 @@ func TestCodesHoldHTTPServerConditions(t *testing.T) {
 			t.Errorf("Codes lacks httpserver's %s as declared", c.Name)
 		}
 	}
-	for _, code := range []ConditionCode{CodeTLSRootExpiring, CodeTLSReissueFailed, CodeTLSLeafFileUnwritten, CodeTLSCandidateRootInvalid, CodeTrustedProxiesUnverifiable} {
+	for _, code := range []ConditionCode{CodeTLSRootExpiring, CodeTLSReissueFailed, CodeTLSLeafFileUnwritten, CodeTLSCandidateRootInvalid} {
 		if codeOf(code) == nil {
 			t.Errorf("%s is not in Codes", code)
 		}

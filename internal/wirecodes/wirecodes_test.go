@@ -60,6 +60,8 @@ var subfluxCodes = map[errcode.Code]struct {
 	"owner_locked_out":       {http.StatusUnprocessableEntity, "Give every owner a password with an authenticator app first: this change would leave one without a way in."},
 	"address_missing":        {http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."},
 	"name_in_use":            {http.StatusUnprocessableEntity, "Open subflux by a name that stays, then save this again: you are using one that would go."},
+	"proxy_is_network":       {http.StatusUnprocessableEntity, "Give the proxy a fixed address and name that one: in a network every machine could claim to be any visitor."},
+	"proxy_is_gateway":       {http.StatusUnprocessableEntity, "Name the proxy's own address: every visitor can arrive from this one, such as the gateway of the Docker network."},
 	"people_stranded":        {http.StatusUnprocessableEntity, "Tell the people it concerns first: some of them sign in only in a way that would end."},
 	"address_first":          {http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."},
 	"connections_full":       {http.StatusConflict, "Delete one first: there can be 16 sources and 8 media servers."},

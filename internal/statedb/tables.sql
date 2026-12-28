@@ -291,7 +291,7 @@ create table rules(
   only       integer primary key not null check(only = 1),
   digest     blob not null,                 -- of the language rules and the ignored codecs
   generation integer not null,
-  counted    integer not null default 0     -- every title is counted under this generation
+  counted    integer not null default 0     -- every title is counted under this generation; below 1 not yet, another number each time that has to begin anew
 ) strict;
 
 -- The work of minutes that people see, and what of it is still to be done.

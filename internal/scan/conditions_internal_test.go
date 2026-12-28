@@ -16,9 +16,9 @@ import (
 func TestCatalogueConditionSameLiveAndStored(t *testing.T) {
 	ref := mediasource.NativeRef{ID: "1", Kind: media.Episode}
 	refused := &mediasource.OrderUnavailableError{Err: errtext.New("HTTP 401"), Title: "Show", Scheme: media.TMDB}
-	live := preservedCondition(ref, refused.Title, media.TMDB, &mediasource.SourceError{Source: "src", Cause: mediasource.Unauthorized, Err: refused})
-	stored := storedConditions("src", &statedb.StoredConditions{Preserved: []statedb.PreservedRoot{{Root: ref, Title: "Show", Cause: mediasource.Unauthorized, Scheme: media.TMDB}}})
-	if len(stored) != 1 || live != stored[0] || live.kind != condCatalogue {
+	live, ok := preservedCondition(ref, refused.Title, media.TMDB, mediasource.Unauthorized)
+	stored := storedConditions(&statedb.StoredConditions{Preserved: []statedb.PreservedRoot{{Root: ref, Title: "Show", Cause: mediasource.Unauthorized, Scheme: media.TMDB}}})
+	if !ok || len(stored) != 1 || live != stored[0] || live.kind != condCatalogue {
 		t.Fatalf("live %+v, stored %+v; want one refused-catalogue condition", live, stored)
 	}
 	f := conditionFacts([]condition{live})
@@ -34,7 +34,7 @@ func TestCatalogueConditionSameLiveAndStored(t *testing.T) {
 // before its scheme was, carries no catalogue fact, and one of no title no
 // series fact.
 func TestConditionWithoutCatalogue(t *testing.T) {
-	c := preservedCondition(mediasource.NativeRef{ID: "1", Kind: media.Episode}, "", media.None, &mediasource.SourceError{Source: "src", Cause: mediasource.Unauthorized})
+	c, _ := preservedCondition(mediasource.NativeRef{ID: "1", Kind: media.Episode}, "", media.None, mediasource.Unauthorized)
 	f := conditionFacts([]condition{c})
 	if _, ok := f.Text(status.FactCatalogue); ok {
 		t.Error("a root of no scheme names a catalogue")

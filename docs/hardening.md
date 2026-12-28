@@ -17,7 +17,7 @@ An owner may do everything. Every other person has only the [rights](#api-keys-a
 
 The first account is the owner. subflux asks for a code before it makes that account, so nobody who finds a new subflux first can take it. `docker exec subflux /subflux admin setup-token` prints the code. It works for one day.
 
-A browser on your own network needs no code. subflux still asks for one when the request comes through a proxy or through the Docker host itself, and when `/config` holds a backup or the files of an older version.
+A browser on your own network needs no code. subflux still asks for one when the request comes through a proxy or through the Docker host itself, when `/config` holds a backup or the files of an older version, and after you have reset the accounts.
 
 ## Give subflux its address
 

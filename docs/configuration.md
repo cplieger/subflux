@@ -94,7 +94,7 @@ Without an `api_key` the stored one stays, also for a new address. This removes 
 api -X DELETE -H "If-Match: \"$(tag sources/tv)\"" "$url/sources/tv"
 ```
 
-**Change the address and the paths in two saves, not in one.** Another address can mean another installation, so subflux reads the source whole again before it writes anything for its titles. With both changed at once it could not tell its own subtitles from yours, so such a save is refused with `address_first`. Wait between the two: `api "$url/sources/tv"` shows `read_whole_at` again once subflux has read the source.
+**Change the address and the paths in two saves, not in one.** Another address can mean another installation, so subflux reads the source whole again, and writes nothing for a title before the source has named it again. With both changed at once it could not tell its own subtitles from yours, so such a save is refused with `address_first`. Wait between the two: `api "$url/sources/tv"` shows `read_whole_at` again once subflux has read the source.
 
 ### Media folders
 
@@ -241,7 +241,7 @@ How people sign in and how subflux is reached are three sections of their own: `
 | --- | --- | --- |
 | `reach`: `address` | empty | The one address people use, such as `https://subflux.example.com`. Passkeys and single sign-on work only there |
 | `reach`: `names[]` | `[]` | Further host names subflux answers for, such as `nas.lan`, at most 32. An IP address and `localhost` always work |
-| `reach`: `trusted_proxies[]` | `[]` | The address or network of each reverse proxy that reaches port 8373, at most 32 |
+| `reach`: `trusted_proxies[]` | `[]` | The one address of each reverse proxy that reaches port 8373, at most 32 |
 | `sign_in`: `idle_ms` | `1800000` | Sign a browser out after this long without use, from 5 minutes to 24 hours |
 | `sign_in`: `trusted_idle_ms` | `604800000` | The same for a device its user has called trusted, from 1 hour to 90 days |
 | `sign_in`: `check_breached_passwords` | `false` | Refuse a new password that is in a known data breach. When the check cannot be reached, the password is accepted |

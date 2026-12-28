@@ -54,7 +54,7 @@ func (l library) edit(id string, do func(*mediasource.Config)) error {
 	c.APIKey = masked.Secret{}
 	do(&c)
 	return l.Change(l.t.Context(), "save a source", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := l.SaveSource(ctx, tx, Seen{Tag: r.Tag}, &c)
+		_, _, err := l.SaveSource(ctx, tx, Seen{Tag: r.Tag}, &c)
 		return err
 	})
 }
@@ -96,7 +96,7 @@ func TestSourceRefusals(t *testing.T) {
 	r := l.row("tv")
 	save := func(tag string, c mediasource.Config) error {
 		return l.Change(ctx, "save", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := l.SaveSource(ctx, tx, Seen{Tag: tag}, &c)
+			_, _, err := l.SaveSource(ctx, tx, Seen{Tag: tag}, &c)
 			return err
 		})
 	}
@@ -366,7 +366,7 @@ func TestSavedOnceWhenSentAgain(t *testing.T) {
 		c := first.Config
 		c.PublicURL = address
 		return l.Change(t.Context(), "save a source", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := l.SaveSource(ctx, tx, by, &c)
+			_, _, err := l.SaveSource(ctx, tx, by, &c)
 			return err
 		})
 	}
@@ -388,5 +388,39 @@ func TestSavedOnceWhenSentAgain(t *testing.T) {
 	}
 	if err := save(by, "https://tv.example"); !errors.Is(err, ErrStaleConnection) {
 		t.Errorf("sent again after another save = %v, want ErrStaleConnection", err)
+	}
+}
+
+// TestDropDuringCount: a source that goes while the titles are counted makes the count
+// begin anew, since those counted already can have been its own too.
+func TestDropDuringCount(t *testing.T) {
+	ctx := t.Context()
+	l := newLibrary(t, "sonarr", "anime")
+	l.must(l.Activate(ctx, Activation{Languages: policyOf(t, "en")}))
+	l.report("sonarr", series("x", 1), ep("1", 1, a))
+	l.report("sonarr", series("z", 2), ep("2", 1, b))
+	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
+		for _, q := range []string{
+			"create temp table seen (name text)",
+			"create temp trigger seen_again after insert on main.missing begin insert into seen values (new.name); end",
+			"create temp trigger seen_too after update on main.missing begin insert into seen values (new.name); end",
+			"create temp table dropped (once integer)",
+			`create temp trigger drop_one after insert on seen when new.name = 'tvdb-2' and not exists (select 1 from dropped)
+				begin insert into dropped values (1); update rules set counted = min(counted, 0) - 1; end`,
+			"update rules set counted = 0",
+		} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	l.must(l.Recount(ctx))
+	var first, done int
+	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return tx.QueryRowContext(ctx, "select (select count(*) from seen where name = 'tvdb-1'), counted from rules").Scan(&first, &done)
+	})
+	if first != 2 || done != 1 {
+		t.Errorf("the first title was counted %d times and the count stands at %d; want it counted again after the drop, and the count at its end", first, done)
 	}
 }

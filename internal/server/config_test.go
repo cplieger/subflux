@@ -31,8 +31,8 @@ func TestLanguages(t *testing.T) {
 
 func TestSources(t *testing.T) {
 	r := newRig(t)
-	quiet := wirespec.SourceDoc{ID: radarr, Type: "sonarr", Enabled: true, Kinds: []wirespec.SourceKindDoc{}}
-	want := []wirespec.SourceDoc{quiet, {ID: sonarr, Type: "sonarr", Enabled: true, Probed: true, Tags: true, Kinds: []wirespec.SourceKindDoc{{Kind: media.Episode, Changes: true, Rescan: true, Posters: true}}}}
+	quiet := wirespec.SourceDoc{ID: radarr, Type: "sonarr", Enabled: true, Kinds: []wirespec.SourceKindDoc{}, Held: []string{}}
+	want := []wirespec.SourceDoc{quiet, {ID: sonarr, Type: "sonarr", Enabled: true, Probed: true, Tags: true, Kinds: []wirespec.SourceKindDoc{{Kind: media.Episode, Changes: true, Rescan: true, Posters: true}}, Held: []string{}}}
 	list := func(query string) httpwire.List[wirespec.SourceDoc] {
 		t.Helper()
 		return get[httpwire.List[wirespec.SourceDoc]](r, "sources.list", "/api/sources"+query)

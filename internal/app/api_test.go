@@ -143,7 +143,10 @@ func (b *booted) names(t *testing.T) []string {
 // TestSetupAtHome: a new install is set up from home without a code, unless an
 // older subflux has left its people behind.
 func TestSetupAtHome(t *testing.T) {
-	for name, left := range map[string]string{"a new one": "", "an older store": "subflux.bolt", "a backup": filepath.Join("backups", "library-1.db")} {
+	for name, left := range map[string]string{
+		"a new one": "", "an older store": "subflux.bolt", "older accounts": "accounts.bolt", "a copy an update made": "subflux.bolt.old", "a much older store": "subflux.db",
+		"older settings": "config.yaml", "a backup": filepath.Join("backups", "library-1.db"),
+	} {
 		t.Run(name, func(t *testing.T) {
 			b := boot(t, nil, func(c *Config) {
 				if left == "" {
@@ -159,6 +162,43 @@ func TestSetupAtHome(t *testing.T) {
 				t.Errorf("setup_token_required = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// TestKeyFileGone: a new key for a store that is there already is said in the log,
+// since every stored password has to be given again.
+func TestKeyFileGone(t *testing.T) {
+	for name, gone := range map[string]bool{"a first start": false, "a store without its key": true} {
+		t.Run(name, func(t *testing.T) {
+			paths := testPaths(t, t.TempDir())
+			if gone {
+				if err := errors.Join(openAll(t, paths).close(), os.RemoveAll(filepath.Dir(paths.Keys))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			logs := &syncBuffer{}
+			boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
+			if said := strings.Contains(logs.String(), "the key file is gone"); said != gone {
+				t.Errorf("the log speaks of a lost key: %v, want %v", said, gone)
+			}
+		})
+	}
+}
+
+// TestSetupAfterReset: accounts somebody has reset are not for the first who comes,
+// also at home.
+func TestSetupAfterReset(t *testing.T) {
+	paths := testPaths(t, t.TempDir())
+	if err := openAll(t, paths).close(); err != nil {
+		t.Fatal(err)
+	}
+	var out, said bytes.Buffer
+	if code := StoreCommand(t.Context(), &paths, []string{"reset", "accounts"}, &out, &said); code != 0 {
+		t.Fatalf("store reset accounts = %d, %s %s", code, out.String(), said.String())
+	}
+	b := boot(t, nil, func(c *Config) { c.Paths = paths })
+	if _, state := askAPI(t, b, "/api/auth/state", ""); state["setup_token_required"] != true {
+		t.Errorf("after a reset: %v, want the code asked for", state)
 	}
 }
 
@@ -189,9 +229,14 @@ func TestSecurityCalls(t *testing.T) {
 	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/single_sign_on", "", sso, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "address_missing") {
 		t.Errorf("single sign-on without an address = %d %v, want address_missing", status, doc)
 	}
+	saveSection(t, b, "/api/security/reach", "", `{"address":"https://subflux.example","names":["subflux.example"],"trusted_proxies":[]}`)
+	bare := strings.Replace(sso, `,"secrets":{"client_secret":"a-secret"}`, "", 1)
+	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/single_sign_on", "", bare, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "secrets.client_secret") {
+		t.Errorf("single sign-on without its secret = %d %v, want the secret asked for", status, doc)
+	}
 	_, changes := askAPI(t, b, "/api/security/changes", "")
-	if items, _ := changes["items"].([]any); len(items) != 1 || !strings.Contains(fmt.Sprint(items[0]), "somebody@home") {
-		t.Errorf("the history = %v, want the one save and who made it", changes)
+	if items, _ := changes["items"].([]any); len(items) != 2 || !strings.Contains(fmt.Sprint(items[0]), "somebody@home") {
+		t.Errorf("the history = %v, want the two saves and who made them", changes)
 	}
 }
 

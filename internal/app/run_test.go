@@ -892,16 +892,22 @@ func TestDrainsPreferDone(t *testing.T) {
 
 func TestBootRunsBackups(t *testing.T) {
 	dir := t.TempDir()
+	first := boot(t, nil, nil)
+	owner(t, first)
+	first.cancel()
+	if err := first.wait(t); err != nil {
+		t.Fatal(err)
+	}
 	boot(t, func(s *stores) {
 		put(t, s.library.DB(), s.settings.Backup, func(c *backup.Config) { c.Path = dir })
-	}, nil)
+	}, func(c *Config) { c.Paths = first.paths })
 	for _, file := range []string{"subflux", "accounts"} {
 		if !eventually(func() bool {
 			names, _ := filepath.Glob(filepath.Join(dir, "*"+file+"*.db"))
 			return len(names) >= 1
 		}) {
 			names, _ := filepath.Glob(filepath.Join(dir, "*"))
-			t.Errorf("a first start made no backup of %s in the chosen folder: %q", file, names)
+			t.Errorf("the first start with an owner made no backup of %s in the chosen folder: %q", file, names)
 		}
 	}
 }

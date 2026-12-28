@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"log/slog"
 	"slices"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -21,17 +20,14 @@ type Activation struct {
 }
 
 // Activate puts a in force. Under other rules every title is counted anew before
-// it returns.
+// it returns; after an error some are not, and the next Activate goes on.
 func (s *Store) Activate(ctx context.Context, a Activation) error {
 	next := s.newRules(a.Languages, a.IgnoredCodecs)
 	if err := s.save(ctx, "put the settings in force", next.put); err != nil {
 		return err
 	}
 	s.rules.Store(next)
-	if err := s.Recount(ctx); err != nil {
-		slog.Warn("the missing subtitles are not all counted under the new settings; the next start counts them", "error", errtext.Line(err), "error_type", errtext.Type(err))
-	}
-	return nil
+	return s.Recount(ctx)
 }
 
 // dropSource deletes src with its titles. The titles other sources have too are
@@ -46,7 +42,7 @@ func dropSource(ctx context.Context, tx *sqlitestore.Tx, src string) error {
 			return err
 		}
 	}
-	for _, q := range []string{"delete from missing where name not in (select name from titles where name is not null)", "update rules set counted = 0"} {
+	for _, q := range []string{"delete from missing where name not in (select name from titles where name is not null)", "update rules set counted = min(counted, 0) - 1"} {
 		if err := exec(ctx, tx, q); err != nil {
 			return err
 		}

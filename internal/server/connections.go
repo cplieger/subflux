@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/url"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
@@ -139,14 +140,11 @@ func (s *server) saveSource(ctx context.Context, c httpwire.Call[wirespec.Source
 		return doc, connectionRefusal(wrong, nil)
 	}
 	err = s.change(ctx, "save a source", errSourceUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, serr := s.Store.SaveSource(ctx, tx, seenBy(ctx, c.IfMatch), cfg)
+		r, only, serr := s.Store.SaveSource(ctx, tx, seenBy(ctx, c.IfMatch), cfg)
+		doc = sourceSettings(&r, only)
 		return serr
 	})
-	if err != nil {
-		return doc, err
-	}
-	r, only, err := s.Store.Source(ctx, cfg.ID)
-	return sourceSettings(&r, only), err
+	return doc, err
 }
 
 func (s *server) deleteSource(ctx context.Context, c httpwire.Call[wirespec.SourceParams, none, none, none]) (none, error) {
@@ -172,7 +170,7 @@ func (s *server) testSource(ctx context.Context, c httpwire.Call[none, none, wir
 	if wrong := wrongToTest(cfg.Check(s.SourceKinds), cfg.APIKey); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
 	}
-	s.testing(cfg.Type, cfg.URL)
+	s.testing(ctx, cfg.Type, cfg.URL)
 	err = mediasource.ProbeEntry(ctx, s.SourceKinds, s.Outbound, *cfg)
 	if failed, ok := errors.AsType[*mediasource.SourceError](err); ok {
 		return wirespec.TestDoc{Reason: sourceReason(failed.Cause), Message: mediasource.PublicText(&mediasource.SourceError{Cause: failed.Cause, Detail: failed.Detail}).String()}, nil
@@ -193,9 +191,14 @@ func unusableKey() wirespec.TestDoc {
 	return wirespec.TestDoc{Reason: wirespec.TestKey, Message: "the stored key cannot be used any more: type it again"}
 }
 
-// testing says in the log where a key a person typed goes.
-func (s *server) testing(kind, address string) {
-	s.log().Info("trying a connection", "type", kind, "address", address)
+// testing says in the log who sends a key where. A path can hold a secret of a
+// proxy, so it stays out.
+func (s *server) testing(ctx context.Context, kind, address string) {
+	var at string
+	if u, err := url.Parse(address); err == nil {
+		at = u.Scheme + "://" + u.Host
+	}
+	s.log().Info("trying a connection", "type", kind, "address", at, "by", s.Who(ctx))
 }
 
 func sourceReason(c mediasource.Cause) wirespec.TestReason {
@@ -284,10 +287,13 @@ func (s *server) testServer(ctx context.Context, c httpwire.Call[none, none, wir
 	if wrong := wrongToTest(cfg.Check(s.ServerKinds), cfg.APIKey); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
 	}
-	s.testing(cfg.Type, cfg.URL)
-	_, err = mediaserver.PingServer(ctx, s.ServerKinds, s.Outbound, *cfg, s.Roots, mediaserver.OSDir)
+	s.testing(ctx, cfg.Type, cfg.URL)
+	folders, err := mediaserver.PingServer(ctx, s.ServerKinds, s.Outbound, *cfg, s.Roots, mediaserver.OSDir)
 	if failed, ok := errors.AsType[*mediaserver.ServerError](err); ok {
 		return wirespec.TestDoc{Reason: serverReason(failed), Message: errtext.Line(failed)}, nil
+	}
+	if err == nil && !folders.Known {
+		return wirespec.TestDoc{OK: true, Message: "it answers; whether it has your folders shows once a media source has been read"}, nil
 	}
 	return wirespec.TestDoc{OK: err == nil}, err
 }

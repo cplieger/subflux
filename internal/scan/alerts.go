@@ -30,6 +30,7 @@ func (l *loop) reconcileSource(ctx context.Context, tickErr error) {
 		}
 	}
 	l.refreshStored(ctx)
+	l.noteHeld()
 	conds := l.heldConditions()
 	var failure condition
 	if cause := cmp.Or(l.tickErr, l.wholeSourceErr, l.gapErr, l.latestRetryErr()); cause != nil {

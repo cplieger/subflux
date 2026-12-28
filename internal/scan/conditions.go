@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 
 	"github.com/cplieger/go/health/v2"
@@ -24,7 +25,6 @@ const (
 	condUnserved
 	condCatalogue
 	condConflict
-	condPreserved
 )
 
 // causes are each kind's cause fact.
@@ -34,12 +34,11 @@ var causes = [...]health.Text{
 	condUnserved:    status.CauseUnserved,
 	condCatalogue:   status.CauseCatalogue,
 	condConflict:    status.CauseConflict,
-	condPreserved:   status.CausePreserved,
 }
 
 // condition is one reason the source condition is raised; root names the
-// root a preserved root's condition is about, title its title and scheme
-// its catalogue's.
+// root a catalogue refused subflux's token for, title its title and scheme
+// the catalogue's.
 type condition struct {
 	title  string
 	root   mediasource.NativeRef
@@ -47,15 +46,15 @@ type condition struct {
 	scheme media.Scheme
 }
 
-// catalogues are the catalogue facts a preserved root's scheme names.
+// catalogues are the catalogue facts a root's scheme names.
 var catalogues = map[media.Scheme]health.Text{
 	media.TVDB: status.CatalogueTVDB,
 	media.TMDB: status.CatalogueTMDB,
 }
 
 // conditionFacts are the source condition's facts over cs, nil when cs is
-// empty: the first kind's cause, its catalogue when it names one, its
-// series when it is a preserved root's, and how many conditions follow it.
+// empty: the first kind's cause, its catalogue and its series when it names
+// one, and how many conditions follow it.
 func conditionFacts(cs []condition) health.Facts {
 	if len(cs) == 0 {
 		return nil
@@ -67,7 +66,7 @@ func conditionFacts(cs []condition) health.Facts {
 	if c, ok := catalogues[first.scheme]; ok {
 		f.SetText(status.FactCatalogue, c)
 	}
-	if (first.kind == condPreserved || first.kind == condCatalogue) && first.title != "" {
+	if first.kind == condCatalogue && first.title != "" {
 		f.SetText(status.FactSeries, health.Text(first.title))
 	}
 	return f
@@ -86,27 +85,25 @@ func sourceCondition(se *mediasource.SourceError) condition {
 	return condition{kind: kind}
 }
 
-// preservedCondition is the condition of the root ref titled title,
-// preserved for cause by scheme's catalogue: a refused token, or an order
-// it cannot place now.
-func preservedCondition(ref mediasource.NativeRef, title string, scheme media.Scheme, cause *mediasource.SourceError) condition {
-	kind := condPreserved
-	if cause.Cause == mediasource.Unauthorized {
-		kind = condCatalogue
-	}
-	return condition{kind: kind, root: ref, title: title, scheme: scheme}
+// preservedCondition is the condition of the root ref titled title that is
+// preserved for cause: a token scheme's catalogue refused. An order it cannot
+// place now is none, since nobody can put that right; sources.list names those.
+func preservedCondition(ref mediasource.NativeRef, title string, scheme media.Scheme, cause mediasource.Cause) (c condition, ok bool) {
+	return condition{kind: condCatalogue, root: ref, title: title, scheme: scheme}, cause == mediasource.Unauthorized
 }
 
-// storedConditions are the conditions the store holds for src: a conflict
-// per claimant set of two or more, and one per preserved root by the cause
-// stored with it.
-func storedConditions(src media.SourceID, sc *statedb.StoredConditions) []condition {
+// storedConditions are the conditions the store holds for a source: a conflict
+// per claimant set of two or more, and one per root a catalogue refused the
+// token for.
+func storedConditions(sc *statedb.StoredConditions) []condition {
 	out := make([]condition, 0, sc.Conflicts+len(sc.Preserved))
 	for range sc.Conflicts {
 		out = append(out, condition{kind: condConflict})
 	}
 	for _, p := range sc.Preserved {
-		out = append(out, preservedCondition(p.Root, p.Title, p.Scheme, &mediasource.SourceError{Source: src, Cause: p.Cause}))
+		if c, ok := preservedCondition(p.Root, p.Title, p.Scheme, p.Cause); ok {
+			out = append(out, c)
+		}
 	}
 	return out
 }
@@ -124,13 +121,45 @@ func (l *loop) refreshStored(ctx context.Context) {
 		}
 		return
 	}
-	l.stored, l.storedStale = storedConditions(l.src, &sc), false
+	l.stored, l.storedStale = storedConditions(&sc), false
+	l.storedHeld = make(map[mediasource.NativeRef]string, len(sc.Preserved))
+	for i := range sc.Preserved {
+		l.storedHeld[sc.Preserved[i].Root] = sc.Preserved[i].Title
+	}
 }
 
 // isOrderUnavailable reports whether se preserved a root, a condition of
 // its own rather than a failure of the source.
 func isOrderUnavailable(se *mediasource.SourceError) bool {
 	return errors.Is(se, mediasource.ErrOrderUnavailable)
+}
+
+// noteHeld puts together the titles that wait for their order, in order.
+func (l *loop) noteHeld() {
+	held := maps.Clone(l.storedHeld)
+	if held == nil {
+		held = map[mediasource.NativeRef]string{}
+	}
+	for ref, r := range l.retry {
+		if oe, ok := errors.AsType[*mediasource.OrderUnavailableError](r.err); ok {
+			held[ref] = oe.Title
+		}
+	}
+	titles := slices.Sorted(maps.Values(held))
+	l.noOrder.Store(&titles)
+}
+
+// Held answers the titles of src's series whose episode order nobody can tell now.
+// subflux keeps what it has of them, and searches and writes nothing.
+func (s *Scanner) Held(src media.SourceID) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if l := s.loops[src]; l != nil {
+		if titles := l.noOrder.Load(); titles != nil {
+			return *titles
+		}
+	}
+	return nil
 }
 
 // heldConditions are the retry set's preserved roots, in ref order, with
@@ -144,7 +173,9 @@ func (l *loop) heldConditions() []condition {
 			if e, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
 				oe = *e
 			}
-			out = append(out, preservedCondition(ref, oe.Title, oe.Scheme, se))
+			if c, raised := preservedCondition(ref, oe.Title, oe.Scheme, se.Cause); raised {
+				out = append(out, c)
+			}
 		}
 	}
 	for _, c := range l.stored {

@@ -585,6 +585,16 @@ func (r *rig) alert(code status.ConditionCode) (condView, bool) {
 	return condView{}, false
 }
 
+// wantHeld checks that the series of titles are named as waiting for an order nobody
+// can tell, which raises no alert.
+func (r *rig) wantHeld(t *testing.T, when string, titles ...string) {
+	t.Helper()
+	held := r.scanner.Held(src)
+	if a, raised := r.alert(sourceAlert); raised || !slices.Equal(held, titles) {
+		t.Errorf("%s: held %q, alert %+v, %v; want %q held and no alert", when, held, a, raised, titles)
+	}
+}
+
 // scanWork drains and answers the queued Scan work's instances.
 func (r *rig) scanWork(t *testing.T) int {
 	t.Helper()

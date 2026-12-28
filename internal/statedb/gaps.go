@@ -116,7 +116,7 @@ func (s *Store) newRules(policy language.Policy, ignored []string) *rules {
 func (r *rules) put(ctx context.Context, tx *sqlitestore.Tx) (err error) {
 	r.generation, _, err = sqlitestore.One(ctx, tx, scanInt, `insert into rules (only, digest, generation) values (1, ?, 1)
 		on conflict (only) do update set digest = excluded.digest, generation = generation + (digest <> excluded.digest),
-		counted = counted and digest = excluded.digest returning generation`, r.digest[:])
+		counted = case when digest = excluded.digest then counted else min(counted, 0) - 1 end returning generation`, r.digest[:])
 	return err
 }
 
@@ -132,10 +132,19 @@ func (s *Store) Policy() language.Policy {
 }
 
 // Recount counts every title under the rules in force, a few to a save so that
-// others get their turn. It ends early when other rules come into force.
+// others get their turn. It begins anew when a source is dropped meanwhile, and
+// ends early when other rules come into force.
 func (s *Store) Recount(ctx context.Context) error {
-	for last, more := "", true; more; {
-		err := s.save(ctx, "count the gaps", func(ctx context.Context, tx *sqlitestore.Tx) (e error) {
+	for last, asked, more := "", int64(1), true; more; {
+		err := s.save(ctx, "count the gaps", func(ctx context.Context, tx *sqlitestore.Tx) error {
+			now, found, e := sqlitestore.One(ctx, tx, scanInt, "select counted from rules where generation = ?", s.rules.Load().generation)
+			if e != nil || !found || now > 0 {
+				more = false
+				return e
+			}
+			if now != asked {
+				last, asked = "", now
+			}
 			last, more, e = s.countFrom(ctx, tx, last)
 			return e
 		})
@@ -147,12 +156,8 @@ func (s *Store) Recount(ctx context.Context) error {
 }
 
 // countFrom counts titles after last, about [countStep] lines, and says where it
-// stopped. more is false when there were none, or newer rules came into force.
+// stopped. more is false when there were none.
 func (s *Store) countFrom(ctx context.Context, tx *sqlitestore.Tx, last string) (stopped string, more bool, err error) {
-	current, err := exists(ctx, tx, "select 1 from rules where generation = ? and counted = 0", s.rules.Load().generation)
-	if err != nil || !current {
-		return "", false, err
-	}
 	names, err := sqlitestore.All(ctx, tx, scanText, "select distinct name from titles where name > ? order by name limit 200", last)
 	if err != nil {
 		return "", false, err

@@ -237,9 +237,7 @@ func TestConditionCause(t *testing.T) {
 				r := booted(t, caps, daily, 0, joinedBy(j))
 				r.lib.Put(dvdShow(1))
 				advance(daily.Change)
-				if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CausePreserved {
-					t.Errorf("alert %+v, %v; want cause %q", a, ok, status.CausePreserved)
-				}
+				r.wantHeld(t, "after the change", "Show 1")
 			})
 		})
 	}
@@ -347,7 +345,7 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 	const title, dir, base = "MARKERtitle", "MARKERdir", "MARKERbase"
 	check := func(t *testing.T, r *rig, l *logs, want string) {
 		t.Helper()
-		if a, ok := r.alert(sourceAlert); !ok || a.Cause != want {
+		if a, ok := r.alert(sourceAlert); ok != (want != "") || a.Cause != want {
 			t.Errorf("alert %+v, %v; want cause %q", a, ok, want)
 		}
 		snap, _ := r.jobs.Snapshot()
@@ -382,7 +380,7 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 			s.Root.Title, s.Items[0].VideoPath = title, "/tv/"+dir+"/"+base+".mkv"
 			r.lib.Put(s)
 			advance(daily.Change)
-			check(t, r, &l, status.CausePreserved)
+			check(t, r, &l, "")
 		})
 	})
 	t.Run("an id conflict", func(t *testing.T) {
@@ -431,17 +429,17 @@ func TestExcludedSeriesEndsItsPreservedState(t *testing.T) {
 				j.mu.Unlock()
 				r.lib.Put(s)
 				advance(daily.Change)
-				if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CausePreserved {
-					t.Fatalf("alert %+v, %v; want the series preserved", a, ok)
-				}
+				r.wantHeld(t, "with its order gone", "Show 1")
 				for i := range tc.tagged {
 					s.Items[i].Tags = []mediasource.TagRef{"7"}
 				}
 				r.lib.Put(s)
 				advance(time.Minute) // the series' first retry reads it
-				if a, ok := r.alert(sourceAlert); ok != tc.held {
-					t.Errorf("alert %+v, %v; want raised %v", a, ok, tc.held)
+				var held []string
+				if tc.held {
+					held = []string{"Show 1"}
 				}
+				r.wantHeld(t, "with the tag", held...)
 				r.ad.took("Root")
 				advance(10 * time.Minute)
 				if got := reads(r.ad.took("Root"), s.Root.Native); (len(got) > 0) != tc.held {

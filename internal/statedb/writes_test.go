@@ -487,3 +487,31 @@ func TestCopies(t *testing.T) {
 		t.Errorf("a lock covers %q of the two files, want both", got)
 	}
 }
+
+// TestAnotherCopyIsNoRename: when a source names another source's copy of an episode
+// from now on, as after an edit of its path mappings, what was timed beside its own
+// copy stays with that file. A file that has moved takes it along.
+func TestAnotherCopyIsNoRename(t *testing.T) {
+	const theirs = "/anime/X/a.mkv"
+	for name, c := range map[string]struct {
+		there bool
+		want  string
+	}{
+		"both files are there":  {true, "/tv/X/a.en.srt of " + a},
+		"the old one has moved": {false, "/anime/X/a.en.srt of " + theirs},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := writing(t)
+			l.config.There = func(path string) bool { return path == a && c.there }
+			l.report("anime", series("y", 1), ep("9", 1, theirs))
+			mine := cues(t, "mine")
+			rec := FileRecord{Inst: l.video(a), Name: "a.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}
+			l.must(l.BeginRetime(t.Context(), a, rec, &mine))
+			l.must(l.EndRetime(t.Context(), rec.Inst, rec.Name, true))
+			l.report("sonarr", series("x", 1), ep("1", 1, theirs), ep("2", 2, b))
+			if got := l.texts("select folder || '/' || name || ' of ' || video from subtitles"); !slices.Equal(got, []string{c.want}) {
+				t.Errorf("the record is at %q, want %q", got, c.want)
+			}
+		})
+	}
+}

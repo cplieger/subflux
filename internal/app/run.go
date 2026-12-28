@@ -15,7 +15,9 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
@@ -70,7 +72,7 @@ var DefaultPaths = Paths{
 func StoreCommand(ctx context.Context, p *Paths, args []string, stdout, stderr io.Writer) int {
 	s := &stores{}
 	var err error
-	if s.keys, err = openKeys(ctx, p.Keys); err == nil {
+	if s.keys, err = openKeys(ctx, p); err == nil {
 		defer func() { _ = s.close() }()
 		var c statedb.Config
 		if c, err = s.config(p, providers.New().Entries); err == nil {
@@ -166,6 +168,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if p.stores, err = openStores(ctx, &cfg.Paths, p.providers.Entries); err != nil {
 		return err
 	}
+	p.copied = p.copied || p.stores.replaced
 	sv, err := serve(ctx, &cfg, p)
 	if err != nil {
 		slog.Error("could not start", "error", errtext.Line(err), "error_type", errtext.Type(err))
@@ -223,7 +226,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, errtext.Errorf("could not open the job records: %w", err)
 	}
-	proxies, certs, err := openTransport(ctx, &cfg.Paths, &first.signIn.Reach, st)
+	proxies, certs, err := openTransport(ctx, &cfg.Paths, &first.signIn.Reach)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +267,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}
 	backups := backup.New(backup.Deps{
 		Open:   func(keep int) (*statedb.Backups, error) { return store.Backups(cfg.Paths.Backups, keep) },
-		Status: st, Metrics: m, Logger: slog.Default(), Config: enforcer.backups,
+		Status: st, Metrics: m, Logger: slog.Default(), Config: enforcer.backups, SetUp: accts.SetUp,
 	})
 	api, err := newAPI(p, accts, st, w, enforcer, det)
 	if err != nil {
@@ -384,8 +387,8 @@ func listenPort(ln net.Listener, def string) (int, error) {
 // openTransport builds the trusted-proxy set over r's entries, then opens
 // the certificates under paths for r's names; on an error the set
 // is closed.
-func openTransport(ctx context.Context, paths *Paths, r *accounts.Reach, st *status.Store) (*proxySet, *httpserver.Certs, error) {
-	proxies := newProxySet(ctx, r.TrustedProxies, st)
+func openTransport(ctx context.Context, paths *Paths, r *accounts.Reach) (*proxySet, *httpserver.Certs, error) {
+	proxies := newProxySet(ctx, r.TrustedProxies)
 	certs, err := openCerts(ctx, paths, r)
 	if err != nil {
 		return nil, nil, errors.Join(err, proxies.close())
@@ -520,15 +523,19 @@ func authClient(proxy proxyFunc) *http.Client {
 	return httpclient.New(authHTTPTimeout, httpclient.WithProxy(proxy))
 }
 
-// olderCopy reports whether p holds backups, or the file subflux kept its data in
-// before SQLite; what cannot be read counts as one.
+// olderCopy reports whether p holds what people have left in it: backups, or a
+// file of a version that kept its data and settings beside the databases' folder.
+// What cannot be read counts as one.
 func olderCopy(p *Paths) bool {
 	backups, err := os.ReadDir(p.Backups)
 	if len(backups) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return true
 	}
-	_, err = os.Lstat(filepath.Join(filepath.Dir(p.Store), "subflux.bolt"))
-	return !errors.Is(err, fs.ErrNotExist)
+	beside, err := os.ReadDir(filepath.Dir(p.Store))
+	return err != nil && !errors.Is(err, fs.ErrNotExist) || slices.ContainsFunc(beside, func(e fs.DirEntry) bool {
+		n := e.Name()
+		return strings.Contains(n, ".bolt") || strings.Contains(n, ".db") || strings.HasPrefix(n, "config.y")
+	})
 }
 
 // stopOnError is err joined with stop's error when err is set, for a defer

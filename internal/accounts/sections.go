@@ -53,7 +53,8 @@ type Reach struct {
 	Address string `json:"address"`
 	// Names are further host names it answers for, each with an optional port.
 	Names []string `json:"names"`
-	// TrustedProxies are the proxies in front, addresses or networks.
+	// TrustedProxies are the proxies in front, each by its one address: in a
+	// network every machine could claim to be anybody.
 	TrustedProxies []string `json:"trusted_proxies"`
 }
 
@@ -247,6 +248,11 @@ func checkReach(f settings.Findings, v Reach) {
 	entries(f, fieldProxies, v.TrustedProxies, func(string) bool { return true })
 	for _, i := range refusedProxies(v.TrustedProxies) {
 		f.Refuse(fmt.Sprintf("%s[%d]", fieldProxies, i), errcode.FieldMalformed, fieldProxies)
+	}
+	for i, e := range v.TrustedProxies {
+		if p, err := netip.ParsePrefix(e); err == nil && !p.IsSingleIP() && p.Bits() > 0 {
+			f.Refuse(fmt.Sprintf("%s[%d]", fieldProxies, i), CodeProxyNetwork, fieldProxies)
+		}
 	}
 }
 

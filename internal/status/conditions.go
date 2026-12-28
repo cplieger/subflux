@@ -31,7 +31,6 @@ const (
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 
-	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
 	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
 	CodeTLSReissueFailed           ConditionCode = "tls_reissue_failed"
 	CodeTLSLeafFileUnwritten       ConditionCode = "tls_leaf_file_unwritten"
@@ -81,7 +80,6 @@ const (
 	CauseUnserved    = "setting_unserved"
 	CauseCatalogue   = "catalogue_refused"
 	CauseConflict    = "id_conflict"
-	CausePreserved   = "root_preserved"
 
 	CatalogueTVDB = "tvdb"
 	CatalogueTMDB = "tmdb"
@@ -167,17 +165,17 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactCause, Kind: health.FactText,
-				Values:  []string{CauseKeyAgain, CauseSetting, CauseCredentials, CauseFailed, CauseUnserved, CauseCatalogue, CauseConflict, CausePreserved},
-				Meaning: "The first of the source's conditions: its key has to be given again, this version refuses its settings, its credential was refused, it failed, it no longer serves a setting, a catalogue refused its token, two of its items claim one id, or a root waits for an order its catalogue cannot place.",
+				Values:  []string{CauseKeyAgain, CauseSetting, CauseCredentials, CauseFailed, CauseUnserved, CauseCatalogue, CauseConflict},
+				Meaning: "The first of the source's conditions: its key has to be given again, this version refuses its settings, its credential was refused, it failed, it no longer serves a setting, a catalogue refused its token, or two of its items claim one id.",
 			},
 			{Name: FactOtherCount, Kind: health.FactNumber, Reading: true, Meaning: "The source's further conditions beyond cause."},
 			{
 				Name: FactCatalogue, Kind: health.FactText, Values: []string{CatalogueTVDB, CatalogueTMDB}, Optional: true,
-				Meaning: "The catalogue of the root cause names, when cause is catalogue_refused or root_preserved: the one whose token was refused or that cannot place the order.",
+				Meaning: "The catalogue whose token was refused, when cause is catalogue_refused.",
 			},
 			{
 				Name: FactSeries, Kind: health.FactText, Optional: true,
-				Meaning: "The title of the series cause names, when it is catalogue_refused or root_preserved, as its source lists it: one line of at most 512 bytes.",
+				Meaning: "The title of a series that waits for it, when cause is catalogue_refused, as its source lists it: one line of at most 512 bytes.",
 			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",
