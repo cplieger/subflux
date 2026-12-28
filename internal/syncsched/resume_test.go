@@ -3,6 +3,8 @@ package syncsched_test
 import (
 	"testing"
 
+	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/timing"
@@ -83,6 +85,51 @@ func TestResumeGoesOnWithWhatIsLeft(t *testing.T) {
 	}
 }
 
+// goOn has a new start of the program go on, twice, and answers how many jobs
+// it began.
+func (r *rig) goOn(t *testing.T) int {
+	t.Helper()
+	before := len(snapshotJobs(r))
+	r.again(t)
+	for range 2 {
+		if err := r.a.Resume(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return len(snapshotJobs(r)) - before
+}
+
+func TestResumeTwiceStartsOnce(t *testing.T) {
+	r := newRig(t)
+	f := hung(t, r)
+	job, err := r.a.Resync(t.Context(), resyncOf(f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.begun(t, job.ID)
+	r.stopRun()
+	if n := r.goOn(t); n != 1 {
+		t.Errorf("%d jobs go on, want 1", n)
+	}
+}
+
+// TestResyncWaitsForAFolderThatIsAway: a share that is not mounted costs no
+// file its turn.
+func TestResyncWaitsForAFolderThatIsAway(t *testing.T) {
+	r := newRig(t, func(s *rigSetup) { s.empty = true })
+	ref, err := mediawrite.DecodeRef(r.inst, "Show S01E01.en.srt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := r.resync(t, timing.MethodReference, target{File: ref, Expect: mediawrite.Expectation{SHA256: [32]byte{1}}})
+	if !ended(&job, status.Interrupted, "media_root_unavailable") {
+		t.Errorf("the job: %+v, want Interrupted, media_root_unavailable", job)
+	}
+	if n := r.left(t); n != 1 {
+		t.Errorf("%d files are left, want 1", n)
+	}
+}
+
 // TestStoppedResyncIsNotResumed: what a person stopped stays stopped.
 func TestStoppedResyncIsNotResumed(t *testing.T) {
 	r := newRig(t)
@@ -100,5 +147,14 @@ func TestStoppedResyncIsNotResumed(t *testing.T) {
 	}
 	if n := r.left(t); n != 0 {
 		t.Errorf("%d files are left, want none", n)
+	}
+	// The save that forgets the files failed: they are still noted.
+	all := statedb.Resync{Job: job.ID, Owner: owner, Files: []statedb.ResyncFile{{Name: f.File.Name(), Version: f.Expect.Version(), Inst: r.inst}}}
+	if err := r.store.KeepResync(t.Context(), &all, ""); err != nil {
+		t.Fatal(err)
+	}
+	r.stopRun()
+	if n := r.goOn(t); n != 0 || r.left(t) != 0 {
+		t.Errorf("%d jobs go on with %d files left, want none and none", n, r.left(t))
 	}
 }

@@ -234,7 +234,7 @@ func fileRows() []httpwire.Endpoint {
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "files.sync", Path: "/instances/{instance}/files/{name}/sync", Access: scoped(Operate),
-			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[SyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
+			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[SyncRequest](), Codes: []errcode.Code{notConfigured, fileMissing, fileUnreadable}, Owners: syncOwners(),
 			Summary: "Propose a sync", Description: "Starts, or returns, a sync job that tries to find a timing for the file and leaves the subtitle file untouched; jobs.proposal reads the result it retains.",
 		}),
 		{
@@ -246,7 +246,7 @@ func fileRows() []httpwire.Endpoint {
 		jobStart(&httpwire.Endpoint{
 			Name: "files.resync", Path: "/files/resync", Access: scoped(Operate), MaxBody: documentBody,
 			Request: reflect.TypeFor[ResyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
-			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux a new job goes on with the files left. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
+			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left; the first one ends interrupted. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
 		}),
 	}
 }

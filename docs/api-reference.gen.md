@@ -632,7 +632,7 @@ Errors of files.render
 
 Sync up to 500 files
 
-Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux a new job goes on with the files left. More than 500 files is invalid\_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
+Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left; the first one ends interrupted. More than 500 files is invalid\_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
 
 Access\: an API key with scope `operate`
 
@@ -711,13 +711,13 @@ Errors of files.sync
 | --- | --- |
 | 400 Bad Request | [`preview_range`](#errors), [`timing_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`job_not_cancellable`](#errors), [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |

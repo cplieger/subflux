@@ -4018,7 +4018,7 @@
     },
     "/api/files/resync": {
       "post": {
-        "description": "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux a new job goes on with the files left. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
+        "description": "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left; the first one ends interrupted. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
         "operationId": "files.resync",
         "parameters": [
           {
@@ -6926,6 +6926,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_missing",
                         "job_unknown",
                         "not_found",
                         "invalid_path"
@@ -6940,6 +6941,7 @@
             },
             "description": "Not Found",
             "x-error-codes": [
+              "file_missing",
               "job_unknown",
               "not_found",
               "invalid_path"
@@ -7082,6 +7084,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_unreadable",
                         "outside_root",
                         "format_unsupported",
                         "idempotency_key_reused"
@@ -7096,6 +7099,7 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "file_unreadable",
               "outside_root",
               "format_unsupported",
               "idempotency_key_reused"

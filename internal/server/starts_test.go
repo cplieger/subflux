@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
@@ -136,6 +137,8 @@ func TestStartRefusals(t *testing.T) {
 		{other("candidates.download", "", `{"handle":"AAAAAAAAAAAAAAAAAAAAAA","variant":"standard"}`), "candidate_unknown", http.StatusNotFound},
 		{other("files.upload", "/api/instances/99/files/upload", ""), "instance_unknown", http.StatusNotFound},
 		{other("files.sync", "", `{"version":"0000000000000000.0","method":"reference"}`), "stale_version", http.StatusPreconditionFailed},
+		{other("files.sync", strings.Replace(starts["files.sync"].target, ".en.srt", ".fr.srt", 1), ""), "file_missing", http.StatusNotFound},
+		{other("files.sync", strings.Replace(starts["files.sync"].target, "/instances/", "/instances/9", 1), ""), "not_found", http.StatusNotFound},
 		{other("files.sync", "", `{"version":"0000000000000000.0","method":"none"}`), "invalid_body", http.StatusBadRequest},
 		{other("instances.search", "/api/instances/99/search", ""), "instance_unknown", http.StatusNotFound},
 		{other("library.rescan", "/api/library/roots/tvdb-99/rescan", ""), "root_unknown", http.StatusNotFound},

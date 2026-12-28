@@ -42,10 +42,17 @@ func (s *Store) KeepResync(ctx context.Context, r *Resync, replaced status.JobID
 	})
 }
 
-// ResyncedTo notes that job has nothing more to do up to place.
-func (s *Store) ResyncedTo(ctx context.Context, job status.JobID, place int) error {
+// Resynced notes that job has nothing more to do at place.
+func (s *Store) Resynced(ctx context.Context, job status.JobID, place int) error {
 	return s.save(ctx, "note a synced file", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "delete from resync_files where job = ? and place <= ?", string(job), place)
+		return exec(ctx, tx, "delete from resync_files where job = ? and place = ?", string(job), place)
+	})
+}
+
+// ForgetResync notes that job has nothing more to do.
+func (s *Store) ForgetResync(ctx context.Context, job status.JobID) error {
+	return s.save(ctx, "forget the files of a sync", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return exec(ctx, tx, "delete from resync_files where job = ?", string(job))
 	})
 }
 
