@@ -41,9 +41,10 @@ func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceI
 	if err != nil {
 		return j, err
 	}
-	return e.queue(ctx, j, inst, "aligning", func(ctx context.Context) (status.Outcome, string) {
+	e.queue(ctx, j.ID, inst, "aligning", func(ctx context.Context) (status.Outcome, string) {
 		return e.uploadOnce(ctx, inst, &f)
 	})
+	return j, nil
 }
 
 // uploadable answers Upload's refusals of f for inst, nil for none.

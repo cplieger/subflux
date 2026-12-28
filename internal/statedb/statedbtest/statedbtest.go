@@ -19,7 +19,13 @@ func Open(t testing.TB) *statedb.Store {
 // OpenAt is Open for the store in the folder dir, made where there is none.
 func OpenAt(t testing.TB, dir string) *statedb.Store {
 	t.Helper()
-	s, err := statedb.Open(t.Context(), statedb.Config{Dir: dir, Version: "test"})
+	return OpenWith(t, statedb.Config{Dir: dir, Version: "test"})
+}
+
+// OpenWith is OpenAt under a configuration of the test's own.
+func OpenWith(t testing.TB, c statedb.Config) *statedb.Store {
+	t.Helper()
+	s, err := statedb.Open(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -363,7 +363,7 @@ func TestSearchNowCancelledAtBegin(t *testing.T) {
 			}
 		})
 		j := r.searchNow(e, inst)
-		if j.State != status.Done || j.Outcome != status.Cancelled {
+		if j = r.settled(j.ID); j.Outcome != status.Cancelled {
 			t.Errorf("job %+v, want Cancelled by the Cancel before SearchNow registered it", j)
 		}
 		if rows := r.due(); len(rows) != 0 {
@@ -404,7 +404,7 @@ func TestSearchNowOnDrainedEngine(t *testing.T) {
 			t.Fatal(err)
 		}
 		j := r.searchNow(e, inst)
-		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
+		if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 			t.Errorf("job %+v, want Interrupted, settings_changed at once", j)
 		}
 		if rows := r.due(); len(rows) != 1 || rows[0].Cause != statedb.Item {

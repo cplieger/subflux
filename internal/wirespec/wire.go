@@ -154,10 +154,42 @@ type RenderDoc struct {
 	VTT string `json:"vtt"`
 }
 
+// SyncMethod is what a sync times a file against. The zero value is none.
+type SyncMethod uint8
+
+// The methods: another subtitle inside the video, or its sound.
+const (
+	SyncReference SyncMethod = iota + 1
+	SyncAudio
+)
+
+var syncMethodNames = []string{SyncReference: "reference", SyncAudio: "audio"}
+
+// MarshalText is reference or audio.
+func (m SyncMethod) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(syncMethodNames, "sync method", m)
+}
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (m *SyncMethod) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(syncMethodNames, "sync method", b, m)
+}
+
+// Values lists the words MarshalText writes.
+func (SyncMethod) Values() []string { return enumtext.Values(syncMethodNames) }
+
+// Timing is m as the aligner knows it.
+func (m SyncMethod) Timing() timing.Method {
+	if m == SyncAudio {
+		return timing.Audio
+	}
+	return timing.MethodReference
+}
+
 // SyncRequest asks for a timing for one file by Method.
 type SyncRequest struct {
-	Version Version       `json:"version"`
-	Method  timing.Method `json:"method"` // reference or audio
+	Version Version    `json:"version"`
+	Method  SyncMethod `json:"method"`
 }
 
 // ResyncFile is one file of a resync batch with the state the caller saw.
@@ -168,8 +200,8 @@ type ResyncFile struct {
 
 // ResyncRequest syncs a batch of files by Method.
 type ResyncRequest struct {
-	Files  ResyncFiles   `json:"files"`
-	Method timing.Method `json:"method"`
+	Files  ResyncFiles `json:"files"`
+	Method SyncMethod  `json:"method"`
 }
 
 // SettingsSaveRequest saves a settings document, keeping the secrets

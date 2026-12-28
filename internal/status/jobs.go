@@ -103,7 +103,7 @@ type liveJob struct {
 // Begin records job and makes it live: it assigns ID, Rev 1 and Queued and
 // inserts the record before returning, so the caller runs the work only
 // after a nil error. ErrJobCapacity passes through; any other failure is
-// ErrJobUnrecorded.
+// ErrJobUnrecorded and wraps the store's error.
 func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 	if !validKind(job.Kind) {
 		slog.Error("a job of an invalid kind was refused", "kind", int(job.Kind))
@@ -127,7 +127,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 		return Job{}, ErrJobCapacity
 	case err != nil:
 		slog.Error("could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return Job{}, ErrJobUnrecorded
+		return Job{}, errtext.Errorf("%w: %w", ErrJobUnrecorded, err)
 	}
 
 	s.mu.Lock()
@@ -135,6 +135,23 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 	s.live[job.ID] = &liveJob{job: job, stop: stop, durable: true}
 	s.bump()
 	return job, nil
+}
+
+// Answer is job id as the answer of the call ctx belongs to, which asked for
+// what that job already does; a call sent again gets the same one.
+func (s *Store) Answer(ctx context.Context, id JobID) (Job, error) {
+	j, found, err := s.Get(ctx, id)
+	if err == nil && !found {
+		return Job{}, ErrUnknownJob
+	}
+	if err == nil {
+		err = s.p.AnswerJob(ctx, j)
+	}
+	if err != nil {
+		slog.Error("could not answer with a job", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return Job{}, errtext.Errorf("%w: %w", ErrJobUnrecorded, err)
+	}
+	return j, nil
 }
 
 // Get answers the live job, then the stored record.

@@ -95,7 +95,7 @@ func TestResyncReadsAtTurn(t *testing.T) {
 	untouched := r.subtitle(t, "Show S01E01.fr.srt", srt(shifted(video, -700)))
 	started := make(chan status.Job)
 	go func() {
-		job, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: []syncsched.Target{edited, untouched}, Method: timing.MethodReference})
+		job, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: seen(edited, untouched), Method: timing.MethodReference})
 		if err != nil {
 			t.Error(err)
 		}
@@ -133,8 +133,8 @@ func snapshotJobs(r *rig) []status.Job {
 func TestBatchTooLarge(t *testing.T) {
 	r := newRig(t)
 	f := r.subtitle(t, "Show S01E01.en.srt", srt(episode(45, 20)))
-	over := slices.Repeat([]syncsched.Target{f}, syncsched.MaxBatch+1)
-	if _, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: over, Method: timing.MethodReference}); !errors.Is(err, syncsched.ErrBatchTooLarge) {
+	over := slices.Repeat([]target{f}, syncsched.MaxBatch+1)
+	if _, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: seen(over...), Method: timing.MethodReference}); !errors.Is(err, syncsched.ErrBatchTooLarge) {
 		t.Errorf("a batch of %d: %v, want ErrBatchTooLarge", len(over), err)
 	}
 	if _, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Method: timing.MethodReference}); err == nil || errors.Is(err, syncsched.ErrBatchTooLarge) {
@@ -152,7 +152,7 @@ func TestBatchTooLarge(t *testing.T) {
 
 // hung has every ffprobe hang, so the first job holds the slot and every
 // later one queues.
-func hung(t *testing.T, r *rig) syncsched.Target {
+func hung(t *testing.T, r *rig) target {
 	t.Helper()
 	ffmpegtest.UseFor(t, ffmpegtest.Probe, "hang")
 	return r.subtitle(t, "Show S01E01.en.srt", srt(episode(46, 50)))
@@ -162,7 +162,7 @@ func TestJobBounds(t *testing.T) {
 	r := newRig(t)
 	f := hung(t, r)
 	start := func(o int64) error {
-		_, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: o, Files: []syncsched.Target{f}, Method: timing.MethodReference})
+		_, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: o, Files: seen(f), Method: timing.MethodReference})
 		return err
 	}
 	for range syncsched.MaxQueuedPerOwner {
@@ -206,7 +206,7 @@ func TestShutdownMarksInterrupted(t *testing.T) {
 		<-changed
 	}
 	// Jobs race for a free slot, so the batch starts once the proposal holds it.
-	queued, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: []syncsched.Target{f}, Method: timing.MethodReference})
+	queued, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: seen(f), Method: timing.MethodReference})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestShutdownMarksInterrupted(t *testing.T) {
 			t.Errorf("job %+v after shutdown, want Interrupted", j)
 		}
 	}
-	late, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: []syncsched.Target{f}, Method: timing.MethodReference})
+	late, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: seen(f), Method: timing.MethodReference})
 	if err != nil {
 		t.Fatal(err)
 	}

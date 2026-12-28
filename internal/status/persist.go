@@ -22,7 +22,12 @@ type Persister interface {
 	// bound (the owner's for PerOwner, any user's for Total),
 	// and answers ErrJobCapacity, writing nothing, only when every record
 	// there is unfinished. An existing ID is an error.
+	// The job is the answer of the call the context belongs to, and is kept
+	// for that call sent again in the same transaction.
 	InsertJob(context.Context, Job, JobLimits) error
+	// AnswerJob keeps a job recorded before as the answer of the call the
+	// context belongs to.
+	AnswerJob(context.Context, Job) error
 	// PutJob replaces a stored record; an absent ID, or a Rev not above the
 	// stored one, is an error.
 	PutJob(context.Context, Job) error

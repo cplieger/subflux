@@ -439,6 +439,321 @@
         ],
         "type": "object"
       },
+      "Envelope.account_mismatch": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "account_mismatch",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.idempotency_credential_changed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "idempotency_credential_changed",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.idempotency_in_flight": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "idempotency_in_flight",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.job_not_cancellable": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "job_not_cancellable",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.not_lockable": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "not_lockable",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.source_ambiguous": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "source_ambiguous",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/SourceChoice"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.wire_mismatch": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "wire_mismatch",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "EnvelopeField": {
         "additionalProperties": true,
         "properties": {
@@ -1828,7 +2143,7 @@
             "type": "array"
           },
           "method": {
-            "$ref": "#/components/schemas/TimingMethod"
+            "$ref": "#/components/schemas/SyncMethod"
           }
         },
         "required": [
@@ -2358,6 +2673,24 @@
         ],
         "type": "object"
       },
+      "SourceChoice": {
+        "additionalProperties": true,
+        "properties": {
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "type": "object"
+      },
       "SourceDoc": {
         "additionalProperties": true,
         "properties": {
@@ -2516,11 +2849,18 @@
         ],
         "type": "string"
       },
+      "SyncMethod": {
+        "enum": [
+          "reference",
+          "audio"
+        ],
+        "type": "string"
+      },
       "SyncRequest": {
         "additionalProperties": false,
         "properties": {
           "method": {
-            "$ref": "#/components/schemas/TimingMethod"
+            "$ref": "#/components/schemas/SyncMethod"
           },
           "version": {
             "maxLength": 37,
@@ -3602,10 +3942,11 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_damaged",
+                        "store_unavailable",
                         "order_unavailable",
                         "job_unrecorded",
-                        "idempotency_store_full",
-                        "store_unavailable"
+                        "idempotency_store_full"
                       ]
                     },
                     "detail": {
@@ -3618,14 +3959,43 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_damaged",
+              "store_unavailable",
               "order_unavailable",
               "job_unrecorded",
-              "idempotency_store_full",
-              "store_unavailable"
+              "idempotency_store_full"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
         "security": [
+          {
+            "session": [
+              "operate"
+            ]
+          },
           {
             "api_key": [
               "operate"
@@ -3648,7 +4018,7 @@
     },
     "/api/files/resync": {
       "post": {
-        "description": "Starts one job that syncs each listed file and writes only verified results. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
+        "description": "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux a new job goes on with the files left. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
         "operationId": "files.resync",
         "parameters": [
           {
@@ -3947,9 +4317,9 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "idempotency_key_reused",
                         "outside_root",
-                        "format_unsupported"
+                        "format_unsupported",
+                        "idempotency_key_reused"
                       ]
                     },
                     "detail": {
@@ -3961,9 +4331,9 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
-              "idempotency_key_reused",
               "outside_root",
-              "format_unsupported"
+              "format_unsupported",
+              "idempotency_key_reused"
             ]
           },
           "429": {
@@ -4052,11 +4422,12 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_damaged",
+                        "store_unavailable",
                         "job_unrecorded",
                         "media_root_unavailable",
                         "order_unavailable",
-                        "idempotency_store_full",
-                        "store_unavailable"
+                        "idempotency_store_full"
                       ]
                     },
                     "detail": {
@@ -4069,15 +4440,44 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_damaged",
+              "store_unavailable",
               "job_unrecorded",
               "media_root_unavailable",
               "order_unavailable",
-              "idempotency_store_full",
-              "store_unavailable"
+              "idempotency_store_full"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
         "security": [
+          {
+            "session": [
+              "operate"
+            ]
+          },
           {
             "api_key": [
               "operate"
@@ -4655,8 +5055,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
-                        "target_unconfigured",
-                        "idempotency_key_reused"
+                        "target_unconfigured"
                       ]
                     },
                     "detail": {
@@ -4669,8 +5068,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
-              "target_unconfigured",
-              "idempotency_key_reused"
+              "target_unconfigured"
             ]
           },
           "429": {
@@ -5161,10 +5559,11 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_damaged",
+                        "store_unavailable",
                         "order_unavailable",
                         "job_unrecorded",
-                        "idempotency_store_full",
-                        "store_unavailable"
+                        "idempotency_store_full"
                       ]
                     },
                     "detail": {
@@ -5177,14 +5576,43 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_damaged",
+              "store_unavailable",
               "order_unavailable",
               "job_unrecorded",
-              "idempotency_store_full",
-              "store_unavailable"
+              "idempotency_store_full"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
         "security": [
+          {
+            "session": [
+              "operate"
+            ]
+          },
           {
             "api_key": [
               "operate"
@@ -6654,9 +7082,9 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "idempotency_key_reused",
                         "outside_root",
-                        "format_unsupported"
+                        "format_unsupported",
+                        "idempotency_key_reused"
                       ]
                     },
                     "detail": {
@@ -6668,9 +7096,9 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
-              "idempotency_key_reused",
               "outside_root",
-              "format_unsupported"
+              "format_unsupported",
+              "idempotency_key_reused"
             ]
           },
           "429": {
@@ -6759,11 +7187,12 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_damaged",
+                        "store_unavailable",
                         "job_unrecorded",
                         "media_root_unavailable",
                         "order_unavailable",
-                        "idempotency_store_full",
-                        "store_unavailable"
+                        "idempotency_store_full"
                       ]
                     },
                     "detail": {
@@ -6776,15 +7205,44 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_damaged",
+              "store_unavailable",
               "job_unrecorded",
               "media_root_unavailable",
               "order_unavailable",
-              "idempotency_store_full",
-              "store_unavailable"
+              "idempotency_store_full"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
         "security": [
+          {
+            "session": [
+              "operate"
+            ]
+          },
           {
             "api_key": [
               "operate"
@@ -8085,7 +8543,6 @@
                     "code": {
                       "enum": [
                         "video_unreadable",
-                        "idempotency_key_reused",
                         "outside_root",
                         "format_unsupported"
                       ]
@@ -8100,7 +8557,6 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "video_unreadable",
-              "idempotency_key_reused",
               "outside_root",
               "format_unsupported"
             ]
@@ -8559,10 +9015,11 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_damaged",
+                        "store_unavailable",
                         "order_unavailable",
                         "job_unrecorded",
-                        "idempotency_store_full",
-                        "store_unavailable"
+                        "idempotency_store_full"
                       ]
                     },
                     "detail": {
@@ -8575,14 +9032,43 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_damaged",
+              "store_unavailable",
               "order_unavailable",
               "job_unrecorded",
-              "idempotency_store_full",
-              "store_unavailable"
+              "idempotency_store_full"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
         "security": [
+          {
+            "session": [
+              "operate"
+            ]
+          },
           {
             "api_key": [
               "operate"
@@ -9042,29 +9528,6 @@
             "x-error-codes": [
               "job_not_cancellable",
               "account_mismatch"
-            ]
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "idempotency_key_reused"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Unprocessable Entity",
-            "x-error-codes": [
-              "idempotency_key_reused"
             ]
           },
           "429": {
@@ -9734,29 +10197,6 @@
               "account_mismatch"
             ]
           },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "idempotency_key_reused"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Unprocessable Entity",
-            "x-error-codes": [
-              "idempotency_key_reused"
-            ]
-          },
           "429": {
             "content": {
               "application/json": {
@@ -10022,29 +10462,6 @@
             "x-error-codes": [
               "job_not_cancellable",
               "account_mismatch"
-            ]
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "idempotency_key_reused"
-                      ]
-                    },
-                    "detail": {
-                      "not": {}
-                    }
-                  }
-                }
-              }
-            },
-            "description": "Unprocessable Entity",
-            "x-error-codes": [
-              "idempotency_key_reused"
             ]
           },
           "429": {
@@ -11554,7 +11971,7 @@
     },
     "/api/library/roots/{root}/rescan": {
       "post": {
-        "description": "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists the owners.",
+        "description": "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
         "operationId": "library.rescan",
         "parameters": [
           {
@@ -11751,23 +12168,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "source_ambiguous",
-                        "not_lockable",
-                        "job_not_cancellable",
-                        "idempotency_in_flight",
-                        "idempotency_credential_changed",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "idempotency_credential_changed": "#/components/schemas/Envelope.idempotency_credential_changed",
+                      "idempotency_in_flight": "#/components/schemas/Envelope.idempotency_in_flight",
+                      "job_not_cancellable": "#/components/schemas/Envelope.job_not_cancellable",
+                      "not_lockable": "#/components/schemas/Envelope.not_lockable",
+                      "source_ambiguous": "#/components/schemas/Envelope.source_ambiguous",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.source_ambiguous"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.not_lockable"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.job_not_cancellable"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_in_flight"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_credential_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
@@ -11889,9 +12324,10 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_damaged",
+                        "store_unavailable",
                         "job_unrecorded",
-                        "idempotency_store_full",
-                        "store_unavailable"
+                        "idempotency_store_full"
                       ]
                     },
                     "detail": {
@@ -11904,13 +12340,42 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_damaged",
+              "store_unavailable",
               "job_unrecorded",
-              "idempotency_store_full",
-              "store_unavailable"
+              "idempotency_store_full"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
         "security": [
+          {
+            "session": [
+              "operate"
+            ]
+          },
           {
             "api_key": [
               "operate"
@@ -15235,9 +15700,10 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_damaged",
+                        "store_unavailable",
                         "job_unrecorded",
-                        "idempotency_store_full",
-                        "store_unavailable"
+                        "idempotency_store_full"
                       ]
                     },
                     "detail": {
@@ -15250,13 +15716,42 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_damaged",
+              "store_unavailable",
               "job_unrecorded",
-              "idempotency_store_full",
-              "store_unavailable"
+              "idempotency_store_full"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
         "security": [
+          {
+            "session": [
+              "admin"
+            ]
+          },
           {
             "api_key": [
               "admin"
@@ -16313,7 +16808,7 @@
     },
     "source_ambiguous": {
       "no_effect": true,
-      "remediation": "Name one of the sources fields lists in the source query parameter.",
+      "remediation": "Name one of the sources its detail lists in the source query parameter.",
       "status": 409
     },
     "source_failed": {
@@ -16335,6 +16830,16 @@
       "no_effect": true,
       "remediation": "Read the row again, reapply the change, and resend with the new tag.",
       "status": 412
+    },
+    "store_damaged": {
+      "no_effect": true,
+      "remediation": "The server cannot read its data. Restore a backup, then send the request again.",
+      "status": 503
+    },
+    "store_full": {
+      "no_effect": true,
+      "remediation": "The disk with the server's data is full. Free some space on it, then send the request again.",
+      "status": 507
     },
     "store_unavailable": {
       "no_effect": true,

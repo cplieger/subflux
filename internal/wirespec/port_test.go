@@ -189,7 +189,7 @@ func TestTimingShapeRefusedAtTheBinder(t *testing.T) {
 		body string
 		want [2]string
 	}{
-		"no kind":                       {`{}`, [2]string{"timing.kind", "union"}},
+		"no kind":                       {`{}`, [2]string{"timing.kind", "required"}},
 		"an unknown kind":               {`{"kind":"warp"}`, [2]string{"timing.kind", "union"}},
 		"an identity with ms":           {`{"kind":"identity","ms":0}`, [2]string{"timing.ms", "union"}},
 		"a shift without ms":            {`{"kind":"shift"}`, [2]string{"timing.ms", "required"}},

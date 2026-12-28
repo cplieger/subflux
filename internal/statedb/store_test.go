@@ -46,7 +46,7 @@ func TestWhatABackupHolds(t *testing.T) {
 			types, err := rs.ColumnTypes()
 			for _, c := range types {
 				cols = append(cols, c.Name())
-				values = append(values, map[string]string{"INTEGER": "1", "TEXT": "'{}'", "BLOB": "x'01'", "REAL": "1.5"}[c.DatabaseTypeName()])
+				values = append(values, map[string]string{"INTEGER": "1", "TEXT": "'{}'", "BLOB": "randomblob(32)", "REAL": "1.5"}[c.DatabaseTypeName()])
 			}
 			return err
 		}); err != nil {

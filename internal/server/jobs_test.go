@@ -15,7 +15,7 @@ import (
 // begin starts a job of owner that stop ends, nil for one nobody can stop.
 func (r *rig) begin(owner int64, stop func()) status.JobID {
 	r.t.Helper()
-	j, _, err := r.status.Begin(r.t.Context(), status.Job{Kind: status.Scan, Owner: owner, Scope: "series/1", Source: sonarr}, stop)
+	j, err := r.status.Begin(r.t.Context(), status.Job{Kind: status.Scan, Owner: owner, Scope: "series/1", Source: sonarr}, stop)
 	r.must(err)
 	return j.ID
 }

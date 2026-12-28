@@ -11,10 +11,11 @@ import (
 func TestNewRefusesAMissingDependency(t *testing.T) {
 	r := newRig(t)
 	full := syncsched.Deps{
-		Writer: r.writer, Prober: embedded.New(r.store), Status: r.status,
+		Store: r.store, Writer: r.writer, Prober: embedded.New(r.store), Status: r.status,
 		Policy: func() language.Policy { return enPolicy(t) },
 	}
 	for name, drop := range map[string]func(*syncsched.Deps){
+		"Store":  func(d *syncsched.Deps) { d.Store = nil },
 		"Writer": func(d *syncsched.Deps) { d.Writer = nil },
 		"Prober": func(d *syncsched.Deps) { d.Prober = nil },
 		"Status": func(d *syncsched.Deps) { d.Status = nil },

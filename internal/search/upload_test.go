@@ -236,7 +236,7 @@ func TestUploadDuringDrain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if j.State != status.Done || j.Outcome != status.Interrupted || j.Cause.String() != search.CauseSettingsChanged {
+		if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause.String() != search.CauseSettingsChanged {
 			t.Errorf("job %+v, want Interrupted, settings_changed", j)
 		}
 		r.wroteNothing(inst, keyOf(t, show, ep1))

@@ -35,6 +35,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/scan"
+	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -67,7 +68,7 @@ var DefaultPaths = Paths{
 }
 
 func (p *Paths) store() statedb.Config {
-	return statedb.Config{Dir: p.Store, Version: buildinfo.Version()}
+	return statedb.Config{Dir: p.Store, Version: buildinfo.Version(), Answer: server.JobAnswer}
 }
 
 // StoreCommand runs args on the library's database while subflux is stopped: check

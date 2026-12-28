@@ -11,8 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 //go:embed tables.sql
@@ -26,7 +29,7 @@ const file = "subflux"
 func part() sqlitestore.Part {
 	return sqlitestore.Part{
 		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
-		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue"},
+		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "resync_files"},
 		Restored: earlier, WentBack: earlier,
 	}
 }
@@ -50,11 +53,16 @@ type Store struct {
 	health WriteHealth
 }
 
-// Config is where the store lies and which version of subflux opens it.
-type Config struct{ Dir, Version string }
+// Config is where the store lies and which version of subflux opens it. Answer
+// words a job as the answer of the call that starts it, which the store keeps
+// for that call sent again; nil where no call reaches the store.
+type Config struct {
+	Answer       func(*status.Job) any
+	Dir, Version string
+}
 
 func (c Config) set() sqlitestore.Config {
-	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{part()}}}}
+	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: []sqlitestore.File{{Name: file, Parts: []sqlitestore.Part{part(), storewire.Part()}}}}
 }
 
 // Open opens the store, and makes it where nothing of one is there.
@@ -73,6 +81,11 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
+}
+
+// Answers keeps the answers of the calls that start a job, for httpwire.
+func (s *Store) Answers() httpwire.IdempotencyStore {
+	return storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.db.DB, nil })
 }
 
 // Close ends every save and closes the file.

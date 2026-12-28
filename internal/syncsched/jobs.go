@@ -44,10 +44,7 @@ func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ s
 	if pk != nil {
 		if id, ok := a.ledger.live(pk, now); ok {
 			a.mu.Unlock()
-			job, found, err := a.status.Get(ctx, id)
-			if err == nil && !found {
-				err = errtext.Errorf("the job records lost proposal job %s", errtext.Own(string(id)))
-			}
+			job, err := a.status.Answer(ctx, id)
 			return job, stopper{}, true, err
 		}
 	}

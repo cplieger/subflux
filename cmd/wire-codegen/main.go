@@ -51,7 +51,7 @@ func generate(ctx context.Context, root string) error {
 			wiregen.TextEnum[search.Answer](), wiregen.TextEnum[search.WhyNot](), wiregen.TextEnum[settings.Mode](),
 			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
-			wiregen.TextEnum[wirespec.Scope](), wiregen.TextEnum[wirespec.TestSection](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
+			wiregen.TextEnum[wirespec.Scope](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.TestSection](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
 		},
 		TSNames: map[wiregen.Type]string{
 			wiregen.TypeRef[formschema.Kind]():    "FieldKind",

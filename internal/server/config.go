@@ -93,10 +93,12 @@ func (s *server) source(id media.SourceID) (Active, error) {
 	case !ok:
 		return active, errNotConfigured()
 	case !slices.Contains(active.Sources.Sources(), id):
-		return active, refused("source_unknown", "no source has this id")
+		return active, errSourceUnknown()
 	}
 	return active, nil
 }
+
+func errSourceUnknown() error { return refused("source_unknown", "no source has this id") }
 
 func (s *server) sourceHealth(ctx context.Context, c httpwire.Call[wirespec.SourceParams, none, none, none]) (wirespec.SourceHealthDoc, error) {
 	active, err := s.source(c.Params.Source)
@@ -138,8 +140,11 @@ func sourceRefusal(err error) error {
 		return err
 	}
 	code := errcode.Code("source_failed")
-	if failed.Cause == mediasource.Unsupported {
+	switch failed.Cause {
+	case mediasource.Unsupported:
 		code = "source_unsupported"
+	case mediasource.UnknownSource:
+		return errSourceUnknown()
 	}
 	return &httpwire.Error{Code: code, Message: failed.Said().String(), Reason: failed.Cause.String()}
 }

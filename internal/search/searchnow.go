@@ -49,7 +49,7 @@ func (e *Engine) SearchNow(ctx context.Context, owner int64, inst statedb.Instan
 	if err := e.await(ctx, inst, w, j.ID); err != nil {
 		return status.Job{}, err
 	}
-	return e.job(ctx, j)
+	return j, nil
 }
 
 // await registers w, begun as job id, for inst's next Item run and enqueues

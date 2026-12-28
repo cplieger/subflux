@@ -607,6 +607,25 @@ func (s *Store) Instance(ctx context.Context, id InstanceID) (i Instance, found 
 	return i, found, err
 }
 
+// SourceTitle is one title as its source numbers it.
+type SourceTitle struct {
+	Native mediasource.NativeRef
+	Source media.SourceID
+}
+
+// SourceTitles are the titles with root's number, by source.
+func (s *Store) SourceTitles(ctx context.Context, root media.RootKey) (out []SourceTitle, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		out, rerr = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (SourceTitle, error) {
+			var t SourceTitle
+			e := rs.Scan(&t.Source, &t.Native.Kind, &t.Native.ID)
+			return t, e
+		}, "select source, kind, native from titles where name = ? order by source, id", root.String())
+		return rerr
+	})
+	return out, err
+}
+
 // RootTargets answers each source's title with root's number and the paths of its
 // videos. A source nobody knows to be the same install is none: its numbers may
 // mean other titles.

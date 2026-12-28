@@ -274,3 +274,15 @@ create table jobs(
   job         text not null check(json_valid(job))
 ) strict, without rowid;
 create index jobs_ended on jobs(done, ended);
+
+-- What a sync of many files has still to do, for the next start of subflux.
+create table resync_files(
+  job     text not null,
+  place   integer not null,
+  owner   integer not null,
+  audio   integer not null check(audio in (0, 1)),
+  video   integer not null,
+  name    text not null,
+  version text not null,                    -- the file its caller saw
+  primary key(job, place)
+) strict, without rowid;

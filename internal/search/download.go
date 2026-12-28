@@ -57,42 +57,32 @@ func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language
 		return j, err
 	}
 	e.handles.consume(h)
-	return e.queue(ctx, j, c.inst, "downloading", func(ctx context.Context) (status.Outcome, string) {
+	e.queue(ctx, j.ID, c.inst, "downloading", func(ctx context.Context) (status.Outcome, string) {
 		return e.downloadOnce(ctx, c, v)
 	})
+	return j, nil
 }
 
-// queue runs job j as a drainer-owned goroutine of the Item group, under
-// the engine's context and never ctx's cancellation, and returns it queued:
-// once a slot and inst's gate are free it is Running in phase and settled
-// with what run answers. On a drained engine j ends Interrupted at once.
-func (e *Engine) queue(ctx context.Context, j status.Job, inst statedb.InstanceID, phase string, run func(context.Context) (status.Outcome, string)) (status.Job, error) {
+// queue runs job id as a drainer-owned goroutine of the Item group, under
+// the engine's context and never ctx's cancellation: once a slot and inst's gate are free it is Running in phase and settled
+// with what run answers. On a drained engine it ends Interrupted at once.
+func (e *Engine) queue(ctx context.Context, id status.JobID, inst statedb.InstanceID, phase string, run func(context.Context) (status.Outcome, string)) {
 	jctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	e.mu.Lock()
 	if e.draining {
 		e.mu.Unlock()
 		cancel()
-		e.end(j.ID, status.Interrupted, errtext.Code(causeSettingsChanged))
-		return e.job(ctx, j)
+		e.end(id, status.Interrupted, errtext.Code(causeSettingsChanged))
+		return
 	}
-	e.jobs[j.ID] = cancel
-	e.deps.Status.Update(j.ID, func(j *status.Job) { j.Phase = "queued" })
-	j.Phase = "queued"
+	e.jobs[id] = cancel
+	e.deps.Status.Update(id, func(j *status.Job) { j.Phase = "queued" })
 	e.items.Go(func() error {
-		defer e.forget(j.ID)
-		e.runJob(jctx, j.ID, inst, phase, run)
+		defer e.forget(id)
+		e.runJob(jctx, id, inst, phase, run)
 		return nil
 	})
 	e.mu.Unlock()
-	return j, nil
-}
-
-// job is j as the status store now holds it, j itself when it cannot say.
-func (e *Engine) job(ctx context.Context, j status.Job) (status.Job, error) {
-	if got, ok, err := e.deps.Status.Get(ctx, j.ID); err == nil && ok {
-		return got, nil
-	}
-	return j, nil
 }
 
 // forget drops a finished job's cancel.

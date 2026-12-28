@@ -55,8 +55,8 @@ func TestTableHasUpload(t *testing.T) {
 		t.Errorf("files.upload access %+v, want Scoped at operate", ep.Access)
 	case !ep.Keyed || ep.Status != http.StatusAccepted || ep.Response != reflect.TypeFor[wirespec.JobDoc]():
 		t.Errorf("files.upload keyed %v at %d answering %v, want a Keyed 202 JobDoc", ep.Keyed, ep.Status, ep.Response)
-	case !slices.Equal(ep.Owners, []*httpwire.Owner{search.Owner, status.Owner}):
-		t.Errorf("files.upload owners %v, want search then status", ep.Owners)
+	case len(ep.Owners) != 3 || ep.Owners[0].Name != "sqlitestore" || !slices.Equal(ep.Owners[1:], []*httpwire.Owner{search.Owner, status.Owner}):
+		t.Errorf("files.upload owners %v, want the store, search, then status", ep.Owners)
 	case ep.MaxBody != 13_398_872:
 		t.Errorf("files.upload MaxBody %d, want 13,398,872", ep.MaxBody)
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/status"
@@ -64,9 +65,25 @@ func (s *Store) InsertJob(ctx context.Context, j status.Job, lim status.JobLimit
 		if full := makeRoom(ctx, tx, j.Owner, lim); full != nil {
 			return full
 		}
-		return exec(ctx, tx, "insert into jobs (id, owner, done, ended, rev, job) values (?, ?, ?, ?, ?, ?)",
-			string(j.ID), j.Owner, j.State == status.Done, endedAt(&j), j.Rev, string(text))
+		if e := exec(ctx, tx, "insert into jobs (id, owner, done, ended, rev, job) values (?, ?, ?, ?, ?, ?)",
+			string(j.ID), j.Owner, j.State == status.Done, endedAt(&j), j.Rev, string(text)); e != nil {
+			return e
+		}
+		return s.answer(ctx, tx, &j)
 	})
+}
+
+// AnswerJob implements status.Persister.
+func (s *Store) AnswerJob(ctx context.Context, j status.Job) error {
+	return s.save(ctx, "keep the answer of a call", func(ctx context.Context, tx *sqlitestore.Tx) error { return s.answer(ctx, tx, &j) })
+}
+
+// answer keeps j as the answer of the call ctx belongs to, where it is one.
+func (s *Store) answer(ctx context.Context, tx *sqlitestore.Tx, j *status.Job) error {
+	if s.config.Answer == nil {
+		return nil
+	}
+	return storewire.Keep(ctx, tx, s.config.Answer(j), nil)
 }
 
 func endedAt(j *status.Job) any {

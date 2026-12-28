@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -79,12 +80,11 @@ func scoped(s Scope) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Scoped, Scope: scopeNames[s], Schemes: []string{schemeSession, schemeAPIKey}}
 }
 
-// jobStart is a Keyed POST answering the started job. It takes an API key
-// alone, since a Keyed row names one scheme, so every resend under a key
-// carries the same kind of credential.
+// jobStart is a Keyed POST answering the started job, as it was recorded. The
+// errors of the store come first: nothing started, and a resend may.
 func jobStart(ep *httpwire.Endpoint) httpwire.Endpoint {
 	ep.Method, ep.Keyed, ep.Status = http.MethodPost, true, http.StatusAccepted
-	ep.Access.Schemes = []string{schemeAPIKey}
+	ep.Owners = append([]*httpwire.Owner{storewire.Owner()}, ep.Owners...)
 	ep.Response = reflect.TypeFor[JobDoc]()
 	return *ep
 }
@@ -166,7 +166,7 @@ func libraryRows() []httpwire.Endpoint {
 			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[RescanQuery](),
 			Codes:   slices.Concat([]errcode.Code{rootUnknown, "source_ambiguous", notConfigured}, scanSourceCodes),
 			Owners:  slices.Concat(storeOwners(), scanOwners()),
-			Summary: "Refetch this root from its source", Description: "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists the owners.",
+			Summary: "Refetch this root from its source", Description: "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
 		}),
 		{
 			Name: "instances.labels", Method: http.MethodGet, Path: "/instances/{instance}/labels", Access: scoped(Read),
@@ -246,7 +246,7 @@ func fileRows() []httpwire.Endpoint {
 		jobStart(&httpwire.Endpoint{
 			Name: "files.resync", Path: "/files/resync", Access: scoped(Operate), MaxBody: documentBody,
 			Request: reflect.TypeFor[ResyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
-			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
+			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux a new job goes on with the files left. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
 		}),
 	}
 }

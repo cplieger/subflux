@@ -29,13 +29,13 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/providercalls"
+	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
@@ -87,14 +87,14 @@ func (*rig) RootOrigins(string) []string { return nil }
 // newRig is a rig whose media folders are roots, one of its own without them.
 func newRig(t *testing.T, roots ...string) *rig {
 	t.Helper()
-	r := &rig{t: t, db: statedbtest.Open(t), roots: roots}
+	r := &rig{t: t, db: statedbtest.OpenWith(t, statedb.Config{Dir: filepath.Join(t.TempDir(), "sqlite-live"), Version: "test", Answer: server.JobAnswer}), roots: roots}
 	if len(roots) == 0 {
 		r.roots = []string{t.TempDir()}
 	}
 	r.media = r.roots[0]
 	r.file("a file", "") // an empty folder counts as one that is not mounted
 	var err error
-	r.status, err = status.New(t.Context(), statustest.NewMemPersister())
+	r.status, err = status.New(t.Context(), r.db)
 	r.must(err)
 	r.caller = status.Caller{Owner: 7}
 	r.writer = mediawrite.New(mediawrite.Deps{Store: r.db, Roots: r, Alerts: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
@@ -110,13 +110,14 @@ func newRig(t *testing.T, roots ...string) *rig {
 	}
 	r.active.ConfiguredServers = []mediaserver.Config{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}}
 	r.active.Search = r.engine()
-	r.sync = syncsched.New(syncsched.Deps{Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
-	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Active: func() (server.Active, bool) {
+	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
+	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.active.Sources)
+	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Active: func() (server.Active, bool) {
 		if r.active == nil {
 			return server.Active{}, false
 		}
 		return *r.active, true
-	}}), httpwire.WithSchema([]byte("{}")), httpwire.WithGuard(everyone{}),
+	}}), httpwire.WithSchema([]byte("{}")), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
 		httpwire.WithCursorOwner(func(httpwire.Principal) string { return "1" }), httpwire.WithKeyRate(unhurried{}))
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +129,6 @@ func newRig(t *testing.T, roots ...string) *rig {
 
 // waiting are the rows that have no call yet.
 var waiting = []string{
-	"candidates.download", "files.upload", "files.sync", "files.resync", "instances.search", "library.rescan", "sources.scan",
 	"session.get", "settings.get", "settings.save", "settings.schemas", "settings.test",
 }
 
@@ -198,7 +198,7 @@ func (r *rig) engine() *search.Engine {
 	}
 	quiet := slog.New(slog.DiscardHandler)
 	e, err := search.New(search.Deps{
-		Starts: search.NewStarts(), Store: r.db, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Writer: r.writer, Prober: embedded.New(r.db),
+		Store: r.db, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Writer: r.writer, Prober: embedded.New(r.db),
 		Aligner: searchtest.NewAligner(), Evidence: noEvidence{}, Status: r.status, Logger: quiet,
 	}, []provider.Entry{{
 		ID: "asite", Summary: "A site the test builds.", Hosts: []string{"api.example.test"}, Languages: language.MustProviderMap(provider.WirePairs("en", "en")), Credit: provider.Credit{Text: "Found by A Site", URL: "https://example.test/"},

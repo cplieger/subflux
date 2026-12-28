@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="1206e150332b1d91">
+<meta name="document-digest" content="dc89a641b9b08ae4">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -192,6 +192,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeDecisionDoc">Shape <code>DecisionDoc</code></a></li>
 <li><a href="#shapeDownloadRequest">Shape <code>DownloadRequest</code></a></li>
 <li><a href="#shapeEnvelope">Shape <code>Envelope</code></a></li>
+<li><a href="#shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></a></li>
+<li><a href="#shapeEnvelopeIdempotencyCredentialChanged">Shape <code>Envelope.idempotency_credential_changed</code></a></li>
+<li><a href="#shapeEnvelopeIdempotencyInFlight">Shape <code>Envelope.idempotency_in_flight</code></a></li>
+<li><a href="#shapeEnvelopeJobNotCancellable">Shape <code>Envelope.job_not_cancellable</code></a></li>
+<li><a href="#shapeEnvelopeNotLockable">Shape <code>Envelope.not_lockable</code></a></li>
+<li><a href="#shapeEnvelopeSourceAmbiguous">Shape <code>Envelope.source_ambiguous</code></a></li>
+<li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
 <li><a href="#shapeExposureDoc">Shape <code>ExposureDoc</code></a></li>
@@ -266,12 +273,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSettingsSaveRequest">Shape <code>SettingsSaveRequest</code></a></li>
 <li><a href="#shapeSettingsSaved">Shape <code>SettingsSaved</code></a></li>
 <li><a href="#shapeSettingsTestRequest">Shape <code>SettingsTestRequest</code></a></li>
+<li><a href="#shapeSourceChoice">Shape <code>SourceChoice</code></a></li>
 <li><a href="#shapeSourceDoc">Shape <code>SourceDoc</code></a></li>
 <li><a href="#shapeSourceHealthDoc">Shape <code>SourceHealthDoc</code></a></li>
 <li><a href="#shapeSourceKindDoc">Shape <code>SourceKindDoc</code></a></li>
 <li><a href="#shapeStanding">Shape <code>Standing</code></a></li>
 <li><a href="#shapeStatusDoc">Shape <code>StatusDoc</code></a></li>
 <li><a href="#shapeSubtitleVariant">Shape <code>SubtitleVariant</code></a></li>
+<li><a href="#shapeSyncMethod">Shape <code>SyncMethod</code></a></li>
 <li><a href="#shapeSyncRequest">Shape <code>SyncRequest</code></a></li>
 <li><a href="#shapeTargetDoc">Shape <code>TargetDoc</code></a></li>
 <li><a href="#shapeTestResult">Shape <code>TestResult</code></a></li>
@@ -390,7 +399,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
 <dt>Credentials</dt>
-<dd><code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>operate</code> or <code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>Request body</dt>
@@ -433,7 +442,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -721,12 +731,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opFilesResync"><code>POST /api/files/resync</code> files.resync</h3>
 <p>Sync up to 500 files</p>
-<p>Starts one job that syncs each listed file and writes only verified results. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.</p>
+<p>Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux a new job goes on with the files left. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
 <dt>Credentials</dt>
-<dd><code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>operate</code> or <code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>Request body</dt>
@@ -766,11 +776,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>sync_capacity</code></a>, <a href="#errors"><code>preview_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opFilesSync"><code>POST /api/instances/{instance}/files/{name}/sync</code> files.sync</h3>
@@ -780,7 +791,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
 <dt>Credentials</dt>
-<dd><code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>operate</code> or <code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>Request body</dt>
@@ -822,11 +833,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>sync_capacity</code></a>, <a href="#errors"><code>preview_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opFilesTimingSave"><code>PUT /api/instances/{instance}/files/{name}/timing</code> files.timing.save</h3>
@@ -890,7 +902,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
 <dt>Credentials</dt>
-<dd><code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>operate</code> or <code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>Request body</dt>
@@ -934,7 +946,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -1035,7 +1048,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>variant_unserved</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>variant_unserved</code></a>, <a href="#errors"><code>target_unconfigured</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a></td></tr>
@@ -1124,7 +1137,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>preview_replaced</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>video_unreadable</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>video_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>sync_capacity</code></a>, <a href="#errors"><code>preview_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -1138,7 +1151,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
 <dt>Credentials</dt>
-<dd><code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>operate</code> or <code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 </dl>
@@ -1178,7 +1191,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opInstancesSetLock"><code>POST /api/instances/{instance}/locks/{target}/{variant}/set-lock</code> instances.set_lock</h3>
@@ -1325,7 +1339,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>job_unrecorded</code></a></td></tr>
@@ -1369,7 +1382,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>job_unrecorded</code></a></td></tr>
@@ -1457,7 +1469,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>404 Not Found</td><td><a href="#errors"><code>proposal_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>job_unrecorded</code></a></td></tr>
@@ -1597,12 +1608,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opLibraryRescan"><code>POST /api/library/roots/{root}/rescan</code> library.rescan</h3>
 <p>Refetch this root from its source</p>
-<p>Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists the owners.</p>
+<p>Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
 <dt>Credentials</dt>
-<dd><code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>operate</code> or <code>api_key</code> (HTTP bearer) with scope <code>operate</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 </dl>
@@ -1643,7 +1654,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>scan_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opLibraryRootGet"><code>GET /api/library/roots/{root}</code> library.root.get</h3>
@@ -2156,7 +2168,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>admin</code></dd>
 <dt>Credentials</dt>
-<dd><code>api_key</code> (HTTP bearer) with scope <code>admin</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>admin</code> or <code>api_key</code> (HTTP bearer) with scope <code>admin</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 </dl>
@@ -2196,7 +2208,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>scan_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -2335,11 +2348,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>sealing_key_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s sealing key to load, then retry.</td></tr>
 <tr><td><code>search_capacity</code></td><td>429</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry once an earlier search&#39;s candidates expire, 15 minutes after it; too many candidate searches are held.</td></tr>
 <tr><td><code>settings_closing</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>subflux is shutting down; save again after it restarts.</td></tr>
-<tr><td><code>source_ambiguous</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Name one of the sources fields lists in the source query parameter.</td></tr>
+<tr><td><code>source_ambiguous</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeSourceAmbiguous"><code>Envelope.source_ambiguous</code></a></td><td>Name one of the sources its detail lists in the source query parameter.</td></tr>
 <tr><td><code>source_failed</code></td><td>502</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the source&#39;s address and credentials; reason names the cause.</td></tr>
 <tr><td><code>source_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List sources at /api/sources/all.</td></tr>
 <tr><td><code>source_unsupported</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This source does not serve that kind of root.</td></tr>
 <tr><td><code>stale_version</code></td><td>412</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the row again, reapply the change, and resend with the new tag.</td></tr>
+<tr><td><code>store_damaged</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server cannot read its data. Restore a backup, then send the request again.</td></tr>
+<tr><td><code>store_full</code></td><td>507</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The disk with the server&#39;s data is full. Free some space on it, then send the request again.</td></tr>
 <tr><td><code>store_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s data store to open, then retry.</td></tr>
 <tr><td><code>sync_capacity</code></td><td>429</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for queued sync jobs to finish, then retry.</td></tr>
 <tr><td><code>target_unconfigured</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Pick a target listed at /api/languages.</td></tr>
@@ -2550,6 +2565,139 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.account_mismatch</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;account_mismatch&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeIdempotencyCredentialChanged">Shape <code>Envelope.idempotency_credential_changed</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.idempotency_credential_changed</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;idempotency_credential_changed&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeIdempotencyInFlight">Shape <code>Envelope.idempotency_in_flight</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.idempotency_in_flight</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;idempotency_in_flight&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeJobNotCancellable">Shape <code>Envelope.job_not_cancellable</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.job_not_cancellable</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;job_not_cancellable&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeNotLockable">Shape <code>Envelope.not_lockable</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.not_lockable</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;not_lockable&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeSourceAmbiguous">Shape <code>Envelope.source_ambiguous</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.source_ambiguous</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;source_ambiguous&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td><a href="#shapeSourceChoice"><code>SourceChoice</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.wire_mismatch</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;wire_mismatch&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -3153,7 +3301,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>files</code></td><td>array of <a href="#shapeResyncFile"><code>ResyncFile</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
-<tr><td><code>method</code></td><td><a href="#shapeTimingMethod"><code>TimingMethod</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>method</code></td><td><a href="#shapeSyncMethod"><code>SyncMethod</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeRootCountsDoc">Shape <code>RootCountsDoc</code></h3>
@@ -3387,6 +3535,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>unchanged</code></td><td>array of string or null</td><td>yes</td><td>unique items</td></tr>
 </tbody>
 </table>
+<h3 id="shapeSourceChoice">Shape <code>SourceChoice</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SourceChoice</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>sources</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSourceDoc">Shape <code>SourceDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3450,6 +3609,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeSubtitleVariant">Shape <code>SubtitleVariant</code></h3>
 <p>Type: one of <code>&#34;standard&#34;</code>, <code>&#34;hi&#34;</code>, <code>&#34;forced&#34;</code></p>
+<h3 id="shapeSyncMethod">Shape <code>SyncMethod</code></h3>
+<p>Type: one of <code>&#34;reference&#34;</code>, <code>&#34;audio&#34;</code></p>
 <h3 id="shapeSyncRequest">Shape <code>SyncRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -3458,7 +3619,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>method</code></td><td><a href="#shapeTimingMethod"><code>TimingMethod</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>method</code></td><td><a href="#shapeSyncMethod"><code>SyncMethod</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>version</code></td><td>string</td><td>yes</td><td><code>18</code> to <code>37</code> bytes</td></tr>
 </tbody>
 </table>

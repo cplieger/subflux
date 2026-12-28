@@ -47,6 +47,9 @@ func (m *MemPersister) InsertJob(ctx context.Context, j status.Job, lim status.J
 	return nil
 }
 
+// AnswerJob implements status.Persister; no call reaches this one.
+func (*MemPersister) AnswerJob(ctx context.Context, _ status.Job) error { return ctx.Err() }
+
 // room names the records a new record of owner deletes to fit lim: the
 // oldest ended inside each full bound, the owner's for PerOwner and any
 // user's for Total, which SystemOwner is outside. It is ErrJobCapacity when

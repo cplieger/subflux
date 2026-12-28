@@ -40,12 +40,12 @@ func TestCodesCoverFailureTable(t *testing.T) {
 		run  func(t *testing.T) error
 		code errcode.Code
 	}
-	propose := func(r *rig, f syncsched.Target) error {
+	propose := func(r *rig, f target) error {
 		_, err := r.a.Propose(t.Context(), syncsched.ProposeRequest{Owner: owner, File: f.File, Expect: f.Expect, Method: timing.MethodReference})
 		return err
 	}
-	resync := func(r *rig, files ...syncsched.Target) error {
-		_, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: files, Method: timing.MethodReference})
+	resync := func(r *rig, files ...target) error {
+		_, err := r.a.Resync(t.Context(), syncsched.ResyncRequest{Owner: owner, Files: seen(files...), Method: timing.MethodReference})
 		return err
 	}
 	withPersister := func(err error) rigOption {
@@ -66,7 +66,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return propose(r, syncsched.Target{File: ref, Expect: f.Expect})
+			return propose(r, target{File: ref, Expect: f.Expect})
 		}, httpwire.CodeNotFound},
 		"Propose: an unreadable subtitle": {func(t *testing.T) error {
 			r := newRig(t)
@@ -78,7 +78,7 @@ func TestCodesCoverFailureTable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return propose(r, syncsched.Target{File: ref, Expect: mediawrite.Expectation{SHA256: [32]byte{1}}})
+			return propose(r, target{File: ref, Expect: mediawrite.Expectation{SHA256: [32]byte{1}}})
 		}, "media_root_unavailable"},
 		"Propose: outside every root": {func(t *testing.T) error {
 			r := newRig(t, func(s *rigSetup) {

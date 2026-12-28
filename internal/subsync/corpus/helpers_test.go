@@ -133,7 +133,7 @@ func newRig(t *testing.T, root string, videos []string) *rig {
 	quiet := slog.New(slog.DiscardHandler)
 	pol := func() language.Policy { return policy }
 	w := mediawrite.New(mediawrite.Deps{Store: store, Roots: fixedRoots{root}, Alerts: st, Policy: pol, Logger: quiet})
-	r.a = syncsched.New(syncsched.Deps{Writer: w, Prober: embedded.New(store), Status: st, Policy: pol, Logger: quiet})
+	r.a = syncsched.New(syncsched.Deps{Store: store, Writer: w, Prober: embedded.New(store), Status: st, Policy: pol, Logger: quiet})
 	var ran sync.WaitGroup
 	ran.Go(func() { _ = w.Run(ctx) })
 	t.Cleanup(ran.Wait)

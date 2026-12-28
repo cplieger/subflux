@@ -85,6 +85,13 @@ Version\: `1.0`
   - [Shape `DecisionDoc`](#shape-decisiondoc)
   - [Shape `DownloadRequest`](#shape-downloadrequest)
   - [Shape `Envelope`](#shape-envelope)
+  - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
+  - [Shape `Envelope.idempotency_credential_changed`](#shape-envelopeidempotency_credential_changed)
+  - [Shape `Envelope.idempotency_in_flight`](#shape-envelopeidempotency_in_flight)
+  - [Shape `Envelope.job_not_cancellable`](#shape-envelopejob_not_cancellable)
+  - [Shape `Envelope.not_lockable`](#shape-envelopenot_lockable)
+  - [Shape `Envelope.source_ambiguous`](#shape-envelopesource_ambiguous)
+  - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
   - [Shape `EnvelopeRange`](#shape-enveloperange)
   - [Shape `ExposureDoc`](#shape-exposuredoc)
@@ -159,12 +166,14 @@ Version\: `1.0`
   - [Shape `SettingsSaveRequest`](#shape-settingssaverequest)
   - [Shape `SettingsSaved`](#shape-settingssaved)
   - [Shape `SettingsTestRequest`](#shape-settingstestrequest)
+  - [Shape `SourceChoice`](#shape-sourcechoice)
   - [Shape `SourceDoc`](#shape-sourcedoc)
   - [Shape `SourceHealthDoc`](#shape-sourcehealthdoc)
   - [Shape `SourceKindDoc`](#shape-sourcekinddoc)
   - [Shape `Standing`](#shape-standing)
   - [Shape `StatusDoc`](#shape-statusdoc)
   - [Shape `SubtitleVariant`](#shape-subtitlevariant)
+  - [Shape `SyncMethod`](#shape-syncmethod)
   - [Shape `SyncRequest`](#shape-syncrequest)
   - [Shape `TargetDoc`](#shape-targetdoc)
   - [Shape `TestResult`](#shape-testresult)
@@ -342,7 +351,7 @@ Starts a download job for a handle from instances.candidates; a handle starts on
 
 Access\: an API key with scope `operate`
 
-Credentials\: `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -377,7 +386,8 @@ Errors of candidates.download
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `document`
 
@@ -622,11 +632,11 @@ Errors of files.render
 
 Sync up to 500 files
 
-Starts one job that syncs each listed file and writes only verified results. More than 500 files is invalid\_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
+Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux a new job goes on with the files left. More than 500 files is invalid\_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
 
 Access\: an API key with scope `operate`
 
-Credentials\: `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -658,11 +668,12 @@ Errors of files.resync
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`idempotency_key_reused`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`job_unrecorded`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`idempotency_store_full`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`job_unrecorded`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/instances/{instance}/files/{name}/sync` files.sync
 
@@ -672,7 +683,7 @@ Starts, or returns, a sync job that tries to find a timing for the file and leav
 
 Access\: an API key with scope `operate`
 
-Credentials\: `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -706,11 +717,12 @@ Errors of files.sync
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`idempotency_key_reused`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`job_unrecorded`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`idempotency_store_full`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`job_unrecorded`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/instances/{instance}/files/{name}/timing` files.timing.save
 
@@ -766,7 +778,7 @@ Starts a download job that delivers a subtitle file or archive you send for one 
 
 Access\: an API key with scope `operate`
 
-Credentials\: `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -802,7 +814,8 @@ Errors of files.upload
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `history`
 
@@ -887,7 +900,7 @@ Errors of instances.candidates
 | 409 Conflict | [`job_not_cancellable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors) |
@@ -960,7 +973,7 @@ Errors of instances.preview
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`preview_replaced`](#errors), [`job_not_cancellable`](#errors), [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`video_unreadable`](#errors), [`idempotency_key_reused`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 422 Unprocessable Entity | [`video_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -974,7 +987,7 @@ Starts a search job for every configured target this video lacks.
 
 Access\: an API key with scope `operate`
 
-Credentials\: `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1006,7 +1019,8 @@ Errors of instances.search
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock
 
@@ -1129,7 +1143,6 @@ Errors of jobs.cancel
 | 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`job_not_cancellable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`job_unrecorded`](#errors) |
@@ -1165,7 +1178,6 @@ Errors of jobs.get
 | 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`job_not_cancellable`](#errors), [`account_mismatch`](#errors) |
-| 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`job_unrecorded`](#errors) |
@@ -1237,7 +1249,6 @@ Errors of jobs.proposal
 | 404 Not Found | [`proposal_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`job_not_cancellable`](#errors), [`account_mismatch`](#errors) |
-| 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`job_unrecorded`](#errors) |
@@ -1357,11 +1368,11 @@ Errors of library.items
 
 Refetch this root from its source
 
-Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source\_ambiguous lists the owners.
+Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source\_ambiguous lists them in its detail.
 
 Access\: an API key with scope `operate`
 
-Credentials\: `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1394,7 +1405,8 @@ Errors of library.rescan
 | 429 Too Many Requests | [`scan_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/library/roots/{root}` library.root.get
 
@@ -1826,7 +1838,7 @@ Starts a full scan job of one source.
 
 Access\: an API key with scope `admin`
 
-Credentials\: `api_key` (HTTP bearer) with scope `admin`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `admin` or `api_key` (HTTP bearer) with scope `admin`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1858,7 +1870,8 @@ Errors of sources.scan
 | 429 Too Many Requests | [`scan_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `status`
 
@@ -1983,11 +1996,13 @@ Every error code
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `search_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held. |
 | `settings_closing` | 503 | yes | no | | [the error envelope](#the-error-envelope) | subflux is shutting down; save again after it restarts. |
-| `source_ambiguous` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Name one of the sources fields lists in the source query parameter. |
+| `source_ambiguous` | 409 | yes | no | | [`Envelope.source_ambiguous`](#shape-envelopesource_ambiguous) | Name one of the sources its detail lists in the source query parameter. |
 | `source_failed` | 502 | yes | no | | [the error envelope](#the-error-envelope) | Check the source's address and credentials; reason names the cause. |
 | `source_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List sources at /api/sources/all. |
 | `source_unsupported` | 400 | yes | no | | [the error envelope](#the-error-envelope) | This source does not serve that kind of root. |
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
+| `store_damaged` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot read its data. Restore a backup, then send the request again. |
+| `store_full` | 507 | yes | no | | [the error envelope](#the-error-envelope) | The disk with the server's data is full. Free some space on it, then send the request again. |
 | `store_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 | `sync_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Wait for queued sync jobs to finish, then retry. |
 | `target_unconfigured` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Pick a target listed at /api/languages. |
@@ -2188,6 +2203,132 @@ Members of Envelope
 | --- | --- | --- | --- |
 | `code` | string | yes | |
 | `detail` | any JSON value | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.account_mismatch`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.account\_mismatch
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"account_mismatch"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.idempotency_credential_changed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.idempotency\_credential\_changed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"idempotency_credential_changed"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.idempotency_in_flight`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.idempotency\_in\_flight
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"idempotency_in_flight"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.job_not_cancellable`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.job\_not\_cancellable
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"job_not_cancellable"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.not_lockable`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.not\_lockable
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"not_lockable"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.source_ambiguous`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.source\_ambiguous
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"source_ambiguous"` | yes | |
+| `detail` | [`SourceChoice`](#shape-sourcechoice) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.wire_mismatch`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.wire\_mismatch
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"wire_mismatch"` | yes | |
+| `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
 | `reason` | string | no | |
@@ -2790,7 +2931,7 @@ Members of ResyncRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `files` | array of [`ResyncFile`](#shape-resyncfile) | yes | `1` to `500` items |
-| `method` | [`TimingMethod`](#shape-timingmethod) | yes | |
+| `method` | [`SyncMethod`](#shape-syncmethod) | yes | |
 
 ### Shape `RootCountsDoc`
 
@@ -3013,6 +3154,16 @@ Members of SettingsTestRequest
 | `section` | [`TestSection`](#shape-testsection) | yes | |
 | `unchanged` | array of string or null | yes | unique items |
 
+### Shape `SourceChoice`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SourceChoice
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `sources` | array of string or null | yes | |
+
 ### Shape `SourceDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3076,6 +3227,10 @@ Members of StatusDoc
 
 Type\: one of `"standard"`, `"hi"`, `"forced"`
 
+### Shape `SyncMethod`
+
+Type\: one of `"reference"`, `"audio"`
+
 ### Shape `SyncRequest`
 
 A member not listed here is refused.
@@ -3084,7 +3239,7 @@ Members of SyncRequest
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `method` | [`TimingMethod`](#shape-timingmethod) | yes | |
+| `method` | [`SyncMethod`](#shape-syncmethod) | yes | |
 | `version` | string | yes | `18` to `37` bytes |
 
 ### Shape `TargetDoc`

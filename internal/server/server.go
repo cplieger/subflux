@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -26,6 +27,7 @@ type Deps struct {
 	Status *status.Store
 	Writer *mediawrite.Writer
 	Sync   *syncsched.Aligner
+	Scan   *scan.Scanner
 	Logger *slog.Logger // nil for slog.Default()
 	Active func() (Active, bool)
 	// Caller names who sent the request ctx belongs to.
@@ -54,7 +56,7 @@ type server struct {
 // Bindings are the calls d serves, by the names of wirespec's table.
 func Bindings(d Deps) []httpwire.Binding {
 	s := &server{Deps: d}
-	return slices.Concat(s.library(), s.files(), s.candidates(), s.jobs(), s.config())
+	return slices.Concat(s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config())
 }
 
 const noInstance errcode.Code = "instance_unknown"
