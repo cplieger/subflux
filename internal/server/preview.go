@@ -90,11 +90,9 @@ func (s *server) watch(ctx context.Context, w http.ResponseWriter, inst statedb.
 	}
 	defer func() { _ = stream.Close() }()
 	p := &pouring{w: w, out: http.NewResponseController(w)}
-	release := p.endWith(ctx)
 	err = p.pour(ctx, contentType, stream)
-	release()
-	if !p.sent {
-		_ = p.out.SetWriteDeadline(time.Now().Add(readWithin)) // for the refusal
+	if p.release != nil {
+		p.release()
 	}
 	switch {
 	case p.sent && (p.left || ctx.Err() != nil):
@@ -125,11 +123,13 @@ const readWithin = 30 * time.Second
 type pouring struct {
 	w          http.ResponseWriter
 	out        *http.ResponseController
+	release    func() // set with sent
 	sent, left bool
 }
 
 // endWith ends a write that waits for the client when ctx ends; the function it
-// answers takes that back.
+// answers takes that back. Before anything was sent it must not run: over HTTP/2 a
+// passed deadline resets the stream, and with it the refusal still to come.
 func (p *pouring) endWith(ctx context.Context) func() {
 	ended := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
@@ -150,7 +150,7 @@ func (p *pouring) pour(ctx context.Context, contentType string, stream io.Reader
 		if n > 0 {
 			if !p.sent {
 				p.w.Header().Set("Content-Type", contentType)
-				p.sent = true
+				p.sent, p.release = true, p.endWith(ctx)
 			}
 			if e := p.send(ctx, part[:n]); e != nil {
 				p.left = true

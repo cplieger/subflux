@@ -498,7 +498,7 @@ Subtitle files beside a video\: upload, timing, sync and deletion.
 
 Delete a subtitle file
 
-Removes the file while the version sent as If-Match still names it, else 412 stale\_version. A VobSub .sub is listed but never deleted (422 format\_unsupported), since its .idx would be orphaned. A retry after a lost success answers 412 stale\_version although the file is gone\: reload the item.
+Removes the file while the version sent as If-Match still names it, else 412 stale\_version. A VobSub .sub is listed but never deleted (422 format\_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 not\_found.
 
 Access\: an API key with scope `operate`
 
@@ -1059,7 +1059,7 @@ Background jobs\: their progress, results and cancellation.
 
 Take a sync job's proposal
 
-Writes the timing jobs.proposal shows into its file, for the job's starter, while the file is the one the job looked at, else 412 stale\_version. A retry after a lost success answers 412 too\: reload the item.
+Writes the timing jobs.proposal shows into its file, for the job's starter, while the file and its video are the ones the job looked at, else 412 stale\_version. A retry after a lost success answers 412 too\: reload the item.
 
 Access\: an API key with scope `operate`
 
@@ -1432,7 +1432,7 @@ Errors of library.root.get
 
 Find library roots
 
-Series and movies by title, one page per call. Every condition narrows the list\: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. counts=true adds how many titles each kind and each status would leave with the rest of the query.
+Series and movies by title, one page per call. Every condition narrows the list\: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.
 
 Access\: an API key with scope `read`
 
@@ -1959,7 +1959,7 @@ Every error code
 | `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List jobs at /api/jobs; records are kept 24 hours after a job ends. |
 | `job_unrecorded` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry after the Retry-After delay; the job record could not be stored, so nothing started. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
-| `media_denied` | 409 | no | no | | [the error envelope](#the-error-envelope) | Give the user subflux runs as the right to read and write the media folder, then retry. |
+| `media_denied` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give the user subflux runs as the right to read and write the media folder, then retry. |
 | `media_root_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry once the media root is mounted again; the media\_root condition names it. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
@@ -2102,6 +2102,7 @@ Members of CopyDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `instance` | string | yes | |
+| `path` | string | yes | |
 | `video_name` | string | yes | |
 
 ### Shape `Coverage`
@@ -2413,7 +2414,7 @@ Members of ItemDoc
 | `embedded` | array of [`TrackDoc`](#shape-trackdoc) or null | yes | |
 | `files` | array of [`FileDoc`](#shape-filedoc) or null | yes | |
 | `item` | [`ItemRowDoc`](#shape-itemrowdoc) | yes | |
-| `length_ms` | integer | no | `0` to `86400000` |
+| `length_ms` | integer | no | `0` to `3600000000` |
 | `live` | boolean | yes | |
 | `original_lang` | string | yes | |
 | `root` | [`RootDoc`](#shape-rootdoc) | yes | |

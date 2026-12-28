@@ -100,7 +100,7 @@ func TestSearchListReadsNoUnmanagedBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := inv.Files[0]
-	if _, err := w.Retime(t.Context(), f.File, f.Expect, timing.Shift{Ms: 1000}, nil); !errors.Is(err, mediawrite.ErrExpectation) {
+	if _, err := w.Retime(t.Context(), f.File, f.Expect, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{}); !errors.Is(err, mediawrite.ErrExpectation) {
 		t.Errorf("Retime with a search pass's zero expectation = %v, want ErrExpectation", err)
 	}
 	if err := w.Delete(t.Context(), f.File, f.Expect); !errors.Is(err, mediawrite.ErrExpectation) {
@@ -582,7 +582,7 @@ func TestUnplacedTitleStillFollowsTheDisk(t *testing.T) {
 				}
 			}
 			ref := mediawrite.RefOf(kept)
-			if _, err := w.Retime(t.Context(), ref, expectOf(kept), timing.Shift{Ms: 1000}, nil); err != nil {
+			if _, err := w.Retime(t.Context(), ref, expectOf(kept), timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{}); err != nil {
 				t.Errorf("Retime = %v", err)
 			}
 			recs, err := store.Files(t.Context(), insts[0])

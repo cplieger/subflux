@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -153,9 +154,21 @@ func TestPreviewOfWhatIsNoVideo(t *testing.T) {
 }
 
 func TestNewPreviewEndsTheEarlierOneOfTheSameUser(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		t.Run(fmt.Sprintf("HTTP/2 %v", http2), func(t *testing.T) { testReplaced(t, http2) })
+	}
+}
+
+func testReplaced(t *testing.T, http2 bool) {
 	r := newRig(t)
 	target := "/api/instances/" + r.beside().String() + "/preview"
 	server := r.serve()
+	if http2 {
+		server = httptest.NewUnstartedServer(r.api)
+		server.EnableHTTP2 = true
+		server.StartTLS()
+		t.Cleanup(server.Close)
+	}
 	calls := ffmpegtest.Calls(t)
 	ffmpegtest.UseFor(t, ffmpegtest.Preview, "hang")
 	first := r.preview(server, target)

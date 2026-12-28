@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -30,6 +31,7 @@ type Proposal struct {
 	File    mediawrite.FileRef
 	Outcome timing.Outcome
 	Expect  mediawrite.Expectation
+	Video   statedb.VideoStamp // the version of the video the fit was made on
 }
 
 // Propose starts a Sync job aligning req.File by req.Method once Current
@@ -91,7 +93,7 @@ func (a *Aligner) propose(ctx context.Context, id status.JobID, pk *proposalKey,
 	case r.fit.Method == timing.MethodNone:
 		return ending{outcome: status.Failed, cause: emptyCause(&r, pk.method)}
 	}
-	held := Proposal{Job: id, File: pk.file, Expect: pk.expect, Timing: r.timing, Outcome: r.outcome(decisionOf(timed)), Ended: time.Now()}
+	held := Proposal{Job: id, File: pk.file, Expect: pk.expect, Video: r.video, Timing: r.timing, Outcome: r.outcome(decisionOf(timed)), Ended: time.Now()}
 	a.mu.Lock()
 	a.ledger.keep(&held)
 	a.mu.Unlock()

@@ -240,12 +240,16 @@
           "instance": {
             "type": "string"
           },
+          "path": {
+            "type": "string"
+          },
           "video_name": {
             "type": "string"
           }
         },
         "required": [
           "video_name",
+          "path",
           "instance"
         ],
         "type": "object"
@@ -939,7 +943,7 @@
             "$ref": "#/components/schemas/ItemRowDoc"
           },
           "length_ms": {
-            "maximum": 86400000,
+            "maximum": 3600000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -5203,7 +5207,7 @@
     },
     "/api/instances/{instance}/files/{name}": {
       "delete": {
-        "description": "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 412 stale_version although the file is gone: reload the item.",
+        "description": "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 not_found.",
         "operationId": "files.delete",
         "parameters": [
           {
@@ -9153,7 +9157,7 @@
     },
     "/api/jobs/{id}/apply-proposal": {
       "post": {
-        "description": "Writes the timing jobs.proposal shows into its file, for the job's starter, while the file is the one the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
+        "description": "Writes the timing jobs.proposal shows into its file, for the job's starter, while the file and its video are the ones the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
         "operationId": "jobs.apply_proposal",
         "parameters": [
           {
@@ -10657,7 +10661,7 @@
     },
     "/api/library/roots": {
       "get": {
-        "description": "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. counts=true adds how many titles each kind and each status would leave with the rest of the query.",
+        "description": "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.",
         "operationId": "library.roots",
         "parameters": [
           {
@@ -16153,7 +16157,7 @@
       "status": 403
     },
     "media_denied": {
-      "no_effect": false,
+      "no_effect": true,
       "remediation": "Give the user subflux runs as the right to read and write the media folder, then retry.",
       "status": 409
     },

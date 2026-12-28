@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io/fs"
+	"path/filepath"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -21,10 +22,12 @@ import (
 // Decision and Facts; a non-nil outcome (a sync apply) supplies the rest,
 // and nil is a user edit: MethodNone, confidence 0, Verified, tm's offset.
 // Equal bytes update only the record. A result past 16 MiB, or a file
-// timing cannot parse, is ErrFormatUnsupported with nothing changed.
-func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome) (_ statedb.FileRecord, err error) {
+// timing cannot parse, is ErrFormatUnsupported with nothing changed. video is
+// the version of the video tm was fitted to, zero for whatever is there; with
+// another one in its place it is ErrExpectation.
+func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome, video statedb.VideoStamp) (_ statedb.FileRecord, err error) {
 	defer func() { err = told(err) }()
-	t, rendered, adopt, err := w.retimeInput(ctx, ref, expect, tm)
+	t, rendered, adopt, err := w.retimeInput(ctx, ref, expect, tm, video)
 	if err != nil {
 		return statedb.FileRecord{}, w.refused(ref.inst, err)
 	}
@@ -60,7 +63,7 @@ func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm
 // under tm, returning the held target, the rendered bytes and, for an
 // unmanaged file, the baseline its adoption stores; on an error nothing is
 // held.
-func (w *Writer) retimeInput(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing) (*target, []byte, *timing.Cues, error) {
+func (w *Writer) retimeInput(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, video statedb.VideoStamp) (*target, []byte, *timing.Cues, error) {
 	if err := timing.Validate(tm); err != nil {
 		return nil, nil, nil, errtext.Errorf("could not retime the subtitle: %w", err)
 	}
@@ -68,7 +71,12 @@ func (w *Writer) retimeInput(ctx context.Context, ref FileRef, expect Expectatio
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	rendered, adopt, err := w.retimeRender(ctx, t, expect, tm)
+	err = w.sameVideo(t.l, filepath.Base(t.b.rel), video)
+	var rendered []byte
+	var adopt *timing.Cues
+	if err == nil {
+		rendered, adopt, err = w.retimeRender(ctx, t, expect, tm)
+	}
 	if err != nil {
 		t.release()
 		return nil, nil, nil, err

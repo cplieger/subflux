@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="c78f029ccfc6f4ca">
+<meta name="document-digest" content="bb4a1187d9af9365">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -573,7 +573,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Subtitle files beside a video: upload, timing, sync and deletion.</p>
 <h3 id="opFilesDelete"><code>DELETE /api/instances/{instance}/files/{name}</code> files.delete</h3>
 <p>Delete a subtitle file</p>
-<p>Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 412 stale_version although the file is gone: reload the item.</p>
+<p>Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 not_found.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
@@ -1238,7 +1238,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Background jobs: their progress, results and cancellation.</p>
 <h3 id="opJobsApplyProposal"><code>POST /api/jobs/{id}/apply-proposal</code> jobs.apply_proposal</h3>
 <p>Take a sync job&#39;s proposal</p>
-<p>Writes the timing jobs.proposal shows into its file, for the job&#39;s starter, while the file is the one the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.</p>
+<p>Writes the timing jobs.proposal shows into its file, for the job&#39;s starter, while the file and its video are the ones the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>operate</code></dd>
@@ -1688,7 +1688,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opLibraryRoots"><code>GET /api/library/roots</code> library.roots</h3>
 <p>Find library roots</p>
-<p>Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. counts=true adds how many titles each kind and each status would leave with the rest of the query.</p>
+<p>Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>read</code></dd>
@@ -2311,7 +2311,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>job_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List jobs at /api/jobs; records are kept 24 hours after a job ends.</td></tr>
 <tr><td><code>job_unrecorded</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry after the Retry-After delay; the job record could not be stored, so nothing started.</td></tr>
 <tr><td><code>loopback_only</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Call this endpoint from the server&#39;s own host.</td></tr>
-<tr><td><code>media_denied</code></td><td>409</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give the user subflux runs as the right to read and write the media folder, then retry.</td></tr>
+<tr><td><code>media_denied</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give the user subflux runs as the right to read and write the media folder, then retry.</td></tr>
 <tr><td><code>media_root_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry once the media root is mounted again; the media_root condition names it.</td></tr>
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td><code>non_canonical_path</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend the path exactly as the API documents it, with no empty, &#34;.&#34; or &#34;..&#34; segment, written or percent-encoded, no percent-encoded &#34;/&#34; or &#34;\&#34; inside a segment, and every byte but a letter, a digit and -._~!$&amp;&#39;()*&#43;,;=:@ percent-encoded.</td></tr>
@@ -2460,6 +2460,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>instance</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>path</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>video_name</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -2777,7 +2778,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>embedded</code></td><td>array of <a href="#shapeTrackDoc"><code>TrackDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>files</code></td><td>array of <a href="#shapeFileDoc"><code>FileDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>item</code></td><td><a href="#shapeItemRowDoc"><code>ItemRowDoc</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>length_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>86400000</code></td></tr>
+<tr><td><code>length_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>3600000000</code></td></tr>
 <tr><td><code>live</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>original_lang</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>root</code></td><td><a href="#shapeRootDoc"><code>RootDoc</code></a></td><td>yes</td><td></td></tr>

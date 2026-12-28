@@ -74,6 +74,14 @@ func TestProposalForAFileOfTheUser(t *testing.T) {
 		t.Errorf("somebody else takes it: %d %s, want 404 proposal_unknown", status, code)
 	}
 	r.caller = status.Caller{Owner: 7}
+	now, err := os.Stat(filepath.Join(r.media, "1.mkv"))
+	r.must(err)
+	r.file("1.mkv", "another cut")
+	if _, status, code := apply(); status != http.StatusPreconditionFailed || code != "stale_version" || r.read("1.en.srt") != dialogue(-1500*time.Millisecond) {
+		t.Errorf("with another video in its place: %d %s, want 412 stale_version and the lines as they were", status, code)
+	}
+	r.file("1.mkv", "video")
+	r.must(os.Chtimes(filepath.Join(r.media, "1.mkv"), now.ModTime(), now.ModTime()))
 	if doc, status, code := apply(); status != http.StatusOK || !doc.Managed || r.read("1.en.srt") != dialogue(0) {
 		t.Errorf("its starter takes it: %d %s %+v, want the lines where the video has them", status, code, doc)
 	}

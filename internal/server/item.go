@@ -50,7 +50,7 @@ func (s *server) item(ctx context.Context, c httpwire.Call[wirespec.ItemParams, 
 }
 
 func copyDoc(r *statedb.ItemRow) wirespec.CopyDoc {
-	return wirespec.CopyDoc{Instance: r.Inst, VideoName: filepath.Base(r.Item.VideoPath)}
+	return wirespec.CopyDoc{Instance: r.Inst, VideoName: filepath.Base(r.Item.VideoPath), Path: r.Item.VideoPath}
 }
 
 // beside adds to doc the subtitles of row's video: the tracks inside it and the
@@ -61,7 +61,7 @@ func (s *server) beside(ctx context.Context, doc *wirespec.ItemDoc, row *statedb
 		return err
 	}
 	if found && probe.Stamp != (statedb.VideoStamp{}) {
-		doc.LengthMs = wirespec.AtMs(probe.Length.Milliseconds())
+		doc.LengthMs = wirespec.LengthMs(probe.Length.Milliseconds())
 		doc.Embedded = each(probe.Tracks, func(t *statedb.EmbeddedTrack) wirespec.TrackDoc {
 			return wirespec.TrackDoc{
 				Codec: t.Codec, Title: t.Title, Tag: t.Tag, Index: wirespec.Count(t.Index), Flags: wirespec.FlagsDoc(t.Flags), Ignored: slices.Contains(a.IgnoredCodecs, t.Codec),

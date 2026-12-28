@@ -135,7 +135,7 @@ func libraryRows() []httpwire.Endpoint {
 		{
 			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: scoped(Read), List: true,
 			Query: reflect.TypeFor[RootsQuery](), Response: reflect.TypeFor[RootPage](), Owners: storeOwners(),
-			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. counts=true adds how many titles each kind and each status would leave with the rest of the query.",
+			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.",
 		},
 		{
 			Name: "library.root.get", Method: http.MethodGet, Path: "/library/roots/{root}", Access: scoped(Read),
@@ -240,7 +240,7 @@ func fileRows() []httpwire.Endpoint {
 			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: scoped(Operate), IfMatch: true,
 			Params: reflect.TypeFor[FileParams](),
 			Codes:  []errcode.Code{fileUnreadable}, Owners: writeOwners(),
-			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 412 stale_version although the file is gone: reload the item.",
+			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 not_found.",
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "files.resync", Path: "/files/resync", Access: scoped(Operate), MaxBody: documentBody,
@@ -278,7 +278,7 @@ func jobRows() []httpwire.Endpoint {
 		{
 			Name: "jobs.apply_proposal", Method: http.MethodPost, Path: "/jobs/{id}/apply-proposal", Access: scoped(Operate),
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{"proposal_unknown"}, Owners: writeOwners(),
-			Summary: "Take a sync job's proposal", Description: "Writes the timing jobs.proposal shows into its file, for the job's starter, while the file is the one the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
+			Summary: "Take a sync job's proposal", Description: "Writes the timing jobs.proposal shows into its file, for the job's starter, while the file and its video are the ones the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
 		},
 		{
 			Name: "jobs.cancel", Method: http.MethodPost, Path: "/jobs/{id}/cancel", Access: scoped(Operate),

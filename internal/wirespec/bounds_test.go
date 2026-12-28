@@ -149,12 +149,13 @@ func TestBoundsDeclared(t *testing.T) {
 		got  func() (int64, int64)
 		want [2]int64
 	}{
-		"Count":   {wirespec.Count(0).Range, [2]int64{0, safe}},
-		"Serial":  {wirespec.Serial(0).Range, [2]int64{0, safe}},
-		"Owner":   {wirespec.Owner(0).Range, [2]int64{-1, safe}},
-		"Bound":   {wirespec.Bound(0).Range, [2]int64{-safe, safe}},
-		"AtMs":    {wirespec.AtMs(0).Range, [2]int64{0, 24 * 60 * 60 * 1000}},
-		"ShiftMs": {wirespec.ShiftMs(0).Range, [2]int64{-6 * 60 * 60 * 1000, 6 * 60 * 60 * 1000}},
+		"Count":    {wirespec.Count(0).Range, [2]int64{0, safe}},
+		"Serial":   {wirespec.Serial(0).Range, [2]int64{0, safe}},
+		"Owner":    {wirespec.Owner(0).Range, [2]int64{-1, safe}},
+		"Bound":    {wirespec.Bound(0).Range, [2]int64{-safe, safe}},
+		"AtMs":     {wirespec.AtMs(0).Range, [2]int64{0, 24 * 60 * 60 * 1000}},
+		"LengthMs": {wirespec.LengthMs(0).Range, [2]int64{0, 1000 * 60 * 60 * 1000}},
+		"ShiftMs":  {wirespec.ShiftMs(0).Range, [2]int64{-6 * 60 * 60 * 1000, 6 * 60 * 60 * 1000}},
 	} {
 		if lo, hi := c.got(); [2]int64{lo, hi} != c.want {
 			t.Errorf("%s.Range() = %d, %d, want %v", name, lo, hi, c.want)

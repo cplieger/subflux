@@ -352,7 +352,7 @@ func (w *Writer) numbered(l *listing, d *Delivery, ext subtitlefile.Ext) (string
 	return "", errtext.Errorf("%w: %d numbered names beside instance %d's video are taken", ErrNameContended, maxNameTries, d.Inst)
 }
 
-// sameVideo refuses a delivery chosen for another version of the video.
+// sameVideo refuses a write made for another version of the video.
 func (w *Writer) sameVideo(l *listing, name string, chosen statedb.VideoStamp) error {
 	if chosen == (statedb.VideoStamp{}) {
 		return nil

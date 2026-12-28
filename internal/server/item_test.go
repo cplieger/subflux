@@ -48,7 +48,7 @@ func TestItemShowsWhatLiesBesideTheVideo(t *testing.T) {
 	if !got.Live || got.Unwritable || got.VideoName != "1.mkv" || got.LengthMs != 44*60*1000 || got.Root.Title != "Ex" || got.Item.Key != key || got.Item.Instance != inst {
 		t.Errorf("the item: %+v", got)
 	}
-	if len(got.Copies) != 2 || !slices.Contains(got.Copies, wirespec.CopyDoc{Instance: inst, VideoName: "1.mkv"}) || !slices.Contains(got.Copies, wirespec.CopyDoc{Instance: twin, VideoName: "1 - 4K.mkv"}) {
+	if len(got.Copies) != 2 || !slices.Contains(got.Copies, wirespec.CopyDoc{Instance: inst, VideoName: "1.mkv", Path: video}) || !slices.Contains(got.Copies, wirespec.CopyDoc{Instance: twin, VideoName: "1 - 4K.mkv", Path: second}) {
 		t.Errorf("its files: %+v, want both videos", got.Copies)
 	}
 	if want := []wirespec.TrackDoc{{Codec: "pgs", Title: "Signs", Tag: english(t), Index: 2, Ignored: true}, {Codec: "srt", Tag: english(t), Index: 3}}; !reflect.DeepEqual(got.Embedded, want) {

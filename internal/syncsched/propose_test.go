@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
@@ -153,7 +154,7 @@ func TestKeyedProposeReplays(t *testing.T) {
 	r.wait(t, first.ID)
 	// The applied proposal changes the file, so only the key finds the job.
 	p, _ := r.a.Proposal(owner, first.ID)
-	if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome); err != nil {
+	if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome, statedb.VideoStamp{}); err != nil {
 		t.Fatal(err)
 	}
 	again, err := r.a.Propose(t.Context(), req)
@@ -201,7 +202,7 @@ func TestRigidFileJobs(t *testing.T) {
 			if !ok || p.Timing != (timing.Shift{Ms: 1_500}) {
 				t.Fatalf("a reference proposal on a rigid file: %+v, %#v; want Shift{1500}", ref, p.Timing)
 			}
-			if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome); err != nil {
+			if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome, statedb.VideoStamp{}); err != nil {
 				t.Fatal(err)
 			}
 			timed, now := r.current(t, f)

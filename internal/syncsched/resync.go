@@ -105,7 +105,7 @@ func (a *Aligner) resyncFile(ctx context.Context, t *Target, method timing.Metho
 		return causeUnverified
 	}
 	o := r.outcome(decisionOf(&timed))
-	if _, err := a.writer.Retime(ctx, t.File, t.Expect, r.timing, &o); err != nil {
+	if _, err := a.writer.Retime(ctx, t.File, t.Expect, r.timing, &o, r.video); err != nil {
 		return writeCause(err)
 	}
 	return ""

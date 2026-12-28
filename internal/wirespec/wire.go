@@ -395,9 +395,11 @@ type LabelsDoc struct {
 	Servers []ServerLabelsDoc `json:"servers"`
 }
 
-// CopyDoc is one file of an item: its instance and its base name.
+// CopyDoc is one file of an item. Path is where subflux sees it, since copies in
+// two libraries often share their name.
 type CopyDoc struct {
 	VideoName string             `json:"video_name"`
+	Path      string             `json:"path"`
 	Instance  statedb.InstanceID `json:"instance"`
 }
 
@@ -416,7 +418,7 @@ type ItemDoc struct {
 	Writing      []string       `json:"writing"` // names whose last write has not ended; they are in no other list
 	Embedded     []TrackDoc     `json:"embedded"`
 	Item         ItemRowDoc     `json:"item"`
-	LengthMs     AtMs           `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
+	LengthMs     LengthMs       `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
 	// Unwritable: the writer last failed to create a file in the
 	// video's folder while its root accepted writes.
 	Unwritable bool `json:"unwritable"`

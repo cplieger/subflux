@@ -78,11 +78,11 @@ func (s *server) saveTiming(ctx context.Context, c httpwire.Call[wirespec.FilePa
 	if err != nil {
 		return doc, err
 	}
-	return s.retime(ctx, f.File, f.Expect, tm, nil)
+	return s.retime(ctx, f.File, f.Expect, tm, nil, statedb.VideoStamp{})
 }
 
-func (s *server) retime(ctx context.Context, ref mediawrite.FileRef, e mediawrite.Expectation, tm timing.Timing, o *timing.Outcome) (doc wirespec.FileDoc, err error) {
-	rec, err := s.Writer.Retime(ctx, ref, e, tm, o)
+func (s *server) retime(ctx context.Context, ref mediawrite.FileRef, e mediawrite.Expectation, tm timing.Timing, o *timing.Outcome, video statedb.VideoStamp) (doc wirespec.FileDoc, err error) {
+	rec, err := s.Writer.Retime(ctx, ref, e, tm, o, video)
 	if err != nil {
 		return doc, err
 	}

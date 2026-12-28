@@ -108,7 +108,7 @@ func (s *server) applyProposal(ctx context.Context, c httpwire.Call[wirespec.Job
 	if err != nil {
 		return wirespec.FileDoc{}, err
 	}
-	return s.retime(ctx, p.File, p.Expect, p.Timing, &p.Outcome)
+	return s.retime(ctx, p.File, p.Expect, p.Timing, &p.Outcome, p.Video)
 }
 
 // proposed is what the caller's job id proposes.

@@ -380,7 +380,7 @@ func TestFailureLogLevels(t *testing.T) {
 		}},
 		{name: "Retime path error before the intent", want: slog.LevelWarn, act: func(t *testing.T, l *library) error {
 			ref, expect := managed(t, l)
-			_, err := l.w.Retime(t.Context(), ref, expect, timing.Shift{Ms: 1000}, nil)
+			_, err := l.w.Retime(t.Context(), ref, expect, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{})
 			return err
 		}, inject: func(_ **library, armed *atomic.Bool) func(*mediawrite.Faults) {
 			return func(f *mediawrite.Faults) {
