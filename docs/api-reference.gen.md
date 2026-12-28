@@ -528,9 +528,9 @@ Errors of files.delete
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`write_pending`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -567,7 +567,7 @@ Errors of files.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`write_pending`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -609,11 +609,11 @@ Errors of files.render
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`write_pending`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
@@ -654,7 +654,7 @@ Errors of files.resync
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`job_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`write_pending`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -702,7 +702,7 @@ Errors of files.sync
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`write_pending`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -748,11 +748,11 @@ Errors of files.timing.save
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`write_pending`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -931,7 +931,7 @@ Errors of instances.labels
 
 Video preview
 
-The video as fragmented MP4 from from\_ms, its timestamps starting at 0, for the timing editor; send the same from\_ms to files.render. Each user streams one preview at a time\: opening another ends the previous one. A stream not read for 30 s ends\: reopen it at the playback position.
+Ten minutes of the video as fragmented MP4 from from\_ms, its timestamps starting at 0; ask again with a later from\_ms for what follows. For the timing editor\: send the same from\_ms to files.render. Each user streams one preview at a time\: opening another ends the previous one. A stream not read for 30 s ends\: reopen it at the playback position.
 
 Access\: an API key with scope `read`
 
@@ -958,9 +958,9 @@ Errors of instances.preview
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`instance_unknown`](#errors), [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`preview_replaced`](#errors), [`job_not_cancellable`](#errors), [`write_pending`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`preview_replaced`](#errors), [`job_not_cancellable`](#errors), [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`idempotency_key_reused`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 422 Unprocessable Entity | [`video_unreadable`](#errors), [`idempotency_key_reused`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -1049,6 +1049,7 @@ Errors of instances.set\_lock
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors) |
 
 ## Area `jobs`
 
@@ -1086,7 +1087,7 @@ Errors of jobs.apply\_proposal
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`proposal_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`write_pending`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1171,7 +1172,7 @@ Errors of jobs.get
 
 List unfinished jobs
 
-Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest.
+Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.
 
 Access\: an API key with scope `read`
 
@@ -1306,7 +1307,7 @@ Errors of library.item.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`write_pending`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1932,6 +1933,7 @@ Every error code
 | `candidate_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Search again\: a candidate handle lives 15 minutes and starts one download. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| `file_unreadable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give subflux the right to read the file, or make it smaller than 16 MiB. |
 | `format_unsupported` | 422 | yes | no | | [the error envelope](#the-error-envelope) | subflux reads SRT, ASS, SSA and WebVTT only. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Add this request's host name to server.allowed\_hosts, or use a host name it lists. |
@@ -1957,6 +1959,7 @@ Every error code
 | `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List jobs at /api/jobs; records are kept 24 hours after a job ends. |
 | `job_unrecorded` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry after the Retry-After delay; the job record could not be stored, so nothing started. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
+| `media_denied` | 409 | no | no | | [the error envelope](#the-error-envelope) | Give the user subflux runs as the right to read and write the media folder, then retry. |
 | `media_root_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry once the media root is mounted again; the media\_root condition names it. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
@@ -1988,6 +1991,8 @@ Every error code
 | `timing_invalid` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Keep offsets within six hours, scale within 0.9 to 1.1, and segments contiguous from 0. |
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | `variant_unserved` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Pick a variant the target lists and the candidate's flags serve. |
+| `video_gone` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Rescan the title\: its source still lists a video that is no longer there. |
+| `video_unreadable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Check that the video plays\: ffmpeg could not read it. |
 | `wire_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Reload the page, or update the program\: it was built for a version of the API this server does not have. |
 | `write_pending` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Retry in a few seconds; a write to this file is finishing. |
 
@@ -2332,7 +2337,8 @@ Members of FileDoc
 | `tag` | string | yes | |
 | `tag_name` | string | yes | |
 | `timing` | [`TimingWire`](#shape-timingwire) | no | |
-| `version` | string | yes | `18` to `37` bytes |
+| `unreadable` | boolean | no | |
+| `version` | string | no | `18` to `37` bytes |
 
 ### Shape `FileRefDoc`
 
@@ -2415,6 +2421,7 @@ Members of ItemDoc
 | `unread` | [`Unread`](#shape-unread) | no | |
 | `unwritable` | boolean | yes | |
 | `video_name` | string | no | |
+| `writing` | array of string or null | yes | |
 
 ### Shape `ItemRowDoc`
 
@@ -2642,7 +2649,7 @@ Members of OutcomeDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `confidence` | number | yes | |
-| `decision` | [`DecisionDoc`](#shape-decisiondoc) | yes | |
+| `decision` | [`DecisionDoc`](#shape-decisiondoc) | no | |
 | `method` | [`TimingMethod`](#shape-timingmethod) | yes | |
 | `offset_ms` | integer | yes | `-21600000` to `21600000` |
 | `verdict` | [`TimingVerdict`](#shape-timingverdict) | yes | |
@@ -3270,7 +3277,7 @@ Type\: one of `"none"`, `"no_id"`, `"scheme_unknown"`, `"no_number"`, `"order_un
 
 ### Shape `Unread`
 
-Type\: one of `"video_gone"`, `"media_root_unavailable"`, `"outside_root"`
+Type\: one of `"video_gone"`, `"media_root_unavailable"`, `"outside_root"`, `"media_denied"`
 
 ### Shape `UploadRequest`
 

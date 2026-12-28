@@ -4,101 +4,179 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
-// previews holds the preview each user watches, by owner.
+// previews lets each user watch one preview at a time.
 type previews struct {
-	open map[int64]*context.CancelCauseFunc
-	mu   sync.Mutex
+	users map[int64]*watcher
+	mu    sync.Mutex
+}
+
+// watcher is one user: slot is full while a preview of theirs runs, and cancel
+// ends the last one that was asked for.
+type watcher struct {
+	slot   chan struct{}
+	cancel context.CancelCauseFunc
 }
 
 var errPreviewReplaced = errors.New("a newer preview of the same user began")
 
-// take ends the owner's earlier preview and answers the context of the new one,
-// which done gives back.
-func (p *previews) take(ctx context.Context, owner int64) (_ context.Context, done func()) {
+// take ends the owner's earlier preview, waits until it has given back all it
+// held, and answers the context of the new one, which done ends.
+func (p *previews) take(ctx context.Context, owner int64) (_ context.Context, done func(), err error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.open == nil {
-		p.open = map[int64]*context.CancelCauseFunc{}
+	if p.users == nil {
+		p.users = map[int64]*watcher{}
 	}
-	if earlier := p.open[owner]; earlier != nil {
-		(*earlier)(errPreviewReplaced)
+	u := p.users[owner]
+	if u == nil {
+		u = &watcher{slot: make(chan struct{}, 1)}
+		p.users[owner] = u
 	}
-	p.open[owner] = &cancel
-	return ctx, func() {
+	if u.cancel != nil {
+		u.cancel(errPreviewReplaced)
+	}
+	u.cancel = cancel
+	p.mu.Unlock()
+	select {
+	case u.slot <- struct{}{}:
+		return ctx, func() { cancel(nil); <-u.slot }, nil
+	case <-ctx.Done():
 		cancel(nil)
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		if p.open[owner] == &cancel {
-			delete(p.open, owner)
-		}
+		return ctx, nil, context.Cause(ctx)
 	}
 }
 
 func (s *server) preview(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.InstanceParams, wirespec.PreviewQuery, none, none]) error {
-	ctx, done := s.previews.take(r.Context(), s.Caller(r.Context()).Owner)
-	defer done()
-	stream, contentType, found, err := s.Sync.Preview(ctx, c.Params.Instance, time.Duration(c.Query.FromMs)*time.Millisecond)
-	if err == nil && !found {
-		err = refused("instance_unknown", "no source has this video")
-	}
-	sent := false
+	ctx, done, err := s.previews.take(r.Context(), s.Caller(r.Context()).Owner)
 	if err == nil {
-		defer func() { _ = stream.Close() }()
-		sent, err = pour(w, contentType, stream)
+		defer done()
+		err = s.watch(ctx, w, c.Params.Instance, time.Duration(c.Query.FromMs)*time.Millisecond)
 	}
 	switch {
-	case err == nil || sent:
-		return err
+	case err == nil:
+		return nil
 	case errors.Is(context.Cause(ctx), errPreviewReplaced):
 		err = refused("preview_replaced", "a newer preview of yours replaced this one")
+	case r.Context().Err() != nil:
+		panic(http.ErrAbortHandler) // nobody is there to read an answer
 	}
 	return refuse(w, r, err, syncsched.Owner, mediawrite.Owner)
+}
+
+// watch sends inst's video from from on. An error it returns came before
+// anything was sent, but for a failure of the video itself; a client that left,
+// or a newer preview, ends one under way without a word in the log.
+func (s *server) watch(ctx context.Context, w http.ResponseWriter, inst statedb.InstanceID, from time.Duration) error {
+	stream, contentType, found, err := s.Sync.Preview(ctx, inst, from)
+	switch {
+	case err != nil:
+		return err
+	case !found:
+		return refused(noInstance, "no source has this video")
+	}
+	defer func() { _ = stream.Close() }()
+	p := &pouring{w: w, out: http.NewResponseController(w)}
+	release := p.endWith(ctx)
+	err = p.pour(ctx, contentType, stream)
+	release()
+	if !p.sent {
+		_ = p.out.SetWriteDeadline(time.Now().Add(readWithin)) // for the refusal
+	}
+	switch {
+	case p.sent && (p.left || ctx.Err() != nil):
+		panic(http.ErrAbortHandler)
+	case p.sent:
+		return err
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		s.log().Warn("a preview could not be made", "instance", inst, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		return refused("video_unreadable", "ffmpeg could not read the video")
+	}
+	return refused("preview_range", "the video ends before this point")
+}
+
+func (s *server) log() *slog.Logger {
+	if s.Logger != nil {
+		return s.Logger
+	}
+	return slog.Default()
 }
 
 // readWithin is how long a client may leave a part of a stream unread.
 const readWithin = 30 * time.Second
 
-// pour sends each part of stream as it comes; sent says that some of it went out.
-func pour(w http.ResponseWriter, contentType string, stream io.Reader) (sent bool, err error) {
-	out, part := http.NewResponseController(w), make([]byte, 64<<10)
-	for {
-		n, err := stream.Read(part)
-		if n > 0 {
-			w.Header().Set("Content-Type", contentType)
-			sent = true
-			if e := send(out, w, part[:n]); e != nil {
-				return sent, e
-			}
-		}
-		if errors.Is(err, io.EOF) {
-			return sent, nil
-		}
-		if err != nil {
-			return sent, err
+// pouring sends a stream part by part. sent says that some of it went out, left
+// that the client took no more.
+type pouring struct {
+	w          http.ResponseWriter
+	out        *http.ResponseController
+	sent, left bool
+}
+
+// endWith ends a write that waits for the client when ctx ends; the function it
+// answers takes that back.
+func (p *pouring) endWith(ctx context.Context) func() {
+	ended := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(ended)
+		_ = p.out.SetWriteDeadline(time.Now())
+	})
+	return func() {
+		if !stop() {
+			<-ended
 		}
 	}
 }
 
-func send(out *http.ResponseController, w io.Writer, part []byte) error {
-	if err := out.SetWriteDeadline(time.Now().Add(readWithin)); err != nil {
+func (p *pouring) pour(ctx context.Context, contentType string, stream io.Reader) error {
+	part := make([]byte, 64<<10)
+	for {
+		n, err := stream.Read(part)
+		if n > 0 {
+			if !p.sent {
+				p.w.Header().Set("Content-Type", contentType)
+				p.sent = true
+			}
+			if e := p.send(ctx, part[:n]); e != nil {
+				p.left = true
+				return e
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func (p *pouring) send(ctx context.Context, part []byte) error {
+	if err := p.out.SetWriteDeadline(time.Now().Add(readWithin)); err != nil {
 		return err
 	}
-	if _, err := w.Write(part); err != nil {
+	if err := ctx.Err(); err != nil { // endWith's deadline may have come before this one
 		return err
 	}
-	return out.Flush()
+	if _, err := p.w.Write(part); err != nil {
+		return err
+	}
+	return p.out.Flush()
 }
 
 // refuse writes err's refusal, in owners' codes, in a call that writes its own

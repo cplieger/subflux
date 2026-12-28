@@ -265,7 +265,7 @@ var ownerCodes = []struct {
 	{status.CancelOwner, map[error]errcode.Code{status.ErrJobNotOwned: "job_not_owned"}},
 	{mediawrite.Owner, map[error]errcode.Code{
 		mediawrite.ErrInvalidRef: httpwire.CodeNotFound, mediawrite.ErrExpectation: httpwire.CodeStaleVersion, mediawrite.ErrPathPending: "write_pending",
-		mediawrite.ErrOutsideRoot: "outside_root", mediawrite.ErrRootUnavailable: "media_root_unavailable", mediawrite.ErrOrderUnavailable: "order_unavailable",
+		mediawrite.ErrOutsideRoot: "outside_root", mediawrite.ErrRootUnavailable: "media_root_unavailable", mediawrite.ErrVideoGone: "video_gone", mediawrite.ErrDenied: "media_denied", mediawrite.ErrOrderUnavailable: "order_unavailable",
 	}},
 	{timing.Owner, map[error]errcode.Code{timing.ErrTimingInvalid: "timing_invalid", timing.ErrFormatUnsupported: "format_unsupported"}},
 	{search.Owner, map[error]errcode.Code{

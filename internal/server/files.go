@@ -29,6 +29,9 @@ func (s *server) found(ctx context.Context, inst statedb.InstanceID, name wiresp
 		return f, err
 	}
 	i := slices.IndexFunc(inv.Files, func(f mediawrite.Found) bool { return f.Name == string(name) })
+	if i < 0 && slices.Contains(inv.Writing, string(name)) {
+		return f, mediawrite.ErrPathPending
+	}
 	if i < 0 {
 		return f, refused(httpwire.CodeNotFound, "no subtitle of this name lies beside the video")
 	}
@@ -38,10 +41,15 @@ func (s *server) found(ctx context.Context, inst statedb.InstanceID, name wiresp
 // file is found, once it is still the version its caller saw.
 func (s *server) file(ctx context.Context, inst statedb.InstanceID, name wirespec.FileName, version wirespec.Version) (mediawrite.Found, error) {
 	f, err := s.found(ctx, inst, name)
-	if err == nil && wirespec.FileTag(f.Expect) != version {
-		err = mediawrite.ErrExpectation
+	switch {
+	case err != nil:
+		return f, err
+	case f.Expect == (mediawrite.Expectation{}):
+		return f, refused("file_unreadable", "subflux cannot read this subtitle")
+	case wirespec.FileTag(f.Expect) != version:
+		return f, mediawrite.ErrExpectation
 	}
-	return f, err
+	return f, nil
 }
 
 func (s *server) getFile(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, none, none]) (doc wirespec.FileDoc, err error) {
@@ -79,7 +87,7 @@ func (s *server) retime(ctx context.Context, ref mediawrite.FileRef, e mediawrit
 		return doc, err
 	}
 	return fileDoc(&mediawrite.Found{
-		File: mediawrite.RefOf(rec), LocalFile: statedb.LocalFile{Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags}, Ordinal: rec.Ordinal, Managed: true,
+		File: mediawrite.RefOf(rec), Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, Ordinal: rec.Ordinal, Managed: true,
 		Expect: mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256},
 	}, &rec), nil
 }

@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"path/filepath"
 	"slices"
 
@@ -25,7 +24,7 @@ func (s *server) item(ctx context.Context, c httpwire.Call[wirespec.ItemParams, 
 	at := 0
 	if c.Query.Instance != nil {
 		if at = slices.IndexFunc(copies, func(r statedb.ItemRow) bool { return r.Inst == *c.Query.Instance }); at < 0 {
-			return doc, refused("instance_unknown", "the item is not in this video")
+			return doc, refused(noInstance, "the item is not in this video")
 		}
 	}
 	row := &copies[at]
@@ -46,7 +45,8 @@ func (s *server) item(ctx context.Context, c httpwire.Call[wirespec.ItemParams, 
 		return doc, nil
 	}
 	doc.Live = true
-	return doc, s.beside(ctx, &doc, row, &active)
+	err = s.beside(ctx, &doc, row, &active)
+	return doc, err
 }
 
 func copyDoc(r *statedb.ItemRow) wirespec.CopyDoc {
@@ -56,16 +56,18 @@ func copyDoc(r *statedb.ItemRow) wirespec.CopyDoc {
 // beside adds to doc the subtitles of row's video: the tracks inside it and the
 // files, or why nobody can read them.
 func (s *server) beside(ctx context.Context, doc *wirespec.ItemDoc, row *statedb.ItemRow, a *Active) error {
-	probe, _, err := s.Store.Embedded(ctx, row.Inst)
+	probe, found, err := s.Store.Embedded(ctx, row.Inst)
 	if err != nil {
 		return err
 	}
-	doc.LengthMs = wirespec.AtMs(probe.Length.Milliseconds())
-	doc.Embedded = each(probe.Tracks, func(t *statedb.EmbeddedTrack) wirespec.TrackDoc {
-		return wirespec.TrackDoc{
-			Codec: t.Codec, Title: t.Title, Tag: t.Tag, Index: wirespec.Count(t.Index), Flags: wirespec.FlagsDoc(t.Flags), Ignored: slices.Contains(a.IgnoredCodecs, t.Codec),
-		}
-	})
+	if found && probe.Stamp != (statedb.VideoStamp{}) {
+		doc.LengthMs = wirespec.AtMs(probe.Length.Milliseconds())
+		doc.Embedded = each(probe.Tracks, func(t *statedb.EmbeddedTrack) wirespec.TrackDoc {
+			return wirespec.TrackDoc{
+				Codec: t.Codec, Title: t.Title, Tag: t.Tag, Index: wirespec.Count(t.Index), Flags: wirespec.FlagsDoc(t.Flags), Ignored: slices.Contains(a.IgnoredCodecs, t.Codec),
+			}
+		})
+	}
 	inv, err := s.Writer.List(ctx, row.Inst, mediawrite.ListOptions{UnmanagedExpect: true})
 	if err != nil {
 		if doc.Unread = unread(err); doc.Unread != 0 {
@@ -77,7 +79,7 @@ func (s *server) beside(ctx context.Context, doc *wirespec.ItemDoc, row *statedb
 	if err != nil {
 		return err
 	}
-	doc.Unparsed, doc.Unwritable = append([]string{}, inv.Unparsed...), inv.Unwritable
+	doc.Unparsed, doc.Writing, doc.Unwritable = append([]string{}, inv.Unparsed...), append([]string{}, inv.Writing...), inv.Unwritable
 	doc.Files = each(inv.Files, func(f *mediawrite.Found) wirespec.FileDoc { return known(f, ours) })
 	return nil
 }
@@ -86,12 +88,14 @@ func (s *server) beside(ctx context.Context, doc *wirespec.ItemDoc, row *statedb
 // failure.
 func unread(err error) wirespec.Unread {
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, mediawrite.ErrVideoGone):
 		return wirespec.UnreadVideoGone
 	case errors.Is(err, mediawrite.ErrRootUnavailable):
 		return wirespec.UnreadRootUnavailable
 	case errors.Is(err, mediawrite.ErrOutsideRoot):
 		return wirespec.UnreadOutsideRoot
+	case errors.Is(err, mediawrite.ErrDenied):
+		return wirespec.UnreadDenied
 	}
 	return 0
 }
@@ -114,7 +118,7 @@ func (s *server) labels(ctx context.Context, c httpwire.Call[wirespec.InstancePa
 func (s *server) instance(ctx context.Context, id statedb.InstanceID) (statedb.Instance, error) {
 	i, found, err := s.Store.Instance(ctx, id)
 	if err == nil && !found {
-		err = refused("instance_unknown", "no source has this video")
+		err = refused(noInstance, "no source has this video")
 	}
 	return i, err
 }

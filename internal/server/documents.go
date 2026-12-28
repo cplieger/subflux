@@ -85,9 +85,14 @@ func provenanceDoc(p *statedb.Provenance) wirespec.ProvenanceDoc {
 }
 
 func outcomeDoc(o *timing.Outcome) wirespec.OutcomeDoc {
-	return wirespec.OutcomeDoc{
-		Confidence: o.Confidence, OffsetMs: wirespec.ShiftMs(o.OffsetMs), Decision: wirespec.DecisionDoc(o.Decision), Method: o.Method, Verdict: o.Verdict,
+	d := wirespec.OutcomeDoc{
+		Confidence: o.Confidence, OffsetMs: wirespec.ShiftMs(o.OffsetMs), Method: o.Method, Verdict: o.Verdict,
 	}
+	if o.Decision != (timing.Decision{}) {
+		c := wirespec.DecisionDoc(o.Decision)
+		d.Decision = &c
+	}
+	return d
 }
 
 func each[T, D any](rows []T, doc func(*T) D) []D {
@@ -101,8 +106,13 @@ func each[T, D any](rows []T, doc func(*T) D) []D {
 // fileDoc is f with what the store knows of it, rec, nil for a file not ours.
 func fileDoc(f *mediawrite.Found, rec *statedb.FileRecord) wirespec.FileDoc {
 	d := wirespec.FileDoc{
-		Ref: wirespec.FileRefDoc{InstanceID: f.File.Inst(), Name: wirespec.FileName(f.Name)}, Version: wirespec.FileTag(f.Expect), Tag: f.Tag,
+		Ref: wirespec.FileRefDoc{InstanceID: f.File.Inst(), Name: wirespec.FileName(f.Name)}, Tag: f.Tag,
 		TagName: language.EnglishName(f.Tag), Flags: wirespec.FlagsDoc(f.Flags), Ordinal: wirespec.Count(f.Ordinal), Managed: f.Managed,
+	}
+	if f.Expect == (mediawrite.Expectation{}) {
+		d.Unreadable = true
+	} else {
+		d.Version = wirespec.FileTag(f.Expect)
 	}
 	if rec == nil {
 		return d

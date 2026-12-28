@@ -26,6 +26,7 @@ import (
 const (
 	notConfigured errcode.Code = "not_configured"
 	rootUnknown   errcode.Code = "root_unknown"
+	noInstance    errcode.Code = "instance_unknown"
 )
 
 // Body caps beyond the table's 64 KiB default.
@@ -149,7 +150,7 @@ func libraryRows() []httpwire.Endpoint {
 		{
 			Name: "library.item.get", Method: http.MethodGet, Path: "/library/items/{key}", Access: scoped(Read),
 			Params: reflect.TypeFor[ItemParams](), Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[ItemDoc](),
-			Codes:   []errcode.Code{"item_unknown", "instance_unknown"},
+			Codes:   []errcode.Code{"item_unknown", noInstance},
 			Owners:  slices.Concat(storeOwners(), writeOwners()),
 			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Outside active mode the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
 		},
@@ -167,12 +168,12 @@ func libraryRows() []httpwire.Endpoint {
 		}),
 		{
 			Name: "instances.labels", Method: http.MethodGet, Path: "/instances/{instance}/labels", Access: scoped(Read),
-			Params: reflect.TypeFor[InstanceParams](), Response: reflect.TypeFor[LabelsDoc](), Codes: []errcode.Code{"instance_unknown", notConfigured}, Owners: storeOwners(),
+			Params: reflect.TypeFor[InstanceParams](), Response: reflect.TypeFor[LabelsDoc](), Codes: []errcode.Code{noInstance, notConfigured}, Owners: storeOwners(),
 			Summary: "How the media servers label a video's subtitles", Description: "Asks every configured media server which subtitles it lists beside this video and under which names. A server has 5 seconds, and one that fails answers its error beside the others' labels.",
 		},
 		{
 			Name: "instances.set_lock", Method: http.MethodPost, Path: "/instances/{instance}/locks/{target}/{variant}/set-lock", Access: scoped(Operate),
-			Params: reflect.TypeFor[LockParams](), Request: reflect.TypeFor[LockRequest](), Codes: []errcode.Code{"instance_unknown"}, Owners: storeOwners(),
+			Params: reflect.TypeFor[LockParams](), Request: reflect.TypeFor[LockRequest](), Codes: []errcode.Code{noInstance, notConfigured}, Owners: storeOwners(),
 			Summary: "Lock or unlock a target", Description: "Sets the manual lock on one target and variant of every item of a video file at once; a locked target is never searched or replaced. Setting the same value twice changes nothing.",
 		},
 		{
@@ -199,8 +200,8 @@ func fileRows() []httpwire.Endpoint {
 		{
 			Name: "instances.preview", Method: http.MethodGet, Path: "/instances/{instance}/preview", Access: scoped(Read), Kind: httpwire.Raw, ContentTypes: []string{"video/mp4"},
 			Params: reflect.TypeFor[InstanceParams](), Query: reflect.TypeFor[PreviewQuery](),
-			Codes: []errcode.Code{"instance_unknown", "preview_replaced", notConfigured}, Owners: syncOwners(),
-			Summary: "Video preview", Description: "The video as fragmented MP4 from from_ms, its timestamps starting at 0, for the timing editor; send the same from_ms to files.render. Each user streams one preview at a time: opening another ends the previous one. A stream not read for 30 s ends: reopen it at the playback position.",
+			Codes: []errcode.Code{noInstance, "preview_replaced", "video_unreadable", notConfigured}, Owners: syncOwners(),
+			Summary: "Video preview", Description: "Ten minutes of the video as fragmented MP4 from from_ms, its timestamps starting at 0; ask again with a later from_ms for what follows. For the timing editor: send the same from_ms to files.render. Each user streams one preview at a time: opening another ends the previous one. A stream not read for 30 s ends: reopen it at the playback position.",
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "candidates.download", Path: "/candidates/download", Access: scoped(Operate),
@@ -220,13 +221,13 @@ func fileRows() []httpwire.Endpoint {
 		{
 			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
-			Owners:  writeOwners(),
+			Codes: []errcode.Code{"file_unreadable"}, Owners: writeOwners(),
 			Summary: "Save a file's timing", Description: "Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
 		},
 		{
 			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: scoped(Read), MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[RenderRequest](), Response: reflect.TypeFor[RenderDoc](),
-			Owners:  writeOwners(),
+			Codes: []errcode.Code{"file_unreadable"}, Owners: writeOwners(),
 			Summary: "Preview a timing as WebVTT", Description: "The file's cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from_ms, shifted so the window starts at 0; send the from_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.",
 		},
 		jobStart(&httpwire.Endpoint{
@@ -236,7 +237,8 @@ func fileRows() []httpwire.Endpoint {
 		}),
 		{
 			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: scoped(Operate), IfMatch: true,
-			Params: reflect.TypeFor[FileParams](), Owners: writeOwners(),
+			Params: reflect.TypeFor[FileParams](),
+			Codes:  []errcode.Code{"file_unreadable"}, Owners: writeOwners(),
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 412 stale_version although the file is gone: reload the item.",
 		},
 		jobStart(&httpwire.Endpoint{
@@ -260,7 +262,7 @@ func jobRows() []httpwire.Endpoint {
 		{
 			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: scoped(Read), List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[JobPage](),
-			Summary: "List unfinished jobs", Description: "Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest.",
+			Summary: "List unfinished jobs", Description: "Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.",
 		},
 		{
 			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: scoped(Read),

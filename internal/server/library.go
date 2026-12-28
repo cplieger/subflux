@@ -99,5 +99,8 @@ func (s *server) setLock(ctx context.Context, c httpwire.Call[wirespec.LockParam
 	if err != nil {
 		return none{}, err
 	}
+	if _, ok := s.Active(); !ok {
+		return none{}, errNotConfigured()
+	}
 	return none{}, s.Store.SetLock(ctx, i.ID, c.Params.Target, c.Params.Variant, c.Body.Locked)
 }

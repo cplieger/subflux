@@ -64,7 +64,7 @@ func cut[R any](rows []R, place func(*R) string, from statedb.From, limit int) s
 			at = len(rows)
 		}
 	}
-	if from.Back {
+	if from.Back || at == len(rows) {
 		at = max(at-limit, 0)
 	}
 	p := statedb.Page[R]{Offset: at, Total: len(rows), Rows: rows[at:min(at+limit, len(rows))]}

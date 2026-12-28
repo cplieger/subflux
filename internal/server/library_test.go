@@ -112,6 +112,10 @@ func TestListsTurnTheirPages(t *testing.T) {
 	if back := at(last.PrevCursor); !reflect.DeepEqual(back.Items, second.Items) || back.Offset != 2 {
 		t.Errorf("back from the last page: %+v, want the second", back)
 	}
+	r.report(sonarr, series("7", "Ex", 1), eps[:4]...)
+	if end := at(second.NextCursor); len(end.Items) != 2 || end.Offset != 2 || end.Total != 4 || end.NextCursor != "" || end.PrevCursor == "" {
+		t.Errorf("after the last episode left: %+v, want the last page there is", end)
+	}
 	other := target + "&cursor=" + url.QueryEscape(first.NextCursor)
 	r.report(sonarr, series("8", "Why", 2), episode(1, "/tv/w.mkv"))
 	if status, e := r.call("library.items", http.MethodGet, "/api/library/roots/tvdb-2/items"+other[len("/api/library/roots/tvdb-1/items"):], "", nil); status != http.StatusBadRequest || e.Code != "cursor_invalid" {
@@ -187,9 +191,33 @@ func TestHistoryOfATitleOrAnItem(t *testing.T) {
 	}
 	if got, want := newest[1].Provenance, (wirespec.ProvenanceDoc{
 		Provider: "hdbits", Release: "Ex.S01E01", MatchedBy: rank.Hash, Fit: rank.Exact, Facts: wirespec.FactsDoc{Hash: true, Source: rank.Same},
-		Timing: &wirespec.OutcomeDoc{Confidence: 0.9, OffsetMs: -120, Decision: wirespec.DecisionDoc{Action: timing.ActionReference}, Method: timing.MethodReference, Verdict: timing.Verified},
+		Timing: &wirespec.OutcomeDoc{Confidence: 0.9, OffsetMs: -120, Decision: &wirespec.DecisionDoc{Action: timing.ActionReference}, Method: timing.MethodReference, Verdict: timing.Verified},
 	}); !reflect.DeepEqual(got, want) {
 		t.Errorf("a graded download: %+v, want %+v", got, want)
+	}
+}
+
+// TestHistoryOutlivesItsVideo: a try keeps its place in the history when its
+// video leaves the library, and names it no more.
+func TestHistoryOutlivesItsVideo(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/1.mkv"), episode(2, "/tv/2.mkv"))
+	rows, err := r.db.Copies(t.Context(), keyOf(t, "tvdb-1-s01e01"))
+	r.must(err)
+	r.must(r.db.RecordAttempts(t.Context(), []statedb.Download{{Target: english(t), Variant: language.Standard, Items: []media.Key{keyOf(t, "tvdb-1-s01e01")}, Inst: rows[0].Inst, Refusal: "fetch_failed"}}))
+	instance := func() statedb.InstanceID {
+		list := get[httpwire.List[wirespec.HistoryDoc]](r, "history.list", "/api/history").Items
+		if len(list) != 1 {
+			t.Fatalf("%d tries, want one", len(list))
+		}
+		return list[0].Instance
+	}
+	if got := instance(); got != rows[0].Inst {
+		t.Errorf("the try names %d, want %d", got, rows[0].Inst)
+	}
+	r.report(sonarr, series("7", "Ex", 1), episode(2, "/tv/2.mkv"))
+	if got := instance(); got != 0 {
+		t.Errorf("after its video has gone the try names %d", got)
 	}
 }
 
@@ -211,6 +239,10 @@ func TestSetLock(t *testing.T) {
 		if got := items[0].Coverage[0].Locked; got != locked {
 			t.Errorf("after set-lock %v the episode says %v", locked, got)
 		}
+	}
+	r.active = nil
+	if status, e := r.call("instances.set_lock", http.MethodPost, target, `{"locked":true}`, nil); status != http.StatusServiceUnavailable || e.Code != "not_configured" {
+		t.Errorf("without settings in force: %d %s, want 503 not_configured", status, e.Code)
 	}
 	if status, e := r.call("instances.set_lock", http.MethodPost, "/api/instances/999/locks/en/standard/set-lock", `{"locked":true}`, nil); status != http.StatusNotFound || e.Code != "instance_unknown" {
 		t.Errorf("a video that is not there: %d %s, want 404 instance_unknown", status, e.Code)

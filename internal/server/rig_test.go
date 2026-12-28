@@ -67,6 +67,7 @@ type rig struct {
 	db      *statedb.Store
 	status  *status.Store
 	writer  *mediawrite.Writer
+	sync    *syncsched.Aligner  // runs only once a test starts it
 	source  *sourcetest.Fake    // behind the source sonarr
 	library *sourcetest.Library // what it lists
 	caller  status.Caller
@@ -109,8 +110,8 @@ func newRig(t *testing.T, roots ...string) *rig {
 	}
 	r.active.ConfiguredServers = []mediaserver.Config{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}}
 	r.active.Search = r.engine()
-	aligner := syncsched.New(syncsched.Deps{Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
-	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: aligner, Caller: func(context.Context) status.Caller { return r.caller }, Active: func() (server.Active, bool) {
+	r.sync = syncsched.New(syncsched.Deps{Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
+	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Active: func() (server.Active, bool) {
 		if r.active == nil {
 			return server.Active{}, false
 		}

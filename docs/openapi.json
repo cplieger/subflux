@@ -744,6 +744,9 @@
           "timing": {
             "$ref": "#/components/schemas/TimingWire"
           },
+          "unreadable": {
+            "type": "boolean"
+          },
           "version": {
             "maxLength": 37,
             "type": "string",
@@ -753,7 +756,6 @@
         },
         "required": [
           "provenance",
-          "version",
           "ref",
           "tag_name",
           "tag",
@@ -967,6 +969,15 @@
           },
           "video_name": {
             "type": "string"
+          },
+          "writing": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -976,6 +987,7 @@
           "audio_langs",
           "files",
           "unparsed",
+          "writing",
           "embedded",
           "item",
           "unwritable",
@@ -1533,7 +1545,6 @@
         "required": [
           "confidence",
           "offset_ms",
-          "decision",
           "method",
           "verdict"
         ],
@@ -2930,7 +2941,8 @@
         "enum": [
           "video_gone",
           "media_root_unavailable",
-          "outside_root"
+          "outside_root",
+          "media_denied"
         ],
         "type": "string"
       },
@@ -3827,6 +3839,8 @@
                       "enum": [
                         "job_not_cancellable",
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "idempotency_in_flight",
                         "idempotency_credential_changed",
                         "wire_mismatch",
@@ -3844,6 +3858,8 @@
             "x-error-codes": [
               "job_not_cancellable",
               "write_pending",
+              "video_gone",
+              "media_denied",
               "idempotency_in_flight",
               "idempotency_credential_changed",
               "wire_mismatch",
@@ -5374,6 +5390,8 @@
                     "code": {
                       "enum": [
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -5388,6 +5406,8 @@
             "description": "Conflict",
             "x-error-codes": [
               "write_pending",
+              "video_gone",
+              "media_denied",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -5423,6 +5443,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_unreadable",
                         "outside_root",
                         "format_unsupported"
                       ]
@@ -5436,6 +5457,7 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "file_unreadable",
               "outside_root",
               "format_unsupported"
             ]
@@ -5721,6 +5743,8 @@
                     "code": {
                       "enum": [
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "account_mismatch"
                       ]
                     },
@@ -5734,6 +5758,8 @@
             "description": "Conflict",
             "x-error-codes": [
               "write_pending",
+              "video_gone",
+              "media_denied",
               "account_mismatch"
             ]
           },
@@ -6081,6 +6107,8 @@
                     "code": {
                       "enum": [
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -6095,6 +6123,8 @@
             "description": "Conflict",
             "x-error-codes": [
               "write_pending",
+              "video_gone",
+              "media_denied",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -6176,6 +6206,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_unreadable",
                         "outside_root",
                         "format_unsupported"
                       ]
@@ -6189,6 +6220,7 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "file_unreadable",
               "outside_root",
               "format_unsupported"
             ]
@@ -6508,6 +6540,8 @@
                       "enum": [
                         "job_not_cancellable",
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "idempotency_in_flight",
                         "idempotency_credential_changed",
                         "wire_mismatch",
@@ -6525,6 +6559,8 @@
             "x-error-codes": [
               "job_not_cancellable",
               "write_pending",
+              "video_gone",
+              "media_denied",
               "idempotency_in_flight",
               "idempotency_credential_changed",
               "wire_mismatch",
@@ -6969,6 +7005,8 @@
                     "code": {
                       "enum": [
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -6983,6 +7021,8 @@
             "description": "Conflict",
             "x-error-codes": [
               "write_pending",
+              "video_gone",
+              "media_denied",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -7064,6 +7104,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_unreadable",
                         "outside_root",
                         "format_unsupported"
                       ]
@@ -7077,6 +7118,7 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "file_unreadable",
               "outside_root",
               "format_unsupported"
             ]
@@ -7773,6 +7815,29 @@
               "internal_error",
               "internal_not_run"
             ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_configured"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "not_configured"
+            ]
           }
         },
         "security": [
@@ -7800,7 +7865,7 @@
     },
     "/api/instances/{instance}/preview": {
       "get": {
-        "description": "The video as fragmented MP4 from from_ms, its timestamps starting at 0, for the timing editor; send the same from_ms to files.render. Each user streams one preview at a time: opening another ends the previous one. A stream not read for 30 s ends: reopen it at the playback position.",
+        "description": "Ten minutes of the video as fragmented MP4 from from_ms, its timestamps starting at 0; ask again with a later from_ms for what follows. For the timing editor: send the same from_ms to files.render. Each user streams one preview at a time: opening another ends the previous one. A stream not read for 30 s ends: reopen it at the playback position.",
         "operationId": "instances.preview",
         "parameters": [
           {
@@ -7954,6 +8019,8 @@
                         "preview_replaced",
                         "job_not_cancellable",
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "account_mismatch"
                       ]
                     },
@@ -7969,6 +8036,8 @@
               "preview_replaced",
               "job_not_cancellable",
               "write_pending",
+              "video_gone",
+              "media_denied",
               "account_mismatch"
             ]
           },
@@ -8003,6 +8072,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "video_unreadable",
                         "idempotency_key_reused",
                         "outside_root",
                         "format_unsupported"
@@ -8017,6 +8087,7 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "video_unreadable",
               "idempotency_key_reused",
               "outside_root",
               "format_unsupported"
@@ -8521,7 +8592,7 @@
     },
     "/api/jobs": {
       "get": {
-        "description": "Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest.",
+        "description": "Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.",
         "operationId": "jobs.list",
         "parameters": [
           {
@@ -9257,6 +9328,8 @@
                     "code": {
                       "enum": [
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -9271,6 +9344,8 @@
             "description": "Conflict",
             "x-error-codes": [
               "write_pending",
+              "video_gone",
+              "media_denied",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -10415,6 +10490,8 @@
                       "enum": [
                         "not_lockable",
                         "write_pending",
+                        "video_gone",
+                        "media_denied",
                         "account_mismatch"
                       ]
                     },
@@ -10429,6 +10506,8 @@
             "x-error-codes": [
               "not_lockable",
               "write_pending",
+              "video_gone",
+              "media_denied",
               "account_mismatch"
             ]
           },
@@ -15932,6 +16011,11 @@
       "remediation": "Read the list again from its first page, without a cursor.",
       "status": 400
     },
+    "file_unreadable": {
+      "no_effect": true,
+      "remediation": "Give subflux the right to read the file, or make it smaller than 16 MiB.",
+      "status": 422
+    },
     "format_unsupported": {
       "no_effect": true,
       "remediation": "subflux reads SRT, ASS, SSA and WebVTT only.",
@@ -16067,6 +16151,11 @@
       "pre_lookup": true,
       "remediation": "Call this endpoint from the server's own host.",
       "status": 403
+    },
+    "media_denied": {
+      "no_effect": false,
+      "remediation": "Give the user subflux runs as the right to read and write the media folder, then retry.",
+      "status": 409
     },
     "media_root_unavailable": {
       "no_effect": true,
@@ -16226,6 +16315,16 @@
     "variant_unserved": {
       "no_effect": true,
       "remediation": "Pick a variant the target lists and the candidate's flags serve.",
+      "status": 422
+    },
+    "video_gone": {
+      "no_effect": true,
+      "remediation": "Rescan the title: its source still lists a video that is no longer there.",
+      "status": 409
+    },
+    "video_unreadable": {
+      "no_effect": true,
+      "remediation": "Check that the video plays: ffmpeg could not read it.",
       "status": 422
     },
     "wire_mismatch": {

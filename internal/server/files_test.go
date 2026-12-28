@@ -1,12 +1,15 @@
 package server_test
 
 import (
+	"crypto/sha256"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -76,6 +79,59 @@ func TestSaveTiming(t *testing.T) {
 	if _, status, code := save(`{"kind":"identity"}`, string(doc.Version)); status != http.StatusOK || !strings.Contains(r.read("1.en.srt"), "00:00:01,000 --> 00:00:02,000") {
 		t.Errorf("back to the original: %d %s, and on disk %q", status, code, r.read("1.en.srt"))
 	}
+}
+
+func TestFileCallsSayThatTheVideoHasGone(t *testing.T) {
+	r := newRig(t)
+	files := "/api/instances/" + r.beside().String() + "/files/1.en.srt"
+	seen := r.version()
+	r.must(os.Remove(filepath.Join(r.media, "1.mkv")))
+	r.refuses(files, seen, http.StatusConflict, "video_gone")
+}
+
+// refuses holds each call on one file, which its caller saw as seen, to one
+// refusal.
+func (r *rig) refuses(file, seen string, status int, code string) {
+	r.t.Helper()
+	tag := `"` + seen + `"`
+	for row, call := range map[string]func() (int, httpwire.Envelope){
+		"files.timing.save": func() (int, httpwire.Envelope) {
+			return r.call("files.timing.save", http.MethodPut, file+"/timing", `{"timing":{"kind":"identity"}}`, nil, "If-Match", tag)
+		},
+		"files.render": func() (int, httpwire.Envelope) {
+			return r.call("files.render", http.MethodPost, file+"/render", `{"version":`+tag+`,"timing":{"kind":"identity"}}`, nil)
+		},
+		"files.delete": func() (int, httpwire.Envelope) {
+			return r.call("files.delete", http.MethodDelete, file, "", nil, "If-Match", tag)
+		},
+	} {
+		if got, e := call(); got != status || string(e.Code) != code {
+			r.t.Errorf("%s = %d %s, want %d %s", row, got, e.Code, status, code)
+		}
+	}
+}
+
+func TestFileThatCannotBeRead(t *testing.T) {
+	r := newRig(t)
+	files := "/api/instances/" + r.beside().String() + "/files/1.en.srt"
+	r.file("1.en.srt", strings.Repeat("x", 16<<20+1))
+	if got := get[wirespec.FileDoc](r, "files.get", files); !got.Unreadable || got.Version != "" {
+		t.Errorf("a file over 16 MiB: %+v, want it unreadable and with no version", got)
+	}
+	r.refuses(files, "0000000000000000.0", http.StatusUnprocessableEntity, "file_unreadable")
+}
+
+// TestFileWithAnUnfinishedWrite: a write that waits to be taken up again does not
+// make the file vanish.
+func TestFileWithAnUnfinishedWrite(t *testing.T) {
+	r := newRig(t)
+	inst := r.beside()
+	seen := r.version()
+	r.must(r.db.BeginDelete(t.Context(), filepath.Join(r.media, "1.mkv"), inst, "1.en.srt", sha256.Sum256([]byte(line))))
+	if got := get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01"); len(got.Files) != 0 || !slices.Equal(got.Writing, []string{"1.en.srt"}) {
+		t.Errorf("the item lists %+v and is writing %q, want the file there", got.Files, got.Writing)
+	}
+	r.refuses("/api/instances/"+inst.String()+"/files/1.en.srt", seen, http.StatusConflict, "write_pending")
 }
 
 func TestRenderWritesNothing(t *testing.T) {

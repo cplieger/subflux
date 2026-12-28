@@ -1,6 +1,10 @@
 package mediawrite
 
 import (
+	"errors"
+	"io/fs"
+	"syscall"
+
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 )
@@ -24,7 +28,29 @@ var (
 	// ErrRootUnavailable is a video whose root is configured but unmounted,
 	// empty, read-only, hung or not yet recovered.
 	ErrRootUnavailable = errtext.New("the media root is unavailable")
+	// ErrVideoGone is a video that is not where its source says.
+	ErrVideoGone = errtext.New("the video is no longer where its source says")
+	// ErrDenied is a folder or a file in it whose rights, or a read-only
+	// mount, keep subflux out. A removal it stops may still happen: its intent
+	// is tried again.
+	ErrDenied = errtext.New("the media folder does not let subflux in")
 	// ErrOrderUnavailable is a write to an instance under a preserved root,
 	// refused before its intent; nothing changed.
 	ErrOrderUnavailable = statedb.ErrRootPreserved
 )
+
+// told adds ErrDenied to an err the file system gave for lack of rights.
+func told(err error) error {
+	if denied(err) && !errors.Is(err, ErrRootUnavailable) {
+		return errtext.Errorf("%w: %w", ErrDenied, err)
+	}
+	return err
+}
+
+// gone adds ErrVideoGone to an err that says the video or its folder is absent.
+func gone(err error) error {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return errtext.Errorf("%w: %w", ErrVideoGone, err)
+	}
+	return err
+}

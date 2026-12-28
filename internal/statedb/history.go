@@ -196,6 +196,12 @@ func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error
 	if err != nil {
 		return d, err
 	}
+	if there, e := exists(ctx, tx, "select 1 from videos where id = ?", d.Inst); e != nil || !there {
+		d.Inst, err = 0, e
+	}
+	if err != nil {
+		return d, err
+	}
 	d.Items, err = keysAt(ctx, tx, "select name, season, episode from history_episodes where try = ? order by name, season, episode", id)
 	return d, err
 }

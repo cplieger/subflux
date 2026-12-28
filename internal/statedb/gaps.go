@@ -23,7 +23,9 @@ const (
 	Exact
 )
 
-var coverageNames = []string{Missing: "missing", Substitute: "substitute", Exact: "exact"}
+const wordMissing = "missing"
+
+var coverageNames = []string{Missing: wordMissing, Substitute: "substitute", Exact: "exact"}
 
 // MarshalText is missing, substitute or exact.
 func (c Coverage) MarshalText() ([]byte, error) {

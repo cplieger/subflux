@@ -1,9 +1,14 @@
 package server_test
 
 import (
+	"bufio"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,6 +88,67 @@ func TestPreviewSaysThatItsShareIsGone(t *testing.T) {
 	got := wait(t, r.preview(r.serve(), "/api/instances/"+rows[0].Inst.String()+"/preview"))
 	if e, err := httpwire.DecodeEnvelope(got.body); err != nil || got.status != http.StatusServiceUnavailable || e.Code != "media_root_unavailable" {
 		t.Errorf("a share that is not mounted: %d %s, want 503 media_root_unavailable", got.status, got.body)
+	}
+}
+
+// flood opens a preview that never ends and answers its status line; the client
+// reads no more after it.
+func (r *rig) flood(server *httptest.Server, target string) string {
+	r.t.Helper()
+	c, err := net.Dial("tcp", server.Listener.Addr().String())
+	r.must(err)
+	r.t.Cleanup(func() { _ = c.Close() })
+	r.must(c.(*net.TCPConn).SetReadBuffer(4096))
+	r.must(c.SetReadDeadline(time.Now().Add(20 * time.Second)))
+	_, err = io.WriteString(c, "GET "+target+" HTTP/1.1\r\nHost: x\r\n\r\n")
+	r.must(err)
+	status, err := bufio.NewReaderSize(c, 16).ReadString('\n')
+	r.must(err)
+	return strings.TrimSpace(status)
+}
+
+// TestSeekIsNeverRefused: somebody else holds one of the two places, and this
+// user begins one preview after another while the last one waits for a client
+// that reads no more.
+func TestSeekIsNeverRefused(t *testing.T) {
+	r := newRig(t)
+	target := "/api/instances/" + r.beside().String() + "/preview"
+	server := r.serve()
+	ffmpegtest.UseFor(t, ffmpegtest.Preview, "stdout-flood")
+	began := time.Now()
+	r.caller.Owner = 8
+	if got := r.flood(server, target); got != "HTTP/1.1 200 OK" {
+		t.Fatalf("the other user: %s", got)
+	}
+	r.caller.Owner = 7
+	for i := range 5 {
+		if got := r.flood(server, target); got != "HTTP/1.1 200 OK" {
+			t.Errorf("preview %d: %s, want 200", i+1, got)
+		}
+	}
+	if took := time.Since(began); took > 20*time.Second {
+		t.Errorf("six previews took %v: one waits for a client that has stopped reading", took)
+	}
+}
+
+func TestPreviewOfWhatIsNoVideo(t *testing.T) {
+	r := newRig(t)
+	target := "/api/instances/" + r.beside().String() + "/preview"
+	server := r.serve()
+	for behaviour, want := range map[string]struct {
+		code   string
+		status int
+	}{"fail": {"video_unreadable", http.StatusUnprocessableEntity}, "pcm:0": {"preview_range", http.StatusBadRequest}} {
+		ffmpegtest.UseFor(t, ffmpegtest.Preview, behaviour)
+		got := wait(t, r.preview(server, target))
+		if e, err := httpwire.DecodeEnvelope(got.body); err != nil || got.status != want.status || string(e.Code) != want.code {
+			t.Errorf("ffmpeg that does %s: %d %s, want %d %s", behaviour, got.status, got.body, want.status, want.code)
+		}
+	}
+	r.must(os.Remove(filepath.Join(r.media, "1.mkv")))
+	got := wait(t, r.preview(server, target))
+	if e, err := httpwire.DecodeEnvelope(got.body); err != nil || got.status != http.StatusConflict || e.Code != "video_gone" {
+		t.Errorf("a video that has gone: %d %s, want 409 video_gone", got.status, got.body)
 	}
 }
 

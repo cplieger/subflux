@@ -122,6 +122,27 @@ func TestItemSaysWhyItsFilesAreUnread(t *testing.T) {
 	}
 }
 
+// TestItemSaysThatNobodyLookedInside: no tracks inside a video is another thing
+// than a video nobody has looked into.
+func TestItemSaysThatNobodyLookedInside(t *testing.T) {
+	r := newRig(t)
+	inst := r.beside()
+	inside := func() []wirespec.TrackDoc {
+		return get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01").Embedded
+	}
+	if got := inside(); got != nil {
+		t.Errorf("before anybody looked: %+v, want null", got)
+	}
+	r.must(r.db.PutEmbedded(t.Context(), inst, statedb.VideoProbe{}))
+	if got := inside(); got != nil {
+		t.Errorf("after a look that failed: %+v, want null", got)
+	}
+	r.must(r.db.PutEmbedded(t.Context(), inst, statedb.VideoProbe{Stamp: statedb.VideoStamp{Size: 5, MtimeNs: 1}}))
+	if got := inside(); got == nil || len(got) != 0 {
+		t.Errorf("with nothing inside: %+v, want an empty list", got)
+	}
+}
+
 func TestLabels(t *testing.T) {
 	r := newRig(t)
 	r.report(sonarr, series("7", "Ex", 1), episode(1, r.file("1.mkv", "video")))

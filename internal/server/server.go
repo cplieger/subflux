@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 
 	"github.com/cplieger/go/errcode"
@@ -25,6 +26,7 @@ type Deps struct {
 	Status *status.Store
 	Writer *mediawrite.Writer
 	Sync   *syncsched.Aligner
+	Logger *slog.Logger // nil for slog.Default()
 	Active func() (Active, bool)
 	// Caller names who sent the request ctx belongs to.
 	Caller func(ctx context.Context) status.Caller
@@ -54,6 +56,8 @@ func Bindings(d Deps) []httpwire.Binding {
 	s := &server{Deps: d}
 	return slices.Concat(s.library(), s.files(), s.candidates(), s.jobs(), s.config())
 }
+
+const noInstance errcode.Code = "instance_unknown"
 
 // refused is the answer of a call that names what is not there.
 func refused(code errcode.Code, message string) error {

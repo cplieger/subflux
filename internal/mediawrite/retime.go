@@ -22,7 +22,8 @@ import (
 // and nil is a user edit: MethodNone, confidence 0, Verified, tm's offset.
 // Equal bytes update only the record. A result past 16 MiB, or a file
 // timing cannot parse, is ErrFormatUnsupported with nothing changed.
-func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome) (statedb.FileRecord, error) {
+func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome) (_ statedb.FileRecord, err error) {
+	defer func() { err = told(err) }()
 	t, rendered, adopt, err := w.retimeInput(ctx, ref, expect, tm)
 	if err != nil {
 		return statedb.FileRecord{}, w.refused(ref.inst, err)

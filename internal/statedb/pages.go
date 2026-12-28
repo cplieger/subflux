@@ -12,7 +12,9 @@ import (
 )
 
 // From is where a page of a list begins: after the row at Place, or, with Back,
-// so that it ends before that row. The zero From is the first page.
+// so that it ends before that row. The zero From is the first page, which also
+// answers for one with too few rows before it, as the last page does for one
+// with no row after it.
 type From struct {
 	Place string // a Page's First or Last
 	Back  bool
@@ -59,7 +61,6 @@ func pageOf[T any](ctx context.Context, s *Store, l *list, from From, limit int,
 			return e
 		}
 		if len(places) == 0 {
-			p.Offset = p.Total
 			return nil
 		}
 		p.First, p.Last = places[0], places[len(places)-1]
@@ -78,7 +79,13 @@ func pageOf[T any](ctx context.Context, s *Store, l *list, from From, limit int,
 // places are the places of the page at from, in the list's order.
 func (l *list) places(ctx context.Context, tx *sqlitestore.Tx, from From, limit int) ([]string, error) {
 	if !from.Back {
-		return l.run(ctx, tx, l.after(), from.Place, l.desc, limit)
+		out, err := l.run(ctx, tx, l.after(), from.Place, l.desc, limit)
+		if err != nil || len(out) > 0 || from.Place == "" {
+			return out, err
+		}
+		out, err = l.run(ctx, tx, "", "", !l.desc, limit) // the rest has gone: the last page
+		slices.Reverse(out)
+		return out, err
 	}
 	out, err := l.run(ctx, tx, l.before(), from.Place, !l.desc, limit)
 	if err != nil || len(out) == limit {

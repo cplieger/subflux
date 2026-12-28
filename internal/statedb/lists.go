@@ -181,7 +181,7 @@ const (
 	StandsLocked
 )
 
-var standingNames = []string{StandsMissing: "missing", StandsSubstitute: "substitute", StandsLocked: "locked"}
+var standingNames = []string{StandsMissing: wordMissing, StandsSubstitute: "substitute", StandsLocked: "locked"}
 
 // MarshalText is missing, substitute or locked.
 func (s Standing) MarshalText() ([]byte, error) {
@@ -211,8 +211,8 @@ type RootFilter struct {
 type RootCounts struct{ Series, Movies, Missing, Substitute, Locked int }
 
 const (
-	oneRoot = "titles t where t.name is not null and t.id = (select o.id from titles o where o.name = t.name order by o.source, o.id limit 1)"
-	wants   = "select 1 from missing m where m.name = t.name and m.rules = ?"
+	oneRoot  = "titles t where t.name is not null and t.id = (select o.id from titles o where o.name = t.name order by o.source, o.id limit 1)"
+	standing = " and exists (select 1 from missing m where m.name = t.name and m.rules = ? and m."
 )
 
 // list is the query f makes of the titles under the rules of generation.
@@ -227,7 +227,7 @@ func (f *RootFilter) list(generation int64) *list {
 		l.args = append(l.args, int(f.Kind))
 	}
 	if n := map[Standing]string{StandsMissing: "lacking", StandsSubstitute: "close", StandsLocked: "locked"}[f.Standing]; n != "" {
-		l.from += " and exists (" + wants + " and m." + n + " > 0"
+		l.from += standing + n + " > 0"
 		l.args = append(l.args, generation)
 		if f.Target != (language.Tag{}) {
 			l.from += " and m.target = ?"
@@ -280,9 +280,9 @@ func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err
 		} {
 			with := f
 			with.Kind, with.Standing = one.kind, one.standing
-			n, err := with.list(generation).count(ctx, tx, "", "")
-			if err != nil {
-				return err
+			n, e := with.list(generation).count(ctx, tx, "", "")
+			if e != nil {
+				return e
 			}
 			*one.to = n
 		}

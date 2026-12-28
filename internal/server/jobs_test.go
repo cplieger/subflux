@@ -84,6 +84,21 @@ func TestJobsKeepTheirPlaceWhileSomeEnd(t *testing.T) {
 	}
 }
 
+func TestJobsAfterTheRestEnded(t *testing.T) {
+	r := newRig(t)
+	for range 6 {
+		r.begin(7, nil)
+	}
+	first := get[wirespec.JobPage](r, "jobs.list", "/api/jobs?limit=4")
+	for _, j := range r.status.Unfinished()[4:] {
+		r.end(j.ID, status.Succeeded)
+	}
+	next := get[wirespec.JobPage](r, "jobs.list", "/api/jobs?limit=4&cursor="+url.QueryEscape(first.NextCursor))
+	if len(next.Items) != 4 || next.Offset != 0 || next.Total != 4 || next.NextCursor != "" || next.PrevCursor != "" {
+		t.Errorf("the page after all that is left: %+v, want the last page there is", next)
+	}
+}
+
 func TestCancelIsForTheStarterAndAdmins(t *testing.T) {
 	r := newRig(t)
 	stopped := 0

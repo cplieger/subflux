@@ -34,7 +34,8 @@ type Timed struct {
 // Current returns, under one confirmation of expect, a record's baseline,
 // timing, outcome, flags and rigidity, or an unmanaged file's parsed bytes
 // at Identity with its name's flags.
-func (w *Writer) Current(ctx context.Context, ref FileRef, expect Expectation) (Timed, error) {
+func (w *Writer) Current(ctx context.Context, ref FileRef, expect Expectation) (_ Timed, err error) {
+	defer func() { err = told(err) }()
 	t, err := w.acquire(ctx, ref)
 	if err != nil {
 		return Timed{}, err

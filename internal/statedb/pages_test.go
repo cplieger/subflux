@@ -64,7 +64,7 @@ func TestPageEdges(t *testing.T) {
 		"the first page":                          {From{}, []string{"tvdb-1", "tvdb-2"}, 0, true},
 		"after the second":                        {From{Place: at(2)}, []string{"tvdb-3", "tvdb-4"}, 2, true},
 		"after the fourth, the last page":         {From{Place: at(4)}, []string{"tvdb-5"}, 4, false},
-		"after the last":                          {From{Place: at(5)}, nil, 5, false},
+		"after the last":                          {From{Place: at(5)}, []string{"tvdb-4", "tvdb-5"}, 3, false},
 		"before the fifth":                        {From{Place: at(5), Back: true}, []string{"tvdb-3", "tvdb-4"}, 2, true},
 		"before the second, a full first page":    {From{Place: at(2), Back: true}, []string{"tvdb-1", "tvdb-2"}, 0, true},
 		"before the first, the first page":        {From{Place: at(1), Back: true}, []string{"tvdb-1", "tvdb-2"}, 0, true},

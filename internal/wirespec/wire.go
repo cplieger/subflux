@@ -322,11 +322,12 @@ type DecisionDoc struct {
 	Skip   timing.SkipReason `json:"skip"`
 }
 
-// OutcomeDoc is timing.Outcome.
+// OutcomeDoc is timing.Outcome. Decision is absent for a file subflux did not
+// download, for which it decided nothing.
 type OutcomeDoc struct {
 	Confidence float64        `json:"confidence"`
 	OffsetMs   ShiftMs        `json:"offset_ms"`
-	Decision   DecisionDoc    `json:"decision"`
+	Decision   *DecisionDoc   `json:"decision,omitempty"`
 	Method     timing.Method  `json:"method"`
 	Verdict    timing.Verdict `json:"verdict"`
 }
@@ -346,11 +347,12 @@ type ProvenanceDoc struct {
 	Timing            *OutcomeDoc    `json:"timing,omitempty"`
 }
 
-// FileDoc is one subtitle file beside a video.
+// FileDoc is one subtitle file beside a video. An Unreadable one, for lack of
+// rights or over 16 MiB, has no Version and cannot be changed.
 type FileDoc struct {
 	Provenance *ProvenanceDoc `json:"provenance"` // null: not downloaded by subflux
 	Timing     *TimingWire    `json:"timing,omitempty"`
-	Version    Version        `json:"version"`
+	Version    Version        `json:"version,omitempty"`
 	Ref        FileRefDoc     `json:"ref"`
 	TagName    string         `json:"tag_name"`
 	Tag        language.Tag   `json:"tag"`
@@ -358,6 +360,7 @@ type FileDoc struct {
 	Flags      FlagsDoc       `json:"flags"`
 	Managed    bool           `json:"managed"`
 	Locked     bool           `json:"locked"`
+	Unreadable bool           `json:"unreadable,omitempty"`
 }
 
 // TrackDoc is one subtitle track embedded in a video.
@@ -399,8 +402,9 @@ type CopyDoc struct {
 }
 
 // ItemDoc is the item page's read, for one file of the item. Files, Unparsed
-// and Embedded are null outside Active and for an item with no video (Live
-// false).
+// and Writing are null outside Active, for an item with no video (Live false)
+// and with an Unread. Embedded is null then too, and until somebody has looked
+// into the video.
 type ItemDoc struct {
 	VideoName    string         `json:"video_name,omitempty"` // the base name only
 	Copies       []CopyDoc      `json:"copies"`               // every file of the item, this one included
@@ -409,6 +413,7 @@ type ItemDoc struct {
 	AudioLangs   []language.Tag `json:"audio_langs"`
 	Files        []FileDoc      `json:"files"`
 	Unparsed     []string       `json:"unparsed"`
+	Writing      []string       `json:"writing"` // names whose last write has not ended; they are in no other list
 	Embedded     []TrackDoc     `json:"embedded"`
 	Item         ItemRowDoc     `json:"item"`
 	LengthMs     AtMs           `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
@@ -424,14 +429,16 @@ type ItemDoc struct {
 type Unread uint8
 
 // The reasons: the video is not where its source says; its media folder is not
-// mounted, or not yet looked at; no media folder contains it.
+// mounted, or not yet looked at; no media folder contains it; subflux may not
+// read it.
 const (
 	UnreadVideoGone Unread = iota + 1
 	UnreadRootUnavailable
 	UnreadOutsideRoot
+	UnreadDenied
 )
 
-var unreadNames = []string{UnreadVideoGone: "video_gone", UnreadRootUnavailable: "media_root_unavailable", UnreadOutsideRoot: "outside_root"}
+var unreadNames = []string{UnreadVideoGone: "video_gone", UnreadRootUnavailable: "media_root_unavailable", UnreadOutsideRoot: "outside_root", UnreadDenied: "media_denied"}
 
 // MarshalText is the reason's word.
 func (u Unread) MarshalText() ([]byte, error) { return enumtext.Marshal(unreadNames, "reason", u) }
@@ -541,19 +548,6 @@ type HistoryDoc struct {
 	Run        Hex16              `json:"run"`
 	Variant    language.Variant   `json:"variant"`
 	Delivered  bool               `json:"delivered"`
-}
-
-// ChangesDoc is the polled feed in the library frame's shape: the current
-// rows of roots changed after From, the deleted keys and the marks, or
-// Full alone.
-type ChangesDoc struct {
-	Upserts []RootDoc       `json:"upserts"`
-	Deletes []media.RootKey `json:"deletes"`
-	Marks   []string        `json:"marks"`
-	From    uint64          `json:"from"`
-	Rev     uint64          `json:"rev"`
-	Epoch   Hex16           `json:"epoch"`
-	Full    bool            `json:"full"`
 }
 
 // UnidentifiedDoc is one entry of a source that subflux cannot place, so no

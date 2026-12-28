@@ -15,7 +15,8 @@ import (
 // Delete removes ref's file after confirming expect under the leases, with
 // its record, or for an unmanaged file its place among the local files. A
 // .sub is ErrFormatUnsupported: removing it alone would orphan its .idx.
-func (w *Writer) Delete(ctx context.Context, ref FileRef, expect Expectation) error {
+func (w *Writer) Delete(ctx context.Context, ref FileRef, expect Expectation) (err error) {
+	defer func() { err = told(err) }()
 	t, err := w.acquire(ctx, ref)
 	if err != nil {
 		return w.refused(ref.inst, err)
