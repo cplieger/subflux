@@ -42,7 +42,9 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 		}
 	}()
 	var err error
-	if s.keys, err = openKeys(ctx, paths); err != nil {
+	kept, _ := filepath.Glob(filepath.Join(paths.Store, "*.db"))
+	var made bool
+	if s.keys, made, err = openKeys(ctx, paths.Keys); err != nil {
 		return nil, err
 	}
 	c, err := s.config(paths, sites)
@@ -53,6 +55,9 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 		return nil, err
 	}
 	s.replaced = c.Replaced()
+	if made && len(kept) > 0 {
+		slog.Warn("the key file is gone, so a new one is made and every stored password and key has to be given again; if you have a copy, stop subflux and put it back", "file", paths.Keys)
+	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
 	}
@@ -81,28 +86,25 @@ var keysWait = 5 * time.Second
 
 var errRunning = errtext.New("subflux is running on these files already; stop it first")
 
-// openKeys opens the key file of paths, and makes one where none is. Under a new
+// openKeys opens the key file at path, and makes one where none is. Under a new
 // key every stored password and key has to be given again.
-func openKeys(ctx context.Context, paths *Paths) (*sealed.KeyFile, error) {
+func openKeys(ctx context.Context, path string) (keys *sealed.KeyFile, made bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, keysWait)
 	defer cancel()
-	keys, err := sealed.OpenKeyFile(ctx, paths.Keys, sealed.WithLogger(slog.Default()))
+	keys, err = sealed.OpenKeyFile(ctx, path, sealed.WithLogger(slog.Default()))
 	if errors.Is(err, sealed.ErrKeyFileInUse) {
-		return nil, errRunning
+		return nil, false, errRunning
 	}
 	if err != nil {
-		return nil, errtext.Errorf("could not open the key file: %w", err)
+		return nil, false, errtext.Errorf("could not open the key file: %w", err)
 	}
 	if keys.Sealer().KeyIDs().Current != "" {
-		return keys, nil
-	}
-	if kept, _ := filepath.Glob(filepath.Join(paths.Store, "*.db")); len(kept) > 0 {
-		slog.Warn("the key file is gone, so a new one is made and every stored password and key has to be given again; if you have a copy, stop subflux and put it back", "file", paths.Keys)
+		return keys, false, nil
 	}
 	if err := keys.Create(ctx); err != nil {
-		return nil, errtext.Errorf("could not make the key file: %w", errors.Join(err, keys.Close()))
+		return nil, false, errtext.Errorf("could not make the key file: %w", errors.Join(err, keys.Close()))
 	}
-	return keys, nil
+	return keys, true, nil
 }
 
 // ResetReach empties the further names and the trusted proxies, for the day a

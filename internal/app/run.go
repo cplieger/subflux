@@ -72,7 +72,7 @@ var DefaultPaths = Paths{
 func StoreCommand(ctx context.Context, p *Paths, args []string, stdout, stderr io.Writer) int {
 	s := &stores{}
 	var err error
-	if s.keys, err = openKeys(ctx, p); err == nil {
+	if s.keys, _, err = openKeys(ctx, p.Keys); err == nil {
 		defer func() { _ = s.close() }()
 		var c statedb.Config
 		if c, err = s.config(p, providers.New().Entries); err == nil {

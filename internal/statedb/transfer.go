@@ -79,24 +79,28 @@ func (s *Store) take(ctx context.Context, tx *sqlitestore.Tx, table string, limi
 		if there {
 			continue
 		}
-		err = add(r)
-		if errors.Is(err, ErrConnectionsFull) {
+		if err := add(r); errors.Is(err, ErrConnectionsFull) {
 			return errcode.FieldErrors{{Path: table, Code: errcode.FieldRange, Range: &errcode.Range{Max: &limit, Of: errcode.RangeItems}}}
-		}
-		if wrong, ok := errors.AsType[errcode.FieldErrors](err); ok {
-			out := make(errcode.FieldErrors, len(wrong))
-			for j, w := range wrong {
-				w.Path = at + "." + w.Path
-				out[j] = w
-			}
-			return out
-		}
-		if err != nil {
-			return err
+		} else if err != nil {
+			return within(at, err)
 		}
 	}
 	_, err := tx.Changed(ctx, ChangedConnections)
 	return err
+}
+
+// within is err with at in front of each field it names.
+func within(at string, err error) error {
+	wrong, ok := errors.AsType[errcode.FieldErrors](err)
+	if !ok {
+		return err
+	}
+	out := make(errcode.FieldErrors, len(wrong))
+	for i, w := range wrong {
+		w.Path = at + "." + w.Path
+		out[i] = w
+	}
+	return out
 }
 
 func brought(row map[string]any) (*broughtRow, error) {

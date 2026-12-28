@@ -413,17 +413,11 @@ type ourFile struct {
 func (r *reporting) follow(ctx context.Context, renames []rename) error {
 	var mine []rename
 	for _, n := range renames {
-		others, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.from, r.id)
+		stays, err := r.stays(ctx, n)
 		if err != nil {
 			return err
 		}
-		if !others {
-			others, err = r.stays(ctx, n)
-		}
-		if err != nil {
-			return err
-		}
-		if !others {
+		if !stays {
 			mine = append(mine, n)
 		}
 	}
@@ -453,10 +447,15 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 	return r.rename(ctx, ours)
 }
 
-// stays reports whether n is no rename at all: subflux knows a video at the new
-// path already, and the old file is still there. So the source names another copy
+// stays reports whether what belongs to the old file of n stays with it: another
+// title still names it, or n is no rename at all. Then subflux knows a video at the
+// new path already and the old file is still there, so the source names another copy
 // now, as after an edit of its path mappings.
 func (r *reporting) stays(ctx context.Context, n rename) (bool, error) {
+	others, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.from, r.id)
+	if err != nil || others {
+		return others, err
+	}
 	known, err := exists(ctx, r.tx, "select 1 from videos where path = ?", n.to)
 	return known && r.there != nil && r.there(n.from), err
 }
