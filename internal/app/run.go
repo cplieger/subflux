@@ -8,10 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -161,7 +164,7 @@ func Run(ctx context.Context, cfg Config) error {
 		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return err
 	}
-	p := &process{health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders}
+	p := &process{health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths)}
 	if p.stores, err = openStores(ctx, &cfg.Paths, p.providers.Entries); err != nil {
 		return err
 	}
@@ -183,6 +186,8 @@ type process struct {
 	providers *providers.Table
 	stores    *stores
 	orders    func(masked.Secret) []mediasource.OrderCatalogue
+	// copied says that an older subflux has left a copy of what it kept.
+	copied bool
 }
 
 // newMetrics builds the registry serve serves, read as its condition
@@ -517,6 +522,17 @@ func authClient(proxy proxyFunc) *http.Client {
 	return httpclient.New(authHTTPTimeout, httpclient.WithProxy(proxy))
 }
 
+// olderCopy reports whether p holds backups, or the file subflux kept its data in
+// before SQLite; what cannot be read counts as one.
+func olderCopy(p *Paths) bool {
+	backups, err := os.ReadDir(p.Backups)
+	if len(backups) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	_, err = os.Lstat(filepath.Join(filepath.Dir(p.Store), "subflux.bolt"))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
 // stopOnError is err joined with stop's error when err is set, for a defer
 // that stops what a failed serve started; nil stays nil and stop never runs.
 func stopOnError(err error, stop func() error) error {
@@ -537,6 +553,7 @@ func newAccounts(ctx context.Context, p *process, m *obs.Metrics, trusted func()
 		Keys:      p.stores.keys.Sealer(),
 		Resolver:  func() clientaddr.Resolver { return clientaddr.New(trusted()) },
 		Forwarder: httpserver.NewForwarderCheck().IsForwarder,
+		Copy:      func(context.Context) bool { return p.copied },
 		Metrics:   m,
 		Breach:    authClient(p.proxy),
 		OIDC:      authClient(p.proxy),

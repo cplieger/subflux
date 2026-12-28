@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
-
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"

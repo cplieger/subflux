@@ -65,8 +65,11 @@ type Deps struct {
 	// forwarders (httpserver.ForwarderCheck's IsForwarder); such a peer is
 	// never a local client.
 	Forwarder func(netip.Addr) bool
-	Metrics   droppedCounter
-	Breach    *http.Client
+	// Copy reports that there is a copy of an older subflux, whose people a new
+	// one must not be set up over without its owner.
+	Copy    func(context.Context) bool
+	Metrics droppedCounter
+	Breach  *http.Client
 	// OIDC is the client for discovery, JWKS and token calls; its Timeout
 	// bounds discovery (10 s when zero).
 	OIDC   *http.Client
@@ -260,7 +263,7 @@ func (s *Service) Values() Values { return *s.values.Load() }
 // rules is access's policy under v.
 func (s *Service) rules(v *Values) account.Rules {
 	r := account.Rules{
-		SetupTokenRequired: account.Locality{Forwarder: s.deps.Forwarder}.TokenRequired,
+		SetupTokenRequired: account.Locality{Forwarder: s.deps.Forwarder, Copy: s.deps.Copy}.TokenRequired,
 		SessionCaps: func(_ context.Context, _ account.Client, m access.Method) (idle, absolute time.Duration) {
 			if m == access.MethodOIDC {
 				return 0, singleSignOnLimit

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -136,6 +138,28 @@ func (b *booted) names(t *testing.T) []string {
 		out[i], _ = n.(string)
 	}
 	return out
+}
+
+// TestSetupAtHome: a new install is set up from home without a code, unless an
+// older subflux has left its people behind.
+func TestSetupAtHome(t *testing.T) {
+	for name, left := range map[string]string{"a new one": "", "an older store": "subflux.bolt", "a backup": filepath.Join("backups", "library-1.db")} {
+		t.Run(name, func(t *testing.T) {
+			b := boot(t, nil, func(c *Config) {
+				if left == "" {
+					return
+				}
+				at := filepath.Join(filepath.Dir(c.Paths.Store), left)
+				if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte("old"), 0o600)); err != nil {
+					t.Fatal(err)
+				}
+			})
+			_, state := askAPI(t, b, "/api/auth/state", "")
+			if got, want := state["setup_token_required"], left != ""; got != want {
+				t.Errorf("setup_token_required = %v, want %v", got, want)
+			}
+		})
+	}
 }
 
 // TestSecurityCalls: how people sign in is an owner's to change, in person.
