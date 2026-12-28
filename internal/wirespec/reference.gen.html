@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="a2f63e5e60e84004">
+<meta name="document-digest" content="b2d41b0231a279b9">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -145,7 +145,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaMediaServers">Area <code>media_servers</code></a>
 <ul>
-<li><a href="#opMediaServersAll"><code>GET /api/media-servers/all</code> media_servers.all</a></li>
+<li><a href="#opMediaServersCreate"><code>POST /api/media-servers</code> media_servers.create</a></li>
+<li><a href="#opMediaServersDelete"><code>DELETE /api/media-servers/{server}</code> media_servers.delete</a></li>
+<li><a href="#opMediaServersGet"><code>GET /api/media-servers/{server}</code> media_servers.get</a></li>
+<li><a href="#opMediaServersList"><code>GET /api/media-servers</code> media_servers.list</a></li>
+<li><a href="#opMediaServersSave"><code>PUT /api/media-servers/{server}</code> media_servers.save</a></li>
+<li><a href="#opMediaServersTest"><code>POST /api/media-servers/test</code> media_servers.test</a></li>
 </ul>
 </li>
 <li><a href="#areaReach">Area <code>reach</code></a>
@@ -160,10 +165,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaSources">Area <code>sources</code></a>
 <ul>
-<li><a href="#opSourcesAll"><code>GET /api/sources/all</code> sources.all</a></li>
-<li><a href="#opSourcesHealth"><code>GET /api/sources/{source}/health</code> sources.health</a></li>
+<li><a href="#opSourcesCreate"><code>POST /api/sources</code> sources.create</a></li>
+<li><a href="#opSourcesDelete"><code>DELETE /api/sources/{source}</code> sources.delete</a></li>
+<li><a href="#opSourcesGet"><code>GET /api/sources/{source}</code> sources.get</a></li>
+<li><a href="#opSourcesList"><code>GET /api/sources</code> sources.list</a></li>
 <li><a href="#opSourcesRootFolders"><code>GET /api/sources/{source}/root-folders</code> sources.root_folders</a></li>
+<li><a href="#opSourcesSave"><code>PUT /api/sources/{source}</code> sources.save</a></li>
 <li><a href="#opSourcesScan"><code>POST /api/sources/{source}/scan</code> sources.scan</a></li>
+<li><a href="#opSourcesTest"><code>POST /api/sources/test</code> sources.test</a></li>
 </ul>
 </li>
 <li><a href="#areaStatus">Area <code>status</code></a>
@@ -175,6 +184,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#errors">Errors</a></li>
 <li><a href="#shapes">Shapes</a>
 <ul>
+<li><a href="#shapeAddedDoc">Shape <code>AddedDoc</code></a></li>
 <li><a href="#shapeAgreement">Shape <code>Agreement</code></a></li>
 <li><a href="#shapeCandidateDoc">Shape <code>CandidateDoc</code></a></li>
 <li><a href="#shapeCandidateList">Shape <code>CandidateList</code></a></li>
@@ -191,7 +201,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeDownloadRequest">Shape <code>DownloadRequest</code></a></li>
 <li><a href="#shapeEnvelope">Shape <code>Envelope</code></a></li>
 <li><a href="#shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></a></li>
-<li><a href="#shapeEnvelopeConnectionsFull">Shape <code>Envelope.connections_full</code></a></li>
 <li><a href="#shapeEnvelopeIdempotencyCredentialChanged">Shape <code>Envelope.idempotency_credential_changed</code></a></li>
 <li><a href="#shapeEnvelopeIdempotencyInFlight">Shape <code>Envelope.idempotency_in_flight</code></a></li>
 <li><a href="#shapeEnvelopeJobNotCancellable">Shape <code>Envelope.job_not_cancellable</code></a></li>
@@ -221,6 +230,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeJobOutcome">Shape <code>JobOutcome</code></a></li>
 <li><a href="#shapeJobPage">Shape <code>JobPage</code></a></li>
 <li><a href="#shapeJobState">Shape <code>JobState</code></a></li>
+<li><a href="#shapeKeyState">Shape <code>KeyState</code></a></li>
 <li><a href="#shapeLabelDoc">Shape <code>LabelDoc</code></a></li>
 <li><a href="#shapeLabelsDoc">Shape <code>LabelsDoc</code></a></li>
 <li><a href="#shapeLanguageClass">Shape <code>LanguageClass</code></a></li>
@@ -229,6 +239,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeLevel">Shape <code>Level</code></a></li>
 <li><a href="#shapeListHistoryDoc">Shape <code>List_HistoryDoc</code></a></li>
 <li><a href="#shapeListItemRowDoc">Shape <code>List_ItemRowDoc</code></a></li>
+<li><a href="#shapeListMediaServerDoc">Shape <code>List_MediaServerDoc</code></a></li>
+<li><a href="#shapeListSourceDoc">Shape <code>List_SourceDoc</code></a></li>
 <li><a href="#shapeListUnidentifiedDoc">Shape <code>List_UnidentifiedDoc</code></a></li>
 <li><a href="#shapeLockRequest">Shape <code>LockRequest</code></a></li>
 <li><a href="#shapeMatchedBy">Shape <code>MatchedBy</code></a></li>
@@ -238,6 +250,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeNumberingDoc">Shape <code>NumberingDoc</code></a></li>
 <li><a href="#shapeNumberingScheme">Shape <code>NumberingScheme</code></a></li>
 <li><a href="#shapeOutcomeDoc">Shape <code>OutcomeDoc</code></a></li>
+<li><a href="#shapePathMappingDoc">Shape <code>PathMappingDoc</code></a></li>
+<li><a href="#shapePathMappingDocInput">Shape <code>PathMappingDocInput</code></a></li>
 <li><a href="#shapeProposalDoc">Shape <code>ProposalDoc</code></a></li>
 <li><a href="#shapeProvenanceDoc">Shape <code>ProvenanceDoc</code></a></li>
 <li><a href="#shapeProviderAnswer">Shape <code>ProviderAnswer</code></a></li>
@@ -259,17 +273,28 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRootSort">Shape <code>RootSort</code></a></li>
 <li><a href="#shapeSegmentDoc">Shape <code>SegmentDoc</code></a></li>
 <li><a href="#shapeSegmentDocInput">Shape <code>SegmentDocInput</code></a></li>
+<li><a href="#shapeServerAddRequest">Shape <code>ServerAddRequest</code></a></li>
 <li><a href="#shapeServerLabelsDoc">Shape <code>ServerLabelsDoc</code></a></li>
+<li><a href="#shapeServerSaveRequest">Shape <code>ServerSaveRequest</code></a></li>
+<li><a href="#shapeServerSettingsDoc">Shape <code>ServerSettingsDoc</code></a></li>
+<li><a href="#shapeServerTestRequest">Shape <code>ServerTestRequest</code></a></li>
+<li><a href="#shapeServerType">Shape <code>ServerType</code></a></li>
+<li><a href="#shapeSourceAddRequest">Shape <code>SourceAddRequest</code></a></li>
 <li><a href="#shapeSourceChoice">Shape <code>SourceChoice</code></a></li>
 <li><a href="#shapeSourceDoc">Shape <code>SourceDoc</code></a></li>
-<li><a href="#shapeSourceHealthDoc">Shape <code>SourceHealthDoc</code></a></li>
 <li><a href="#shapeSourceKindDoc">Shape <code>SourceKindDoc</code></a></li>
+<li><a href="#shapeSourceSaveRequest">Shape <code>SourceSaveRequest</code></a></li>
+<li><a href="#shapeSourceSettingsDoc">Shape <code>SourceSettingsDoc</code></a></li>
+<li><a href="#shapeSourceTestRequest">Shape <code>SourceTestRequest</code></a></li>
+<li><a href="#shapeSourceType">Shape <code>SourceType</code></a></li>
 <li><a href="#shapeStanding">Shape <code>Standing</code></a></li>
 <li><a href="#shapeStatusDoc">Shape <code>StatusDoc</code></a></li>
 <li><a href="#shapeSubtitleVariant">Shape <code>SubtitleVariant</code></a></li>
 <li><a href="#shapeSyncMethod">Shape <code>SyncMethod</code></a></li>
 <li><a href="#shapeSyncRequest">Shape <code>SyncRequest</code></a></li>
 <li><a href="#shapeTargetDoc">Shape <code>TargetDoc</code></a></li>
+<li><a href="#shapeTestDoc">Shape <code>TestDoc</code></a></li>
+<li><a href="#shapeTestReason">Shape <code>TestReason</code></a></li>
 <li><a href="#shapeTimingAction">Shape <code>TimingAction</code></a></li>
 <li><a href="#shapeTimingKind">Shape <code>TimingKind</code></a></li>
 <li><a href="#shapeTimingMethod">Shape <code>TimingMethod</code></a></li>
@@ -374,7 +399,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h3 id="conceptClientAnswers">How the TypeScript client reads an answer</h3>
 <p><code>clientRequest</code> answers by the first of these rules that applies, and a failure is returned, never thrown.</p>
 <h4>Rule 1</h4>
-<p><code>invalid</code>, with nothing sent: an <code>undefined</code> spec; a spec whose method and path, as URL parsing resolves it with its dot segments, do not match its <code>route</code> (a HEAD matches its GET row&#39;s route, each <code>{name}</code> one non-empty segment, the path on the page&#39;s origin without userinfo); an <code>answers</code> status outside 2xx, <code>ifNoneMatch</code> on a method other than GET, a header <code>Headers</code> refuses, one named twice in any case, or one the transport sets; <code>replay</code> on a GET or HEAD, beside <code>setsAccount</code> or <code>ifNoneMatch</code>, or with a bytes body or answer; a spec with <code>replay</code> and no <code>opts.key</code> or one that is not 22 to 255 base64url characters, or without <code>replay</code> and with an <code>opts.key</code>; a <code>wire</code> that is not 16 lowercase hex digits; and an <code>opts.expect</code> that is no sf-string.</p>
+<p><code>invalid</code>, with nothing sent: an <code>undefined</code> spec; a spec whose method and path, as URL parsing resolves it with its dot segments, do not match its <code>route</code> (a HEAD matches its GET row&#39;s route, each <code>{name}</code> one non-empty segment, the path on the page&#39;s origin without userinfo); an <code>answers</code> status outside 2xx, <code>ifNoneMatch</code> on a method other than GET, a header <code>Headers</code> refuses, one named twice in any case, or one the transport sets; <code>replay</code> on a GET or HEAD, beside <code>setsAccount</code> or <code>ifNoneMatch</code>, or with a bytes body or answer; a <code>wire</code> that is not 16 lowercase hex digits; and an <code>opts.expect</code> that is no sf-string.</p>
 <h4>Rule 2</h4>
 <p><code>network</code>, <code>timeout</code>, <code>cancelled</code>: <code>network</code> and <code>timeout</code> mean no answer arrived; <code>cancelled</code> is the caller&#39;s signal firing, or an answer discarded because the signed-in account changed during the call (any answer to a read, or a write&#39;s 2xx or 3xx). <code>sent</code> is false only when the signal or the timeout had already fired before <code>fetch</code> was called; on a write, <code>sent: true</code> leaves the outcome unknown.</p>
 <h4>Rule 3</h4>
@@ -407,6 +432,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeDownloadRequest"><code>DownloadRequest</code></a></dd>
 </dl>
@@ -594,6 +621,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>delete_subtitles</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>delete_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>delete_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>file_missing</code> then means done</dd>
 </dl>
 <table>
 <caption>Parameters of files.delete</caption>
@@ -690,6 +719,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeRenderRequest"><code>RenderRequest</code></a></dd>
 </dl>
@@ -744,6 +775,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeResyncRequest"><code>ResyncRequest</code></a></dd>
 </dl>
@@ -799,6 +832,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSyncRequest"><code>SyncRequest</code></a></dd>
 </dl>
@@ -854,6 +889,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeTimingRequest"><code>TimingRequest</code></a></dd>
 </dl>
@@ -910,6 +947,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeUploadRequest"><code>UploadRequest</code></a></dd>
 </dl>
@@ -999,8 +1038,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
@@ -1018,6 +1056,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeCandidatesRequest"><code>CandidatesRequest</code></a></dd>
 </dl>
@@ -1095,10 +1135,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a></td></tr>
@@ -1161,6 +1200,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
 </dl>
 <table>
 <caption>Parameters of instances.search</caption>
@@ -1210,6 +1251,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeLockRequest"><code>LockRequest</code></a></dd>
 </dl>
@@ -1243,10 +1286,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -1266,6 +1308,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
 <table>
 <caption>Parameters of jobs.apply_proposal</caption>
@@ -1315,6 +1359,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
 <table>
 <caption>Parameters of jobs.cancel</caption>
@@ -1561,7 +1607,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>item_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -1606,10 +1652,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
@@ -1625,6 +1670,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
 </dl>
 <table>
 <caption>Parameters of library.rescan</caption>
@@ -1656,10 +1703,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>source_unsupported</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>source_ambiguous</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>source_ambiguous</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>scan_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -1703,10 +1749,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 </tbody>
@@ -1755,8 +1800,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
@@ -1800,8 +1844,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
@@ -1811,7 +1854,160 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaMediaServers">
 <h2 id="areaMediaServers">Area <code>media_servers</code></h2>
 <p>The media servers subflux asks to refresh after a write.</p>
-<h3 id="opMediaServersAll"><code>GET /api/media-servers/all</code> media_servers.all</h3>
+<h3 id="opMediaServersCreate"><code>POST /api/media-servers</code> media_servers.create</h3>
+<p>Add a media server</p>
+<p>Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>Idempotency</dt>
+<dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeServerAddRequest"><code>ServerAddRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of media_servers.create</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Idempotency-Key</code></td><td>header</td><td>yes</td><td>string</td><td><code>24</code> to <code>257</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>yes</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of media_servers.create</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>201 Created</td><td>JSON <a href="#shapeAddedDoc"><code>AddedDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of media_servers.create</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opMediaServersDelete"><code>DELETE /api/media-servers/{server}</code> media_servers.delete</h3>
+<p>Remove a media server</p>
+<p>Forgets the media server. Nothing changes in its library.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>media_server_unknown</code> then means done</dd>
+</dl>
+<table>
+<caption>Parameters of media_servers.delete</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>server</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>32</code> bytes</td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of media_servers.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of media_servers.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>media_server_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opMediaServersGet"><code>GET /api/media-servers/{server}</code> media_servers.get</h3>
+<p>How a media server is set up</p>
+<p>Everything about one media server but its key, of which it says whether it is there. Send tag as If-Match when you save or delete it.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+</dl>
+<table>
+<caption>Parameters of media_servers.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>server</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>32</code> bytes</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of media_servers.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeServerSettingsDoc"><code>ServerSettingsDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of media_servers.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>media_server_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opMediaServersList"><code>GET /api/media-servers</code> media_servers.list</h3>
 <p>Media servers</p>
 <p>Each configured media server with its type and its media_server condition.</p>
 <dl>
@@ -1821,27 +2017,148 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
-<caption>Answers of media_servers.all</caption>
+<caption>Parameters of media_servers.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of media_servers.list</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
 <tbody>
-<tr><td>200 OK</td><td>JSON array of <a href="#shapeMediaServerDoc"><code>MediaServerDoc</code></a> or null</td></tr>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListMediaServerDoc"><code>List_MediaServerDoc</code></a></td></tr>
 </tbody>
 </table>
 <table>
-<caption>Errors of media_servers.all</caption>
+<caption>Errors of media_servers.list</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
 <tbody>
-<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opMediaServersSave"><code>PUT /api/media-servers/{server}</code> media_servers.save</h3>
+<p>Change a media server</p>
+<p>Saves the media server whole; without an api_key the stored one stays, also under another address. The type cannot change.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeServerSaveRequest"><code>ServerSaveRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of media_servers.save</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>server</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>32</code> bytes</td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of media_servers.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeServerSettingsDoc"><code>ServerSettingsDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of media_servers.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>media_server_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opMediaServersTest"><code>POST /api/media-servers/test</code> media_servers.test</h3>
+<p>Try a media server</p>
+<p>Reads the library folders of the media server you describe and says whether subflux finds its own media folders among them. Saves nothing. To try a stored one with changes, send its id and leave out api_key: the stored key is used.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeServerTestRequest"><code>ServerTestRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of media_servers.test</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of media_servers.test</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeTestDoc"><code>TestDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of media_servers.test</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>media_server_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -1922,7 +2239,160 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaSources">
 <h2 id="areaSources">Area <code>sources</code></h2>
 <p>The media sources subflux reads its library from.</p>
-<h3 id="opSourcesAll"><code>GET /api/sources/all</code> sources.all</h3>
+<h3 id="opSourcesCreate"><code>POST /api/sources</code> sources.create</h3>
+<p>Add a source</p>
+<p>Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. The name you give it as id stays, and there can be 16 sources.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>Idempotency</dt>
+<dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSourceAddRequest"><code>SourceAddRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of sources.create</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Idempotency-Key</code></td><td>header</td><td>yes</td><td>string</td><td><code>24</code> to <code>257</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>yes</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of sources.create</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>201 Created</td><td>JSON <a href="#shapeAddedDoc"><code>AddedDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of sources.create</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>connections_full</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSourcesDelete"><code>DELETE /api/sources/{source}</code> sources.delete</h3>
+<p>Remove a source</p>
+<p>Forgets the source and takes the titles only it has out of the library; only_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept for 30 days, in case the source comes back.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>source_unknown</code> then means done</dd>
+</dl>
+<table>
+<caption>Parameters of sources.delete</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>source</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of sources.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of sources.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSourcesGet"><code>GET /api/sources/{source}</code> sources.get</h3>
+<p>How a source is set up</p>
+<p>Everything about one source but its API key, of which it says whether it is there. only_here counts the titles no other source has. Send tag as If-Match when you save or delete the source.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+</dl>
+<table>
+<caption>Parameters of sources.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>source</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of sources.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeSourceSettingsDoc"><code>SourceSettingsDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of sources.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSourcesList"><code>GET /api/sources</code> sources.list</h3>
 <p>Media sources</p>
 <p>Each configured source with its type, what it can do for each kind of title, and its condition if it has one. A source nobody has asked yet, or one that is switched off, has probed false and no kinds.</p>
 <dl>
@@ -1932,76 +2402,45 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
-<caption>Answers of sources.all</caption>
+<caption>Parameters of sources.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of sources.list</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
 <tbody>
-<tr><td>200 OK</td><td>JSON array of <a href="#shapeSourceDoc"><code>SourceDoc</code></a> or null</td></tr>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListSourceDoc"><code>List_SourceDoc</code></a></td></tr>
 </tbody>
 </table>
 <table>
-<caption>Errors of sources.all</caption>
+<caption>Errors of sources.list</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
 <tbody>
-<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-</tbody>
-</table>
-<h3 id="opSourcesHealth"><code>GET /api/sources/{source}/health</code> sources.health</h3>
-<p>Ping a source</p>
-<p>Whether the source answers with its stored credentials, and the cause when it does not.</p>
-<dl>
-<dt>Access</dt>
-<dd>an API key with scope <code>connections</code></dd>
-<dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
-</dl>
-<table>
-<caption>Parameters of sources.health</caption>
-<thead>
-<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
-</thead>
-<tbody>
-<tr><td><code>source</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
-</tbody>
-</table>
-<table>
-<caption>Answers of sources.health</caption>
-<thead>
-<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
-</thead>
-<tbody>
-<tr><td>200 OK</td><td>JSON <a href="#shapeSourceHealthDoc"><code>SourceHealthDoc</code></a></td></tr>
-</tbody>
-</table>
-<table>
-<caption>Errors of sources.health</caption>
-<thead>
-<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
-</thead>
-<tbody>
-<tr><td>400 Bad Request</td><td><a href="#errors"><code>source_unsupported</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
-<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
-<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
-<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
-<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>source_failed</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opSourcesRootFolders"><code>GET /api/sources/{source}/root-folders</code> sources.root_folders</h3>
 <p>A source&#39;s root folders</p>
-<p>The source&#39;s root folder paths, for path mapping.</p>
+<p>The folders the source keeps its titles in, what each is called here, and whether it is there, for its path mappings. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -2040,7 +2479,63 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>source_failed</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSourcesSave"><code>PUT /api/sources/{source}</code> sources.save</h3>
+<p>Change a source</p>
+<p>Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again before anything is written for its titles. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSourceSaveRequest"><code>SourceSaveRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of sources.save</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>source</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of sources.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeSourceSettingsDoc"><code>SourceSettingsDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of sources.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>address_first</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opSourcesScan"><code>POST /api/sources/{source}/scan</code> sources.scan</h3>
@@ -2053,6 +2548,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
 </dl>
 <table>
 <caption>Parameters of sources.scan</caption>
@@ -2091,6 +2588,58 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>source_reloading</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSourcesTest"><code>POST /api/sources/test</code> sources.test</h3>
+<p>Try a source</p>
+<p>Asks the source you describe who it is and says whether subflux can work with it. Saves nothing. To try a stored source with changes, send its id and leave out api_key: the stored key is used. It is a POST because a key does not belong into an address.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSourceTestRequest"><code>SourceTestRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of sources.test</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of sources.test</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeTestDoc"><code>TestDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of sources.test</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -2174,6 +2723,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>account_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td><code>address_first</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Save the new address first, and the path mappings once the source has been read whole.</td></tr>
 <tr><td><code>auth_https_required</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This needs HTTPS.</td></tr>
 <tr><td><code>bad_body</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
@@ -2211,6 +2761,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>loopback_only</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Call this endpoint from the server&#39;s own host.</td></tr>
 <tr><td><code>media_denied</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give the user subflux runs as the right to read and write the media folder, then retry.</td></tr>
 <tr><td><code>media_root_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry once the media root is mounted again; the media_root condition names it.</td></tr>
+<tr><td><code>media_server_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List media servers at /api/media-servers.</td></tr>
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td><code>non_canonical_path</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend the path exactly as the API documents it, with no empty, &#34;.&#34; or &#34;..&#34; segment, written or percent-encoded, no percent-encoded &#34;/&#34; or &#34;\&#34; inside a segment, and every byte but a letter, a digit and -._~!$&amp;&#39;()*&#43;,;=:@ percent-encoded.</td></tr>
 <tr><td><code>not_configured</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Finish setup in Settings, then retry.</td></tr>
@@ -2231,7 +2782,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>source_ambiguous</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeSourceAmbiguous"><code>Envelope.source_ambiguous</code></a></td><td>Name one of the sources its detail lists in the source query parameter.</td></tr>
 <tr><td><code>source_failed</code></td><td>502</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the source&#39;s address and credentials; reason names the cause.</td></tr>
 <tr><td><code>source_reloading</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry in a few seconds; new settings are being applied to this source.</td></tr>
-<tr><td><code>source_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List sources at /api/sources/all.</td></tr>
+<tr><td><code>source_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List sources at /api/sources.</td></tr>
 <tr><td><code>source_unsupported</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This source does not serve that kind of root.</td></tr>
 <tr><td><code>stale_version</code></td><td>412</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the row again, reapply the change, and resend with the new tag.</td></tr>
 <tr><td><code>store_damaged</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server cannot read its data. Restore a backup, then send the request again.</td></tr>
@@ -2251,6 +2802,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 </section>
 <section aria-labelledby="shapes">
 <h2 id="shapes">Shapes</h2>
+<h3 id="shapeAddedDoc">Shape <code>AddedDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of AddedDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeAgreement">Shape <code>Agreement</code></h3>
 <p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;same&#34;</code>, <code>&#34;differs&#34;</code></p>
 <h3 id="shapeCandidateDoc">Shape <code>CandidateDoc</code></h3>
@@ -2464,25 +3027,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;account_mismatch&#34;</code></td><td>yes</td><td></td></tr>
-<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
-<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
-<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
-</tbody>
-</table>
-<h3 id="shapeEnvelopeConnectionsFull">Shape <code>Envelope.connections_full</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of Envelope.connections_full</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>code</code></td><td><code>&#34;connections_full&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -2873,6 +3417,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeJobState">Shape <code>JobState</code></h3>
 <p>Type: one of <code>&#34;queued&#34;</code>, <code>&#34;running&#34;</code>, <code>&#34;done&#34;</code></p>
+<h3 id="shapeKeyState">Shape <code>KeyState</code></h3>
+<p>Type: one of <code>&#34;usable&#34;</code>, <code>&#34;again&#34;</code></p>
 <h3 id="shapeLabelDoc">Shape <code>LabelDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -2947,6 +3493,36 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeListMediaServerDoc">Shape <code>List_MediaServerDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_MediaServerDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeMediaServerDoc"><code>MediaServerDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListSourceDoc">Shape <code>List_SourceDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_SourceDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeSourceDoc"><code>SourceDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeListUnidentifiedDoc">Shape <code>List_UnidentifiedDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -2986,8 +3562,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>condition</code></td><td><a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>type</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>32</code> bytes</td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeServerType"><code>ServerType</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeNameDoc">Shape <code>NameDoc</code></h3>
@@ -3031,6 +3608,30 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>method</code></td><td><a href="#shapeTimingMethod"><code>TimingMethod</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>offset_ms</code></td><td>integer</td><td>yes</td><td><code>-21600000</code> to <code>21600000</code></td></tr>
 <tr><td><code>verdict</code></td><td><a href="#shapeTimingVerdict"><code>TimingVerdict</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapePathMappingDoc">Shape <code>PathMappingDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of PathMappingDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>from</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>4096</code> bytes</td></tr>
+<tr><td><code>to</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>4096</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapePathMappingDocInput">Shape <code>PathMappingDocInput</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of PathMappingDocInput</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>from</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>4096</code> bytes</td></tr>
+<tr><td><code>to</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>4096</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeProposalDoc">Shape <code>ProposalDoc</code></h3>
@@ -3272,6 +3873,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>to_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>86400000</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeServerAddRequest">Shape <code>ServerAddRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of ServerAddRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>api_key</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>32</code> bytes</td></tr>
+<tr><td><code>path_mappings</code></td><td>array of <a href="#shapePathMappingDocInput"><code>PathMappingDocInput</code></a> or null</td><td>yes</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeServerType"><code>ServerType</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>2048</code> bytes</td></tr>
+</tbody>
+</table>
 <h3 id="shapeServerLabelsDoc">Shape <code>ServerLabelsDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3284,6 +3901,74 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>labels</code></td><td>array of <a href="#shapeLabelDoc"><code>LabelDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>not_held</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>server</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeServerSaveRequest">Shape <code>ServerSaveRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of ServerSaveRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>api_key</code></td><td>string</td><td>no</td><td>at most <code>4096</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>path_mappings</code></td><td>array of <a href="#shapePathMappingDocInput"><code>PathMappingDocInput</code></a> or null</td><td>yes</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeServerType"><code>ServerType</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>2048</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeServerSettingsDoc">Shape <code>ServerSettingsDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ServerSettingsDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>api_key</code></td><td><a href="#shapeKeyState"><code>KeyState</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>32</code> bytes</td></tr>
+<tr><td><code>path_mappings</code></td><td>array of <a href="#shapePathMappingDoc"><code>PathMappingDoc</code></a> or null</td><td>yes</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeServerType"><code>ServerType</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>2048</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeServerTestRequest">Shape <code>ServerTestRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of ServerTestRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>api_key</code></td><td>string</td><td>no</td><td>at most <code>4096</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>no</td><td><code>1</code> to <code>32</code> bytes</td></tr>
+<tr><td><code>path_mappings</code></td><td>array of <a href="#shapePathMappingDocInput"><code>PathMappingDocInput</code></a> or null</td><td>yes</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeServerType"><code>ServerType</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>2048</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeServerType">Shape <code>ServerType</code></h3>
+<p>Type: one of <code>&#34;jellyfin&#34;</code>, <code>&#34;plex&#34;</code></p>
+<h3 id="shapeSourceAddRequest">Shape <code>SourceAddRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of SourceAddRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>api_key</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>exclude_tags</code></td><td>array of string</td><td>no</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>path_mappings</code></td><td>array of <a href="#shapePathMappingDocInput"><code>PathMappingDocInput</code></a> or null</td><td>yes</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>public_url</code></td><td>string</td><td>no</td><td>at most <code>2048</code> bytes</td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeSourceType"><code>SourceType</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>2048</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeSourceChoice">Shape <code>SourceChoice</code></h3>
@@ -3306,24 +3991,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>condition</code></td><td><a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>events</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>kinds</code></td><td>array of <a href="#shapeSourceKindDoc"><code>SourceKindDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>probed</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>tags</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>type</code></td><td>string</td><td>yes</td><td></td></tr>
-</tbody>
-</table>
-<h3 id="shapeSourceHealthDoc">Shape <code>SourceHealthDoc</code></h3>
-<p>An answer may carry members not listed here; a client ignores them.</p>
-<table>
-<caption>Members of SourceHealthDoc</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>message</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>ok</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeSourceType"><code>SourceType</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSourceKindDoc">Shape <code>SourceKindDoc</code></h3>
@@ -3340,6 +4014,64 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>rescan</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSourceSaveRequest">Shape <code>SourceSaveRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of SourceSaveRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>api_key</code></td><td>string</td><td>no</td><td>at most <code>4096</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>exclude_tags</code></td><td>array of string</td><td>no</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>path_mappings</code></td><td>array of <a href="#shapePathMappingDocInput"><code>PathMappingDocInput</code></a> or null</td><td>yes</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>public_url</code></td><td>string</td><td>no</td><td>at most <code>2048</code> bytes</td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeSourceType"><code>SourceType</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>2048</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeSourceSettingsDoc">Shape <code>SourceSettingsDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SourceSettingsDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>api_key</code></td><td><a href="#shapeKeyState"><code>KeyState</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>exclude_tags</code></td><td>array of string or null</td><td>no</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>only_here</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>path_mappings</code></td><td>array of <a href="#shapePathMappingDoc"><code>PathMappingDoc</code></a> or null</td><td>yes</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>public_url</code></td><td>string</td><td>no</td><td>at most <code>2048</code> bytes</td></tr>
+<tr><td><code>read_whole_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeSourceType"><code>SourceType</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>2048</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeSourceTestRequest">Shape <code>SourceTestRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of SourceTestRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>api_key</code></td><td>string</td><td>no</td><td>at most <code>4096</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
+<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>exclude_tags</code></td><td>array of string</td><td>no</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>id</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>path_mappings</code></td><td>array of <a href="#shapePathMappingDocInput"><code>PathMappingDocInput</code></a> or null</td><td>yes</td><td><code>0</code> to <code>32</code> items</td></tr>
+<tr><td><code>public_url</code></td><td>string</td><td>no</td><td>at most <code>2048</code> bytes</td></tr>
+<tr><td><code>type</code></td><td><a href="#shapeSourceType"><code>SourceType</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>2048</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeSourceType">Shape <code>SourceType</code></h3>
+<p>Type: one of <code>&#34;radarr&#34;</code>, <code>&#34;sonarr&#34;</code></p>
 <h3 id="shapeStanding">Shape <code>Standing</code></h3>
 <p>Type: one of <code>&#34;missing&#34;</code>, <code>&#34;substitute&#34;</code>, <code>&#34;locked&#34;</code></p>
 <h3 id="shapeStatusDoc">Shape <code>StatusDoc</code></h3>
@@ -3387,6 +4119,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>variants</code></td><td>array of <a href="#shapeSubtitleVariant"><code>SubtitleVariant</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeTestDoc">Shape <code>TestDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of TestDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>message</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>ok</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td><a href="#shapeTestReason"><code>TestReason</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTestReason">Shape <code>TestReason</code></h3>
+<p>Type: one of <code>&#34;unreachable&#34;</code>, <code>&#34;unauthorized&#34;</code>, <code>&#34;not_found&#34;</code>, <code>&#34;unusable_answer&#34;</code>, <code>&#34;unsupported&#34;</code>, <code>&#34;folders_do_not_match&#34;</code>, <code>&#34;key_unusable&#34;</code></p>
 <h3 id="shapeTimingAction">Shape <code>TimingAction</code></h3>
 <p>Type: one of <code>&#34;skip&#34;</code>, <code>&#34;reference&#34;</code>, <code>&#34;reference_then_audio&#34;</code>, <code>&#34;rigid_reference&#34;</code></p>
 <h3 id="shapeTimingKind">Shape <code>TimingKind</code></h3>

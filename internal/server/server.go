@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"slices"
@@ -30,11 +31,20 @@ type Deps struct {
 	Sync   *syncsched.Aligner
 	Scan   *scan.Scanner
 	Logger *slog.Logger // nil for slog.Default()
+	// SourceKinds and ServerKinds are the programs there can be, and Outbound is
+	// how a connection that is tried reaches them.
+	SourceKinds []mediasource.AdapterKind
+	ServerKinds []mediaserver.AdapterKind
+	Outbound    mediasource.Deps
+	// Roots are subflux's own media folders.
+	Roots mediaserver.RootsFunc
+	// Sources are the sources that are read.
+	Sources func() *mediasource.Set
 	// Active is what works on the library, false until there are languages and a
 	// source that can be read.
 	Active func() (Active, bool)
-	// Stored is what a person has set up.
-	Stored func() Stored
+	// Stored reads what a person has set up.
+	Stored func(ctx context.Context) (Stored, error)
 	// Exposure is why requests from public addresses are a danger, false when
 	// none was seen.
 	Exposure func() (clientaddr.Exposure, bool)
@@ -56,7 +66,6 @@ type Active struct {
 type Stored struct {
 	Languages language.Policy
 	Sources   []statedb.SourceRow
-	Servers   []statedb.ServerRow
 	Sites     []provider.Config
 	// Address is where people reach subflux, empty when it has only its number.
 	Address string
@@ -70,7 +79,7 @@ type server struct {
 // Bindings are the calls d serves, by the names of wirespec's table.
 func Bindings(d Deps) []httpwire.Binding {
 	s := &server{Deps: d}
-	return slices.Concat(s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config())
+	return slices.Concat(s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config(), s.connections())
 }
 
 const noInstance errcode.Code = "instance_unknown"
@@ -82,6 +91,30 @@ func refused(code errcode.Code, message string) error {
 
 func errNotConfigured() error {
 	return refused("not_configured", "subflux has no working settings yet")
+}
+
+// few pages rows that are all there already, in the order of their ids.
+func few[R any](rows []R, id func(*R) string) func(context.Context, statedb.From, int) (statedb.Page[R], error) {
+	return func(_ context.Context, from statedb.From, limit int) (p statedb.Page[R], _ error) {
+		at, found := 0, false
+		if from.Place != "" {
+			at, found = slices.BinarySearchFunc(rows, from.Place, func(r R, place string) int { return cmp.Compare(id(&r), place) })
+		}
+		switch {
+		case from.Back:
+			at = max(at-limit, 0)
+		case found:
+			at++
+		}
+		if at >= len(rows) {
+			at = max(len(rows)-limit, 0)
+		}
+		p.Rows, p.Offset, p.Total = rows[at:min(at+limit, len(rows))], at, len(rows)
+		if len(p.Rows) > 0 {
+			p.First, p.Last = id(&p.Rows[0]), id(&p.Rows[len(p.Rows)-1])
+		}
+		return p, nil
+	}
 }
 
 // page answers the page a List call asks for: read's rows at the place the

@@ -59,6 +59,7 @@ func generate(ctx context.Context, root string) error {
 			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
 			wiregen.TextEnum[wirespec.Readiness](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
+			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
 		},
 		TSNames: map[wiregen.Type]string{
 			wiregen.TypeRef[media.Kind]():         "MediaKind",

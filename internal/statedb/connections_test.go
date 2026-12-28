@@ -113,7 +113,7 @@ func TestSourceRefusals(t *testing.T) {
 	if err := save(r.Tag, aSource("gone")); !errors.Is(err, ErrNoConnection) {
 		t.Errorf("one that is not there: %v", err)
 	}
-	if err := l.edit("tv", func(c *mediasource.Config) { c.Type = "radarr" }); !field(err, "kind", errcode.FieldEnum) {
+	if err := l.edit("tv", func(c *mediasource.Config) { c.Type = "radarr" }); !field(err, "type", errcode.FieldEnum) {
 		t.Errorf("another kind: %v", err)
 	}
 	if err := l.edit("tv", func(c *mediasource.Config) { otherAddress(c); otherPaths(c) }); !field(err, "path_mappings", FieldAddressFirst) {
@@ -270,14 +270,12 @@ func TestDeleteSource(t *testing.T) {
 	l.report("anime", series("y", 1), ep("9", 1, a))
 	l.made("tvdb-1", 2, b)
 	r := l.row("sonarr")
-	var only int
-	l.change(func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		only, err = l.DeleteSource(ctx, tx, "sonarr", Seen{Tag: r.Tag})
-		return err
-	})
-	if only != 1 {
-		t.Errorf("%d titles are said to be only there, want 1", only)
+	if _, only, err := l.Source(ctx, "sonarr"); err != nil || only != 1 {
+		t.Errorf("%d titles are said to be only there, %v; want 1", only, err)
 	}
+	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return l.DeleteSource(ctx, tx, "sonarr", Seen{Tag: r.Tag})
+	})
 	if got := l.texts("select native from titles"); !slices.Equal(got, []string{"y"}) {
 		t.Errorf("titles %q, want those of the source that is left", got)
 	}

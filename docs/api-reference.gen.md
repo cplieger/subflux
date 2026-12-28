@@ -53,21 +53,31 @@ Version\: `1.0`
   - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots)
   - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified)
 - [Area `media_servers`](#area-media_servers)
-  - [`GET /api/media-servers/all` media\_servers.all](#get-apimedia-serversall-media_serversall)
+  - [`POST /api/media-servers` media\_servers.create](#post-apimedia-servers-media_serverscreate)
+  - [`DELETE /api/media-servers/{server}` media\_servers.delete](#delete-apimedia-serversserver-media_serversdelete)
+  - [`GET /api/media-servers/{server}` media\_servers.get](#get-apimedia-serversserver-media_serversget)
+  - [`GET /api/media-servers` media\_servers.list](#get-apimedia-servers-media_serverslist)
+  - [`PUT /api/media-servers/{server}` media\_servers.save](#put-apimedia-serversserver-media_serverssave)
+  - [`POST /api/media-servers/test` media\_servers.test](#post-apimedia-serverstest-media_serverstest)
 - [Area `reach`](#area-reach)
   - [`GET /api/reach/exposure` reach.exposure](#get-apireachexposure-reachexposure)
 - [Area `readiness`](#area-readiness)
   - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget)
 - [Area `sources`](#area-sources)
-  - [`GET /api/sources/all` sources.all](#get-apisourcesall-sourcesall)
-  - [`GET /api/sources/{source}/health` sources.health](#get-apisourcessourcehealth-sourceshealth)
+  - [`POST /api/sources` sources.create](#post-apisources-sourcescreate)
+  - [`DELETE /api/sources/{source}` sources.delete](#delete-apisourcessource-sourcesdelete)
+  - [`GET /api/sources/{source}` sources.get](#get-apisourcessource-sourcesget)
+  - [`GET /api/sources` sources.list](#get-apisources-sourceslist)
   - [`GET /api/sources/{source}/root-folders` sources.root\_folders](#get-apisourcessourceroot-folders-sourcesroot_folders)
+  - [`PUT /api/sources/{source}` sources.save](#put-apisourcessource-sourcessave)
   - [`POST /api/sources/{source}/scan` sources.scan](#post-apisourcessourcescan-sourcesscan)
+  - [`POST /api/sources/test` sources.test](#post-apisourcestest-sourcestest)
 - [Area `status`](#area-status)
   - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall)
   - [`GET /api/status` status.get](#get-apistatus-statusget)
 - [Errors](#errors)
 - [Shapes](#shapes)
+  - [Shape `AddedDoc`](#shape-addeddoc)
   - [Shape `Agreement`](#shape-agreement)
   - [Shape `CandidateDoc`](#shape-candidatedoc)
   - [Shape `CandidateList`](#shape-candidatelist)
@@ -84,7 +94,6 @@ Version\: `1.0`
   - [Shape `DownloadRequest`](#shape-downloadrequest)
   - [Shape `Envelope`](#shape-envelope)
   - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
-  - [Shape `Envelope.connections_full`](#shape-envelopeconnections_full)
   - [Shape `Envelope.idempotency_credential_changed`](#shape-envelopeidempotency_credential_changed)
   - [Shape `Envelope.idempotency_in_flight`](#shape-envelopeidempotency_in_flight)
   - [Shape `Envelope.job_not_cancellable`](#shape-envelopejob_not_cancellable)
@@ -114,6 +123,7 @@ Version\: `1.0`
   - [Shape `JobOutcome`](#shape-joboutcome)
   - [Shape `JobPage`](#shape-jobpage)
   - [Shape `JobState`](#shape-jobstate)
+  - [Shape `KeyState`](#shape-keystate)
   - [Shape `LabelDoc`](#shape-labeldoc)
   - [Shape `LabelsDoc`](#shape-labelsdoc)
   - [Shape `LanguageClass`](#shape-languageclass)
@@ -122,6 +132,8 @@ Version\: `1.0`
   - [Shape `Level`](#shape-level)
   - [Shape `List_HistoryDoc`](#shape-list_historydoc)
   - [Shape `List_ItemRowDoc`](#shape-list_itemrowdoc)
+  - [Shape `List_MediaServerDoc`](#shape-list_mediaserverdoc)
+  - [Shape `List_SourceDoc`](#shape-list_sourcedoc)
   - [Shape `List_UnidentifiedDoc`](#shape-list_unidentifieddoc)
   - [Shape `LockRequest`](#shape-lockrequest)
   - [Shape `MatchedBy`](#shape-matchedby)
@@ -131,6 +143,8 @@ Version\: `1.0`
   - [Shape `NumberingDoc`](#shape-numberingdoc)
   - [Shape `NumberingScheme`](#shape-numberingscheme)
   - [Shape `OutcomeDoc`](#shape-outcomedoc)
+  - [Shape `PathMappingDoc`](#shape-pathmappingdoc)
+  - [Shape `PathMappingDocInput`](#shape-pathmappingdocinput)
   - [Shape `ProposalDoc`](#shape-proposaldoc)
   - [Shape `ProvenanceDoc`](#shape-provenancedoc)
   - [Shape `ProviderAnswer`](#shape-provideranswer)
@@ -152,17 +166,28 @@ Version\: `1.0`
   - [Shape `RootSort`](#shape-rootsort)
   - [Shape `SegmentDoc`](#shape-segmentdoc)
   - [Shape `SegmentDocInput`](#shape-segmentdocinput)
+  - [Shape `ServerAddRequest`](#shape-serveraddrequest)
   - [Shape `ServerLabelsDoc`](#shape-serverlabelsdoc)
+  - [Shape `ServerSaveRequest`](#shape-serversaverequest)
+  - [Shape `ServerSettingsDoc`](#shape-serversettingsdoc)
+  - [Shape `ServerTestRequest`](#shape-servertestrequest)
+  - [Shape `ServerType`](#shape-servertype)
+  - [Shape `SourceAddRequest`](#shape-sourceaddrequest)
   - [Shape `SourceChoice`](#shape-sourcechoice)
   - [Shape `SourceDoc`](#shape-sourcedoc)
-  - [Shape `SourceHealthDoc`](#shape-sourcehealthdoc)
   - [Shape `SourceKindDoc`](#shape-sourcekinddoc)
+  - [Shape `SourceSaveRequest`](#shape-sourcesaverequest)
+  - [Shape `SourceSettingsDoc`](#shape-sourcesettingsdoc)
+  - [Shape `SourceTestRequest`](#shape-sourcetestrequest)
+  - [Shape `SourceType`](#shape-sourcetype)
   - [Shape `Standing`](#shape-standing)
   - [Shape `StatusDoc`](#shape-statusdoc)
   - [Shape `SubtitleVariant`](#shape-subtitlevariant)
   - [Shape `SyncMethod`](#shape-syncmethod)
   - [Shape `SyncRequest`](#shape-syncrequest)
   - [Shape `TargetDoc`](#shape-targetdoc)
+  - [Shape `TestDoc`](#shape-testdoc)
+  - [Shape `TestReason`](#shape-testreason)
   - [Shape `TimingAction`](#shape-timingaction)
   - [Shape `TimingKind`](#shape-timingkind)
   - [Shape `TimingMethod`](#shape-timingmethod)
@@ -311,7 +336,7 @@ A `Raw` row answers over HTTP/1.1 or HTTP/2 only\: an HTTP/1.0 request to one an
 
 #### Rule 1
 
-`invalid`, with nothing sent\: an `undefined` spec; a spec whose method and path, as URL parsing resolves it with its dot segments, do not match its `route` (a HEAD matches its GET row's route, each `{name}` one non-empty segment, the path on the page's origin without userinfo); an `answers` status outside 2xx, `ifNoneMatch` on a method other than GET, a header `Headers` refuses, one named twice in any case, or one the transport sets; `replay` on a GET or HEAD, beside `setsAccount` or `ifNoneMatch`, or with a bytes body or answer; a spec with `replay` and no `opts.key` or one that is not 22 to 255 base64url characters, or without `replay` and with an `opts.key`; a `wire` that is not 16 lowercase hex digits; and an `opts.expect` that is no sf-string.
+`invalid`, with nothing sent\: an `undefined` spec; a spec whose method and path, as URL parsing resolves it with its dot segments, do not match its `route` (a HEAD matches its GET row's route, each `{name}` one non-empty segment, the path on the page's origin without userinfo); an `answers` status outside 2xx, `ifNoneMatch` on a method other than GET, a header `Headers` refuses, one named twice in any case, or one the transport sets; `replay` on a GET or HEAD, beside `setsAccount` or `ifNoneMatch`, or with a bytes body or answer; a `wire` that is not 16 lowercase hex digits; and an `opts.expect` that is no sf-string.
 
 #### Rule 2
 
@@ -364,6 +389,8 @@ Access\: an API key with scope `get_subtitles`
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
 
 Request body\: JSON [`DownloadRequest`](#shape-downloadrequest)
 
@@ -524,6 +551,8 @@ Access\: an API key with scope `delete_subtitles`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `delete_subtitles` or `key` (HTTP bearer) with scope `delete_subtitles`
 
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `file_missing` then means done
+
 Parameters of files.delete
 
 | Name | In | Required | Type | Constraints | Description |
@@ -604,6 +633,8 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
 Request body\: JSON [`RenderRequest`](#shape-renderrequest)
 
 Parameters of files.render
@@ -649,6 +680,8 @@ Access\: an API key with scope `get_subtitles`
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
 
 Request body\: JSON [`ResyncRequest`](#shape-resyncrequest)
 
@@ -697,6 +730,8 @@ Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
+
 Request body\: JSON [`SyncRequest`](#shape-syncrequest)
 
 Parameters of files.sync
@@ -743,6 +778,8 @@ Moves the cues of one subtitle file as you say, sending the file's version as If
 Access\: an API key with scope `get_subtitles`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
 Request body\: JSON [`TimingRequest`](#shape-timingrequest)
 
@@ -791,6 +828,8 @@ Access\: an API key with scope `get_subtitles`
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
 
 Request body\: JSON [`UploadRequest`](#shape-uploadrequest)
 
@@ -864,8 +903,7 @@ Errors of history.list
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -883,6 +921,8 @@ Asks the providers for one target and answers up to 50 ranked candidates, each w
 Access\: an API key with scope `get_subtitles`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
 Request body\: JSON [`CandidatesRequest`](#shape-candidatesrequest)
 
@@ -944,10 +984,9 @@ Errors of instances.labels
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors) |
@@ -1003,6 +1042,8 @@ Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
+
 Parameters of instances.search
 
 | Name | In | Required | Type | Constraints | Description |
@@ -1044,6 +1085,8 @@ Access\: an API key with scope `get_subtitles`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
 Request body\: JSON [`LockRequest`](#shape-lockrequest)
 
 Parameters of instances.set\_lock
@@ -1068,10 +1111,9 @@ Errors of instances.set\_lock
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1091,6 +1133,8 @@ Writes the timing jobs.proposal shows into its file, for the job's starter, send
 Access\: an API key with scope `get_subtitles`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
 Parameters of jobs.apply\_proposal
 
@@ -1132,6 +1176,8 @@ Asks a running job to stop; its starter or an admin may. Answers 200 with the jo
 Access\: an API key with scope `get_subtitles`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
 Parameters of jobs.cancel
 
@@ -1333,7 +1379,7 @@ Errors of library.item.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1370,10 +1416,9 @@ Errors of library.items
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -1389,6 +1434,8 @@ Access\: an API key with scope `get_subtitles`
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
 
 Parameters of library.rescan
 
@@ -1412,10 +1459,9 @@ Errors of library.rescan
 | --- | --- |
 | 400 Bad Request | [`source_unsupported`](#errors), [`bad_query`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`source_unknown`](#errors), [`not_found`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`source_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`source_ambiguous`](#errors), [`not_lockable`](#errors), [`connections_full`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
+| 409 Conflict | [`source_ambiguous`](#errors), [`not_lockable`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`scan_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -1451,10 +1497,9 @@ Errors of library.root.get
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
@@ -1495,8 +1540,7 @@ Errors of library.roots
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -1532,8 +1576,7 @@ Errors of library.unidentified
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -1542,7 +1585,136 @@ Errors of library.unidentified
 
 The media servers subflux asks to refresh after a write.
 
-### `GET /api/media-servers/all` media\_servers.all
+### `POST /api/media-servers` media\_servers.create
+
+Add a media server
+
+Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. The name you give it as id stays, and there can be 8 media servers. For Plex, api\_key is the token.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
+
+Request body\: JSON [`ServerAddRequest`](#shape-serveraddrequest)
+
+Parameters of media\_servers.create
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Idempotency-Key` | header | yes | string | `24` to `257` characters; pattern `"^[\\x20-\\x7E]*$"` | |
+| `Wire-Version` | header | yes | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of media\_servers.create
+
+| Status | Answer |
+| --- | --- |
+| 201 Created | JSON [`AddedDoc`](#shape-addeddoc) |
+
+Errors of media\_servers.create
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`connections_full`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `DELETE /api/media-servers/{server}` media\_servers.delete
+
+Remove a media server
+
+Forgets the media server. Nothing changes in its library.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `media_server_unknown` then means done
+
+Parameters of media\_servers.delete
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `server` | path | yes | string | `1` to `32` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of media\_servers.delete
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of media\_servers.delete
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`media_server_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/media-servers/{server}` media\_servers.get
+
+How a media server is set up
+
+Everything about one media server but its key, of which it says whether it is there. Send tag as If-Match when you save or delete it.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+Parameters of media\_servers.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `server` | path | yes | string | `1` to `32` bytes | |
+
+Answers of media\_servers.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ServerSettingsDoc`](#shape-serversettingsdoc) |
+
+Errors of media\_servers.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`media_server_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/media-servers` media\_servers.list
 
 Media servers
 
@@ -1552,23 +1724,125 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
-Answers of media\_servers.all
+Parameters of media\_servers.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of media\_servers.list
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON array of [`MediaServerDoc`](#shape-mediaserverdoc) or null |
+| 200 OK | JSON [`List_MediaServerDoc`](#shape-list_mediaserverdoc) |
 
-Errors of media\_servers.all
+Errors of media\_servers.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/media-servers/{server}` media\_servers.save
+
+Change a media server
+
+Saves the media server whole; without an api\_key the stored one stays, also under another address. The type cannot change.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Request body\: JSON [`ServerSaveRequest`](#shape-serversaverequest)
+
+Parameters of media\_servers.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `server` | path | yes | string | `1` to `32` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of media\_servers.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ServerSettingsDoc`](#shape-serversettingsdoc) |
+
+Errors of media\_servers.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`media_server_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/media-servers/test` media\_servers.test
+
+Try a media server
+
+Reads the library folders of the media server you describe and says whether subflux finds its own media folders among them. Saves nothing. To try a stored one with changes, send its id and leave out api\_key\: the stored key is used.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`ServerTestRequest`](#shape-servertestrequest)
+
+Parameters of media\_servers.test
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of media\_servers.test
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`TestDoc`](#shape-testdoc) |
+
+Errors of media\_servers.test
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`media_server_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `reach`
 
@@ -1638,7 +1912,136 @@ Errors of readiness.get
 
 The media sources subflux reads its library from.
 
-### `GET /api/sources/all` sources.all
+### `POST /api/sources` sources.create
+
+Add a source
+
+Stores a Sonarr or Radarr and starts to read it at once, without waiting for it\: sources.list says what came of that. The name you give it as id stays, and there can be 16 sources.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
+
+Request body\: JSON [`SourceAddRequest`](#shape-sourceaddrequest)
+
+Parameters of sources.create
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Idempotency-Key` | header | yes | string | `24` to `257` characters; pattern `"^[\\x20-\\x7E]*$"` | |
+| `Wire-Version` | header | yes | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of sources.create
+
+| Status | Answer |
+| --- | --- |
+| 201 Created | JSON [`AddedDoc`](#shape-addeddoc) |
+
+Errors of sources.create
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`connections_full`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `DELETE /api/sources/{source}` sources.delete
+
+Remove a source
+
+Forgets the source and takes the titles only it has out of the library; only\_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept for 30 days, in case the source comes back.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `source_unknown` then means done
+
+Parameters of sources.delete
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `source` | path | yes | string | | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of sources.delete
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of sources.delete
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`source_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/sources/{source}` sources.get
+
+How a source is set up
+
+Everything about one source but its API key, of which it says whether it is there. only\_here counts the titles no other source has. Send tag as If-Match when you save or delete the source.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+Parameters of sources.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `source` | path | yes | string | | |
+
+Answers of sources.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SourceSettingsDoc`](#shape-sourcesettingsdoc) |
+
+Errors of sources.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`source_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/sources` sources.list
 
 Media sources
 
@@ -1648,65 +2051,39 @@ Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
-Answers of sources.all
+Parameters of sources.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of sources.list
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON array of [`SourceDoc`](#shape-sourcedoc) or null |
+| 200 OK | JSON [`List_SourceDoc`](#shape-list_sourcedoc) |
 
-Errors of sources.all
+Errors of sources.list
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-
-### `GET /api/sources/{source}/health` sources.health
-
-Ping a source
-
-Whether the source answers with its stored credentials, and the cause when it does not.
-
-Access\: an API key with scope `connections`
-
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
-
-Parameters of sources.health
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `source` | path | yes | string | | |
-
-Answers of sources.health
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`SourceHealthDoc`](#shape-sourcehealthdoc) |
-
-Errors of sources.health
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`source_unsupported`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`source_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`source_failed`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/sources/{source}/root-folders` sources.root\_folders
 
 A source's root folders
 
-The source's root folder paths, for path mapping.
+The folders the source keeps its titles in, what each is called here, and whether it is there, for its path mappings. A source that is switched off, or was added a moment ago and is not read yet, answers source\_unknown.
 
 Access\: an API key with scope `connections`
 
@@ -1736,7 +2113,55 @@ Errors of sources.root\_folders
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`source_failed`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors) |
+
+### `PUT /api/sources/{source}` sources.save
+
+Change a source
+
+Saves the source whole; without an api\_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again before anything is written for its titles. Change the address and the path mappings one after the other\: both at once is address\_first at path\_mappings. The type cannot change.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Request body\: JSON [`SourceSaveRequest`](#shape-sourcesaverequest)
+
+Parameters of sources.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `source` | path | yes | string | | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of sources.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SourceSettingsDoc`](#shape-sourcesettingsdoc) |
+
+Errors of sources.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`source_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`address_first`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/sources/{source}/scan` sources.scan
 
@@ -1749,6 +2174,8 @@ Access\: an API key with scope `settings`
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
 
 Parameters of sources.scan
 
@@ -1779,6 +2206,50 @@ Errors of sources.scan
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`source_reloading`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/sources/test` sources.test
+
+Try a source
+
+Asks the source you describe who it is and says whether subflux can work with it. Saves nothing. To try a stored source with changes, send its id and leave out api\_key\: the stored key is used. It is a POST because a key does not belong into an address.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`SourceTestRequest`](#shape-sourcetestrequest)
+
+Parameters of sources.test
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of sources.test
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`TestDoc`](#shape-testdoc) |
+
+Errors of sources.test
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`source_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `status`
@@ -1848,6 +2319,7 @@ Every error code
 | Code | Status | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| `address_first` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Save the new address first, and the path mappings once the source has been read whole. |
 | `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs HTTPS. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
@@ -1885,6 +2357,7 @@ Every error code
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `media_denied` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give the user subflux runs as the right to read and write the media folder, then retry. |
 | `media_root_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry once the media root is mounted again; the media\_root condition names it. |
+| `media_server_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List media servers at /api/media-servers. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
 | `not_configured` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Finish setup in Settings, then retry. |
@@ -1905,7 +2378,7 @@ Every error code
 | `source_ambiguous` | 409 | yes | no | | [`Envelope.source_ambiguous`](#shape-envelopesource_ambiguous) | Name one of the sources its detail lists in the source query parameter. |
 | `source_failed` | 502 | yes | no | | [the error envelope](#the-error-envelope) | Check the source's address and credentials; reason names the cause. |
 | `source_reloading` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry in a few seconds; new settings are being applied to this source. |
-| `source_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List sources at /api/sources/all. |
+| `source_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List sources at /api/sources. |
 | `source_unsupported` | 400 | yes | no | | [the error envelope](#the-error-envelope) | This source does not serve that kind of root. |
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | `store_damaged` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot read its data. Restore a backup, then send the request again. |
@@ -1922,6 +2395,17 @@ Every error code
 | `write_pending` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry in a few seconds; a write to this file is finishing. |
 
 ## Shapes
+
+### Shape `AddedDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of AddedDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | string | yes | |
+| `tag` | string | yes | |
 
 ### Shape `Agreement`
 
@@ -2127,24 +2611,6 @@ Members of Envelope.account\_mismatch
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"account_mismatch"` | yes | |
-| `detail` | never sent | no | |
-| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
-| `message` | string | yes | |
-| `reason` | string | no | |
-| `remediation` | string | yes | |
-| `request_id` | string | yes | |
-| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
-| `upstream` | [`Upstream`](#shape-upstream) | no | |
-
-### Shape `Envelope.connections_full`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of Envelope.connections\_full
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `code` | `"connections_full"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -2529,6 +2995,10 @@ Members of JobPage
 
 Type\: one of `"queued"`, `"running"`, `"done"`
 
+### Shape `KeyState`
+
+Type\: one of `"usable"`, `"again"`
+
 ### Shape `LabelDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2604,6 +3074,34 @@ Members of List\_ItemRowDoc
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_MediaServerDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_MediaServerDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`MediaServerDoc`](#shape-mediaserverdoc) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_SourceDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_SourceDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`SourceDoc`](#shape-sourcedoc) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_UnidentifiedDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2645,8 +3143,9 @@ Members of MediaServerDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `condition` | [`Condition`](#shape-condition) or null | yes | |
-| `id` | string | yes | |
-| `type` | string | yes | |
+| `enabled` | boolean | yes | |
+| `id` | string | yes | `1` to `32` bytes |
+| `type` | [`ServerType`](#shape-servertype) | yes | |
 
 ### Shape `NameDoc`
 
@@ -2689,6 +3188,28 @@ Members of OutcomeDoc
 | `method` | [`TimingMethod`](#shape-timingmethod) | yes | |
 | `offset_ms` | integer | yes | `-21600000` to `21600000` |
 | `verdict` | [`TimingVerdict`](#shape-timingverdict) | yes | |
+
+### Shape `PathMappingDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of PathMappingDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `from` | string | yes | `1` to `4096` bytes |
+| `to` | string | yes | `1` to `4096` bytes |
+
+### Shape `PathMappingDocInput`
+
+A member not listed here is refused.
+
+Members of PathMappingDocInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `from` | string | yes | `1` to `4096` bytes |
+| `to` | string | yes | `1` to `4096` bytes |
 
 ### Shape `ProposalDoc`
 
@@ -2923,6 +3444,21 @@ Members of SegmentDocInput
 | `offset_ms` | integer | yes | `-21600000` to `21600000` |
 | `to_ms` | integer | yes | `0` to `86400000` |
 
+### Shape `ServerAddRequest`
+
+A member not listed here is refused.
+
+Members of ServerAddRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_key` | string | yes | at most `4096` bytes; a secret, sent and never answered; format `"password"` |
+| `enabled` | boolean | yes | |
+| `id` | string | yes | `1` to `32` bytes |
+| `path_mappings` | array of [`PathMappingDocInput`](#shape-pathmappingdocinput) or null | yes | `0` to `32` items |
+| `type` | [`ServerType`](#shape-servertype) | yes | |
+| `url` | string | yes | at most `2048` bytes |
+
 ### Shape `ServerLabelsDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2935,6 +3471,72 @@ Members of ServerLabelsDoc
 | `labels` | array of [`LabelDoc`](#shape-labeldoc) or null | yes | |
 | `not_held` | boolean | no | |
 | `server` | string | yes | |
+
+### Shape `ServerSaveRequest`
+
+A member not listed here is refused.
+
+Members of ServerSaveRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_key` | string | no | at most `4096` bytes; a secret, sent and never answered; format `"password"` |
+| `enabled` | boolean | yes | |
+| `path_mappings` | array of [`PathMappingDocInput`](#shape-pathmappingdocinput) or null | yes | `0` to `32` items |
+| `type` | [`ServerType`](#shape-servertype) | yes | |
+| `url` | string | yes | at most `2048` bytes |
+
+### Shape `ServerSettingsDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ServerSettingsDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_key` | [`KeyState`](#shape-keystate) | yes | |
+| `enabled` | boolean | yes | |
+| `id` | string | yes | `1` to `32` bytes |
+| `path_mappings` | array of [`PathMappingDoc`](#shape-pathmappingdoc) or null | yes | `0` to `32` items |
+| `tag` | string | yes | |
+| `type` | [`ServerType`](#shape-servertype) | yes | |
+| `url` | string | yes | at most `2048` bytes |
+
+### Shape `ServerTestRequest`
+
+A member not listed here is refused.
+
+Members of ServerTestRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_key` | string | no | at most `4096` bytes; a secret, sent and never answered; format `"password"` |
+| `enabled` | boolean | yes | |
+| `id` | string | no | `1` to `32` bytes |
+| `path_mappings` | array of [`PathMappingDocInput`](#shape-pathmappingdocinput) or null | yes | `0` to `32` items |
+| `type` | [`ServerType`](#shape-servertype) | yes | |
+| `url` | string | yes | at most `2048` bytes |
+
+### Shape `ServerType`
+
+Type\: one of `"jellyfin"`, `"plex"`
+
+### Shape `SourceAddRequest`
+
+A member not listed here is refused.
+
+Members of SourceAddRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_key` | string | yes | at most `4096` bytes; a secret, sent and never answered; format `"password"` |
+| `enabled` | boolean | yes | |
+| `exclude_tags` | array of string | no | `0` to `32` items |
+| `id` | string | yes | |
+| `path_mappings` | array of [`PathMappingDocInput`](#shape-pathmappingdocinput) or null | yes | `0` to `32` items |
+| `public_url` | string | no | at most `2048` bytes |
+| `type` | [`SourceType`](#shape-sourcetype) | yes | |
+| `url` | string | yes | at most `2048` bytes |
 
 ### Shape `SourceChoice`
 
@@ -2955,23 +3557,13 @@ Members of SourceDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `condition` | [`Condition`](#shape-condition) or null | yes | |
+| `enabled` | boolean | yes | |
 | `events` | boolean | yes | |
 | `id` | string | yes | |
 | `kinds` | array of [`SourceKindDoc`](#shape-sourcekinddoc) or null | yes | |
 | `probed` | boolean | yes | |
 | `tags` | boolean | yes | |
-| `type` | string | yes | |
-
-### Shape `SourceHealthDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of SourceHealthDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `message` | string | no | |
-| `ok` | boolean | yes | |
+| `type` | [`SourceType`](#shape-sourcetype) | yes | |
 
 ### Shape `SourceKindDoc`
 
@@ -2985,6 +3577,63 @@ Members of SourceKindDoc
 | `kind` | [`MediaKind`](#shape-mediakind) | yes | |
 | `posters` | boolean | yes | |
 | `rescan` | boolean | yes | |
+
+### Shape `SourceSaveRequest`
+
+A member not listed here is refused.
+
+Members of SourceSaveRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_key` | string | no | at most `4096` bytes; a secret, sent and never answered; format `"password"` |
+| `enabled` | boolean | yes | |
+| `exclude_tags` | array of string | no | `0` to `32` items |
+| `path_mappings` | array of [`PathMappingDocInput`](#shape-pathmappingdocinput) or null | yes | `0` to `32` items |
+| `public_url` | string | no | at most `2048` bytes |
+| `type` | [`SourceType`](#shape-sourcetype) | yes | |
+| `url` | string | yes | at most `2048` bytes |
+
+### Shape `SourceSettingsDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SourceSettingsDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_key` | [`KeyState`](#shape-keystate) | yes | |
+| `enabled` | boolean | yes | |
+| `exclude_tags` | array of string or null | no | `0` to `32` items |
+| `id` | string | yes | |
+| `only_here` | integer | yes | `0` to `9007199254740991` |
+| `path_mappings` | array of [`PathMappingDoc`](#shape-pathmappingdoc) or null | yes | `0` to `32` items |
+| `public_url` | string | no | at most `2048` bytes |
+| `read_whole_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `tag` | string | yes | |
+| `type` | [`SourceType`](#shape-sourcetype) | yes | |
+| `url` | string | yes | at most `2048` bytes |
+
+### Shape `SourceTestRequest`
+
+A member not listed here is refused.
+
+Members of SourceTestRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `api_key` | string | no | at most `4096` bytes; a secret, sent and never answered; format `"password"` |
+| `enabled` | boolean | yes | |
+| `exclude_tags` | array of string | no | `0` to `32` items |
+| `id` | string | no | |
+| `path_mappings` | array of [`PathMappingDocInput`](#shape-pathmappingdocinput) or null | yes | `0` to `32` items |
+| `public_url` | string | no | at most `2048` bytes |
+| `type` | [`SourceType`](#shape-sourcetype) | yes | |
+| `url` | string | yes | at most `2048` bytes |
+
+### Shape `SourceType`
+
+Type\: one of `"radarr"`, `"sonarr"`
 
 ### Shape `Standing`
 
@@ -3035,6 +3684,22 @@ Members of TargetDoc
 | `name` | string | yes | |
 | `tag` | string | yes | |
 | `variants` | array of [`SubtitleVariant`](#shape-subtitlevariant) or null | yes | |
+
+### Shape `TestDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of TestDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `message` | string | no | |
+| `ok` | boolean | yes | |
+| `reason` | [`TestReason`](#shape-testreason) | no | |
+
+### Shape `TestReason`
+
+Type\: one of `"unreachable"`, `"unauthorized"`, `"not_found"`, `"unusable_answer"`, `"unsupported"`, `"folders_do_not_match"`, `"key_unusable"`
 
 ### Shape `TimingAction`
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -62,9 +63,22 @@ func apiKey(t *testing.T, b *booted, rights ...string) string {
 // askAPI is GET path of b's API with key, none when it is empty.
 func askAPI(t *testing.T, b *booted, path, key string) (int, map[string]any) {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+b.addr+path, http.NoBody)
+	return sendAPI(t, b, http.MethodGet, path, key, "")
+}
+
+// sendAPI sends body to a call of b's API as a program does.
+func sendAPI(t *testing.T, b *booted, method, path, key, body string) (int, map[string]any) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, "https://"+b.addr+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if method != http.MethodGet {
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Wire-Version", "1.0")
+	}
+	if path == "/api/sources" {
+		req.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
 	}
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
@@ -74,13 +88,13 @@ func askAPI(t *testing.T, b *booted, path, key string) (int, map[string]any) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(resp.Body)
+	answer, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var doc map[string]any
-	if err := json.Unmarshal(body, &doc); err != nil {
-		t.Fatalf("GET %s = %d %q: %v", path, resp.StatusCode, body, err)
+	if err := json.Unmarshal(answer, &doc); err != nil {
+		t.Fatalf("%s %s = %d %q: %v", method, path, resp.StatusCode, answer, err)
 	}
 	return resp.StatusCode, doc
 }
@@ -100,7 +114,7 @@ func TestAPI(t *testing.T) {
 		{"nobody", "/api/readiness", "", http.StatusUnauthorized, "auth_required"},
 		{"a key that is none", "/api/readiness", "sfx_nothing", http.StatusUnauthorized, "auth_key_invalid"},
 		{"a key without the right", "/api/reach/exposure", view, http.StatusForbidden, "auth_right_required"},
-		{"a call before there is a source", "/api/sources/tv/health", apiKey(t, b, access.RightView, access.RightConnections), http.StatusServiceUnavailable, "not_configured"},
+		{"a source there is not", "/api/sources/tv", apiKey(t, b, access.RightView, access.RightConnections), http.StatusNotFound, "source_unknown"},
 		{"the description, for everybody", "/api/openapi.json", "", http.StatusOK, ""},
 		{"the state of the sign-in, for everybody", "/api/auth/state", "", http.StatusOK, ""},
 		{"a page of a person, for a key", "/api/auth/me", view, http.StatusForbidden, "person_required"},
@@ -125,7 +139,18 @@ func TestAPI(t *testing.T) {
 	put(t, b.stores.library.DB(), b.Settings.Languages, func(l *language.Settings) {
 		l.Default = []language.Wanted{{Tag: en, Variants: []language.Variant{language.Standard}}}
 	})
-	addSource(t, b.Store, "tv", "sonarr", srv.URL())
+	manage := apiKey(t, b, access.RightConnections)
+	source := `"type":"sonarr","url":"` + srv.URL() + `","path_mappings":[],"enabled":true`
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/sources/test", manage, `{"api_key":"a-key",`+source+`}`); status != http.StatusOK || doc["ok"] != true {
+		t.Errorf("trying a source = %d %v", status, doc)
+	}
+	status, added := sendAPI(t, b, http.MethodPost, "/api/sources", manage, `{"id":"tv","api_key":"a-key",`+source+`}`)
+	if status != http.StatusCreated {
+		t.Fatalf("adding a source = %d %v", status, added)
+	}
+	if status, doc := askAPI(t, b, "/api/sources/tv", manage); status != http.StatusOK || doc["tag"] != added["tag"] || doc["api_key"] != "usable" {
+		t.Errorf("the source is stored as %d %v, want the tag %v", status, doc, added["tag"])
+	}
 	if !eventually(func() bool { got := ready(); return got["languages"] == "ready" && got["sources"] == "ready" }) {
 		t.Errorf("with a language and a source it is %v", ready())
 	}

@@ -58,7 +58,7 @@ func (c *Config) Check(kinds []AdapterKind) errcode.FieldErrors {
 	}
 	kind := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == c.Type })
 	if kind < 0 {
-		errs.Refuse("kind", errcode.FieldEnum)
+		errs.Refuse("type", errcode.FieldEnum)
 	}
 	errs.URL("url", c.URL)
 	if c.PublicURL != "" {

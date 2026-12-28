@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -100,8 +101,8 @@ func TestGenerate(t *testing.T) {
 			if asks != ep.Keyed || (op.Idempotency != nil) != ep.Keyed {
 				t.Errorf("the document asks for an Idempotency-Key: %v, with x-idempotency: %v; want %v for both", asks, op.Idempotency != nil, ep.Keyed)
 			}
-			if _, ok := op.Responses["202"]; ok != ep.Keyed {
-				t.Errorf("the document names status 202: %v, want %v", ok, ep.Keyed)
+			if _, ok := op.Responses["202"]; ok != (ep.Status == http.StatusAccepted) {
+				t.Errorf("the document names status 202: %v, want it for a call that starts a job", ok)
 			}
 		})
 	}

@@ -97,7 +97,7 @@ func Table(accountCalls *httpwire.Adapter) *httpwire.Table {
 		Schemes:   schemes,
 		Window:    24 * time.Hour,
 		Areas:     areas,
-		Endpoints: slices.Concat(setupRows(), libraryRows(), fileRows(), jobRows(), configRows()),
+		Endpoints: slices.Concat(setupRows(), libraryRows(), fileRows(), jobRows(), configRows(), connectionRows()),
 		Adapters: []httpwire.AdapterUse{{
 			Adapter: &description, Mount: []string{httpwire.DocumentRow, httpwire.VersionRow, httpwire.ReferenceRow, httpwire.APICatalogRow},
 		}, {
@@ -299,18 +299,14 @@ func configRows() []httpwire.Endpoint {
 			Summary: "Configured languages", Description: "The targets with their variants and English names, and the close-variety switch.",
 		},
 		{
-			Name: "sources.all", Method: http.MethodGet, Path: "/sources/all", Access: right(access.RightView), Response: reflect.TypeFor[[]SourceDoc](),
+			Name: "sources.list", Method: http.MethodGet, Path: "/sources", Access: right(access.RightView), List: true,
+			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[SourceDoc]](), Owners: connectionOwners(),
 			Summary: "Media sources", Description: "Each configured source with its type, what it can do for each kind of title, and its condition if it has one. A source nobody has asked yet, or one that is switched off, has probed false and no kinds.",
 		},
 		{
-			Name: "sources.health", Method: http.MethodGet, Path: "/sources/{source}/health", Access: right(access.RightConnections),
-			Params: reflect.TypeFor[SourceParams](), Response: reflect.TypeFor[SourceHealthDoc](), Codes: slices.Concat([]errcode.Code{notConfigured}, sourceCodes),
-			Summary: "Ping a source", Description: "Whether the source answers with its stored credentials, and the cause when it does not.",
-		},
-		{
 			Name: "sources.root_folders", Method: http.MethodGet, Path: "/sources/{source}/root-folders", Access: right(access.RightConnections),
-			Params: reflect.TypeFor[SourceParams](), Response: reflect.TypeFor[RootFoldersDoc](), Codes: slices.Concat([]errcode.Code{notConfigured}, sourceCodes),
-			Summary: "A source's root folders", Description: "The source's root folder paths, for path mapping.",
+			Params: reflect.TypeFor[SourceParams](), Response: reflect.TypeFor[RootFoldersDoc](), Codes: sourceCodes,
+			Summary: "A source's root folders", Description: "The folders the source keeps its titles in, what each is called here, and whether it is there, for its path mappings. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.",
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "sources.scan", Path: "/sources/{source}/scan", Access: right(access.RightSettings),
@@ -318,7 +314,8 @@ func configRows() []httpwire.Endpoint {
 			Summary: "Scan a source", Description: "Starts a full scan job of one source.",
 		}),
 		{
-			Name: "media_servers.all", Method: http.MethodGet, Path: "/media-servers/all", Access: right(access.RightView), Response: reflect.TypeFor[[]MediaServerDoc](),
+			Name: "media_servers.list", Method: http.MethodGet, Path: "/media-servers", Access: right(access.RightView), List: true,
+			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[MediaServerDoc]](), Owners: connectionOwners(),
 			Summary: "Media servers", Description: "Each configured media server with its type and its media_server condition.",
 		},
 	}

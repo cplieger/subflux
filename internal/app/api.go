@@ -38,6 +38,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 	store := p.stores.library
 	api, err := httpwire.New(wirespec.Table(calls), server.Bindings(server.Deps{
 		Store: store, Status: st, Writer: w.live.writer, Sync: w.aligner, Scan: w.sources.scan, Logger: slog.Default(), Caller: caller,
+		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load,
 		Active:   func() (server.Active, bool) { return e.active(w) },
 		Stored:   e.stored,
 		Exposure: func() (clientaddr.Exposure, bool) { return det.State(time.Now()) },
@@ -72,15 +73,13 @@ func (e *enforcer) active(w *work) (server.Active, bool) {
 	return server.Active{Languages: now.library.Languages, Sources: set, Servers: servers, Search: engine, IgnoredCodecs: now.library.Embedded.IgnoreCodecs}, true
 }
 
-// stored is what a person has set up, as it was last put in force.
-func (e *enforcer) stored() server.Stored {
-	now := e.now.Load()
-	if now == nil {
-		return server.Stored{}
+// stored reads what a person has set up, in force yet or not.
+func (e *enforcer) stored(ctx context.Context) (server.Stored, error) {
+	c, err := e.stores.read(ctx)
+	if err != nil {
+		return server.Stored{}, err
 	}
-	return server.Stored{
-		Languages: now.library.Languages, Sources: now.sources, Servers: now.servers, Sites: now.library.Sites, Address: now.signIn.Reach.Address,
-	}
+	return server.Stored{Languages: c.library.Languages, Sources: c.sources, Sites: c.library.Sites, Address: c.signIn.Reach.Address}, nil
 }
 
 // credentialNames are what the gates in front of the API count as a credential:

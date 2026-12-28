@@ -19,15 +19,18 @@ import (
 func (s *server) config() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("languages.get", s.languages),
-		httpwire.Bind("sources.all", s.sources),
-		httpwire.Bind("sources.health", s.sourceHealth),
-		httpwire.Bind("media_servers.all", s.mediaServers),
+		httpwire.Bind("sources.list", s.sources),
+		httpwire.Bind("media_servers.list", s.mediaServers),
 		httpwire.Bind("sources.root_folders", s.rootFolders),
 	}
 }
 
-func (s *server) languages(context.Context, httpwire.Call[none, none, none, none]) (wirespec.LanguagesDoc, error) {
-	wanted := s.Stored().Languages
+func (s *server) languages(ctx context.Context, _ httpwire.Call[none, none, none, none]) (wirespec.LanguagesDoc, error) {
+	there, err := s.Stored(ctx)
+	if err != nil {
+		return wirespec.LanguagesDoc{}, err
+	}
+	wanted := there.Languages
 	targets, names := wanted.Targets(), language.Names()
 	return wirespec.LanguagesDoc{
 		CloseVarieties: wanted.CloseVarieties(),
@@ -42,19 +45,23 @@ func (s *server) languages(context.Context, httpwire.Call[none, none, none, none
 	}, nil
 }
 
-func (s *server) sources(context.Context, httpwire.Call[none, none, none, none]) ([]wirespec.SourceDoc, error) {
-	active, _ := s.Active()
+func (s *server) sources(ctx context.Context, c httpwire.Call[none, wirespec.ListQuery, none, none]) (l httpwire.List[wirespec.SourceDoc], err error) {
+	rows, err := s.Store.Sources(ctx)
+	if err != nil {
+		return l, err
+	}
+	read := s.Sources()
 	snap, _ := s.Status.Snapshot()
-	return each(s.Stored().Sources, func(r *statedb.SourceRow) wirespec.SourceDoc {
-		return sourceDoc(&r.Config, answered(active.Sources, r.ID), condition(snap.Conditions, status.CodeSource, string(r.ID)))
-	}), nil
+	return page(ctx, &c, few(rows, func(r *statedb.SourceRow) string { return string(r.ID) }), func(r *statedb.SourceRow) wirespec.SourceDoc {
+		return sourceDoc(&r.Config, answered(read, r.ID), condition(snap.Conditions, status.CodeSource, string(r.ID)))
+	})
 }
 
 // answered is what the source id has told of itself, nothing for one that is not
 // read.
 func answered(set *mediasource.Set, id media.SourceID) *mediasource.Snapshot {
 	known := &mediasource.Snapshot{}
-	if set != nil && slices.Contains(set.Sources(), id) {
+	if slices.Contains(set.Sources(), id) {
 		if snap, err := set.Snapshot(id); err == nil {
 			known = &snap
 		}
@@ -64,7 +71,7 @@ func answered(set *mediasource.Set, id media.SourceID) *mediasource.Snapshot {
 
 func sourceDoc(c *mediasource.Config, known *mediasource.Snapshot, broken *health.Condition) wirespec.SourceDoc {
 	caps := &known.Probe.Capabilities
-	d := wirespec.SourceDoc{ID: c.ID, Type: c.Type, Condition: broken, Probed: known.Probed, Events: caps.Events, Tags: caps.Tags, Kinds: []wirespec.SourceKindDoc{}}
+	d := wirespec.SourceDoc{ID: c.ID, Type: wirespec.SourceType(c.Type), Enabled: c.Enabled, Condition: broken, Probed: known.Probed, Events: caps.Events, Tags: caps.Tags, Kinds: []wirespec.SourceKindDoc{}}
 	for _, k := range caps.Served() {
 		can := caps.Kinds[k]
 		d.Kinds = append(d.Kinds, wirespec.SourceKindDoc{Kind: k, Changes: can.Changes, Rescan: can.Rescan, Posters: can.Posters})
@@ -72,11 +79,15 @@ func sourceDoc(c *mediasource.Config, known *mediasource.Snapshot, broken *healt
 	return d
 }
 
-func (s *server) mediaServers(context.Context, httpwire.Call[none, none, none, none]) ([]wirespec.MediaServerDoc, error) {
+func (s *server) mediaServers(ctx context.Context, c httpwire.Call[none, wirespec.ListQuery, none, none]) (l httpwire.List[wirespec.MediaServerDoc], err error) {
+	rows, err := s.Store.MediaServers(ctx)
+	if err != nil {
+		return l, err
+	}
 	snap, _ := s.Status.Snapshot()
-	return each(s.Stored().Servers, func(c *statedb.ServerRow) wirespec.MediaServerDoc {
-		return wirespec.MediaServerDoc{ID: c.ID, Type: c.Type, Condition: condition(snap.Conditions, status.CodeMediaServer, c.ID)}
-	}), nil
+	return page(ctx, &c, few(rows, func(r *statedb.ServerRow) string { return r.ID }), func(c *statedb.ServerRow) wirespec.MediaServerDoc {
+		return wirespec.MediaServerDoc{ID: wirespec.ServerID(c.ID), Type: wirespec.ServerType(c.Type), Enabled: c.Enabled, Condition: condition(snap.Conditions, status.CodeMediaServer, c.ID)}
+	})
 }
 
 // condition is the one of code about id, nil when there is none.
@@ -87,45 +98,30 @@ func condition(all []health.Condition, code status.ConditionCode, id string) *he
 	return nil
 }
 
-// source answers the sources in force once id is one of them.
-func (s *server) source(id media.SourceID) (Active, error) {
-	active, ok := s.Active()
-	switch {
-	case !ok:
-		return active, errNotConfigured()
-	case !slices.Contains(active.Sources.Sources(), id):
-		return active, errSourceUnknown()
+// source answers the sources that are read once id is one of them.
+func (s *server) source(id media.SourceID) (*mediasource.Set, error) {
+	read := s.Sources()
+	if !slices.Contains(read.Sources(), id) {
+		return nil, errSourceUnknown()
 	}
-	return active, nil
+	return read, nil
 }
 
 func errSourceUnknown() error { return refused("source_unknown", "no source has this id") }
 
-func (s *server) sourceHealth(ctx context.Context, c httpwire.Call[wirespec.SourceParams, none, none, none]) (wirespec.SourceHealthDoc, error) {
-	active, err := s.source(c.Params.Source)
-	if err != nil {
-		return wirespec.SourceHealthDoc{}, err
-	}
-	_, err = active.Sources.Probe(ctx, c.Params.Source)
-	if failed, ok := errors.AsType[*mediasource.SourceError](err); ok {
-		return wirespec.SourceHealthDoc{Message: failed.Said().String()}, nil
-	}
-	return wirespec.SourceHealthDoc{OK: err == nil}, err
-}
-
 func (s *server) rootFolders(ctx context.Context, c httpwire.Call[wirespec.SourceParams, none, none, none]) (doc wirespec.RootFoldersDoc, err error) {
 	id := c.Params.Source
-	active, err := s.source(id)
+	read, err := s.source(id)
 	if err != nil {
 		return doc, err
 	}
-	folders, err := active.Sources.Folders(ctx, id)
+	folders, err := read.Folders(ctx, id)
 	if err != nil {
 		return doc, sourceRefusal(err)
 	}
 	doc.Folders = make([]wirespec.RootFolderDoc, 0, len(folders))
 	for _, remote := range folders {
-		local, err := active.Sources.LocalPath(id, remote)
+		local, err := read.LocalPath(id, remote)
 		if err != nil {
 			return doc, sourceRefusal(err)
 		}

@@ -649,17 +649,12 @@ type SourceKindDoc struct {
 type SourceDoc struct {
 	Condition *health.Condition `json:"condition"`
 	ID        media.SourceID    `json:"id"`
-	Type      string            `json:"type"`
+	Type      SourceType        `json:"type"`
 	Kinds     []SourceKindDoc   `json:"kinds"`
+	Enabled   bool              `json:"enabled"`
 	Events    bool              `json:"events"` // it pushes its changes
 	Tags      bool              `json:"tags"`
 	Probed    bool              `json:"probed"` // false until it answered once, with nothing known of the rest
-}
-
-// SourceHealthDoc is one connection check of a media source.
-type SourceHealthDoc struct {
-	Message string `json:"message,omitempty"`
-	OK      bool   `json:"ok"`
 }
 
 // RootFoldersDoc is the folders a media source reports.
@@ -679,12 +674,7 @@ type RootFolderDoc struct {
 // condition, null when none is active.
 type MediaServerDoc struct {
 	Condition *health.Condition `json:"condition"`
-	ID        string            `json:"id"`
-	Type      string            `json:"type"`
-}
-
-// TestResult is one settings test's verdict.
-type TestResult struct {
-	Message string `json:"message,omitempty"`
-	OK      bool   `json:"ok"`
+	ID        ServerID          `json:"id"`
+	Type      ServerType        `json:"type"`
+	Enabled   bool              `json:"enabled"`
 }

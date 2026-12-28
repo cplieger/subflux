@@ -16,8 +16,11 @@ func (s *server) setup() []httpwire.Binding {
 	}
 }
 
-func (s *server) readiness(context.Context, httpwire.Call[none, none, none, none]) (wirespec.ReadinessDoc, error) {
-	there := s.Stored()
+func (s *server) readiness(ctx context.Context, _ httpwire.Call[none, none, none, none]) (wirespec.ReadinessDoc, error) {
+	there, err := s.Stored(ctx)
+	if err != nil {
+		return wirespec.ReadinessDoc{}, err
+	}
 	doc := wirespec.ReadinessDoc{Languages: wirespec.Missing, Sources: wirespec.Missing, Sites: wirespec.Missing, Address: wirespec.Missing}
 	if len(there.Languages.Targets()) > 0 {
 		doc.Languages = wirespec.Ready
@@ -25,11 +28,11 @@ func (s *server) readiness(context.Context, httpwire.Call[none, none, none, none
 	if there.Address != "" {
 		doc.Address = wirespec.Ready
 	}
-	active, _ := s.Active()
+	read := s.Sources()
 	snap, _ := s.Status.Snapshot()
 	for i := range there.Sources {
 		id := there.Sources[i].ID
-		doc.Sources = max(doc.Sources, ready(there.Sources[i].Enabled, condition(snap.Conditions, status.CodeSource, string(id)) != nil, answered(active.Sources, id).Probed))
+		doc.Sources = max(doc.Sources, ready(there.Sources[i].Enabled, condition(snap.Conditions, status.CodeSource, string(id)) != nil, answered(read, id).Probed))
 	}
 	for i := range there.Sites {
 		if id := string(there.Sites[i].ID); there.Sites[i].Enabled {

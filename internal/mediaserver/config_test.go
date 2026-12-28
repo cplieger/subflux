@@ -19,7 +19,7 @@ func TestConfigCheck(t *testing.T) {
 	}{
 		"a whole one":        {func(*mediaserver.Config) {}, ""},
 		"no key yet":         {func(c *mediaserver.Config) { c.APIKey = masked.Secret{} }, ""},
-		"another kind":       {func(c *mediaserver.Config) { c.ID, c.Type = "Living Room", "emby" }, "id malformed, kind enum"},
+		"another kind":       {func(c *mediaserver.Config) { c.ID, c.Type = "Living Room", "emby" }, "id malformed, type enum"},
 		"no address":         {func(c *mediaserver.Config) { c.URL = "" }, "url required"},
 		"a query":            {func(c *mediaserver.Config) { c.URL = "http://plex/?t=1" }, "url malformed"},
 		"a key with a space": {func(c *mediaserver.Config) { c.APIKey = masked.NewSecret("a key") }, "api_key malformed"},

@@ -37,7 +37,7 @@ func TestConfigCheck(t *testing.T) {
 		"a path in the address":   {func(c *mediasource.Config) { c.URL, c.PublicURL = "https://home/sonarr", "https://tv.example.com/" }, ""},
 		"an id with a capital":    {func(c *mediasource.Config) { c.ID = "TV" }, "id malformed"},
 		"no id":                   {func(c *mediasource.Config) { c.ID = "" }, "id malformed"},
-		"an unknown kind":         {func(c *mediasource.Config) { c.Type = "plex" }, "kind enum"},
+		"an unknown kind":         {func(c *mediasource.Config) { c.Type = "plex" }, "type enum"},
 		"no address":              {func(c *mediasource.Config) { c.URL = "" }, "url required"},
 		"another protocol":        {func(c *mediasource.Config) { c.URL = "ftp://sonarr" }, "url malformed"},
 		"an address with no host": {func(c *mediasource.Config) { c.URL = "http://:8989" }, "url malformed"},

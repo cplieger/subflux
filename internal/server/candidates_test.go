@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
@@ -53,8 +54,7 @@ func TestCandidates(t *testing.T) {
 
 func TestMediaServers(t *testing.T) {
 	r := newRig(t)
-	want := []wirespec.MediaServerDoc{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}}
-	if got := get[[]wirespec.MediaServerDoc](r, "media_servers.all", "/api/media-servers/all"); !reflect.DeepEqual(got, want) {
-		t.Errorf("the servers: %+v, want %+v", got, want)
+	if got := get[httpwire.List[wirespec.MediaServerDoc]](r, "media_servers.list", "/api/media-servers"); len(got.Items) != 0 || got.Total != 0 {
+		t.Errorf("with none set up: %+v", got)
 	}
 }

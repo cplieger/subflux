@@ -91,7 +91,9 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"search_capacity":     full(time.Minute, "Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held."),
 	"order_unavailable":   passing(http.StatusServiceUnavailable, 5*time.Minute, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."),
 	// Sources and settings.
-	"source_unknown": refused(http.StatusNotFound, "List sources at /api/sources/all."),
+	"source_unknown":       refused(http.StatusNotFound, "List sources at /api/sources."),
+	"media_server_unknown": refused(http.StatusNotFound, "List media servers at /api/media-servers."),
+	"address_first":        refused(http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."),
 	"source_ambiguous": {
 		Status: http.StatusConflict, NoEffect: true, Detail: reflect.TypeFor[SourceChoice](),
 		Remediation: "Name one of the sources its detail lists in the source query parameter.",

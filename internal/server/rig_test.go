@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
@@ -74,11 +75,16 @@ type rig struct {
 	caller  status.Caller
 	api     *httpwire.API
 	active  *server.Active       // nil until something works on the library
-	stored  server.Stored        // what a person has set up
+	working *mediasource.Set     // the sources that are read
+	stored  server.Stored        // what a person has set up, but the lists of sources and media servers
 	danger  *clientaddr.Exposure // nil when none was seen
 	media   string               // the folder the videos lie in
 	roots   []string             // the folders the settings name
 	found   []provider.Candidate // what the subtitle site finds
+	// asked and askedServer are the last source and media server that were built.
+	asked       *mediasource.Config
+	askedServer *mediaserver.Config
+	serverFails error
 }
 
 func (r *rig) MediaRoots(context.Context) (roots []string, complete bool) {
@@ -107,18 +113,18 @@ func newRig(t *testing.T, roots ...string) *rig {
 			t.Fatal("the writer did not open its media folder within 10 s")
 		}
 	}
+	r.working = r.sources()
 	r.active = &server.Active{
 		Languages: wanted(t, "en"), Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
-		Sources: r.sources(),
+		Sources: r.working,
 	}
 	r.stored = server.Stored{
-		Languages: r.active.Languages, Sources: []statedb.SourceRow{{ID: sonarr, Type: "fake", Enabled: true}},
-		Servers: []statedb.ServerRow{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}},
+		Languages: r.active.Languages, Sources: []statedb.SourceRow{{ID: sonarr, Type: "sonarr", Enabled: true}},
 	}
 	r.active.Search = r.engine()
 	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
 	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.active.Sources)
-	api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func() server.Stored { return r.stored }, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+	api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
 		if r.active == nil {
 			return server.Active{}, false
 		}
@@ -169,13 +175,23 @@ func (r *rig) sources() *mediasource.Set {
 	can := map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Rescan: true, Posters: true}}
 	r.library = &sourcetest.Library{}
 	r.source = sourcetest.NewFake(r.library, mediasource.Capabilities{Kinds: can, Tags: true, Folders: true})
-	kind := mediasource.AdapterKind{Type: "fake", New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.source, nil }}
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, []mediasource.Config{{ID: sonarr, Type: "fake"}}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
+	set, err := mediasource.NewSet(r.sourceKinds(), []mediasource.Config{{ID: sonarr, Type: "sonarr"}}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
 	r.must(err)
 	r.t.Cleanup(set.Close)
 	_, err = set.Probe(r.t.Context(), sonarr)
 	r.must(err)
 	return set
+}
+
+// sourceKinds is Sonarr alone, r.source behind it, which refuses the key "bad".
+func (r *rig) sourceKinds() []mediasource.AdapterKind {
+	return []mediasource.AdapterKind{{Type: "sonarr", New: func(c mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
+		if !c.APIKey.IsZero() && c.APIKey.Reveal() == "bad" {
+			return nil, errtext.New("no key looks like this")
+		}
+		r.asked = &c
+		return r.source, nil
+	}}}
 }
 
 // site is a subtitle site that finds found for every video.
@@ -218,27 +234,35 @@ func (noEvidence) Evidence(context.Context, media.SourceID, mediasource.NativeRe
 // servers are two media servers: one holds each video, one holds none.
 func (r *rig) servers(alerts *status.Store) *mediaserver.Set {
 	r.t.Helper()
-	kinds := []mediaserver.AdapterKind{
-		{Type: "holds", New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) {
-			return labeller{folder: r.media, holds: true}, nil
-		}},
-		{Type: "empty", New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) {
-			return labeller{folder: r.media, holds: false}, nil
-		}},
-	}
-	roots := func(context.Context) ([]string, []media.SourceID) { return []string{r.media}, nil }
-	set, err := mediaserver.NewSet(kinds, []mediaserver.Config{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}}, mediasource.Deps{}, alerts, roots, mediaserver.OSDir, nil)
+	set, err := mediaserver.NewSet(r.serverKinds(), []mediaserver.Config{{ID: "plex", Type: "plex"}, {ID: "jellyfin", Type: "jellyfin"}}, mediasource.Deps{}, alerts, r.reachable, mediaserver.OSDir, nil)
 	r.must(err)
 	return set
 }
 
+func (r *rig) reachable(context.Context) ([]string, []media.SourceID) {
+	return []string{r.media}, nil
+}
+
+// serverKinds are a Plex that holds each video, and a Jellyfin that holds none.
+func (r *rig) serverKinds() []mediaserver.AdapterKind {
+	var all []mediaserver.AdapterKind
+	for kind, holds := range map[string]bool{"plex": true, "jellyfin": false} {
+		all = append(all, mediaserver.AdapterKind{Type: kind, New: func(c mediaserver.Config, _ mediasource.Deps) (mediaserver.Adapter, error) {
+			r.askedServer = &c
+			return labeller{folder: r.media, holds: holds, fail: r.serverFails}, nil
+		}})
+	}
+	return all
+}
+
 type labeller struct {
+	fail   error
 	folder string
 	holds  bool
 }
 
 func (l labeller) Folders(context.Context) ([]mediaserver.Folder, error) {
-	return []mediaserver.Folder{{Path: mediaserver.ServerText(l.folder), Library: "1"}}, nil
+	return []mediaserver.Folder{{Path: mediaserver.ServerText(l.folder), Library: "1"}}, l.fail
 }
 
 func (labeller) Refresh(context.Context, mediaserver.Target) error { return nil }

@@ -169,19 +169,16 @@ func (s *Store) serverRows(ctx context.Context, tx *sqlitestore.Tx, id string) (
 // seen is the row an id names, as by has seen it. repeated says that by's save
 // was here already.
 func seen[T any](rows []T, err error, by Seen, stored func(*T) *Stored) (row T, repeated bool, _ error) {
-	switch {
-	case err != nil:
+	if row, err = first(rows, err); err != nil {
 		return row, false, err
-	case len(rows) == 0:
-		return row, false, ErrNoConnection
 	}
-	switch st := stored(&rows[0]); {
+	switch st := stored(&row); {
 	case st.Tag == by.Tag:
-		return rows[0], false, nil
+		return row, false, nil
 	case by.Attempt != "" && st.attempt == by.Attempt && st.from == by.Tag:
-		return rows[0], true, nil
+		return row, true, nil
 	}
-	return rows[0], false, ErrStaleConnection
+	return row, false, ErrStaleConnection
 }
 
 func (s *Store) source(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID, by Seen) (r SourceRow, repeated bool, err error) {
@@ -307,7 +304,7 @@ func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *
 	}
 	switch edit := mediasource.Compare(&was.Config, &next); {
 	case next.Type != was.Type:
-		return was, errcode.FieldErrors{{Path: "kind", Code: errcode.FieldEnum}}
+		return was, errcode.FieldErrors{{Path: "type", Code: errcode.FieldEnum}}
 	case next.URL != was.URL && !slices.Equal(next.PathMappings, was.PathMappings):
 		return was, errcode.FieldErrors{{Path: "path_mappings", Code: FieldAddressFirst}}
 	default:
@@ -381,7 +378,7 @@ func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, by Seen
 		return was, err
 	}
 	if c.Type != was.Type {
-		return was, errcode.FieldErrors{{Path: "kind", Code: errcode.FieldEnum}}
+		return was, errcode.FieldErrors{{Path: "type", Code: errcode.FieldEnum}}
 	}
 	paths, err := pathsText(c.PathMappings)
 	if err != nil {
@@ -406,20 +403,46 @@ func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, by Seen
 	return r, err
 }
 
-// DeleteSource deletes the source with its titles and answers how many of them
-// no other source has. Their files stay, and so does what people made for them.
-// A Recount has to follow.
-func (s *Store) DeleteSource(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID, by Seen) (only int, err error) {
-	if _, _, err = s.source(ctx, tx, id, by); err != nil {
-		return 0, err
+// DeleteSource deletes the source with its titles. Their files stay, and so does
+// what people made for them. A Recount has to follow.
+func (s *Store) DeleteSource(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID, by Seen) error {
+	if _, _, err := s.source(ctx, tx, id, by); err != nil {
+		return err
 	}
-	if only, err = onlyHere(ctx, tx, id); err != nil {
-		return 0, err
-	}
-	return only, dropSource(ctx, tx, string(id))
+	return dropSource(ctx, tx, string(id))
 }
 
-// onlyHere counts the titles of id that no other source lists.
+// Source answers the source of id, and how many of its titles no other source
+// lists.
+func (s *Store) Source(ctx context.Context, id media.SourceID) (r SourceRow, only int, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		if r, rerr = first(s.sourceRows(ctx, tx, id)); rerr == nil {
+			only, rerr = onlyHere(ctx, tx, id)
+		}
+		return rerr
+	})
+	return r, only, err
+}
+
+// MediaServer answers the media server of id.
+func (s *Store) MediaServer(ctx context.Context, id string) (r ServerRow, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		r, rerr = first(s.serverRows(ctx, tx, id))
+		return rerr
+	})
+	return r, err
+}
+
+func first[T any](rows []T, err error) (row T, _ error) {
+	switch {
+	case err != nil:
+		return row, err
+	case len(rows) == 0:
+		return row, ErrNoConnection
+	}
+	return rows[0], nil
+}
+
 func onlyHere(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID) (int, error) {
 	n, _, err := sqlitestore.One(ctx, tx, scanInt, `select count(*) from titles t where t.source = ?1
 		and (t.name is null or not exists (select 1 from titles o where o.name = t.name and o.source <> ?1))`, string(id))

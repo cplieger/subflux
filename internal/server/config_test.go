@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -30,33 +31,25 @@ func TestLanguages(t *testing.T) {
 
 func TestSources(t *testing.T) {
 	r := newRig(t)
-	want := []wirespec.SourceDoc{{ID: sonarr, Type: "fake", Probed: true, Tags: true, Kinds: []wirespec.SourceKindDoc{{Kind: media.Episode, Changes: true, Rescan: true, Posters: true}}}}
-	if got := get[[]wirespec.SourceDoc](r, "sources.all", "/api/sources/all"); !reflect.DeepEqual(got, want) {
-		t.Errorf("the sources: %+v, want %+v", got, want)
+	quiet := wirespec.SourceDoc{ID: radarr, Type: "sonarr", Enabled: true, Kinds: []wirespec.SourceKindDoc{}}
+	want := []wirespec.SourceDoc{quiet, {ID: sonarr, Type: "sonarr", Enabled: true, Probed: true, Tags: true, Kinds: []wirespec.SourceKindDoc{{Kind: media.Episode, Changes: true, Rescan: true, Posters: true}}}}
+	list := func(query string) httpwire.List[wirespec.SourceDoc] {
+		t.Helper()
+		return get[httpwire.List[wirespec.SourceDoc]](r, "sources.list", "/api/sources"+query)
+	}
+	if got := list("").Items; !reflect.DeepEqual(got, want) {
+		t.Errorf("one that nobody has asked yet and one that answered: %+v, want %+v", got, want)
+	}
+	first := list("?limit=1")
+	next := list("?limit=1&cursor=" + first.NextCursor)
+	back := list("?limit=1&cursor=" + next.PrevCursor)
+	if len(first.Items) != 1 || len(next.Items) != 1 || first.Items[0].ID != radarr || next.Items[0].ID != sonarr || !reflect.DeepEqual(back.Items, first.Items) || next.NextCursor != "" || next.Total != 2 {
+		t.Errorf("a page of one each: %+v, %+v and back %+v", first, next, back)
 	}
 	r.status.Configure(status.SubjectSource, []string{string(sonarr)})
 	r.status.Report(status.CodeSource, string(sonarr), true, nil)
-	if got := get[[]wirespec.SourceDoc](r, "sources.all", "/api/sources/all"); len(got) != 1 || got[0].Condition == nil || got[0].Condition.ID != string(sonarr) {
+	if got := list("").Items; len(got) != 2 || got[1].Condition == nil || got[1].Condition.ID != string(sonarr) {
 		t.Errorf("a source in trouble: %+v, want its condition with it", got)
-	}
-	r.active = nil
-	if got := get[[]wirespec.SourceDoc](r, "sources.all", "/api/sources/all"); len(got) != 1 || got[0].Probed {
-		t.Errorf("a source nobody has asked yet: %+v, want it with nothing known of it", got)
-	}
-	r.stored = server.Stored{}
-	if got := get[[]wirespec.SourceDoc](r, "sources.all", "/api/sources/all"); len(got) != 0 {
-		t.Errorf("before the setup: %+v, want none", got)
-	}
-}
-
-func TestSourceHealth(t *testing.T) {
-	r := newRig(t)
-	if got := get[wirespec.SourceHealthDoc](r, "sources.health", "/api/sources/sonarr/health"); !got.OK || got.Message != "" {
-		t.Errorf("a source that answers: %+v", got)
-	}
-	r.source.Fail("Probe", &mediasource.SourceError{Cause: mediasource.Unauthorized, Detail: "the key was refused"})
-	if got := get[wirespec.SourceHealthDoc](r, "sources.health", "/api/sources/sonarr/health"); got.OK || got.Message == "" {
-		t.Errorf("a source that refuses the key: %+v, want why", got)
 	}
 }
 
@@ -81,13 +74,7 @@ func TestRootFolders(t *testing.T) {
 
 func TestSourceNobodyConfigured(t *testing.T) {
 	r := newRig(t)
-	for row, target := range map[string]string{"sources.health": "/api/sources/other/health", "sources.root_folders": "/api/sources/other/root-folders"} {
-		if status, e := r.call(row, http.MethodGet, target, "", nil); status != http.StatusNotFound || e.Code != "source_unknown" {
-			t.Errorf("%s = %d %s, want 404 source_unknown", target, status, e.Code)
-		}
-	}
-	r.active = nil
-	if status, e := r.call("sources.health", http.MethodGet, "/api/sources/sonarr/health", "", nil); status != http.StatusServiceUnavailable || e.Code != "not_configured" {
-		t.Errorf("before the setup: %d %s, want 503 not_configured", status, e.Code)
+	if status, e := r.call("sources.root_folders", http.MethodGet, "/api/sources/other/root-folders", "", nil); status != http.StatusNotFound || e.Code != "source_unknown" {
+		t.Errorf("%d %s, want 404 source_unknown", status, e.Code)
 	}
 }
