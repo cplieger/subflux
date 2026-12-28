@@ -1,6 +1,7 @@
 package search
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -202,5 +203,33 @@ func TestMemberFolders(t *testing.T) {
 		if m := readMember(nil, c, path); m.speaks != speaksNone || m.sideTrack(nil) {
 			t.Errorf("%.20q says %+v, want nothing", path, m)
 		}
+	}
+}
+
+// TestNamesReadUpToABound: of an archive with thousands of long names only as many
+// releases are read as a whole series has.
+func TestNamesReadUpToABound(t *testing.T) {
+	t.Parallel()
+	const count = 4096
+	short, long := make([]string, count), make([]string, count)
+	for i := range count {
+		short[i] = fmt.Sprintf("Dune.2021.%04d.BluRay-GRP.srt", i)
+		long[i] = fmt.Sprintf("Dune.2021.%04d.BluRay-%s.srt", i, strings.Repeat("G", 600))
+	}
+	read := func(names []string) (n int) {
+		tr := &trial{r: &run{subject: subject{kind: media.Movie, titles: []string{"Dune"}}}, want: &want{}}
+		tr.choose(&provider.Candidate{}, names)
+		for i := range tr.members {
+			if tr.members[i].fit != 0 {
+				n++
+			}
+		}
+		return n
+	}
+	if n := read(short); n != count {
+		t.Errorf("%d of %d ordinary names were read, want all", n, count)
+	}
+	if n := read(long); n != maxNames/512 {
+		t.Errorf("%d long names were read, want %d", n, maxNames/512)
 	}
 }
