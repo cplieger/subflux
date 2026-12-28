@@ -95,7 +95,7 @@ func sectionRefusal(err error) error {
 	if !wrong {
 		return err
 	}
-	e := &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: slices.Clone(fields)}
+	e := &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: refusedFields, Fields: slices.Clone(fields)}
 	for i := range e.Fields {
 		if f := &e.Fields[i]; !strings.HasPrefix(f.Path, "secrets.") {
 			f.Path = storesettings.Join("value", f.Path)

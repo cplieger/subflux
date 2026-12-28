@@ -177,6 +177,9 @@ func TestSecurityCalls(t *testing.T) {
 		t.Errorf("with a key = %d %v, want 403 person_required", status, doc["code"])
 	}
 	b.jar = jar
+	if _, doc := askAPI(t, b, "/api/security/reach", ""); fmt.Sprint(doc["value"]) != "map[address: names:[] trusted_proxies:[]]" {
+		t.Errorf("before anybody saved = %v, want empty lists", doc["value"])
+	}
 	saveSection(t, b, "/api/security/reach", "", `{"address":"","names":["subflux.example"],"trusted_proxies":[]}`)
 	if !eventually(func() bool { return slices.Contains(b.names(t), "subflux.example") }) {
 		t.Error("the name is not in force")

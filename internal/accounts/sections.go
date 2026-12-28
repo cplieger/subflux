@@ -129,9 +129,13 @@ func NewSettings(s *sealed.Sealer) (*Settings, error) {
 		},
 		SingleSignOn: &settings.Section[SingleSignOn]{
 			Name: "single_sign_on", Local: true, Check: checkSingleSignOn,
+			Default: func() SingleSignOn { return SingleSignOn{AllowedGroups: []string{}} },
 			Secrets: []settings.Secret{{Name: clientSecret, For: []string{"issuer", "client_id"}}},
 		},
-		Reach: &settings.Section[Reach]{Name: "reach", Local: true, Check: checkReach},
+		Reach: &settings.Section[Reach]{
+			Name: "reach", Local: true, Check: checkReach,
+			Default: func() Reach { return Reach{Names: []string{}, TrustedProxies: []string{}} },
+		},
 	}
 	all, err := settings.New(appName, s, c.SignIn, c.SingleSignOn, c.Reach)
 	if err != nil {

@@ -17,6 +17,9 @@ import (
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
+// refusedFields is the message of an answer whose fields say what is wrong.
+const refusedFields = "some values cannot be used"
+
 // connections are the calls that set up the sources and the media servers.
 func (s *server) connections() []httpwire.Binding {
 	return []httpwire.Binding{
@@ -43,7 +46,7 @@ func connectionRefusal(err, unknown error) error {
 	case err == nil:
 		return nil
 	case wrong:
-		return &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: fields}
+		return &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: refusedFields, Fields: fields}
 	case errors.Is(err, statedb.ErrNoConnection):
 		return unknown
 	case errors.Is(err, statedb.ErrStaleConnection):

@@ -26,6 +26,9 @@ func wantField(t *testing.T, what string, got int, fields []string, want string)
 func (r *rig) refusedAt(row, method, target, body string, header ...string) (status int, fields []string) {
 	r.t.Helper()
 	status, e := r.call(row, method, target, body, nil, header...)
+	if e.Message == "" {
+		r.t.Errorf("%s = %d %s with no message", row, status, e.Code)
+	}
 	for _, f := range e.Fields {
 		fields = append(fields, f.Path+" "+string(f.Code))
 	}
