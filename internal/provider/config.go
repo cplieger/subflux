@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/subflux/internal/number"
 )
 
 // Login is what a person needs at a provider.
@@ -64,14 +65,14 @@ func (c *Config) Equal(o *Config) bool {
 // Site is a provider's section of the settings, one shape for all. Its
 // secrets are kept beside it.
 type Site struct {
-	// Options is null for a provider without any.
-	Options *Options `json:"options"`
+	// Options are all off for a provider without any.
+	Options Options `json:"options"`
 	// Username is empty for a provider that asks for none.
 	Username string `json:"username"`
 	// Priority breaks a tie between equally ranked subtitles of two sites,
 	// the lower one first.
-	Priority int  `json:"priority"`
-	Enabled  bool `json:"enabled"`
+	Priority number.Count `json:"priority"`
+	Enabled  bool         `json:"enabled"`
 }
 
 // Section is a provider's section in the store.
@@ -99,7 +100,7 @@ func (e *Entry) NewSection() *Section {
 			if !options {
 				return Site{}
 			}
-			return Site{Options: &Options{UseHash: true}}
+			return Site{Options: Options{UseHash: true}}
 		},
 		Check: func(f settings.Findings, v Site) { checkSite(f, &v, login, options) },
 	}
@@ -126,7 +127,7 @@ func checkSite(f settings.Findings, v *Site, login Login, options bool) {
 	case v.Username != "" && (!login.user() || len(v.Username) > maxUsername || !utf8.ValidString(v.Username) || strings.ContainsFunc(v.Username, textsafe.IsUnsafeSingleLine)):
 		f.Refuse(fieldUsername, errcode.FieldMalformed, fieldUsername)
 	}
-	if (v.Options != nil) != options {
+	if !options && v.Options != (Options{}) {
 		f.Refuse(fieldOptions, errcode.FieldMalformed, fieldOptions)
 	}
 }
@@ -137,23 +138,20 @@ func (e *Entry) Read(ctx context.Context, q sqlitestore.Queryer, s *Section) (Co
 	if err != nil {
 		return Config{}, err
 	}
-	v := &stored.Value
-	c := Config{ID: e.ID, Enabled: v.Enabled && len(stored.Invalid) == 0, Priority: v.Priority, Account: Account{Username: v.Username}}
-	if v.Options != nil {
-		c.Account.Options = *v.Options
-	}
+	secrets := map[string]masked.Secret{}
 	for _, sec := range s.Secrets {
-		text, _, err := s.Secret(ctx, q, sec.Name)
-		if err != nil {
+		if secrets[sec.Name], _, err = s.Secret(ctx, q, sec.Name); err != nil {
 			return Config{}, err
 		}
-		if sec.Name == secretPassword {
-			c.Account.Password = text
-		} else {
-			c.Account.APIKey = text
-		}
 	}
+	c := e.Config(&stored.Value, secrets)
+	c.Enabled = c.Enabled && len(stored.Invalid) == 0
 	return c, nil
+}
+
+// Config is e with v and secrets, by the names of e's section.
+func (e *Entry) Config(v *Site, secrets map[string]masked.Secret) Config {
+	return Config{ID: e.ID, Enabled: v.Enabled, Priority: int(v.Priority), Account: Account{Username: v.Username, Password: secrets[secretPassword], APIKey: secrets[secretKey], Options: v.Options}}
 }
 
 // Complete reports whether a holds all that e asks for.

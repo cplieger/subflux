@@ -16,8 +16,10 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -36,6 +38,11 @@ type Deps struct {
 	SourceKinds []mediasource.AdapterKind
 	ServerKinds []mediaserver.AdapterKind
 	Outbound    mediasource.Deps
+	// Sites are the subtitle sites, and Funnel is the way to them.
+	Sites  []settings.Site
+	Funnel *providercalls.Funnel
+	// Who names who makes a call, for the history of the settings.
+	Who func(ctx context.Context) string
 	// Roots are subflux's own media folders.
 	Roots mediaserver.RootsFunc
 	// Sources are the sources that are read.
@@ -79,7 +86,7 @@ type server struct {
 // Bindings are the calls d serves, by the names of wirespec's table.
 func Bindings(d Deps) []httpwire.Binding {
 	s := &server{Deps: d}
-	return slices.Concat(s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config(), s.connections())
+	return slices.Concat(s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config(), s.connections(), s.sites())
 }
 
 const noInstance errcode.Code = "instance_unknown"

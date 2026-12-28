@@ -7,10 +7,13 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
@@ -190,16 +193,74 @@ const (
 	TestUnsupported  TestReason = "unsupported"
 	TestFolders      TestReason = "folders_do_not_match"
 	TestKey          TestReason = "key_unusable"
+	TestLogin        TestReason = "login_incomplete"
+	TestPaused       TestReason = "asked_too_often"
 )
 
 // Values lists the reasons.
 func (TestReason) Values() []string {
 	return []string{
 		string(TestUnreachable), string(TestUnauthorized), string(TestNotFound), string(TestAnswer), string(TestUnsupported), string(TestFolders), string(TestKey),
+		string(TestLogin), string(TestPaused),
 	}
 }
 
+// SiteID names a subtitle site.
+type SiteID string
+
+// Bytes bounds a SiteID.
+func (SiteID) Bytes() (lo, hi int) { return 1, 32 }
+
+// SiteParams is the {site} path parameter.
+type SiteParams struct {
+	Site SiteID `json:"site"`
+}
+
+// SiteLogin is what a person needs at a site.
+type SiteLogin string
+
+// The logins.
 const (
+	SiteNoLogin  SiteLogin = "none"
+	SiteKey      SiteLogin = "api_key"
+	SiteUserKey  SiteLogin = "username_and_api_key"
+	SitePassword SiteLogin = "username_password_and_api_key"
+)
+
+// Values lists the logins.
+func (SiteLogin) Values() []string {
+	return []string{string(SiteNoLogin), string(SiteKey), string(SiteUserKey), string(SitePassword)}
+}
+
+// SiteDoc is one subtitle site. Complete says that it has all of its Login, and
+// HasOptions that it takes the options of a search.
+type SiteDoc struct {
+	Condition  *health.Condition `json:"condition"`
+	ID         SiteID            `json:"id"`
+	Summary    string            `json:"summary"`
+	Login      SiteLogin         `json:"login"`
+	CreditText string            `json:"credit_text,omitempty"`
+	CreditURL  string            `json:"credit_url,omitempty"`
+	Priority   Count             `json:"priority"`
+	Enabled    bool              `json:"enabled"`
+	Complete   bool              `json:"complete"`
+	HasOptions bool              `json:"has_options"`
+}
+
+// SiteSecrets are the secrets of a site; which of them it takes says its Login.
+type SiteSecrets struct {
+	Password httpwire.Secret `json:"password,omitzero"`
+	APIKey   httpwire.Secret `json:"api_key,omitzero"`
+}
+
+// SiteSettingsDoc is a site as it is stored.
+type SiteSettingsDoc = settingsapi.View[provider.Site]
+
+// SiteSaveRequest is a site as it is to be.
+type SiteSaveRequest = settingsapi.Save[provider.Site, SiteSecrets]
+
+const (
+	siteUnknown     errcode.Code = "site_unknown"
 	sourceUnknown   errcode.Code = "source_unknown"
 	serverUnknown   errcode.Code = "media_server_unknown"
 	connectionsFull errcode.Code = "connections_full"
@@ -208,58 +269,85 @@ const (
 	serverPath = "/media-servers/{server}"
 )
 
+func siteOwners() []*httpwire.Owner {
+	return []*httpwire.Owner{settingsapi.Owner(), storewire.Owner()}
+}
+
 func connectionOwners() []*httpwire.Owner { return []*httpwire.Owner{storewire.Owner()} }
 
 func connectionRows() []httpwire.Endpoint {
 	source, server := reflect.TypeFor[SourceParams](), reflect.TypeFor[ServerParams]()
+	site := reflect.TypeFor[SiteParams]()
 	return []httpwire.Endpoint{
 		{
-			Name: "sources.get", Method: http.MethodGet, Path: sourcePath, Access: right(access.RightConnections),
+			Name: "sites.list", Method: http.MethodGet, Path: "/sites", Access: Right(access.RightView), List: true,
+			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[SiteDoc]](), Owners: connectionOwners(),
+			Summary: "Subtitle sites", Description: "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.",
+		},
+		{
+			Name: "sites.get", Method: http.MethodGet, Path: "/sites/{site}", Access: Right(access.RightConnections),
+			Params: site, Response: reflect.TypeFor[SiteSettingsDoc](), Codes: []errcode.Code{siteUnknown}, Owners: siteOwners(),
+			Summary: "How a site is set up", Description: "Everything about one site but its secrets, of which it says how each is. Send tag as If-Match when you save it.",
+		},
+		{
+			Name: "sites.save", Method: http.MethodPut, Path: "/sites/{site}", IfMatch: true, Access: Right(access.RightConnections),
+			Params: site, Request: reflect.TypeFor[SiteSaveRequest](), Response: reflect.TypeFor[SiteSettingsDoc](),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret, siteUnknown}, Owners: siteOwners(),
+			Summary: "Change a site", Description: "Saves the site whole. A secret that is left out or empty stays, and clear removes one. With another user name the stored password is asked for again. The site with the lower priority wins between equally good subtitles.",
+		},
+		{
+			Name: "sites.test", Method: http.MethodPost, Path: "/sites/{site}/test", Access: Right(access.RightConnections),
+			Params: site, Request: reflect.TypeFor[SiteSaveRequest](), Response: reflect.TypeFor[TestDoc](),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret, siteUnknown}, Owners: siteOwners(),
+			Summary: "Try a site", Description: "Signs in at the site as you describe it and says whether that works. Saves nothing. A secret you leave out is the stored one.",
+		},
+		{
+			Name: "sources.get", Method: http.MethodGet, Path: sourcePath, Access: Right(access.RightConnections),
 			Params: source, Response: reflect.TypeFor[SourceSettingsDoc](), Codes: []errcode.Code{sourceUnknown}, Owners: connectionOwners(),
 			Summary: "How a source is set up", Description: "Everything about one source but its API key, of which it says whether it is there. only_here counts the titles no other source has. Send tag as If-Match when you save or delete the source.",
 		},
 		{
-			Name: "sources.create", Method: http.MethodPost, Path: "/sources", Keyed: true, Status: http.StatusCreated, Access: right(access.RightConnections),
+			Name: "sources.create", Method: http.MethodPost, Path: "/sources", Keyed: true, Status: http.StatusCreated, Access: Right(access.RightConnections),
 			Request: reflect.TypeFor[SourceAddRequest](), Response: reflect.TypeFor[AddedDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, connectionsFull}, Owners: connectionOwners(),
 			Summary: "Add a source", Description: "Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. The name you give it as id stays, and there can be 16 sources.",
 		},
 		{
-			Name: "sources.save", Method: http.MethodPut, Path: sourcePath, IfMatch: true, Access: right(access.RightConnections),
+			Name: "sources.save", Method: http.MethodPut, Path: sourcePath, IfMatch: true, Access: Right(access.RightConnections),
 			Params: source, Request: reflect.TypeFor[SourceSaveRequest](), Response: reflect.TypeFor[SourceSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, sourceUnknown, statedb.FieldAddressFirst}, Owners: connectionOwners(),
 			Summary: "Change a source", Description: "Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again before anything is written for its titles. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
 		},
 		{
-			Name: "sources.delete", Method: http.MethodDelete, Path: sourcePath, IfMatch: true, Gone: sourceUnknown, Access: right(access.RightConnections),
+			Name: "sources.delete", Method: http.MethodDelete, Path: sourcePath, IfMatch: true, Gone: sourceUnknown, Access: Right(access.RightConnections),
 			Params: source, Codes: []errcode.Code{sourceUnknown}, Owners: connectionOwners(),
 			Summary: "Remove a source", Description: "Forgets the source and takes the titles only it has out of the library; only_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept for 30 days, in case the source comes back.",
 		},
 		{
-			Name: "sources.test", Method: http.MethodPost, Path: "/sources/test", Access: right(access.RightConnections),
+			Name: "sources.test", Method: http.MethodPost, Path: "/sources/test", Access: Right(access.RightConnections),
 			Request: reflect.TypeFor[SourceTestRequest](), Response: reflect.TypeFor[TestDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, sourceUnknown}, Owners: connectionOwners(),
 			Summary: "Try a source", Description: "Asks the source you describe who it is and says whether subflux can work with it. Saves nothing. To try a stored source with changes, send its id and leave out api_key: the stored key is used. It is a POST because a key does not belong into an address.",
 		},
 		{
-			Name: "media_servers.get", Method: http.MethodGet, Path: serverPath, Access: right(access.RightConnections),
+			Name: "media_servers.get", Method: http.MethodGet, Path: serverPath, Access: Right(access.RightConnections),
 			Params: server, Response: reflect.TypeFor[ServerSettingsDoc](), Codes: []errcode.Code{serverUnknown}, Owners: connectionOwners(),
 			Summary: "How a media server is set up", Description: "Everything about one media server but its key, of which it says whether it is there. Send tag as If-Match when you save or delete it.",
 		},
 		{
-			Name: "media_servers.create", Method: http.MethodPost, Path: "/media-servers", Keyed: true, Status: http.StatusCreated, Access: right(access.RightConnections),
+			Name: "media_servers.create", Method: http.MethodPost, Path: "/media-servers", Keyed: true, Status: http.StatusCreated, Access: Right(access.RightConnections),
 			Request: reflect.TypeFor[ServerAddRequest](), Response: reflect.TypeFor[AddedDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, connectionsFull}, Owners: connectionOwners(),
 			Summary: "Add a media server", Description: "Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.",
 		},
 		{
-			Name: "media_servers.save", Method: http.MethodPut, Path: serverPath, IfMatch: true, Access: right(access.RightConnections),
+			Name: "media_servers.save", Method: http.MethodPut, Path: serverPath, IfMatch: true, Access: Right(access.RightConnections),
 			Params: server, Request: reflect.TypeFor[ServerSaveRequest](), Response: reflect.TypeFor[ServerSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, serverUnknown}, Owners: connectionOwners(),
 			Summary: "Change a media server", Description: "Saves the media server whole; without an api_key the stored one stays, also under another address. The type cannot change.",
 		},
 		{
-			Name: "media_servers.delete", Method: http.MethodDelete, Path: serverPath, IfMatch: true, Gone: serverUnknown, Access: right(access.RightConnections),
+			Name: "media_servers.delete", Method: http.MethodDelete, Path: serverPath, IfMatch: true, Gone: serverUnknown, Access: Right(access.RightConnections),
 			Params: server, Codes: []errcode.Code{serverUnknown}, Owners: connectionOwners(),
 			Summary: "Remove a media server", Description: "Forgets the media server. Nothing changes in its library.",
 		},
 		{
-			Name: "media_servers.test", Method: http.MethodPost, Path: "/media-servers/test", Access: right(access.RightConnections),
+			Name: "media_servers.test", Method: http.MethodPost, Path: "/media-servers/test", Access: Right(access.RightConnections),
 			Request: reflect.TypeFor[ServerTestRequest](), Response: reflect.TypeFor[TestDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, serverUnknown}, Owners: connectionOwners(),
 			Summary: "Try a media server", Description: "Reads the library folders of the media server you describe and says whether subflux finds its own media folders among them. Saves nothing. To try a stored one with changes, send its id and leave out api_key: the stored key is used.",
 		},

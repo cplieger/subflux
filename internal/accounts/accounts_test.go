@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/number"
 )
 
 const (
@@ -194,10 +195,10 @@ func TestChecks(t *testing.T) {
 	}{
 		"times as they start": {func(f settings.Findings) { checkSignIn(f, r.values.Load().SignIn) }, nil},
 		"a session of 4 minutes": {func(f settings.Findings) {
-			checkSignIn(f, SignIn{IdleMs: (4 * time.Minute).Milliseconds(), TrustedIdleMs: time.Hour.Milliseconds()})
+			checkSignIn(f, SignIn{IdleMs: number.Of(4 * time.Minute), TrustedIdleMs: number.Of(time.Hour)})
 		}, found{"idle_ms", "range"}},
 		"a trusted device for 91 days": {func(f settings.Findings) {
-			checkSignIn(f, SignIn{IdleMs: (5 * time.Minute).Milliseconds(), TrustedIdleMs: (91 * 24 * time.Hour).Milliseconds()})
+			checkSignIn(f, SignIn{IdleMs: number.Of(5 * time.Minute), TrustedIdleMs: number.Of(91 * 24 * time.Hour)})
 		}, found{"trusted_idle_ms", "range"}},
 		"off and empty": {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{}) }, nil},
 		"on and whole":  {func(f settings.Findings) { checkSingleSignOn(f, on) }, nil},
@@ -308,5 +309,19 @@ func TestRightsAreAccepted(t *testing.T) {
 	want := []string{"view", "watch", "get_subtitles", "delete_subtitles", "settings", "connections", "users", "api_keys"}
 	if !slices.Equal(names, want) {
 		t.Errorf("the rights: %q, want %q", names, want)
+	}
+}
+
+// TestReachAnswers: which requests a new list of names would still let in.
+func TestReachAnswers(t *testing.T) {
+	r := Reach{Address: "https://subflux.example", Names: []string{"nas", "tv.example:8443"}}
+	for host, want := range map[string]bool{
+		"subflux.example": true, "subflux.example:443": true, "nas": true, "nas:9000": true, "tv.example:8443": true, "tv.example": true,
+		"192.0.2.7": true, "192.0.2.7:9000": true, "[2001:db8::1]:9000": true, "localhost": true,
+		"other.example": false, "": false,
+	} {
+		if got := r.Answers(host); got != want {
+			t.Errorf("Answers(%q) = %v, want %v", host, got, want)
+		}
 	}
 }

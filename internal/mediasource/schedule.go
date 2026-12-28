@@ -5,6 +5,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/number"
 )
 
 // Schedule is the scan section: how often scan checks each source for
@@ -15,13 +16,13 @@ type Schedule struct{ Change, Whole time.Duration }
 
 // ScheduleSettings is Schedule as it is saved.
 type ScheduleSettings struct {
-	ChangeMs int64 `json:"change_interval_ms"`
-	WholeMs  int64 `json:"whole_interval_ms"`
+	ChangeMs number.Ms `json:"change_interval_ms"`
+	WholeMs  number.Ms `json:"whole_interval_ms"`
 }
 
 // Schedule is s for the scanner.
 func (s ScheduleSettings) Schedule() Schedule {
-	return Schedule{Change: time.Duration(s.ChangeMs) * time.Millisecond, Whole: time.Duration(s.WholeMs) * time.Millisecond}
+	return Schedule{Change: s.ChangeMs.Duration(), Whole: s.WholeMs.Duration()}
 }
 
 // NewScheduleSection is the scan section.
@@ -29,7 +30,7 @@ func NewScheduleSection() *settings.Section[ScheduleSettings] {
 	return &settings.Section[ScheduleSettings]{
 		Name: "scan",
 		Default: func() ScheduleSettings {
-			return ScheduleSettings{ChangeMs: (30 * time.Second).Milliseconds(), WholeMs: (24 * time.Hour).Milliseconds()}
+			return ScheduleSettings{ChangeMs: number.Of(30 * time.Second), WholeMs: number.Of(24 * time.Hour)}
 		},
 		Check: func(f settings.Findings, s ScheduleSettings) {
 			between(f, "change_interval_ms", s.ChangeMs, 10*time.Second, time.Hour)
@@ -38,8 +39,8 @@ func NewScheduleSection() *settings.Section[ScheduleSettings] {
 	}
 }
 
-func between(f settings.Findings, path string, ms int64, low, high time.Duration) {
-	if ms < low.Milliseconds() || ms > high.Milliseconds() {
+func between(f settings.Findings, path string, ms number.Ms, low, high time.Duration) {
+	if ms < number.Of(low) || ms > number.Of(high) {
 		f.RefuseRange(path, errcode.Range{Min: new(low.Milliseconds()), Max: new(high.Milliseconds()), Of: errcode.RangeValue}, path)
 	}
 }

@@ -86,10 +86,10 @@ func (r *Runner) check(ctx context.Context) {
 		return
 	}
 	if now := time.Now(); !now.Before(r.ask) {
-		due := r.backups.Due(ctx, now, cfg.Hour)
+		due := r.backups.Due(ctx, now, int(cfg.Hour))
 		if !due.After(now) {
 			r.make(ctx)
-			due = r.backups.Due(ctx, time.Now(), cfg.Hour)
+			due = r.backups.Due(ctx, time.Now(), int(cfg.Hour))
 		}
 		r.ask = now.Add(lookAgain)
 		if due.After(now) && due.Before(r.ask) {
@@ -104,7 +104,7 @@ func (r *Runner) check(ctx context.Context) {
 // take puts cfg in force. A folder that cannot be taken is tried again at the next
 // tick.
 func (r *Runner) take(ctx context.Context, cfg Config) bool {
-	b, err := r.d.Open(cfg.Keep)
+	b, err := r.d.Open(int(cfg.Keep))
 	if err == nil {
 		err = b.Place(ctx, cfg.Path)
 	}

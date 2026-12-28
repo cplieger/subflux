@@ -51,7 +51,7 @@ func TestReadWhatWasSaved(t *testing.T) {
 	if c := read(); c.Enabled || e.Complete(&c.Account) || c.Account.Options != (provider.Options{UseHash: true}) {
 		t.Errorf("before anybody saved: %+v, want it off, without a login, matching by hash", c)
 	}
-	want := provider.Site{Enabled: true, Priority: 3, Username: "me", Options: &provider.Options{IncludeAI: true}}
+	want := provider.Site{Enabled: true, Priority: 3, Username: "me", Options: provider.Options{IncludeAI: true}}
 	if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 		now, err := section.Get(ctx, tx)
 		if err != nil {
@@ -65,7 +65,7 @@ func TestReadWhatWasSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := read()
-	if a := c.Account; !c.Enabled || c.ID != "all" || c.Priority != 3 || a.Username != "me" || a.Password.Reveal() != "pw" || a.APIKey.Reveal() != "key" || a.Options != *want.Options || !e.Complete(&a) {
+	if a := c.Account; !c.Enabled || c.ID != "all" || c.Priority != 3 || a.Username != "me" || a.Password.Reveal() != "pw" || a.APIKey.Reveal() != "key" || a.Options != want.Options || !e.Complete(&a) {
 		t.Errorf("read %+v, want what was saved", c)
 	}
 }

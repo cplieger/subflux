@@ -394,7 +394,7 @@ func openTransport(ctx context.Context, paths *Paths, r *accounts.Reach, st *sta
 // for r's names. A root refusal is answered in subflux's words
 // and logged with the file names and fingerprints it names.
 func openCerts(ctx context.Context, paths *Paths, r *accounts.Reach) (*httpserver.Certs, error) {
-	a, _ := httpserver.NewAuthorities(nil, origins(hostsOf(r)))
+	a, _ := httpserver.NewAuthorities(nil, origins(r.Hosts()))
 	certs, err := httpserver.OpenCerts(ctx, httpserver.CertConfig{
 		Dir: paths.TLSDir, TrustBundleFile: paths.TrustBundle, FixedName: tlsFixedName, Logger: slog.Default(),
 	}, a)

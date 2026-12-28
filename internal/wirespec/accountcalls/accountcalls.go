@@ -13,7 +13,12 @@ import (
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/provider/providers"
+	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/settingscalls"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -46,9 +51,27 @@ func Table(ctx context.Context) (t *httpwire.Table, stop func(), err error) {
 	if err == nil {
 		var calls *httpwire.Adapter
 		if calls, err = guard.Routes(accesswire.RoutesConfig{Catalog: wirecodes.Catalog, KeyRate: rate, Prefix: wirespec.Prefix}); err == nil {
-			return wirespec.Table(calls), stop, nil
+			var rows *httpwire.Adapter
+			if rows, err = settingsRows(); err == nil {
+				return wirespec.Table(calls, rows), stop, nil
+			}
 		}
 	}
 	stop()
 	return nil, nil, err
+}
+
+// settingsRows are the calls of settings nobody has saved.
+func settingsRows() (*httpwire.Adapter, error) {
+	seal := sealed.NewEphemeral()
+	sections, e1 := settings.New(seal, providers.New().Entries, "/config/sqlite-live")
+	signIn, e2 := accounts.NewSettings(seal)
+	if err := errors.Join(e1, e2); err != nil {
+		return nil, err
+	}
+	closed := func() (*sqlitestore.DB, error) { return nil, errors.New("these calls are described and not served") }
+	return settingscalls.New(&settingscalls.Config{
+		Settings: sections, SignIn: signIn, Library: closed, Accounts: closed,
+		Caller: func(context.Context) settingscalls.Caller { return settingscalls.Caller{} },
+	})
 }

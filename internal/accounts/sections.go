@@ -23,15 +23,16 @@ import (
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/number"
 )
 
 // SignIn is how long a sign-in lasts and what a new password is held against.
 type SignIn struct {
 	CheckBreached bool `json:"check_breached_passwords"`
 	// IdleMs is how long a session lasts since its last use.
-	IdleMs int64 `json:"idle_ms"`
+	IdleMs number.Ms `json:"idle_ms"`
 	// TrustedIdleMs is the same for a device its user called trusted.
-	TrustedIdleMs int64 `json:"trusted_idle_ms"`
+	TrustedIdleMs number.Ms `json:"trusted_idle_ms"`
 }
 
 // SingleSignOn is the login service people may come by.
@@ -54,6 +55,29 @@ type Reach struct {
 	Names []string `json:"names"`
 	// TrustedProxies are the proxies in front, addresses or networks.
 	TrustedProxies []string `json:"trusted_proxies"`
+}
+
+// Hosts are the names of r beside the bare address, the one of its address among
+// them, as httpserver compares them.
+func (r *Reach) Hosts() []string {
+	var out []string
+	for _, n := range append(slices.Clone(r.Names), hostOf(r.Address)) {
+		if h := httpserver.CanonicalHost(n); h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// Answers reports whether a request for host is let in under r. The bare address
+// always is.
+func (r Reach) Answers(host string) bool {
+	name := httpserver.CanonicalHost(host)
+	if loopback(name) {
+		return true
+	}
+	_, err := netip.ParseAddr(strings.Trim(name, "[]"))
+	return err == nil || slices.Contains(r.Hosts(), name)
 }
 
 // The fields a finding names in more than one place.
@@ -99,7 +123,7 @@ func NewSettings(s *sealed.Sealer) (*Settings, error) {
 		SignIn: &settings.Section[SignIn]{
 			Name: "sign_in",
 			Default: func() SignIn {
-				return SignIn{IdleMs: (30 * time.Minute).Milliseconds(), TrustedIdleMs: (7 * 24 * time.Hour).Milliseconds()}
+				return SignIn{IdleMs: number.Of(30 * time.Minute), TrustedIdleMs: number.Of(7 * 24 * time.Hour)}
 			},
 			Check: checkSignIn,
 		},
@@ -152,7 +176,7 @@ func (v *Values) Secrets() []masked.Secret {
 }
 
 func (v *Values) timeouts() access.SessionTimeouts {
-	return access.SessionTimeouts{Idle: time.Duration(v.SignIn.IdleMs) * time.Millisecond, TrustedIdle: time.Duration(v.SignIn.TrustedIdleMs) * time.Millisecond}
+	return access.SessionTimeouts{Idle: v.SignIn.IdleMs.Duration(), TrustedIdle: v.SignIn.TrustedIdleMs.Duration()}
 }
 
 // singleSignOn reports whether people can come by the login service.
@@ -168,8 +192,8 @@ func checkSignIn(f settings.Findings, v SignIn) {
 	inRange(f, "trusted_idle_ms", v.TrustedIdleMs, trustedRange)
 }
 
-func inRange(f settings.Findings, path string, n int64, r errcode.Range) {
-	if n < *r.Min || n > *r.Max {
+func inRange(f settings.Findings, path string, n number.Ms, r errcode.Range) {
+	if int64(n) < *r.Min || int64(n) > *r.Max {
 		f.RefuseRange(path, r, path)
 	}
 }

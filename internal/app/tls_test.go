@@ -35,7 +35,7 @@ import (
 // testCerts opens certificates in dir for r's names, closed when t ends.
 func testCerts(t *testing.T, dir string, r *accounts.Reach) *httpserver.Certs {
 	t.Helper()
-	a, _ := httpserver.NewAuthorities(nil, origins(hostsOf(r)))
+	a, _ := httpserver.NewAuthorities(nil, origins(r.Hosts()))
 	certs, err := httpserver.OpenCerts(t.Context(), httpserver.CertConfig{
 		Dir: filepath.Join(dir, "tls"), TrustBundleFile: filepath.Join(dir, "bundle.pem"), FixedName: tlsFixedName,
 	}, a)
@@ -49,7 +49,7 @@ func testCerts(t *testing.T, dir string, r *accounts.Reach) *httpserver.Certs {
 // bundleClient trusts the bundle b's boot wrote and sends the fixed name.
 func bundleClient(t *testing.T, b *booted) *http.Client {
 	t.Helper()
-	return &http.Client{Timeout: waitBudget, Transport: &http.Transport{TLSClientConfig: bundleTLS(t, b, tlsFixedName)}}
+	return &http.Client{Timeout: waitBudget, Jar: b.jar, Transport: &http.Transport{TLSClientConfig: bundleTLS(t, b, tlsFixedName)}}
 }
 
 // bundleTLS trusts the bundle b's boot wrote and sends name.

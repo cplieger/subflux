@@ -74,6 +74,10 @@ type booted struct {
 	done   chan error
 	cancel context.CancelFunc
 	paths  Paths
+	// jar keeps a browser's cookies between calls, nil for none, and hint is the
+	// account it knows to be signed in.
+	jar  http.CookieJar
+	hint string
 	// addr is the HTTPS port's address, plainAddr the HTTP port's.
 	addr, plainAddr string
 }

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,8 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -36,6 +39,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/server"
+	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
@@ -85,6 +89,9 @@ type rig struct {
 	asked       *mediasource.Config
 	askedServer *mediaserver.Config
 	serverFails error
+	// signedIn is the last login the site was built with, siteRefuses what it answers.
+	signedIn    provider.Account
+	siteRefuses error
 }
 
 func (r *rig) MediaRoots(context.Context) (roots []string, complete bool) {
@@ -96,13 +103,18 @@ func (*rig) RootOrigins(string) []string { return nil }
 // newRig is a rig whose media folders are roots, one of its own without them.
 func newRig(t *testing.T, roots ...string) *rig {
 	t.Helper()
-	r := &rig{t: t, db: statedbtest.OpenWith(t, statedb.Config{Dir: filepath.Join(t.TempDir(), "sqlite-live"), Version: "test", Answer: server.JobAnswer}), roots: roots}
+	r := &rig{t: t, roots: roots}
+	keys := statedbtest.Keys(t)
+	sections, err := settings.New(keys, []provider.Entry{r.entry()}, "/config/sqlite-live")
+	r.must(err)
+	r.db = statedbtest.OpenWith(t, statedb.Config{
+		Dir: filepath.Join(t.TempDir(), "sqlite-live"), Version: "test", Answer: server.JobAnswer, Keys: keys, Settings: []sqlitestore.Part{sections.All.Part()},
+	})
 	if len(roots) == 0 {
 		r.roots = []string{t.TempDir()}
 	}
 	r.media = r.roots[0]
 	r.file("a file", "") // an empty folder counts as one that is not mounted
-	var err error
 	r.status, err = status.New(t.Context(), r.db)
 	r.must(err)
 	r.caller = status.Caller{Owner: 7}
@@ -124,12 +136,12 @@ func newRig(t *testing.T, roots ...string) *rig {
 	r.active.Search = r.engine()
 	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
 	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.active.Sources)
-	api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+	api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
 		if r.active == nil {
 			return server.Active{}, false
 		}
 		return *r.active, true
-	}}), httpwire.WithSchema([]byte("{}")), httpwire.WithSealer(statedbtest.Keys(t)), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
+	}}), httpwire.WithSchema([]byte("{}")), httpwire.WithSealer(keys), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
 		httpwire.WithCursorOwner(func(httpwire.Principal) string { return "1" }), httpwire.WithKeyRate(unhurried{}))
 	if err != nil {
 		t.Fatal(err)
@@ -140,10 +152,10 @@ func newRig(t *testing.T, roots ...string) *rig {
 	return r
 }
 
-// served is the table without the calls of access.
+// served is the table without the calls of access and of its description.
 func served(t testing.TB) *httpwire.Table {
 	tbl := table(t)
-	tbl.Adapters = nil
+	tbl.Adapters = slices.DeleteFunc(tbl.Adapters, func(u httpwire.AdapterUse) bool { return u.Admits || len(u.Adapter.Specs) == 0 })
 	return tbl
 }
 
@@ -195,13 +207,28 @@ func (r *rig) sourceKinds() []mediasource.AdapterKind {
 }
 
 // site is a subtitle site that finds found for every video.
-type site struct{ found *[]provider.Candidate }
+type site struct {
+	found   *[]provider.Candidate
+	refuses *error
+}
 
 func (s site) Search(context.Context, provider.Query) ([]provider.Candidate, error) {
 	return *s.found, nil
 }
 
 func (site) Fetch(context.Context, provider.Ref) ([]byte, error) { return nil, nil }
+
+// entry is the one site there is.
+func (r *rig) entry() provider.Entry {
+	return provider.Entry{
+		ID: "asite", Summary: "A site the test builds.", Hosts: []string{"api.example.test"}, Languages: language.MustProviderMap(provider.WirePairs("en", "en")), Credit: provider.Credit{Text: "Found by A Site", URL: "https://example.test/"},
+		Login: provider.PasswordLogin,
+		New: func(_ provider.Client, a provider.Account) provider.Adapter {
+			r.signedIn = a
+			return site{&r.found, &r.siteRefuses}
+		},
+	}
+}
 
 // engine searches one site, which finds r.found.
 func (r *rig) engine() *search.Engine {
@@ -211,10 +238,7 @@ func (r *rig) engine() *search.Engine {
 	e, err := search.New(search.Deps{
 		Store: r.db, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Writer: r.writer, Prober: embedded.New(r.db),
 		Aligner: searchtest.NewAligner(), Evidence: noEvidence{}, Status: r.status, Logger: quiet,
-	}, []provider.Entry{{
-		ID: "asite", Summary: "A site the test builds.", Hosts: []string{"api.example.test"}, Languages: language.MustProviderMap(provider.WirePairs("en", "en")), Credit: provider.Credit{Text: "Found by A Site", URL: "https://example.test/"},
-		New: func(provider.Client, provider.Account) provider.Adapter { return site{&r.found} },
-	}}, []provider.Config{{ID: "asite", Enabled: true}}, r.active.Languages, cfg, timing.Config{})
+	}, []provider.Entry{r.entry()}, []provider.Config{{ID: "asite", Enabled: true, Account: provider.Account{Username: "me", Password: masked.NewSecret("pw"), APIKey: masked.NewSecret("k")}}}, r.active.Languages, cfg, timing.Config{})
 	r.must(err)
 	return e
 }

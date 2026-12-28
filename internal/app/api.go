@@ -11,11 +11,13 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/server"
+	"github.com/cplieger/subflux/internal/settingscalls"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -36,9 +38,18 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 		return nil, errtext.Errorf("could not build the calls for the accounts: %w", err)
 	}
 	store := p.stores.library
-	api, err := httpwire.New(wirespec.Table(calls), server.Bindings(server.Deps{
+	settingsRows, err := settingscalls.New(&settingscalls.Config{
+		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Caller: settingsCaller,
+		Library:  func() (*sqlitestore.DB, error) { return store.DB(), nil },
+		Accounts: func() (*sqlitestore.DB, error) { return p.stores.accounts, nil },
+	})
+	if err != nil {
+		return nil, err
+	}
+	api, err := httpwire.New(wirespec.Table(calls, settingsRows), server.Bindings(server.Deps{
 		Store: store, Status: st, Writer: w.live.writer, Sync: w.aligner, Scan: w.sources.scan, Logger: slog.Default(), Caller: caller,
 		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load,
+		Sites: p.stores.settings.Sites, Funnel: w.funnel, Who: func(ctx context.Context) string { return settingsCaller(ctx).Name },
 		Active:   func() (server.Active, bool) { return e.active(w) },
 		Stored:   e.stored,
 		Exposure: func() (clientaddr.Exposure, bool) { return det.State(time.Now()) },
@@ -61,6 +72,15 @@ func caller(ctx context.Context) status.Caller {
 		return status.Caller{}
 	}
 	return status.Caller{Owner: status.OwnerOf(p.User.ID, false), Admin: p.May(access.RightUsers)}
+}
+
+// settingsCaller is who sent the request ctx belongs to, for the settings.
+func settingsCaller(ctx context.Context) settingscalls.Caller {
+	p, ok := accesswire.Principal(ctx)
+	if !ok {
+		return settingscalls.Caller{May: func(string) bool { return false }}
+	}
+	return settingscalls.Caller{Name: p.User.Username, Owner: p.User.Owner, May: p.May}
 }
 
 // active is what works on the library, false until there are languages and a

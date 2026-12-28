@@ -69,8 +69,8 @@ var schemes = []httpwire.Scheme{
 	{Name: accesswire.SchemeKey, Kind: httpwire.SchemeBearer},
 }
 
-// right is a call for a person and an API key that have it.
-func right(name string) httpwire.Access {
+// Right is a call for a person and an API key that have it.
+func Right(name string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Scoped, Scope: name, Schemes: []string{accesswire.SchemeSession, accesswire.SchemeKey}}
 }
 
@@ -86,9 +86,10 @@ func jobStart(ep *httpwire.Endpoint) httpwire.Endpoint {
 // Prefix is where the calls lie.
 const Prefix = "/api"
 
-// Table answers a fresh copy of subflux's API table with the calls of accounts,
-// which are access's own. Derive fills each row's error union.
-func Table(accountCalls *httpwire.Adapter) *httpwire.Table {
+// Table answers a fresh copy of subflux's API table with the calls for the
+// accounts, which are access's own, and those of the settings. Derive fills each
+// row's error union.
+func Table(accountCalls, settingsCalls *httpwire.Adapter) *httpwire.Table {
 	description := httpwire.DescriptionAdapter()
 	return &httpwire.Table{
 		Catalog:   wirecodes.Catalog,
@@ -102,8 +103,18 @@ func Table(accountCalls *httpwire.Adapter) *httpwire.Table {
 			Adapter: &description, Mount: []string{httpwire.DocumentRow, httpwire.VersionRow, httpwire.ReferenceRow, httpwire.APICatalogRow},
 		}, {
 			Adapter: accountCalls, Mount: accountRows, Skip: accountRowsLeftOut, Admits: true,
+		}, {
+			Adapter: settingsCalls, Mount: rowsOf(settingsCalls),
 		}},
 	}
+}
+
+func rowsOf(a *httpwire.Adapter) []string {
+	out := make([]string, len(a.Endpoints))
+	for i := range a.Endpoints {
+		out[i] = a.Endpoints[i].Name
+	}
+	return out
 }
 
 var areas = []httpwire.Area{
@@ -118,17 +129,18 @@ var areas = []httpwire.Area{
 	{Name: "jobs", Description: "Background jobs: their progress, results and cancellation."},
 	{Name: "languages", Description: "The configured target languages and their variants."},
 	{Name: "sources", Description: "The media sources subflux reads its library from."},
+	{Name: "sites", Description: "The subtitle sites subflux searches, each with its login."},
 	{Name: "media_servers", Description: "The media servers subflux asks to refresh after a write."},
 }
 
 func setupRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
-			Name: "readiness.get", Method: http.MethodGet, Path: "/readiness", Access: right(access.RightView), Response: reflect.TypeFor[ReadinessDoc](),
+			Name: "readiness.get", Method: http.MethodGet, Path: "/readiness", Access: Right(access.RightView), Response: reflect.TypeFor[ReadinessDoc](),
 			Summary: "What is still missing", Description: "Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.",
 		},
 		{
-			Name: "reach.exposure", Method: http.MethodGet, Path: "/reach/exposure", Access: right(access.RightConnections), Response: reflect.TypeFor[ExposureDoc](),
+			Name: "reach.exposure", Method: http.MethodGet, Path: "/reach/exposure", Access: Right(access.RightConnections), Response: reflect.TypeFor[ExposureDoc](),
 			Summary: "Whether strangers reach subflux unprotected", Description: "Why requests from public addresses count as a danger, and since when: they came over plain HTTP, or through a proxy nobody has listed as trusted. No reason means that none was seen.",
 		},
 	}
@@ -137,52 +149,52 @@ func setupRows() []httpwire.Endpoint {
 func libraryRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
-			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: right(access.RightView), List: true,
+			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: Right(access.RightView), List: true,
 			Query: reflect.TypeFor[RootsQuery](), Response: reflect.TypeFor[RootPage](), Owners: storeOwners(),
 			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.",
 		},
 		{
-			Name: "library.root.get", Method: http.MethodGet, Path: "/library/roots/{root}", Access: right(access.RightView),
+			Name: "library.root.get", Method: http.MethodGet, Path: "/library/roots/{root}", Access: Right(access.RightView),
 			Params: reflect.TypeFor[RootParams](), Response: reflect.TypeFor[RootDoc](), Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
 			Summary: "One library root", Description: "A series or movie by key, as library.roots lists it.",
 		},
 		{
-			Name: "library.items", Method: http.MethodGet, Path: "/library/roots/{root}/items", Access: right(access.RightView), List: true,
+			Name: "library.items", Method: http.MethodGet, Path: "/library/roots/{root}/items", Access: Right(access.RightView), List: true,
 			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[ItemRowDoc]](),
 			Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
 			Summary: "List a root's items", Description: "The episodes or the movie of one root with coverage per configured target, one page per call.",
 		},
 		{
-			Name: "library.item.get", Method: http.MethodGet, Path: "/library/items/{key}", Access: right(access.RightView),
+			Name: "library.item.get", Method: http.MethodGet, Path: "/library/items/{key}", Access: Right(access.RightView),
 			Params: reflect.TypeFor[ItemParams](), Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[ItemDoc](),
 			Codes:   []errcode.Code{"item_unknown", noInstance},
 			Owners:  slices.Concat(storeOwners(), writeOwners()),
 			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
 		},
 		{
-			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: right(access.RightView), List: true,
+			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: Right(access.RightView), List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[UnidentifiedDoc]](), Owners: storeOwners(),
 			Summary: "List unidentified items", Description: "Items a source reports without an external id, which no search can serve, one page per call.",
 		},
 		jobStart(&httpwire.Endpoint{
-			Name: "library.rescan", Path: "/library/roots/{root}/rescan", Access: right(accounts.RightGetSubtitles),
+			Name: "library.rescan", Path: "/library/roots/{root}/rescan", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[RescanQuery](),
 			Codes:   slices.Concat([]errcode.Code{rootUnknown, "source_ambiguous", notConfigured}, scanSourceCodes),
 			Owners:  slices.Concat(storeOwners(), scanOwners()),
 			Summary: "Refetch this root from its source", Description: "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
 		}),
 		{
-			Name: "instances.labels", Method: http.MethodGet, Path: "/instances/{instance}/labels", Access: right(access.RightView),
+			Name: "instances.labels", Method: http.MethodGet, Path: "/instances/{instance}/labels", Access: Right(access.RightView),
 			Params: reflect.TypeFor[InstanceParams](), Response: reflect.TypeFor[LabelsDoc](), Codes: []errcode.Code{noInstance, notConfigured}, Owners: storeOwners(),
 			Summary: "How the media servers label a video's subtitles", Description: "Asks every configured media server which subtitles it lists beside this video and under which names. A server has 5 seconds, and one that fails answers its error beside the others' labels.",
 		},
 		{
-			Name: "instances.set_lock", Method: http.MethodPost, Path: "/instances/{instance}/locks/{target}/{variant}/set-lock", Access: right(accounts.RightGetSubtitles),
+			Name: "instances.set_lock", Method: http.MethodPost, Path: "/instances/{instance}/locks/{target}/{variant}/set-lock", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[LockParams](), Request: reflect.TypeFor[LockRequest](), Codes: []errcode.Code{noInstance, notConfigured}, Owners: storeOwners(),
 			Summary: "Lock or unlock a target", Description: "Sets the manual lock on one target and variant of every item of a video file at once; a locked target is never searched or replaced. Setting the same value twice changes nothing.",
 		},
 		{
-			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: right(access.RightView), List: true,
+			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), List: true,
 			Query: reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[httpwire.List[HistoryDoc]](), Owners: storeOwners(),
 			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.",
 		},
@@ -192,62 +204,62 @@ func libraryRows() []httpwire.Endpoint {
 func fileRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		jobStart(&httpwire.Endpoint{
-			Name: "instances.search", Path: "/instances/{instance}/search", Access: right(accounts.RightGetSubtitles),
+			Name: "instances.search", Path: "/instances/{instance}/search", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[InstanceParams](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
 			Summary: "Search this video's missing subtitles now", Description: "Starts a search job for every configured target this video lacks.",
 		}),
 		{
-			Name: "instances.candidates", Method: http.MethodPost, Path: "/instances/{instance}/candidates", Access: right(accounts.RightGetSubtitles),
+			Name: "instances.candidates", Method: http.MethodPost, Path: "/instances/{instance}/candidates", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[InstanceParams](), Request: reflect.TypeFor[CandidatesRequest](), Response: reflect.TypeFor[CandidateList](),
 			Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
 			Summary: "Manual search for one target", Description: "Asks the providers for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it spends provider quota.",
 		},
 		{
-			Name: "instances.preview", Method: http.MethodGet, Path: "/instances/{instance}/preview", Access: right(accounts.RightWatch), Kind: httpwire.Raw, ContentTypes: []string{"video/mp4"},
+			Name: "instances.preview", Method: http.MethodGet, Path: "/instances/{instance}/preview", Access: Right(accounts.RightWatch), Kind: httpwire.Raw, ContentTypes: []string{"video/mp4"},
 			Params: reflect.TypeFor[InstanceParams](), Query: reflect.TypeFor[PreviewQuery](),
 			Codes: []errcode.Code{noInstance, "preview_replaced", "video_unreadable", notConfigured}, Owners: syncOwners(),
 			Summary: "Video preview", Description: "Ten minutes of the video as fragmented MP4 from from_ms, its timestamps starting at 0; ask again with a later from_ms for what follows. For the timing editor: send the same from_ms to files.render. Each user streams one preview at a time: opening another ends the previous one. A stream not read for 30 s ends: reopen it at the playback position.",
 		},
 		jobStart(&httpwire.Endpoint{
-			Name: "candidates.download", Path: "/candidates/download", Access: right(accounts.RightGetSubtitles),
+			Name: "candidates.download", Path: "/candidates/download", Access: Right(accounts.RightGetSubtitles),
 			Request: reflect.TypeFor[DownloadRequest](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
 			Summary: "Download a candidate", Description: "Starts a download job for a handle from instances.candidates; a handle starts one download. A resend with the same Idempotency-Key and body answers the same job.",
 		}),
 		jobStart(&httpwire.Endpoint{
-			Name: "files.upload", Path: "/instances/{instance}/files/upload", Access: right(accounts.RightGetSubtitles), MaxBody: uploadBody,
+			Name: "files.upload", Path: "/instances/{instance}/files/upload", Access: Right(accounts.RightGetSubtitles), MaxBody: uploadBody,
 			Params: reflect.TypeFor[InstanceParams](), Request: reflect.TypeFor[UploadRequest](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
 			Summary: "Upload a subtitle", Description: "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
 		}),
 		{
-			Name: "files.get", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}", Access: right(access.RightView),
+			Name: "files.get", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}", Access: Right(access.RightView),
 			Params: reflect.TypeFor[FileParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{fileMissing}, Owners: writeOwners(),
 			Summary: "One subtitle file", Description: "A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.",
 		},
 		{
-			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: right(accounts.RightGetSubtitles), IfMatch: true, MaxBody: timingBody,
+			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: Right(accounts.RightGetSubtitles), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
 			Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Save a file's timing", Description: "Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
 		},
 		{
-			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: right(access.RightView), MaxBody: timingBody,
+			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: Right(access.RightView), MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[RenderRequest](), Response: reflect.TypeFor[RenderDoc](),
 			Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Preview a timing as WebVTT", Description: "The file's cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from_ms, shifted so the window starts at 0; send the from_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.",
 		},
 		jobStart(&httpwire.Endpoint{
-			Name: "files.sync", Path: "/instances/{instance}/files/{name}/sync", Access: right(accounts.RightGetSubtitles),
+			Name: "files.sync", Path: "/instances/{instance}/files/{name}/sync", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[SyncRequest](), Codes: []errcode.Code{notConfigured, fileMissing, fileUnreadable}, Owners: syncOwners(),
 			Summary: "Propose a sync", Description: "Starts, or returns, a sync job that tries to find a timing for the file and leaves the subtitle file untouched; jobs.proposal reads the result it retains.",
 		}),
 		{
-			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: right(accounts.RightDeleteSubtitles), IfMatch: true, Gone: fileMissing,
+			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: Right(accounts.RightDeleteSubtitles), IfMatch: true, Gone: fileMissing,
 			Params: reflect.TypeFor[FileParams](),
 			Codes:  []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
 		},
 		jobStart(&httpwire.Endpoint{
-			Name: "files.resync", Path: "/files/resync", Access: right(accounts.RightGetSubtitles), MaxBody: documentBody,
+			Name: "files.resync", Path: "/files/resync", Access: Right(accounts.RightGetSubtitles), MaxBody: documentBody,
 			Request: reflect.TypeFor[ResyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
 			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
 		}),
@@ -257,35 +269,35 @@ func fileRows() []httpwire.Endpoint {
 func jobRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
-			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: right(access.RightView), Response: reflect.TypeFor[StatusDoc](),
+			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: Right(access.RightView), Response: reflect.TypeFor[StatusDoc](),
 			Summary: "Jobs, conditions and providers", Description: "The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider's health, at the boot id and seq they were read at.",
 		},
 		{
-			Name: "status.codes.all", Method: http.MethodGet, Path: "/status/codes/all", Access: right(access.RightView), Response: reflect.TypeFor[health.Codes](),
+			Name: "status.codes.all", Method: http.MethodGet, Path: "/status/codes/all", Access: Right(access.RightView), Response: reflect.TypeFor[health.Codes](),
 			Summary: "Condition codes", Description: "Every condition code status.get may name, with its subject, level, urgency, facts and meaning, so a client meeting a code it does not know still learns how to rank and show it.",
 		},
 		{
-			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: right(access.RightView), List: true,
+			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: Right(access.RightView), List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[JobPage](),
 			Summary: "List unfinished jobs", Description: "Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.",
 		},
 		{
-			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: right(access.RightView),
+			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: Right(access.RightView),
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobDoc](), Owners: statusOwners(),
 			Summary: "One job", Description: "A job's state, progress and outcome, live or from its record, kept 24 hours after the job ends.",
 		},
 		{
-			Name: "jobs.proposal", Method: http.MethodGet, Path: "/jobs/{id}/proposal", Access: right(accounts.RightGetSubtitles),
+			Name: "jobs.proposal", Method: http.MethodGet, Path: "/jobs/{id}/proposal", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[ProposalDoc](), Codes: []errcode.Code{"proposal_unknown"}, Owners: statusOwners(),
 			Summary: "A sync job's proposal", Description: "The timing and outcome a finished files.sync job proposes, for its starter, kept 15 minutes.",
 		},
 		{
-			Name: "jobs.apply_proposal", Method: http.MethodPost, Path: "/jobs/{id}/apply-proposal", Access: right(accounts.RightGetSubtitles), IfMatch: true,
+			Name: "jobs.apply_proposal", Method: http.MethodPost, Path: "/jobs/{id}/apply-proposal", Access: Right(accounts.RightGetSubtitles), IfMatch: true,
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{"proposal_unknown"}, Owners: writeOwners(),
 			Summary: "Take a sync job's proposal", Description: "Writes the timing jobs.proposal shows into its file, for the job's starter, sending the version it shows as If-Match, while the file and its video are the ones the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
 		},
 		{
-			Name: "jobs.cancel", Method: http.MethodPost, Path: "/jobs/{id}/cancel", Access: right(accounts.RightGetSubtitles),
+			Name: "jobs.cancel", Method: http.MethodPost, Path: "/jobs/{id}/cancel", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobDoc](), Owners: []*httpwire.Owner{status.Owner, status.CancelOwner},
 			Summary: "Cancel a job", Description: "Asks a running job to stop; its starter or an admin may. Answers 200 with the job; status.get reports when it is Done.",
 		},
@@ -295,26 +307,26 @@ func jobRows() []httpwire.Endpoint {
 func configRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
-			Name: "languages.get", Method: http.MethodGet, Path: "/languages", Access: right(access.RightView), Response: reflect.TypeFor[LanguagesDoc](),
+			Name: "languages.get", Method: http.MethodGet, Path: "/languages", Access: Right(access.RightView), Response: reflect.TypeFor[LanguagesDoc](),
 			Summary: "Configured languages", Description: "The targets with their variants and English names, and the close-variety switch.",
 		},
 		{
-			Name: "sources.list", Method: http.MethodGet, Path: "/sources", Access: right(access.RightView), List: true,
+			Name: "sources.list", Method: http.MethodGet, Path: "/sources", Access: Right(access.RightView), List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[SourceDoc]](), Owners: connectionOwners(),
 			Summary: "Media sources", Description: "Each configured source with its type, what it can do for each kind of title, and its condition if it has one. A source nobody has asked yet, or one that is switched off, has probed false and no kinds.",
 		},
 		{
-			Name: "sources.root_folders", Method: http.MethodGet, Path: "/sources/{source}/root-folders", Access: right(access.RightConnections),
+			Name: "sources.root_folders", Method: http.MethodGet, Path: "/sources/{source}/root-folders", Access: Right(access.RightConnections),
 			Params: reflect.TypeFor[SourceParams](), Response: reflect.TypeFor[RootFoldersDoc](), Codes: sourceCodes,
 			Summary: "A source's root folders", Description: "The folders the source keeps its titles in, what each is called here, and whether it is there, for its path mappings. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.",
 		},
 		jobStart(&httpwire.Endpoint{
-			Name: "sources.scan", Path: "/sources/{source}/scan", Access: right(access.RightSettings),
+			Name: "sources.scan", Path: "/sources/{source}/scan", Access: Right(access.RightSettings),
 			Params: reflect.TypeFor[SourceParams](), Codes: slices.Concat([]errcode.Code{notConfigured}, scanSourceCodes), Owners: scanOwners(),
 			Summary: "Scan a source", Description: "Starts a full scan job of one source.",
 		}),
 		{
-			Name: "media_servers.list", Method: http.MethodGet, Path: "/media-servers", Access: right(access.RightView), List: true,
+			Name: "media_servers.list", Method: http.MethodGet, Path: "/media-servers", Access: Right(access.RightView), List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[MediaServerDoc]](), Owners: connectionOwners(),
 			Summary: "Media servers", Description: "Each configured media server with its type and its media_server condition.",
 		},

@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/number"
 )
 
 // Config is the backup section. Its zero value is disabled.
@@ -14,10 +15,10 @@ type Config struct {
 	// Path is the folder a person has chosen, "" for the store's own.
 	Path string `json:"path"`
 	// Hour is the hour of the night, in the time zone of the container.
-	Hour int `json:"hour"`
+	Hour number.Count `json:"hour"`
 	// Keep is how many nightly backups stay.
-	Keep    int  `json:"keep"`
-	Enabled bool `json:"enabled"`
+	Keep    number.Count `json:"keep"`
+	Enabled bool         `json:"enabled"`
 }
 
 const maxPath = 4096
@@ -29,8 +30,8 @@ func NewSection(storeDir string) *settings.Section[Config] {
 		Name: "backup", Local: true,
 		Default: func() Config { return Config{Enabled: true, Hour: 2, Keep: 7} },
 		Check: func(f settings.Findings, c Config) {
-			between(f, "hour", c.Hour, 0, 23)
-			between(f, "keep", c.Keep, 1, 365)
+			between(f, "hour", int(c.Hour), 0, 23)
+			between(f, "keep", int(c.Keep), 1, 365)
 			if c.Path != "" && (len(c.Path) > maxPath || !filepath.IsAbs(c.Path) || filepath.Clean(c.Path) != c.Path || within(storeDir, c.Path)) {
 				f.Refuse("path", errcode.FieldMalformed, "path")
 			}

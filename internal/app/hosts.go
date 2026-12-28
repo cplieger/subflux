@@ -4,7 +4,6 @@ import (
 	"log/slog"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync/atomic"
 
 	"github.com/cplieger/go/httpserver/v3"
@@ -12,18 +11,6 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/wirecodes"
 )
-
-// hostsOf are the names subflux answers for beside its bare address, the one
-// of its address among them.
-func hostsOf(r *accounts.Reach) []string {
-	var out []string
-	for _, n := range append(slices.Clone(r.Names), strings.TrimPrefix(r.Address, "https://")) {
-		if h := httpserver.CanonicalHost(n); h != "" && !slices.Contains(out, h) {
-			out = append(out, h)
-		}
-	}
-	return out
-}
 
 // origins are hosts as the list of the product ports takes them.
 func origins(hosts []string) []string {
@@ -48,13 +35,13 @@ type hostList struct {
 // newHostList is the list certs was opened with.
 func newHostList(certs *httpserver.Certs, r *accounts.Reach) *hostList {
 	h := &hostList{certs: certs}
-	h.put(hostsOf(r))
+	h.put(r.Hosts())
 	return h
 }
 
 // apply makes r's names the live ones; the certificate is issued anew for them.
 func (h *hostList) apply(r *accounts.Reach) error {
-	hosts := hostsOf(r)
+	hosts := r.Hosts()
 	if slices.Equal(hosts, h.hosts) {
 		return nil
 	}

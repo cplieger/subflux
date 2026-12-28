@@ -4,15 +4,17 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
-	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 )
 
@@ -37,6 +39,7 @@ func owner(t *testing.T, b *booted) {
 	if answer, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("the first owner = %d %s, %v", resp.StatusCode, answer, err)
 	}
+	b.hint = resp.Header.Get("Account-Hint")
 }
 
 // onServer runs a command for the accounts in the container, and answers the
@@ -67,7 +70,7 @@ func askAPI(t *testing.T, b *booted, path, key string) (int, map[string]any) {
 }
 
 // sendAPI sends body to a call of b's API as a program does.
-func sendAPI(t *testing.T, b *booted, method, path, key, body string) (int, map[string]any) {
+func sendAPI(t *testing.T, b *booted, method, path, key, body string, header ...string) (int, map[string]any) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, "https://"+b.addr+path, strings.NewReader(body))
 	if err != nil {
@@ -76,6 +79,13 @@ func sendAPI(t *testing.T, b *booted, method, path, key, body string) (int, map[
 	if method != http.MethodGet {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Wire-Version", "1.0")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	if b.jar != nil {
+		req.Header.Set("Account-Expect", b.hint)
+	}
+	for i := 0; i < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
 	}
 	if path == "/api/sources" {
 		req.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
@@ -88,6 +98,9 @@ func sendAPI(t *testing.T, b *booted, method, path, key, body string) (int, map[
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if b.jar != nil {
+		b.hint = resp.Header.Get("Account-Hint")
+	}
 	answer, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +110,62 @@ func sendAPI(t *testing.T, b *booted, method, path, key, body string) (int, map[
 		t.Fatalf("%s %s = %d %q: %v", method, path, resp.StatusCode, answer, err)
 	}
 	return resp.StatusCode, doc
+}
+
+// saveSection puts value into the section at path, under the tag it has now.
+func saveSection(t *testing.T, b *booted, path, key, value string) {
+	t.Helper()
+	got, was := askAPI(t, b, path, key)
+	tag, _ := was["tag"].(string)
+	if tag == "" {
+		t.Fatalf("GET %s = %d %v", path, got, was)
+	}
+	if status, doc := sendAPI(t, b, http.MethodPut, path, key, `{"value":`+value+`}`, "If-Match", `"`+tag+`"`); status != http.StatusOK || doc["tag"] == tag {
+		t.Fatalf("PUT %s = %d %v", path, status, doc)
+	}
+}
+
+// names are the further names in the reach section.
+func (b *booted) names(t *testing.T) []string {
+	t.Helper()
+	_, doc := askAPI(t, b, "/api/security/reach", "")
+	value, _ := doc["value"].(map[string]any)
+	names, _ := value["names"].([]any)
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i], _ = n.(string)
+	}
+	return out
+}
+
+// TestSecurityCalls: how people sign in is an owner's to change, in person.
+func TestSecurityCalls(t *testing.T) {
+	b := sourcesBoot(t, nil)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.jar = jar
+	owner(t, b)
+	key := apiKey(t, b, access.RightSettings)
+	b.jar = nil
+	if status, doc := askAPI(t, b, "/api/security/reach", key); status != http.StatusForbidden || doc["code"] != "person_required" {
+		t.Errorf("with a key = %d %v, want 403 person_required", status, doc["code"])
+	}
+	b.jar = jar
+	saveSection(t, b, "/api/security/reach", "", `{"address":"","names":["subflux.example"],"trusted_proxies":[]}`)
+	if !eventually(func() bool { return slices.Contains(b.names(t), "subflux.example") }) {
+		t.Error("the name is not in force")
+	}
+	_, was := askAPI(t, b, "/api/security/single_sign_on", "")
+	sso := `{"value":{"issuer":"https://login.example","client_id":"subflux","provider_name":"Login","allowed_groups":[],"enabled":true,"auto_provision":false},"secrets":{"client_secret":"a-secret"}}`
+	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/single_sign_on", "", sso, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "address_missing") {
+		t.Errorf("single sign-on without an address = %d %v, want address_missing", status, doc)
+	}
+	_, changes := askAPI(t, b, "/api/security/changes", "")
+	if items, _ := changes["items"].([]any); len(items) != 1 || !strings.Contains(fmt.Sprint(items[0]), "somebody@home") {
+		t.Errorf("the history = %v, want the one save and who made it", changes)
+	}
 }
 
 // TestAPI: a program with a key sees what its rights show, from a new install to
@@ -135,11 +204,14 @@ func TestAPI(t *testing.T) {
 	if got := ready(); got["languages"] != "missing" || got["sources"] != "missing" || got["sites"] != "missing" || got["address"] != "missing" {
 		t.Errorf("a new install is %v, want all of it missing", got)
 	}
-	en, _ := language.Parse("en")
-	put(t, b.stores.library.DB(), b.Settings.Languages, func(l *language.Settings) {
-		l.Default = []language.Wanted{{Tag: en, Variants: []language.Variant{language.Standard}}}
-	})
-	manage := apiKey(t, b, access.RightConnections)
+	set, manage := apiKey(t, b, access.RightSettings), apiKey(t, b, access.RightConnections)
+	saveSection(t, b, "/api/settings/languages", set, `{"default":[{"tag":"en","variants":["standard"],"hi_counts":false}],"rules":[],"close_varieties":false}`)
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"min_fit":"other"}}`); status != http.StatusOK || !strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
+		t.Errorf("a least fit for a language nobody wants = %d %v, want it refused at the language", status, doc)
+	}
+	if status, _ := askAPI(t, b, "/api/settings/languages", manage); status != http.StatusForbidden {
+		t.Errorf("the settings with the right for connections alone = %d, want 403", status)
+	}
 	source := `"type":"sonarr","url":"` + srv.URL() + `","path_mappings":[],"enabled":true`
 	if status, doc := sendAPI(t, b, http.MethodPost, "/api/sources/test", manage, `{"api_key":"a-key",`+source+`}`); status != http.StatusOK || doc["ok"] != true {
 		t.Errorf("trying a source = %d %v", status, doc)

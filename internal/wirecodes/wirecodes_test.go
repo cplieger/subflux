@@ -55,6 +55,12 @@ var subfluxCodes = map[errcode.Code]struct {
 	"scan_capacity":          {http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."},
 	"source_reloading":       {http.StatusServiceUnavailable, "Retry in a few seconds; new settings are being applied to this source."},
 	"media_server_unknown":   {http.StatusNotFound, "List media servers at /api/media-servers."},
+	"site_unknown":           {http.StatusNotFound, "List the subtitle sites at /api/sites."},
+	"owner_required":         {http.StatusForbidden, "Ask an owner: only they change how people sign in and how subflux is reached."},
+	"owner_locked_out":       {http.StatusUnprocessableEntity, "Give every owner a password with an authenticator app first: this change would leave one without a way in."},
+	"address_missing":        {http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."},
+	"name_in_use":            {http.StatusUnprocessableEntity, "Open subflux by a name that stays, then save this again: you are using one that would go."},
+	"people_stranded":        {http.StatusUnprocessableEntity, "Tell the people it concerns first: some of them sign in only in a way that would end."},
 	"address_first":          {http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."},
 	"connections_full":       {http.StatusConflict, "Delete one first: there can be 16 sources and 8 media servers."},
 }
@@ -98,7 +104,8 @@ func TestJobUnrecordedRetryAfter(t *testing.T) {
 	}
 }
 
-// TestCatalogCodesUsed: every code subflux adds is in some row's union.
+// TestCatalogCodesUsed: every code subflux adds is in some row's union, or a
+// warning of one.
 func TestCatalogCodesUsed(t *testing.T) {
 	tbl, err := httpwire.Derive(table(t), func(httpwire.Access) []errcode.Code { return nil })
 	if err != nil {
@@ -106,7 +113,7 @@ func TestCatalogCodesUsed(t *testing.T) {
 	}
 	var used []errcode.Code
 	for _, ep := range tbl.Endpoints {
-		used = append(used, ep.Errors...)
+		used = append(append(used, ep.Errors...), ep.Warns...)
 	}
 	for _, code := range wirecodes.Own() {
 		if !slices.Contains(used, code) {

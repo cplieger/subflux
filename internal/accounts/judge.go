@@ -9,7 +9,6 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -17,11 +16,16 @@ import (
 // in that works when everything else fails.
 const CodeOwnerLockedOut errcode.Code = "owner_locked_out"
 
+// Findings is where a judge refuses a value.
+type Findings interface {
+	Refuse(path string, code errcode.Code, restsOn ...string)
+}
+
 // JudgeReach holds next against the accounts inside tx, the save of it or a
 // check before one. It refuses at f what no save may do, and answers how many
 // people would have no way to sign in any more: passkeys belong to the name of
 // the address they were made under.
-func (s *Service) JudgeReach(ctx context.Context, tx *sqlitestore.Tx, f settings.Findings, next Reach) (stranded int, err error) {
+func (s *Service) JudgeReach(ctx context.Context, tx *sqlitestore.Tx, f Findings, next Reach) (stranded int, err error) {
 	v, err := s.deps.Settings.Read(ctx, tx)
 	if err != nil {
 		return 0, err
@@ -35,7 +39,7 @@ func (s *Service) JudgeReach(ctx context.Context, tx *sqlitestore.Tx, f settings
 }
 
 // JudgeSingleSignOn is JudgeReach for the login service.
-func (s *Service) JudgeSingleSignOn(ctx context.Context, tx *sqlitestore.Tx, f settings.Findings, next SingleSignOn) (stranded int, err error) {
+func (s *Service) JudgeSingleSignOn(ctx context.Context, tx *sqlitestore.Tx, f Findings, next SingleSignOn) (stranded int, err error) {
 	v, err := s.deps.Settings.Read(ctx, tx)
 	if err != nil {
 		return 0, err
@@ -73,7 +77,7 @@ func (w ways) usable(u *access.User, m access.Method, now ways) bool {
 	return true
 }
 
-func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f settings.Findings, next *Values, path string) (stranded int, err error) {
+func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, next *Values, path string) (stranded int, err error) {
 	was, then := waysOf(s.values.Load()), waysOf(next)
 	if was == then {
 		return 0, nil

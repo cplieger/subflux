@@ -189,7 +189,7 @@ func (e *enforcer) enforce(ctx context.Context) error {
 	}
 	try("the sign-in", e.accounts.Refresh(ctx))
 	try("the addresses", e.hosts.apply(&next.signIn.Reach))
-	if e.proxies.apply(next.signIn.Reach.TrustedProxies) || !slices.Equal(hostsOf(&was.signIn.Reach), hostsOf(&next.signIn.Reach)) {
+	if e.proxies.apply(next.signIn.Reach.TrustedProxies) || !slices.Equal(was.signIn.Reach.Hosts(), next.signIn.Reach.Hosts()) {
 		e.exposure.Reset()
 	}
 	e.writer.SetConfig(mediawrite.Config{Clean: next.library.PostProcessing})

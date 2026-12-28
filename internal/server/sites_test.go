@@ -1,0 +1,65 @@
+package server_test
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/wirespec"
+)
+
+func TestSites(t *testing.T) {
+	r := newRig(t)
+	all := get[httpwire.List[wirespec.SiteDoc]](r, "sites.list", "/api/sites").Items
+	if len(all) != 1 || all[0].ID != "asite" || all[0].Login != wirespec.SitePassword || all[0].Enabled {
+		t.Fatalf("the sites = %+v, want the one, off", all)
+	}
+	got := get[wirespec.SiteSettingsDoc](r, "sites.get", "/api/sites/asite")
+	if got.Value.Enabled || got.Secrets["password"] != "not_set" || got.Tag == "" {
+		t.Errorf("one nobody has set up = %+v", got)
+	}
+	body := `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","priority":3,"enabled":true},"secrets":{"password":"pw","api_key":"k"}}`
+	status, e := r.call("sites.save", http.MethodPut, "/api/sites/asite", body, &got, "If-Match", `"`+got.Tag+`"`)
+	if status != http.StatusOK || !got.Value.Enabled || got.Secrets["password"] != "usable" || got.Saved == nil || got.Saved.By != "somebody" {
+		t.Fatalf("save = %d %s %+v", status, e.Code, got)
+	}
+	at, fields := r.refusedAt("sites.save", http.MethodPut, "/api/sites/asite", strings.Replace(body, `"priority":3`, `"priority":101`, 1), "If-Match", `"`+got.Tag+`"`)
+	wantField(t, "a priority too high", at, fields, "value.priority range")
+	if status, e := r.call("sites.get", http.MethodGet, "/api/sites/other", "", nil); status != http.StatusNotFound || e.Code != "site_unknown" {
+		t.Errorf("one there is not = %d %s", status, e.Code)
+	}
+}
+
+func TestSiteTest(t *testing.T) {
+	r := newRig(t)
+	try := func(secrets string) (doc wirespec.TestDoc) {
+		t.Helper()
+		body := `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","priority":0,"enabled":false},"secrets":{` + secrets + `}}`
+		if status, e := r.call("sites.test", http.MethodPost, "/api/sites/asite/test", body, &doc); status != http.StatusOK {
+			t.Fatalf("test = %d %s %+v", status, e.Code, e.Fields)
+		}
+		return doc
+	}
+	if got := try(`"api_key":"k"`); got.OK || got.Reason != wirespec.TestLogin {
+		t.Errorf("without its password: %+v", got)
+	}
+	if got := try(`"api_key":"k","password":"pw"`); !got.OK || r.signedIn.Password.Reveal() != "pw" || r.signedIn.Username != "me" {
+		t.Errorf("a whole login: %+v", got)
+	}
+	r.siteRefuses = provider.Fail(provider.Auth, errtext.Say("the login was refused"))
+	if got := try(`"api_key":"k","password":"wrong"`); got.OK || got.Reason != wirespec.TestUnauthorized || strings.Contains(got.Message, "wrong") {
+		t.Errorf("a refused login: %+v", got)
+	}
+	if st := get[wirespec.SiteSettingsDoc](r, "sites.get", "/api/sites/asite"); st.Saved != nil {
+		t.Errorf("a test saved something: %+v", st)
+	}
+}
+
+// Test makes the site a provider.Tester.
+func (s site) Test(context.Context) error {
+	return *s.refuses
+}

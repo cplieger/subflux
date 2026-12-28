@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
@@ -46,9 +47,43 @@ func row(t *testing.T, tbl *httpwire.Table, name string) *httpwire.Endpoint {
 	return &tbl.Endpoints[i]
 }
 
-// own are tbl's rows without the calls of access, which its owner tests.
+// own are tbl's rows without the calls of access, which its owner tests, and
+// those for how people sign in, which TestSecurityInPerson does.
 func own(tbl *httpwire.Table) []httpwire.Endpoint {
-	return slices.DeleteFunc(slices.Clone(tbl.Endpoints), func(ep httpwire.Endpoint) bool { return strings.HasPrefix(ep.Name, "auth.") })
+	return slices.DeleteFunc(slices.Clone(tbl.Endpoints), func(ep httpwire.Endpoint) bool {
+		return strings.HasPrefix(ep.Name, "auth.") || strings.HasPrefix(ep.Name, "security.")
+	})
+}
+
+// TestSecurityInPerson: no key reads or changes how people sign in, and a change
+// asks for a sign-in a moment ago.
+func TestSecurityInPerson(t *testing.T) {
+	n := 0
+	for _, ep := range derived(t).Endpoints {
+		if !strings.HasPrefix(ep.Name, "security.") {
+			continue
+		}
+		n++
+		if a := ep.Access; !a.PersonOnly || a.Scope != access.RightUsers || !slices.Equal(a.Schemes, []string{accesswire.SchemeSession}) {
+			t.Errorf("%s is for %+v, want a person who manages users", ep.Name, a)
+		}
+		if changes := ep.Method == http.MethodPut || ep.Name == "security.import"; changes && ep.Access.RecentAuth != httpwire.RecentFullSignIn {
+			t.Errorf("%s asks for no recent sign-in", ep.Name)
+		}
+	}
+	if n == 0 {
+		t.Error("there are none")
+	}
+}
+
+// TestSettingsRights: the settings ask for their right, and what holds an
+// address or a key for that of the connections.
+func TestSettingsRights(t *testing.T) {
+	for _, ep := range derived(t).Endpoints {
+		if strings.HasPrefix(ep.Name, "settings.") && ep.Access.Scope != access.RightSettings {
+			t.Errorf("%s asks for %q", ep.Name, ep.Access.Scope)
+		}
+	}
 }
 
 func TestTableDerives(t *testing.T) {
@@ -141,11 +176,13 @@ func TestRights(t *testing.T) {
 		"instances.preview": accounts.RightWatch, "files.delete": accounts.RightDeleteSubtitles, "sources.scan": access.RightSettings,
 		"sources.root_folders": access.RightConnections, "reach.exposure": access.RightConnections,
 	}
-	for _, of := range []string{"sources.", "media_servers."} {
+	for _, of := range []string{"sources.", "media_servers.", "sites."} {
 		for _, verb := range []string{"get", "create", "save", "delete", "test"} {
 			want[of+verb] = access.RightConnections
 		}
 	}
+	delete(want, "sites.create")
+	delete(want, "sites.delete")
 	for _, name := range []string{
 		"instances.search", "instances.candidates", "candidates.download", "files.upload", "files.timing.save", "files.sync", "files.resync",
 		"jobs.proposal", "jobs.apply_proposal", "jobs.cancel", "instances.set_lock", "library.rescan",

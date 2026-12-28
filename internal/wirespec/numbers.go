@@ -1,10 +1,12 @@
 package wirespec
 
+import "github.com/cplieger/subflux/internal/number"
+
 // maxSafe is the largest integer a browser's number holds exactly, 2^53-1.
 const maxSafe = 1<<53 - 1
 
 // Count is an amount or a position; 0 is none.
-type Count int
+type Count = number.Count
 
 // Serial is an id, a revision or a sequence number; 0 is none.
 type Serial int64
@@ -20,9 +22,6 @@ type LengthMs int64
 
 // ShiftMs moves a subtitle by milliseconds; a negative one shows it earlier.
 type ShiftMs int64
-
-// Range starts at none.
-func (Count) Range() (lo, hi int64) { return 0, maxSafe }
 
 // Range starts at none.
 func (Serial) Range() (lo, hi int64) { return 0, maxSafe }

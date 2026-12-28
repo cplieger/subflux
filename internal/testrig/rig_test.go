@@ -35,6 +35,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/number"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
@@ -254,7 +255,7 @@ func sourceRig(t *testing.T, url, root string) *Rig {
 	t.Helper()
 	r := Start(t, Options{Mutate: func(c *app.Config) { c.Orders = tvdbOnly }})
 	english(t, r)
-	put(t, r, r.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.ChangeMs = (10 * time.Second).Milliseconds() })
+	put(t, r, r.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.ChangeMs = number.Of(10 * time.Second) })
 	addTV(t, r, url, root)
 	return r
 }

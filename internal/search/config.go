@@ -8,6 +8,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/number"
 	"github.com/cplieger/subflux/internal/rank"
 )
 
@@ -18,11 +19,11 @@ type Config struct {
 	// wants has no effect.
 	TargetMinFit map[language.Tag]rank.Fit `json:"min_fit_by_target"`
 	// ScanDelayMs spaces each provider's Automatic calls.
-	ScanDelayMs int64 `json:"scan_delay_ms"`
+	ScanDelayMs number.Ms `json:"scan_delay_ms"`
 	// UpgradeWindowDays is how long after a delivery a better fit replaces
 	// it; 0 turns fit upgrades off.
-	UpgradeWindowDays int      `json:"upgrade_window_days"`
-	MinFit            rank.Fit `json:"min_fit"`
+	UpgradeWindowDays number.Count `json:"upgrade_window_days"`
+	MinFit            rank.Fit     `json:"min_fit"`
 }
 
 const (
@@ -40,7 +41,7 @@ func NewSection() *settings.Section[Config] {
 	return &settings.Section[Config]{
 		Name: "search",
 		Default: func() Config {
-			return Config{MinFit: rank.Other, TargetMinFit: map[language.Tag]rank.Fit{}, UpgradeWindowDays: 7, ScanDelayMs: minScanDelay.Milliseconds()}
+			return Config{MinFit: rank.Other, TargetMinFit: map[language.Tag]rank.Fit{}, UpgradeWindowDays: 7, ScanDelayMs: number.Of(minScanDelay)}
 		},
 		Check: checkConfig,
 	}
@@ -59,7 +60,7 @@ func checkConfig(f settings.Findings, c Config) {
 		}
 	}
 	inRange(f, "upgrade_window_days", int64(c.UpgradeWindowDays), 0, maxUpgradeWindowDays)
-	inRange(f, "scan_delay_ms", c.ScanDelayMs, minScanDelay.Milliseconds(), maxScanDelay.Milliseconds())
+	inRange(f, "scan_delay_ms", int64(c.ScanDelayMs), minScanDelay.Milliseconds(), maxScanDelay.Milliseconds())
 }
 
 func inRange(f settings.Findings, path string, n, low, high int64) {
@@ -73,6 +74,6 @@ func (c *Config) Equal(o *Config) bool {
 	return c.MinFit == o.MinFit && c.UpgradeWindowDays == o.UpgradeWindowDays && c.ScanDelayMs == o.ScanDelayMs && maps.Equal(c.TargetMinFit, o.TargetMinFit)
 }
 
-func (c *Config) scanDelay() time.Duration { return time.Duration(c.ScanDelayMs) * time.Millisecond }
+func (c *Config) scanDelay() time.Duration { return c.ScanDelayMs.Duration() }
 
 func validFit(f rank.Fit) bool { return f >= rank.Other && f <= rank.Exact }

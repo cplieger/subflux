@@ -1,0 +1,203 @@
+// Package settingscalls gives subflux's settings their calls: the sections of the
+// library's file as "settings", and those of the sign-in as "security".
+package settingscalls
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
+	"github.com/cplieger/subflux/internal/wirespec"
+)
+
+// Caller is who makes a call.
+type Caller struct {
+	Name  string
+	Owner bool
+	May   func(right string) bool
+}
+
+// Config is what stands behind the calls.
+type Config struct {
+	Settings *settings.Sections
+	SignIn   *accounts.Settings
+	// Judge holds the settings of the sign-in against the accounts.
+	Judge *accounts.Service
+	// Library and Accounts are the two open files.
+	Library, Accounts func() (*sqlitestore.DB, error)
+	Caller            func(ctx context.Context) Caller
+}
+
+// The codes of the calls.
+const (
+	codeOwnerRequired errcode.Code = "owner_required"
+	// codeNameInUse refuses to drop the name the request itself came by.
+	codeNameInUse errcode.Code = "name_in_use"
+	// codeStranded warns that some people could not sign in any more.
+	codeStranded errcode.Code = "people_stranded"
+	codeUnwanted errcode.Code = "target_unconfigured"
+)
+
+// TokenSecret is the secret of the metadata section.
+type TokenSecret struct {
+	Token httpwire.Secret `json:"tmdb_token,omitzero"`
+}
+
+// ClientSecret is the secret of the login service.
+type ClientSecret struct {
+	Secret httpwire.Secret `json:"client_secret,omitzero"`
+}
+
+// New is the adapter of the calls.
+func New(c *Config) (*httpwire.Adapter, error) {
+	a, err := settingsapi.Adapter(c.library(), c.security())
+	if err != nil {
+		return nil, errtext.Errorf("could not build the calls of the settings: %w", err)
+	}
+	return a, nil
+}
+
+func (c *Config) library() settingsapi.Set {
+	of := c.Settings
+	set := settingsapi.Set{
+		Name: "settings", Settings: of.All, File: c.Library,
+		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings),
+		Who: c.who, May: func(ctx context.Context, right string) bool { return c.Caller(ctx).May(right) },
+		Rows: []settingsapi.Row{
+			&settingsapi.Section[language.Settings, settingsapi.NoSecrets]{Section: of.Languages, Title: "Languages"},
+			&settingsapi.Section[search.Config, settingsapi.NoSecrets]{Section: of.Search, Title: "Search", Rule: c.unwanted, Codes: []errcode.Code{codeUnwanted}},
+			&settingsapi.Section[timing.Config, settingsapi.NoSecrets]{Section: of.Timing, Title: "Timing"},
+			&settingsapi.Section[timing.CleanOptions, settingsapi.NoSecrets]{Section: of.PostProcessing, Title: "Clean-up of subtitles"},
+			&settingsapi.Section[embedded.Config, settingsapi.NoSecrets]{Section: of.Embedded, Title: "Subtitles inside a video"},
+			&settingsapi.Section[mediasource.ScheduleSettings, settingsapi.NoSecrets]{Section: of.Scan, Title: "Timetable"},
+			&settingsapi.Section[tmdbcatalogue.Metadata, TokenSecret]{Section: of.Metadata, Title: "Episode lists"},
+			&settingsapi.Section[backup.Config, settingsapi.NoSecrets]{Section: of.Backup, Title: "Backup"},
+			&settingsapi.Section[settings.Log, settingsapi.NoSecrets]{Section: of.Log, Title: "Log"},
+		},
+	}
+	for i := range of.Sites {
+		set.Rows = append(set.Rows, siteRow(&of.Sites[i]))
+	}
+	return set
+}
+
+// siteRow puts a site into the file of the settings; its own calls are those of
+// all sites.
+func siteRow(s *settings.Site) settingsapi.Row {
+	const right = access.RightConnections
+	switch s.Entry.Login {
+	case provider.NoLogin:
+		return &settingsapi.Section[provider.Site, settingsapi.NoSecrets]{Section: s.Section, ReadRight: right, SaveRight: right, OwnCalls: true}
+	case provider.PasswordLogin:
+		return &settingsapi.Section[provider.Site, wirespec.SiteSecrets]{Section: s.Section, ReadRight: right, SaveRight: right, OwnCalls: true}
+	default:
+		return &settingsapi.Section[provider.Site, KeySecret]{Section: s.Section, ReadRight: right, SaveRight: right, OwnCalls: true}
+	}
+}
+
+// KeySecret is the secret of a site that asks for no password.
+type KeySecret struct {
+	APIKey httpwire.Secret `json:"api_key,omitzero"`
+}
+
+// unwanted refuses a least fit for a language nobody wants, which would do
+// nothing. One that was there before stays.
+func (c *Config) unwanted(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *search.Config, now search.Config) error {
+	st, err := c.Settings.Languages.Get(ctx, q)
+	if err != nil {
+		return err
+	}
+	wanted := language.NewPolicy(&st.Value)
+	for tag := range now.TargetMinFit {
+		if !slices.ContainsFunc(wanted.Targets(), func(t language.Target) bool { return t.Tag == tag }) {
+			at := "min_fit_by_target[" + tag.String() + "]"
+			f.Refuse(at, codeUnwanted, at)
+		}
+	}
+	return nil
+}
+
+func (c *Config) who(ctx context.Context) string { return c.Caller(ctx).Name }
+
+func (c *Config) security() settingsapi.Set {
+	of := c.SignIn
+	person := httpwire.Access{Class: httpwire.Session, Scope: access.RightUsers, PersonOnly: true, Schemes: []string{accesswire.SchemeSession}}
+	recent := person
+	recent.RecentAuth = httpwire.RecentFullSignIn
+	return settingsapi.Set{
+		Name: "security", Settings: of.All, File: c.Accounts, Read: person, Save: recent, Who: c.who,
+		Rows: []settingsapi.Row{
+			&settingsapi.Section[accounts.SignIn, settingsapi.NoSecrets]{
+				Section: of.SignIn, Title: "Sign-in", Codes: []errcode.Code{codeOwnerRequired},
+				Rule: func(ctx context.Context, _ sqlitestore.Queryer, _ *settingsapi.Findings, _ *accounts.SignIn, _ accounts.SignIn) error {
+					return c.owner(ctx)
+				},
+			},
+			&settingsapi.Section[accounts.SingleSignOn, ClientSecret]{
+				Section: of.SingleSignOn, Title: "Single sign-on", Rule: c.singleSignOn,
+				Codes: []errcode.Code{codeOwnerRequired, accounts.CodeOwnerLockedOut, accounts.CodeAddressMissing}, Warns: []errcode.Code{codeStranded},
+			},
+			&settingsapi.Section[accounts.Reach, settingsapi.NoSecrets]{
+				Section: of.Reach, Title: "How subflux is reached", Rule: c.reach,
+				Codes: []errcode.Code{codeOwnerRequired, codeNameInUse, accounts.CodeOwnerLockedOut}, Warns: []errcode.Code{codeStranded},
+			},
+		},
+	}
+}
+
+// owner refuses whoever is none.
+func (c *Config) owner(ctx context.Context) error {
+	if c.Caller(ctx).Owner {
+		return nil
+	}
+	return &httpwire.Error{Code: codeOwnerRequired, Message: "only an owner changes how people sign in"}
+}
+
+var errNoTx = errors.New("the rule was not given the transaction of the save")
+
+func (c *Config) singleSignOn(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *accounts.SingleSignOn, now accounts.SingleSignOn) error {
+	return judged(ctx, c, q, f, now, c.Judge.JudgeSingleSignOn)
+}
+
+func (c *Config) reach(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *accounts.Reach, now accounts.Reach) error {
+	if host, ok := httpserver.MatchedAuthority(ctx); ok && !now.Answers(host) {
+		f.Refuse("names", codeNameInUse)
+	}
+	return judged(ctx, c, q, f, now, c.Judge.JudgeReach)
+}
+
+// judged holds now against the accounts, once an owner asks for it.
+func judged[T any](ctx context.Context, c *Config, q sqlitestore.Queryer, f *settingsapi.Findings, now T,
+	judge func(context.Context, *sqlitestore.Tx, accounts.Findings, T) (int, error),
+) error {
+	if err := c.owner(ctx); err != nil {
+		return err
+	}
+	tx, ok := q.(*sqlitestore.Tx)
+	if !ok {
+		return errNoTx
+	}
+	stranded, err := judge(ctx, tx, f, now)
+	if stranded > 0 {
+		f.Warn(codeStranded)
+	}
+	return err
+}

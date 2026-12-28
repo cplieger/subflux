@@ -12,17 +12,24 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
+	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 	"github.com/cplieger/subflux/internal/wirespec"
 	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
@@ -59,26 +66,39 @@ func generate(ctx context.Context, root string) error {
 			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
 			wiregen.TextEnum[wirespec.Readiness](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
-			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
+			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.SiteLogin](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
 		},
 		TSNames: map[wiregen.Type]string{
-			wiregen.TypeRef[media.Kind]():         "MediaKind",
-			wiregen.TypeRef[mediasource.Reason](): "UnidentifiedReason",
-			wiregen.TypeRef[media.Scheme]():       "NumberingScheme",
-			wiregen.TypeRef[status.Kind]():        "JobKind",
-			wiregen.TypeRef[status.State]():       "JobState",
-			wiregen.TypeRef[status.Outcome]():     "JobOutcome",
-			wiregen.TypeRef[status.Health]():      "ProviderHealth",
-			wiregen.TypeRef[language.Class]():     "LanguageClass",
-			wiregen.TypeRef[language.Closeness](): "LanguageCloseness",
-			wiregen.TypeRef[language.Variant]():   "SubtitleVariant",
-			wiregen.TypeRef[clientaddr.Reason]():  "ExposureReason",
-			wiregen.TypeRef[search.Answer]():      "ProviderAnswer",
-			wiregen.TypeRef[rank.Tri]():           "Agreement",
-			wiregen.TypeRef[timing.Action]():      "TimingAction",
-			wiregen.TypeRef[timing.Method]():      "TimingMethod",
-			wiregen.TypeRef[timing.SkipReason]():  "TimingSkip",
-			wiregen.TypeRef[timing.Verdict]():     "TimingVerdict",
+			wiregen.TypeRef[backup.Config]():                "BackupSettings",
+			wiregen.TypeRef[embedded.Config]():              "EmbeddedSettings",
+			wiregen.TypeRef[language.Settings]():            "LanguageSettings",
+			wiregen.TypeRef[mediasource.ScheduleSettings](): "ScanSettings",
+			wiregen.TypeRef[search.Config]():                "SearchSettings",
+			wiregen.TypeRef[settings.Log]():                 "LogSettings",
+			wiregen.TypeRef[timing.CleanOptions]():          "CleanUpSettings",
+			wiregen.TypeRef[timing.Config]():                "TimingSettings",
+			wiregen.TypeRef[tmdbcatalogue.Metadata]():       "MetadataSettings",
+			wiregen.TypeRef[accounts.Reach]():               "ReachSettings",
+			wiregen.TypeRef[accounts.SignIn]():              "SignInSettings",
+			wiregen.TypeRef[accounts.SingleSignOn]():        "SingleSignOnSettings",
+			wiregen.TypeRef[provider.Site]():                "SiteSettings",
+			wiregen.TypeRef[media.Kind]():                   "MediaKind",
+			wiregen.TypeRef[mediasource.Reason]():           "UnidentifiedReason",
+			wiregen.TypeRef[media.Scheme]():                 "NumberingScheme",
+			wiregen.TypeRef[status.Kind]():                  "JobKind",
+			wiregen.TypeRef[status.State]():                 "JobState",
+			wiregen.TypeRef[status.Outcome]():               "JobOutcome",
+			wiregen.TypeRef[status.Health]():                "ProviderHealth",
+			wiregen.TypeRef[language.Class]():               "LanguageClass",
+			wiregen.TypeRef[language.Closeness]():           "LanguageCloseness",
+			wiregen.TypeRef[language.Variant]():             "SubtitleVariant",
+			wiregen.TypeRef[clientaddr.Reason]():            "ExposureReason",
+			wiregen.TypeRef[search.Answer]():                "ProviderAnswer",
+			wiregen.TypeRef[rank.Tri]():                     "Agreement",
+			wiregen.TypeRef[timing.Action]():                "TimingAction",
+			wiregen.TypeRef[timing.Method]():                "TimingMethod",
+			wiregen.TypeRef[timing.SkipReason]():            "TimingSkip",
+			wiregen.TypeRef[timing.Verdict]():               "TimingVerdict",
 		},
 		Unions: []wiregen.Union{timingUnion()},
 	}

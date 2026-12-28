@@ -93,6 +93,12 @@ var codes = map[errcode.Code]httpwire.Spec{
 	// Sources and settings.
 	"source_unknown":       refused(http.StatusNotFound, "List sources at /api/sources."),
 	"media_server_unknown": refused(http.StatusNotFound, "List media servers at /api/media-servers."),
+	"site_unknown":         refused(http.StatusNotFound, "List the subtitle sites at /api/sites."),
+	"owner_required":       refused(http.StatusForbidden, "Ask an owner: only they change how people sign in and how subflux is reached."),
+	"owner_locked_out":     refused(http.StatusUnprocessableEntity, "Give every owner a password with an authenticator app first: this change would leave one without a way in."),
+	"address_missing":      refused(http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."),
+	"name_in_use":          refused(http.StatusUnprocessableEntity, "Open subflux by a name that stays, then save this again: you are using one that would go."),
+	"people_stranded":      refused(http.StatusUnprocessableEntity, "Tell the people it concerns first: some of them sign in only in a way that would end."),
 	"address_first":        refused(http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."),
 	"source_ambiguous": {
 		Status: http.StatusConflict, NoEffect: true, Detail: reflect.TypeFor[SourceChoice](),
