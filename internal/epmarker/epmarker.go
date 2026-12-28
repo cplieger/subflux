@@ -160,6 +160,9 @@ func For(m Marker) Target {
 	return Target{want: m, fixed: true}
 }
 
+// Marker is the episode t is looking for, zero for Any: For makes t of it.
+func (t Target) Marker() Marker { return t.want }
+
 // Matches reports whether name claims the episode t is looking for. An Any
 // target matches every name.
 func (t Target) Matches(name string) bool {

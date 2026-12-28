@@ -59,6 +59,8 @@ func ExtractAndValidate(data []byte, want epmarker.Target) ([]byte, error) {
 			return nil, verr
 		}
 		return data, nil
+	case errors.Is(err, archive.ErrReader):
+		return nil, err // nothing is known of the archive
 	default:
 		return nil, httpx.Permanent(err)
 	}

@@ -19,7 +19,8 @@ const maxRAREntries = 4096
 //
 // The walk stops at the first Next error, which is also how a healthy archive
 // ends, so a truncated archive reports whatever the members it did reach
-// support rather than a separate transport complaint.
+// support rather than a separate transport complaint. It runs in a process of
+// its own (rarchild.go), which bounds what a member asks for too.
 func rarMembers(data []byte) (func(func(member) bool), error) {
 	r, err := rardecode.NewReader(bytes.NewReader(data))
 	if err != nil {
