@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -331,35 +332,34 @@ func TestRigSourceImportFlow(t *testing.T) {
 	if o := endedJob(t, r.Status, status.Scan, readyBudget); o != status.Succeeded {
 		t.Fatalf("the whole pass ended %v", o)
 	}
-	// The search takes the line's first at once, so the line is read from before
-	// they stand in it.
-	insts := map[statedb.InstanceID]bool{}
-	ctx, cancel := context.WithCancel(t.Context())
-	var reads sync.WaitGroup
-	reads.Go(func() {
-		for ctx.Err() == nil {
-			ws, err := r.Store.NextWork(t.Context(), 1000)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			for _, w := range ws {
-				if w.Cause == statedb.Import {
-					insts[w.Inst] = true
-				}
-			}
-			time.Sleep(time.Millisecond)
+	// The search takes a video out of the line at once, so the line's own table
+	// notes who comes into it.
+	inLine := func(do func(ctx context.Context, tx *sqlitestore.Tx) error) {
+		t.Helper()
+		if err := r.Store.DB().Save(t.Context(), do); err != nil {
+			t.Fatal(err)
 		}
+	}
+	inLine(func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, "create temp table came (video integer primary key)")
+		for _, on := range []string{"insert", "update"} {
+			if err == nil {
+				_, err = tx.ExecContext(ctx, fmt.Sprintf("create temp trigger came_%[1]s after %[1]s on main.queue when new.cause = %[2]d begin insert or ignore into came values (new.video); end", on, statedb.Import))
+			}
+		}
+		return err
 	})
 	imported.Store(true)
 	o := endedJob(t, r.Status, status.Import, 3*readyBudget)
-	cancel()
-	reads.Wait()
+	var came int
+	inLine(func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return tx.QueryRowContext(ctx, "select count(*) from came").Scan(&came)
+	})
 	if o != status.Succeeded {
 		t.Fatalf("the import batch ended %v", o)
 	}
-	if len(insts) != files {
-		t.Errorf("Import work names %d instances, want Firefly's %d files in English", len(insts), files)
+	if came != files {
+		t.Errorf("the import put %d videos in line, want Firefly's %d files in English", came, files)
 	}
 }
 

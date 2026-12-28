@@ -1,5 +1,5 @@
 {
-  "description": "Adjudications for subflux. An entry on a retained package's code reads \"Retained until <landing> (<pattern>)\", naming its row in internal/testrig/retained_test.go, and goes with that row.",
+  "description": "Adjudications for subflux: each entry says why what it names stays.",
   "ignore": [
     {
       "code": "DS1501",
@@ -38,24 +38,6 @@
       "reason": "A member of search.WhyNot, an exported closed enum: a package holding a WhyNot names any of its values, so the set is exported whole."
     },
     {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/formschema#Field.Label",
-      "path": "internal/formschema/schema.go",
-      "reason": "Retained until AP-1 (internal/formschema#Field.Label): its first reader, the settings form api serves, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/formschema#Field.Help",
-      "path": "internal/formschema/schema.go",
-      "reason": "Retained until AP-1 (internal/formschema#Field.Help): its first reader, the settings form api serves, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#Service.Merge",
-      "path": "internal/settings/service.go",
-      "reason": "Retained until AP-1 (internal/settings#Service.Merge): its first caller outside the package lands there."
-    },
-    {
       "code": "DS1102",
       "symbol": "go://github.com/cplieger/subflux/internal/language#exceptionRow.evidence",
       "path": "internal/language/filename.go",
@@ -80,24 +62,6 @@
       "reason": "The bytes-examined counter TestCleanStackedLabelsLinear holds to 4 times a line's length: the scan's linear bound is asserted through it."
     },
     {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/accountdb#authTables.sessionByID",
-      "path": "internal/accountdb/schema.go",
-      "reason": "The index exists for its unique constraint, which bolttable applies on every sessions write, so a session ID is unique across users (account rule 4, TestSessionIDUniqueAcrossUsers); no production path looks a session up by ID alone, and the field is the handle TestFormatGolden pins the index's stored entries through."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#ParseInstanceID",
-      "path": "internal/statedb/ids.go",
-      "reason": "Retained until AP-1b (internal/statedb#ParseInstanceID): its first caller outside the package lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#ErrSourceInactive",
-      "path": "internal/statedb/sources.go",
-      "reason": "Retained until AP-1 (internal/statedb#ErrSourceInactive): api's error codes, its first reader outside the package, land there."
-    },
-    {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/subsync#ModelShift",
       "path": "internal/subsync/reference.go",
@@ -110,154 +74,10 @@
       "reason": "One of Runner's failure sentinels, for errors.Is at a caller beside ErrUnavailable."
     },
     {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/mediawrite#Timed.Timing",
-      "path": "internal/mediawrite/current.go",
-      "reason": "Retained until AP-1 (internal/mediawrite#Timed.Timing): api's file view, its first reader, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#Active.Search",
-      "path": "internal/settings/snapshot.go",
-      "reason": "Retained until AP-1 (internal/settings#Active.Search): app's engine build, which passes it to search.New, its first reader, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#Active.Timing",
-      "path": "internal/settings/snapshot.go",
-      "reason": "Retained until AP-1 (internal/settings#Active.Timing): app's search.New call, its first reader, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/providercalls#Funnel.Collectors",
-      "path": "internal/providercalls/metrics.go",
-      "reason": "Retained until AP-1 (internal/providercalls#Funnel.Collectors): app's metrics registration, its first caller outside the package, lands there."
-    },
-    {
       "code": "DS1102",
       "symbol": "go://github.com/cplieger/subflux/internal/provider/internal/dialhook#With",
       "path": "internal/provider/internal/dialhook/dialhook.go",
       "reason": "The test dial seam: providertest, which only tests import, sets it, and TestImportConfinement (internal/testrig) keeps every other production importer out."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/accounts#Service.Hasher",
-      "path": "internal/accounts/accounts.go",
-      "reason": "Retained until AP-1 (internal/accounts#Service.Hasher): its first caller outside the package, the provider credential funnel, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/accounts#Hasher",
-      "path": "internal/accounts/hasher.go",
-      "reason": "Retained until AP-1 (internal/accounts#Hasher*): its first caller outside the package, the provider credential funnel, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/accounts#Descriptors",
-      "path": "internal/accounts/routes.go",
-      "reason": "Retained until AP-1 (internal/accounts#Descriptors): its first caller outside the package, the wire generator, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/clientaddr#PlainHTTP",
-      "path": "internal/clientaddr/exposure.go",
-      "reason": "Retained until AP-1 (internal/clientaddr#PlainHTTP): its first reader outside the package, the exposure warning api serves, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/clientaddr#NoTrustedProxies",
-      "path": "internal/clientaddr/exposure.go",
-      "reason": "Retained until AP-1 (internal/clientaddr#NoTrustedProxies): its first reader outside the package, the exposure warning api serves, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#SectionSchema",
-      "path": "internal/settings/sections.go",
-      "reason": "Retained until AP-1 (internal/settings#SectionSchema*): its first reader outside the package, the settings form api serves, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#SectionSchema.Key",
-      "path": "internal/settings/sections.go",
-      "reason": "Retained until AP-1 (internal/settings#SectionSchema*): its first reader, the settings form api serves, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#SectionSchema.Schema",
-      "path": "internal/settings/sections.go",
-      "reason": "Retained until AP-1 (internal/settings#SectionSchema*): its first reader, the settings form api serves, lands there."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/settings#SectionSchemas",
-      "path": "internal/settings/sections.go",
-      "reason": "Retained until AP-1 (internal/settings#SectionSchema*): its first caller outside the package, the settings form api serves, lands there."
-    },
-    {
-      "code": "DS1301",
-      "symbol": "go://github.com/cplieger/subflux/internal/accounts#loggedField.field",
-      "path": "internal/accounts/config.go",
-      "reason": "The record field each row's key feeds, read by TestLoggedFieldsCoverRecord, which fails when statedb.AuthMethodState gains a string field no row names; production reads the rows by key."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/status#ConditionCode.Values",
-      "path": "internal/status/conditions.go",
-      "reason": "Retained until WC-1 (internal/status#ConditionCode.Values): the generated client's enum of condition codes, which httpwire reads through Values once a wire field holds a ConditionCode."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/tmdbcatalogue#Test",
-      "path": "internal/tmdbcatalogue/test.go",
-      "reason": "Retained until AP-1 (internal/tmdbcatalogue#Test): the TMDB token's connection test, which settings.test runs for the metadata section once its handler lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#PrincipalDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): PrincipalDoc is the element type of SessionDoc.Principal, which the handlers build once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#FieldErrorDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): FieldErrorDoc is the element type of SessionDoc.Failure and SettingsDoc.Failure, which the handlers build once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#ExposureDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): ExposureDoc is the element type of SessionDoc.Exposure, which the handlers build once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SessionDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SessionDoc types the answer of session.get, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SettingsDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SettingsDoc types the answer of settings.get, which server.New binds once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SchemaDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SchemaDoc is the element type of SchemasDoc.MediaServers, SchemasDoc.Providers and SchemasDoc.Sources, which the handlers build once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SectionSchemaDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SectionSchemaDoc is the element type of SchemasDoc.Sections, which the handlers build once AP-1i lands."
-    },
-    {
-      "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SchemasDoc",
-      "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): SchemasDoc types the answer of settings.schemas, which server.New binds once AP-1i lands."
     },
     {
       "code": "DS1501",
@@ -278,22 +98,88 @@
       "reason": "A member of statedb.Standing, an exported closed enum: a package holding a Standing names any of its values, so the set is exported whole."
     },
     {
-      "code": "DS1102",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#ScopeKept",
-      "path": "internal/statedb/sources.go",
-      "reason": "A member of statedb.ScopeChange, an exported closed enum: a package holding a ScopeChange names any of its values, so the set is exported whole."
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/app#Running.Gather",
+      "path": "internal/app/run.go",
+      "reason": "A field of app.Running, which is what a test sees of the running process: nothing else reads it."
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/app#Running.Store",
+      "path": "internal/app/run.go",
+      "reason": "A field of app.Running, which is what a test sees of the running process: nothing else reads it."
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/app#Running.Settings",
+      "path": "internal/app/run.go",
+      "reason": "A field of app.Running, which is what a test sees of the running process: nothing else reads it."
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/app#Running.SignIn",
+      "path": "internal/app/run.go",
+      "reason": "A field of app.Running, which is what a test sees of the running process: nothing else reads it."
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/app#Running.Accounts",
+      "path": "internal/app/run.go",
+      "reason": "A field of app.Running, which is what a test sees of the running process: nothing else reads it."
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/app#Running.Status",
+      "path": "internal/app/run.go",
+      "reason": "A field of app.Running, which is what a test sees of the running process: nothing else reads it."
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/app#Running.Writer",
+      "path": "internal/app/run.go",
+      "reason": "A field of app.Running, which is what a test sees of the running process: nothing else reads it."
+    },
+    {
+      "code": "DS1501",
+      "symbol": "go://github.com/cplieger/subflux/internal/clientaddr#NoTrustedProxies",
+      "path": "internal/clientaddr/exposure.go",
+      "reason": "A member of clientaddr.Reason, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
     },
     {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SortTitle",
       "path": "internal/wirespec/lists.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): a member of wirespec.RootSort, an exported closed enum: a package holding a RootSort names any of its values, so the set is exported whole."
+      "reason": "A member of wirespec.RootSort, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
     },
     {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SyncAudio",
       "path": "internal/wirespec/wire.go",
-      "reason": "Retained until AP-1i (internal/wirespec#*): a member of wirespec.SyncMethod, an exported closed enum: a package holding a SyncMethod names any of its values, so the set is exported whole."
+      "reason": "A member of wirespec.SyncMethod, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
+    },
+    {
+      "code": "DS1003",
+      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#TokenSecret.Token",
+      "path": "internal/wirespec/connections.go",
+      "reason": "storewire/settingsapi reads the secrets of a section by reflection, by the names in the struct tags."
+    },
+    {
+      "code": "DS1003",
+      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#ClientSecret.Secret",
+      "path": "internal/wirespec/connections.go",
+      "reason": "storewire/settingsapi reads the secrets of a section by reflection, by the names in the struct tags."
+    },
+    {
+      "code": "DS1003",
+      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#KeySecret.APIKey",
+      "path": "internal/wirespec/connections.go",
+      "reason": "storewire/settingsapi reads the secrets of a section by reflection, by the names in the struct tags."
+    },
+    {
+      "code": "DS1301",
+      "symbol": "go://github.com/cplieger/subflux/internal/mediawrite#Timed.Timing",
+      "path": "internal/mediawrite/current.go",
+      "reason": "The record's timing as it was read with the rest of the file: the tests of mediawrite, syncsched and testrig hold by it what a save left."
     }
   ]
 }

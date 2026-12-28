@@ -56,16 +56,6 @@ const (
 	codeUnwanted errcode.Code = "target_unconfigured"
 )
 
-// TokenSecret is the secret of the metadata section.
-type TokenSecret struct {
-	Token httpwire.Secret `json:"tmdb_token,omitzero"`
-}
-
-// ClientSecret is the secret of the login service.
-type ClientSecret struct {
-	Secret httpwire.Secret `json:"client_secret,omitzero"`
-}
-
 // New is the adapter of the calls.
 func New(c *Config) (*httpwire.Adapter, error) {
 	a, err := settingsapi.Adapter(c.library(), c.security())
@@ -88,7 +78,7 @@ func (c *Config) library() settingsapi.Set {
 			&settingsapi.Section[timing.CleanOptions, settingsapi.NoSecrets]{Section: of.PostProcessing, Title: "Clean-up of subtitles"},
 			&settingsapi.Section[embedded.Config, settingsapi.NoSecrets]{Section: of.Embedded, Title: "Subtitles inside a video"},
 			&settingsapi.Section[mediasource.ScheduleSettings, settingsapi.NoSecrets]{Section: of.Scan, Title: "Timetable"},
-			&settingsapi.Section[tmdbcatalogue.Metadata, TokenSecret]{Section: of.Metadata, Title: "Episode lists"},
+			&settingsapi.Section[tmdbcatalogue.Metadata, wirespec.TokenSecret]{Section: of.Metadata, Title: "Episode lists"},
 			&settingsapi.Section[backup.Config, settingsapi.NoSecrets]{Section: of.Backup, Title: "Backup"},
 			&settingsapi.Section[settings.Log, settingsapi.NoSecrets]{Section: of.Log, Title: "Log"},
 		},
@@ -109,13 +99,8 @@ func siteRow(s *settings.Site) settingsapi.Row {
 	case provider.PasswordLogin:
 		return &settingsapi.Section[provider.Site, wirespec.SiteSecrets]{Section: s.Section, ReadRight: right, SaveRight: right, OwnCalls: true}
 	default:
-		return &settingsapi.Section[provider.Site, KeySecret]{Section: s.Section, ReadRight: right, SaveRight: right, OwnCalls: true}
+		return &settingsapi.Section[provider.Site, wirespec.KeySecret]{Section: s.Section, ReadRight: right, SaveRight: right, OwnCalls: true}
 	}
-}
-
-// KeySecret is the secret of a site that asks for no password.
-type KeySecret struct {
-	APIKey httpwire.Secret `json:"api_key,omitzero"`
 }
 
 // unwanted refuses a least fit for a language nobody wants, which would do
@@ -151,7 +136,7 @@ func (c *Config) security() settingsapi.Set {
 					return c.owner(ctx)
 				},
 			},
-			&settingsapi.Section[accounts.SingleSignOn, ClientSecret]{
+			&settingsapi.Section[accounts.SingleSignOn, wirespec.ClientSecret]{
 				Section: of.SingleSignOn, Title: "Single sign-on", Rule: c.singleSignOn,
 				Codes: []errcode.Code{codeOwnerRequired, accounts.CodeOwnerLockedOut, accounts.CodeAddressMissing}, Warns: []errcode.Code{codeStranded},
 			},

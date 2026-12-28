@@ -142,9 +142,12 @@ func catalogues(tvdb *seriesorder.Service, deps mediasource.Deps, store *statedb
 		if token.IsZero() {
 			return []mediasource.OrderCatalogue{tvdb}
 		}
-		tmdb := tmdbcatalogue.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, token.Reveal(), deps.Logger)
-		return []mediasource.OrderCatalogue{tvdb, seriesorder.New(tmdb, store, deps.Logger)}
+		return []mediasource.OrderCatalogue{tvdb, seriesorder.New(tmdb(deps, token), store, deps.Logger)}
 	}
+}
+
+func tmdb(deps mediasource.Deps, token masked.Secret) *tmdbcatalogue.Reader {
+	return tmdbcatalogue.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, token.Reveal(), deps.Logger)
 }
 
 // newTVDB is TVDB's catalogue, over SkyHook.

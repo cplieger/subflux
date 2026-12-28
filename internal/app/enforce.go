@@ -163,7 +163,7 @@ func (e *enforcer) run(ctx context.Context) error {
 
 func (e *enforcer) end(ctx context.Context) {
 	e.engine.stop()
-	if err := e.servers.shutdown(ctx, e.servers.set.Load()); err != nil {
+	if err := endCalls(ctx, e.servers.set.Load()); err != nil {
 		slog.Warn("a media server's calls did not end in time", "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 }

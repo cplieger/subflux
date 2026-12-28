@@ -107,16 +107,16 @@ func (r *rig) setReach(v Reach) (stranded int, against found) {
 	return stranded, against
 }
 
-func (r *rig) setSingleSignOn(v SingleSignOn, secret string) (stranded int, against found) {
+func (r *rig) setSingleSignOn(v SingleSignOn, secret string) (against found) {
 	r.t.Helper()
 	r.must(r.db.Save(r.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		if stranded, err = r.JudgeSingleSignOn(ctx, tx, &against, v); err != nil || against != nil {
+		if _, err = r.JudgeSingleSignOn(ctx, tx, &against, v); err != nil || against != nil {
 			return err
 		}
 		return put(ctx, tx, r.deps.Settings.SingleSignOn, v, map[string]settings.SecretChange{clientSecret: settings.Replace(masked.NewSecret(secret))})
 	}))
 	r.must(r.Refresh(r.t.Context()))
-	return stranded, against
+	return against
 }
 
 func put[T any](ctx context.Context, tx *sqlitestore.Tx, s *settings.Section[T], v T, secrets map[string]settings.SecretChange) error {
@@ -267,11 +267,11 @@ func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{})
 	r.http = idp.Client()
 	on := SingleSignOn{Enabled: true, Issuer: idp.Issuer(), ClientID: idp.ClientID(), ProviderName: "Authelia"}
-	if _, against := r.setSingleSignOn(on, idp.ClientSecret()); !slices.Equal(against, found{"enabled", string(CodeAddressMissing)}) {
+	if against := r.setSingleSignOn(on, idp.ClientSecret()); !slices.Equal(against, found{"enabled", string(CodeAddressMissing)}) {
 		t.Errorf("switched on without an address: %q", against)
 	}
 	r.setReach(Reach{Address: home})
-	if _, against := r.setSingleSignOn(on, idp.ClientSecret()); against != nil {
+	if against := r.setSingleSignOn(on, idp.ClientSecret()); against != nil {
 		t.Fatalf("switched on: %q", against)
 	}
 	p := r.provider(t.Context())

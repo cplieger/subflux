@@ -96,6 +96,7 @@ Version\: `1.0`
   - [`GET /api/settings/metadata` settings.metadata.get](#get-apisettingsmetadata-settingsmetadataget)
   - [`PUT /api/settings/metadata` settings.metadata.save](#put-apisettingsmetadata-settingsmetadatasave)
   - [`POST /api/settings/metadata/check` settings.metadata.save.check](#post-apisettingsmetadatacheck-settingsmetadatasavecheck)
+  - [`POST /api/settings/metadata/test` settings.metadata.test](#post-apisettingsmetadatatest-settingsmetadatatest)
   - [`GET /api/settings/post_processing` settings.post\_processing.get](#get-apisettingspost_processing-settingspost_processingget)
   - [`PUT /api/settings/post_processing` settings.post\_processing.save](#put-apisettingspost_processing-settingspost_processingsave)
   - [`POST /api/settings/post_processing/check` settings.post\_processing.save.check](#post-apisettingspost_processingcheck-settingspost_processingsavecheck)
@@ -3406,6 +3407,52 @@ Answers of settings.metadata.save.check
 | 200 OK | JSON [`Checked`](#shape-checked) |
 
 Errors of settings.metadata.save.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/settings/metadata/test` settings.metadata.test
+
+Try the TMDB token
+
+Asks TMDB whether it takes the token and says so. Saves nothing. A token you leave out is the stored one.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Save_MetadataSettings_TokenSecret`](#shape-save_metadatasettings_tokensecret)
+
+Parameters of settings.metadata.test
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of settings.metadata.test
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`TestDoc`](#shape-testdoc) |
+
+Errors of settings.metadata.test
 
 | Status | Codes |
 | --- | --- |

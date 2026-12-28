@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
 // SourceType is the program a media source is.
@@ -253,8 +254,26 @@ type SiteSecrets struct {
 	APIKey   httpwire.Secret `json:"api_key,omitzero"`
 }
 
+// TokenSecret is the secret of the metadata section.
+type TokenSecret struct {
+	Token httpwire.Secret `json:"tmdb_token,omitzero"`
+}
+
+// ClientSecret is the secret of the login service.
+type ClientSecret struct {
+	Secret httpwire.Secret `json:"client_secret,omitzero"`
+}
+
+// KeySecret is the secret of a site that asks for no password.
+type KeySecret struct {
+	APIKey httpwire.Secret `json:"api_key,omitzero"`
+}
+
 // SiteSettingsDoc is a site as it is stored.
 type SiteSettingsDoc = settingsapi.View[provider.Site]
+
+// MetadataSaveRequest is the metadata section as it is to be.
+type MetadataSaveRequest = settingsapi.Save[tmdbcatalogue.Metadata, TokenSecret]
 
 // SiteSaveRequest is a site as it is to be.
 type SiteSaveRequest = settingsapi.Save[provider.Site, SiteSecrets]
@@ -300,6 +319,12 @@ func connectionRows() []httpwire.Endpoint {
 			Params: site, Request: reflect.TypeFor[SiteSaveRequest](), Response: reflect.TypeFor[TestDoc](),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret, siteUnknown}, Owners: siteOwners(),
 			Summary: "Try a site", Description: "Signs in at the site as you describe it and says whether that works. Saves nothing. A secret you leave out is the stored one.",
+		},
+		{
+			Name: "settings.metadata.test", Method: http.MethodPost, Path: "/settings/metadata/test", Access: Right(access.RightSettings),
+			Request: reflect.TypeFor[MetadataSaveRequest](), Response: reflect.TypeFor[TestDoc](),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret}, Owners: siteOwners(),
+			Summary: "Try the TMDB token", Description: "Asks TMDB whether it takes the token and says so. Saves nothing. A token you leave out is the stored one.",
 		},
 		{
 			Name: "sources.get", Method: http.MethodGet, Path: sourcePath, Access: Right(access.RightConnections),

@@ -54,11 +54,11 @@ func (m *mediaServers) apply(ctx context.Context, rows []statedb.ServerRow) erro
 	set.Activate()
 	m.set.Store(set)
 	m.rows = rows
-	return m.shutdown(ctx, prev)
+	return endCalls(ctx, prev)
 }
 
-// shutdown ends set's calls.
-func (m *mediaServers) shutdown(ctx context.Context, set *mediaserver.Set) error {
+// endCalls ends set's calls.
+func endCalls(ctx context.Context, set *mediaserver.Set) error {
 	if set == nil {
 		return nil
 	}

@@ -106,8 +106,7 @@ func TestCompare(t *testing.T) {
 func TestProbeEntry(t *testing.T) {
 	probe := func(t *testing.T, s *script, typ string) error {
 		t.Helper()
-		_, err := mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{scriptKind("script", s)}, mediasource.Deps{}, mediasource.Config{ID: "s", Type: typ})
-		return err
+		return mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{scriptKind("script", s)}, mediasource.Deps{}, mediasource.Config{ID: "s", Type: typ})
 	}
 	t.Run("the source's own refusal, named as a Set's", func(t *testing.T) {
 		err := probe(t, &script{probe: func(context.Context) error { return &mediasource.SourceError{Cause: mediasource.Unauthorized} }}, "script")
@@ -126,7 +125,7 @@ func TestProbeEntry(t *testing.T) {
 	t.Run("a client that refuses the key names it nowhere", func(t *testing.T) {
 		cfg := aSource()
 		cfg.APIKey = masked.NewSecret("MARKER key")
-		if _, err := mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{}, cfg); err == nil || strings.Contains(errtext.Line(err), "MARKER") {
+		if err := mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{}, cfg); err == nil || strings.Contains(errtext.Line(err), "MARKER") {
 			t.Errorf("ProbeEntry = %v, want a refusal without the key", err)
 		}
 	})

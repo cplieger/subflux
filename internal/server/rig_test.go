@@ -93,6 +93,9 @@ type rig struct {
 	// signedIn is the last login the site was built with, siteRefuses what it answers.
 	signedIn    provider.Account
 	siteRefuses error
+	// tried is the TMDB token that was tried last, and tokenRefused what TMDB says.
+	tried        string
+	tokenRefused error
 }
 
 func (r *rig) MediaRoots(context.Context) (roots []string, complete bool) {
@@ -128,17 +131,16 @@ func newRig(t *testing.T, roots ...string) *rig {
 	}
 	r.working = r.sources()
 	r.active = &server.Active{
-		Languages: wanted(t, "en"), Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
-		Sources: r.working,
+		Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
 	}
 	r.stored = server.Stored{
-		Languages: r.active.Languages, Sources: []statedb.SourceRow{{ID: sonarr, Type: "sonarr", Enabled: true}},
+		Languages: wanted(t, "en"), Sources: []statedb.SourceRow{{ID: sonarr, Type: "sonarr", Enabled: true}},
 	}
 	r.active.Search = r.engine()
 	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
-	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.active.Sources)
+	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.working)
 	r.start = func() *httpwire.API {
-		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
 			if r.active == nil {
 				return server.Active{}, false
 			}
@@ -240,7 +242,7 @@ func (r *rig) engine() *search.Engine {
 	e, err := search.New(search.Deps{
 		Store: r.db, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Writer: r.writer, Prober: embedded.New(r.db),
 		Aligner: searchtest.NewAligner(), Evidence: noEvidence{}, Status: r.status, Logger: quiet,
-	}, []provider.Entry{r.entry()}, []provider.Config{{ID: "asite", Enabled: true, Account: provider.Account{Username: "me", Password: masked.NewSecret("pw"), APIKey: masked.NewSecret("k")}}}, r.active.Languages, cfg, timing.Config{})
+	}, []provider.Entry{r.entry()}, []provider.Config{{ID: "asite", Enabled: true, Account: provider.Account{Username: "me", Password: masked.NewSecret("pw"), APIKey: masked.NewSecret("k")}}}, r.stored.Languages, cfg, timing.Config{})
 	r.must(err)
 	return e
 }

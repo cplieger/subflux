@@ -30,14 +30,6 @@ const (
 	causeWriteFailed          = RefusalWriteFailed
 )
 
-// DownloadCauses is every cause a Download job ends with, in its wire
-// spelling.
-var DownloadCauses = []string{
-	RefusalFormatUnsupported, RefusalDifferentCut, RefusalDifferentEpisode, causeProviderFailed, causeArchiveUnread,
-	causeSettingsChanged, causeMediaRootUnavailable, causeOutsideRoot, causeOrderUnavailable, causeWriteFailed,
-	causeInstanceUnknown,
-}
-
 // Download starts a Download job fetching h's candidate for variant. h is
 // taken, and given back when the variant is not served or the job cannot be
 // recorded. The job runs under the engine, never ctx, in the Item group under the instance's

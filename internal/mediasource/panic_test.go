@@ -135,7 +135,7 @@ func TestProbePanicIsAnError(t *testing.T) {
 	}}
 	log, rec := capture.New()
 	entry := mediasource.Config{ID: "src", Type: "script", URL: "http://sonarr:8989", APIKey: masked.NewSecret("key")}
-	_, err := mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{scriptKind("script", s)}, mediasource.Deps{Logger: log}, entry)
+	err := mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{scriptKind("script", s)}, mediasource.Deps{Logger: log}, entry)
 	if want := "src answered something subflux cannot read"; mediasource.PublicText(err).String() != want {
 		t.Errorf("ProbeEntry = %q, want %q", mediasource.PublicText(err), want)
 	}

@@ -108,20 +108,10 @@ func (f *fakes) Inspect(_ context.Context, verify bool) (statedb.Inspection, err
 	return statedb.Inspection{FileBytes: 4096}, f.err
 }
 
-// post sends r over the socket at path and answers the raw status and the
-// body's members, which must be one JSON object of distinct string members
+// post sends body over the socket at path and answers the raw status and the
+// answer's members, which must be one JSON object of distinct string members
 // and nothing more, within maxReply.
-func post(t *testing.T, path string, r *Request) (int, map[string]string) {
-	t.Helper()
-	body, err := json.Marshal(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return postRaw(t, path, string(body))
-}
-
-// postRaw is post with the body as given.
-func postRaw(t *testing.T, path, body string) (int, map[string]string) {
+func post(t *testing.T, path, body string) (int, map[string]string) {
 	t.Helper()
 	client := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -330,7 +320,7 @@ func TestServerRefusals(t *testing.T) {
 		{"a body over 4 KiB", `{"command":"activate-root","fingerprint":"` + strings.Repeat("0", 4<<10) + `"}`, "body_too_large"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if _, body := postRaw(t, path, c.body); body["code"] != c.code {
+			if _, body := post(t, path, c.body); body["code"] != c.code {
 				t.Errorf("answer %v, want code %s", body, c.code)
 			}
 		})
@@ -339,7 +329,7 @@ func TestServerRefusals(t *testing.T) {
 		f := &fakes{}
 		path, _ := served(t, f)
 		const body = `{"command":"reach"}`
-		status, _ := postRaw(t, path, body+strings.Repeat(" ", 4<<10-len(body)))
+		status, _ := post(t, path, body+strings.Repeat(" ", 4<<10-len(body)))
 		if calls, _ := f.take(); status != http.StatusOK || len(calls) != 1 {
 			t.Errorf("status %d calls %d, want 200 and one call", status, len(calls))
 		}

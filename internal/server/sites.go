@@ -12,10 +12,13 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	storesettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
@@ -25,6 +28,7 @@ func (s *server) sites() []httpwire.Binding {
 		httpwire.Bind("sites.get", s.getSite),
 		httpwire.Bind("sites.save", s.saveSite),
 		httpwire.Bind("sites.test", s.testSite),
+		httpwire.Bind("settings.metadata.test", s.testToken),
 	}
 }
 
@@ -131,4 +135,29 @@ func (s *server) testSite(ctx context.Context, c httpwire.Call[wirespec.SitePara
 
 var siteReasons = map[search.Fault]wirespec.TestReason{
 	search.FaultRefused: wirespec.TestUnauthorized, search.FaultPaused: wirespec.TestPaused, search.FaultUnreached: wirespec.TestUnreachable,
+}
+
+func (s *server) testToken(ctx context.Context, c httpwire.Call[none, none, wirespec.MetadataSaveRequest, none]) (doc wirespec.TestDoc, err error) {
+	var secrets map[string]masked.Secret
+	err = s.Store.DB().Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (terr error) {
+		_, secrets, terr = s.Metadata.Try(ctx, tx, c.Body.Input(ctx, ""))
+		return terr
+	})
+	if err != nil {
+		return doc, sectionRefusal(err)
+	}
+	token := secrets[tmdbcatalogue.SecretToken]
+	if token.IsZero() {
+		return wirespec.TestDoc{Reason: wirespec.TestLogin, Message: "there is no token"}, nil
+	}
+	err = s.TryToken(ctx, token)
+	switch {
+	case err == nil:
+		return wirespec.TestDoc{OK: true}, nil
+	case ctx.Err() != nil:
+		return doc, err
+	case errors.Is(err, mediasource.ErrCatalogueRefused):
+		return wirespec.TestDoc{Reason: wirespec.TestUnauthorized, Message: "TMDB refuses the token"}, nil
+	}
+	return wirespec.TestDoc{Reason: wirespec.TestUnreachable, Message: "TMDB cannot be reached: " + errtext.Line(err)}, nil
 }

@@ -173,7 +173,7 @@ func (s *server) testSource(ctx context.Context, c httpwire.Call[none, none, wir
 		return doc, connectionRefusal(wrong, nil)
 	}
 	s.testing(cfg.Type, cfg.URL)
-	_, err = mediasource.ProbeEntry(ctx, s.SourceKinds, s.Outbound, *cfg)
+	err = mediasource.ProbeEntry(ctx, s.SourceKinds, s.Outbound, *cfg)
 	if failed, ok := errors.AsType[*mediasource.SourceError](err); ok {
 		return wirespec.TestDoc{Reason: sourceReason(failed.Cause), Message: mediasource.PublicText(&mediasource.SourceError{Cause: failed.Cause, Detail: failed.Detail}).String()}, nil
 	}

@@ -151,3 +151,11 @@ func BeginDrain(e *Engine) {
 	e.draining = true
 	e.mu.Unlock()
 }
+
+// DownloadCauses is every cause a Download job ends with, in its wire
+// spelling.
+var DownloadCauses = []string{
+	RefusalFormatUnsupported, RefusalDifferentCut, RefusalDifferentEpisode, causeProviderFailed, causeArchiveUnread,
+	causeSettingsChanged, causeMediaRootUnavailable, causeOutsideRoot, causeOrderUnavailable, causeWriteFailed,
+	causeInstanceUnknown,
+}

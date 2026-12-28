@@ -36,7 +36,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/provider/providers"
-	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -116,7 +115,6 @@ type Running struct {
 	SignIn   *accounts.Settings
 	Accounts *accounts.Service
 	Status   *status.Store
-	Scanner  *scan.Scanner
 	Writer   *mediawrite.Writer
 	Health   *health.Status
 	// Gather answers the metrics.
@@ -304,7 +302,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}
 	if cfg.Running != nil {
 		cfg.Running(&Running{
-			Store: store, Settings: p.stores.settings, SignIn: p.stores.signIn, Accounts: accts, Status: st, Scanner: w.sources.scan,
+			Store: store, Settings: p.stores.settings, SignIn: p.stores.signIn, Accounts: accts, Status: st,
 			Writer: w.live.writer, Health: p.health, Gather: m.Registry().Gather,
 		})
 	}

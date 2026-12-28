@@ -23,14 +23,14 @@ const (
 	codecTTML     = "ttml"
 )
 
-// Codecs is ignore_codecs' closed value set; DefaultIgnored is the
+// Codecs is ignore_codecs' closed value set; defaultIgnored is the
 // section's default, the two picture formats.
 var (
 	Codecs = []string{
 		codecSRT, codecASS, codecSSA, codecWebVTT, codecMovText, codecPGS,
 		codecVobSub, codecDVBSub, codecTeletext, codecCEA608, codecTTML,
 	}
-	DefaultIgnored = []string{codecPGS, codecVobSub}
+	defaultIgnored = []string{codecPGS, codecVobSub}
 	// TextCodecs can serve as a sync reference; the image's ffmpeg decodes each.
 	TextCodecs = []string{codecSRT, codecASS, codecSSA, codecWebVTT, codecMovText}
 )
@@ -49,7 +49,7 @@ func NewSection() *settings.Section[Config] {
 	const field = "ignore_codecs"
 	return &settings.Section[Config]{
 		Name:    "embedded_subtitles",
-		Default: func() Config { return Config{IgnoreCodecs: slices.Clone(DefaultIgnored)} },
+		Default: func() Config { return Config{IgnoreCodecs: slices.Clone(defaultIgnored)} },
 		Check: func(f settings.Findings, c Config) {
 			for i, codec := range c.IgnoreCodecs {
 				at := fmt.Sprintf("%s[%d]", field, i)

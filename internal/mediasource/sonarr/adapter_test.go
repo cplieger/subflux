@@ -557,7 +557,7 @@ func TestProbeOfUnusableStatus(t *testing.T) {
 				t.Errorf("Probe = %q, want it to say %q", err, c.says)
 			}
 			cfg := arrtest.Config("sonarr", base, "")
-			_, err = mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{HTTP: srv.Client()}, cfg)
+			err = mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{HTTP: srv.Client()}, cfg)
 			if causeOf(err) != c.want {
 				t.Errorf("ProbeEntry = %v, want %v", err, c.want)
 			}

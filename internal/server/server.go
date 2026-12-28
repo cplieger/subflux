@@ -10,6 +10,8 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/masked"
+	storesettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
@@ -23,6 +25,7 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
 // Deps is what the calls read.
@@ -41,6 +44,9 @@ type Deps struct {
 	// Sites are the subtitle sites, and Funnel is the way to them.
 	Sites  []settings.Site
 	Funnel *providercalls.Funnel
+	// Metadata is the section of the TMDB token, and TryToken asks TMDB about one.
+	Metadata *storesettings.Section[tmdbcatalogue.Metadata]
+	TryToken func(ctx context.Context, token masked.Secret) error
 	// Who names who makes a call, for the history of the settings.
 	Who func(ctx context.Context) string
 	// Roots are subflux's own media folders.
@@ -61,10 +67,8 @@ type Deps struct {
 
 // Active is what works on the library.
 type Active struct {
-	Languages language.Policy
-	Sources   *mediasource.Set
-	Servers   *mediaserver.Set
-	Search    *search.Engine
+	Servers *mediaserver.Set
+	Search  *search.Engine
 	// IgnoredCodecs are the embedded tracks' codecs that satisfy no target.
 	IgnoredCodecs []string
 }

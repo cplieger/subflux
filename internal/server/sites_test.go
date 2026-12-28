@@ -2,12 +2,14 @@ package server_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -62,4 +64,30 @@ func TestSiteTest(t *testing.T) {
 // Test makes the site a provider.Tester.
 func (s site) Test(context.Context) error {
 	return *s.refuses
+}
+
+// TestTokenTest: a person learns whether TMDB takes a token before they save it.
+func TestTokenTest(t *testing.T) {
+	r := newRig(t)
+	try := func(secrets string) (doc wirespec.TestDoc) {
+		t.Helper()
+		if status, e := r.call("settings.metadata.test", http.MethodPost, "/api/settings/metadata/test", `{"value":{},"secrets":{`+secrets+`}}`, &doc); status != http.StatusOK {
+			t.Fatalf("test = %d %s %+v", status, e.Code, e.Fields)
+		}
+		return doc
+	}
+	if got := try(""); got.OK || got.Reason != wirespec.TestLogin || r.tried != "" {
+		t.Errorf("with no token at all: %+v, asked with %q", got, r.tried)
+	}
+	if got := try(`"tmdb_token":"typed"`); !got.OK || r.tried != "typed" {
+		t.Errorf("one TMDB takes: %+v, asked with %q", got, r.tried)
+	}
+	r.tokenRefused = fmt.Errorf("reading it: %w", mediasource.ErrCatalogueRefused)
+	if got := try(`"tmdb_token":"typed"`); got.OK || got.Reason != wirespec.TestUnauthorized {
+		t.Errorf("one TMDB refuses: %+v", got)
+	}
+	r.tokenRefused = errStranger{}
+	if got := try(`"tmdb_token":"typed"`); got.OK || got.Reason != wirespec.TestUnreachable || strings.Contains(got.Message, errStranger{}.Error()) {
+		t.Errorf("one that cannot be reached: %+v", got)
+	}
 }

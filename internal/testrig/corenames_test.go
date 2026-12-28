@@ -20,8 +20,8 @@ import (
 var serverWord = regexp.MustCompile(`(?i)\b(plex|jellyfin|emby)\b`)
 
 // serverNamers are the trees whose text may name a media server: each
-// adapter, the calls that set one up, and this rig, whose confinement and
-// retained rows name them.
+// adapter, the calls that set one up, and this rig, whose confinement
+// rows name them.
 var serverNamers = []string{"internal/mediaserver/plex", "internal/mediaserver/jellyfin", "internal/wirespec/connections.go", "internal/testrig"}
 
 // TestCoreNamesNoServer refuses a media server's name in a comment or string

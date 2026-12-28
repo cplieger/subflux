@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/buildinfo"
@@ -49,6 +50,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 	api, err := httpwire.New(wirespec.Table(calls, settingsRows), server.Bindings(server.Deps{
 		Store: store, Status: st, Writer: w.live.writer, Sync: w.aligner, Scan: w.sources.scan, Logger: slog.Default(), Caller: caller,
 		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load,
+		Metadata: p.stores.settings.Metadata, TryToken: func(ctx context.Context, token masked.Secret) error { return tmdb(w.sources.deps, token).Test(ctx) },
 		Sites: p.stores.settings.Sites, Funnel: w.funnel, Who: func(ctx context.Context) string { return settingsCaller(ctx).Name },
 		Active:   func() (server.Active, bool) { return e.active(w) },
 		Stored:   e.stored,
@@ -90,7 +92,7 @@ func (e *enforcer) active(w *work) (server.Active, bool) {
 	if now == nil || len(now.library.Languages.Targets()) == 0 || len(set.Sources()) == 0 || servers == nil || engine == nil {
 		return server.Active{}, false
 	}
-	return server.Active{Languages: now.library.Languages, Sources: set, Servers: servers, Search: engine, IgnoredCodecs: now.library.Embedded.IgnoreCodecs}, true
+	return server.Active{Servers: servers, Search: engine, IgnoredCodecs: now.library.Embedded.IgnoreCodecs}, true
 }
 
 // stored reads what a person has set up, in force yet or not.
