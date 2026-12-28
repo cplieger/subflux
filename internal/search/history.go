@@ -35,8 +35,8 @@ func attemptKey(id provider.ProviderID, ref provider.Ref) [32]byte {
 // packWhyNot is the WhyNot of each attempt spelling refusing a pack.
 var packWhyNot = map[string]WhyNot{
 	RefusalDifferentEpisode: DifferentEpisode, RefusalEpisodeCount: EpisodeCount, RefusalOrderUndetermined: OrderUndetermined,
-	RefusalFileUndetermined: FileUndetermined, RefusalIdentityUnconfirmed: IdentityUnconfirmed,
-	RefusalReferenceUnread: ReferenceUnread,
+	RefusalFileUndetermined: fileUndetermined, RefusalIdentityUnconfirmed: IdentityUnconfirmed,
+	RefusalReferenceUnread: referenceUnread,
 }
 
 // itemHistory is what one item's download log says to a run.
