@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -107,6 +108,9 @@ func (s *server) applyProposal(ctx context.Context, c httpwire.Call[wirespec.Job
 	p, err := s.proposed(ctx, c.Params.ID)
 	if err != nil {
 		return wirespec.FileDoc{}, err
+	}
+	if wirespec.FileTag(p.Expect) != wirespec.Version(c.IfMatch) {
+		return wirespec.FileDoc{}, mediawrite.ErrExpectation
 	}
 	return s.retime(ctx, p.File, p.Expect, p.Timing, &p.Outcome, p.Video)
 }

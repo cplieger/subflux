@@ -31,6 +31,7 @@ var subfluxCodes = map[errcode.Code]struct {
 	"media_root_unavailable": {http.StatusServiceUnavailable, "Retry once the media root is mounted again; the media_root condition names it."},
 	"video_gone":             {http.StatusConflict, "Rescan the title: its source still lists a video that is no longer there."},
 	"video_unreadable":       {http.StatusUnprocessableEntity, "Check that the video plays: ffmpeg could not read it."},
+	"file_missing":           {http.StatusNotFound, "List the item again: no subtitle of this name lies beside the video."},
 	"file_unreadable":        {http.StatusUnprocessableEntity, "Give subflux the right to read the file, or make it smaller than 16 MiB."},
 	"media_denied":           {http.StatusConflict, "Give the user subflux runs as the right to read and write the media folder, then retry."},
 	"outside_root":           {http.StatusUnprocessableEntity, "Map the video's folder into a media root in the source's path mappings."},

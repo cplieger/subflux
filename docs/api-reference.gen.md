@@ -498,7 +498,7 @@ Subtitle files beside a video\: upload, timing, sync and deletion.
 
 Delete a subtitle file
 
-Removes the file while the version sent as If-Match still names it, else 412 stale\_version. A VobSub .sub is listed but never deleted (422 format\_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 not\_found.
+Removes the file while the version sent as If-Match still names it, else 412 stale\_version. A VobSub .sub is listed but never deleted (422 format\_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file\_missing.
 
 Access\: an API key with scope `operate`
 
@@ -526,7 +526,7 @@ Errors of files.delete
 | --- | --- |
 | 400 Bad Request | [`timing_invalid`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -565,7 +565,7 @@ Errors of files.get
 | --- | --- |
 | 400 Bad Request | [`timing_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -607,7 +607,7 @@ Errors of files.render
 | --- | --- |
 | 400 Bad Request | [`timing_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -746,7 +746,7 @@ Errors of files.timing.save
 | --- | --- |
 | 400 Bad Request | [`timing_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -1059,7 +1059,7 @@ Background jobs\: their progress, results and cancellation.
 
 Take a sync job's proposal
 
-Writes the timing jobs.proposal shows into its file, for the job's starter, while the file and its video are the ones the job looked at, else 412 stale\_version. A retry after a lost success answers 412 too\: reload the item.
+Writes the timing jobs.proposal shows into its file, for the job's starter, sending the version it shows as If-Match, while the file and its video are the ones the job looked at, else 412 stale\_version. A retry after a lost success answers 412 too\: reload the item.
 
 Access\: an API key with scope `operate`
 
@@ -1070,6 +1070,7 @@ Parameters of jobs.apply\_proposal
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | | |
+| `If-Match` | header | yes | string | | |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -1083,13 +1084,14 @@ Errors of jobs.apply\_proposal
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`timing_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`timing_invalid`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`proposal_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`write_pending`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
@@ -1933,6 +1935,7 @@ Every error code
 | `candidate_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Search again\: a candidate handle lives 15 minutes and starts one download. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| `file_missing` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the item again\: no subtitle of this name lies beside the video. |
 | `file_unreadable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give subflux the right to read the file, or make it smaller than 16 MiB. |
 | `format_unsupported` | 422 | yes | no | | [the error envelope](#the-error-envelope) | subflux reads SRT, ASS, SSA and WebVTT only. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |

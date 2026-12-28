@@ -5207,7 +5207,7 @@
     },
     "/api/instances/{instance}/files/{name}": {
       "delete": {
-        "description": "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 not_found.",
+        "description": "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
         "operationId": "files.delete",
         "parameters": [
           {
@@ -5345,6 +5345,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_missing",
                         "not_found",
                         "invalid_path"
                       ]
@@ -5358,6 +5359,7 @@
             },
             "description": "Not Found",
             "x-error-codes": [
+              "file_missing",
               "not_found",
               "invalid_path"
             ]
@@ -5698,6 +5700,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_missing",
                         "not_found",
                         "invalid_path"
                       ]
@@ -5711,6 +5714,7 @@
             },
             "description": "Not Found",
             "x-error-codes": [
+              "file_missing",
               "not_found",
               "invalid_path"
             ]
@@ -6062,6 +6066,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_missing",
                         "not_found",
                         "invalid_path"
                       ]
@@ -6075,6 +6080,7 @@
             },
             "description": "Not Found",
             "x-error-codes": [
+              "file_missing",
               "not_found",
               "invalid_path"
             ]
@@ -6960,6 +6966,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "file_missing",
                         "not_found",
                         "invalid_path"
                       ]
@@ -6973,6 +6980,7 @@
             },
             "description": "Not Found",
             "x-error-codes": [
+              "file_missing",
               "not_found",
               "invalid_path"
             ]
@@ -9157,12 +9165,20 @@
     },
     "/api/jobs/{id}/apply-proposal": {
       "post": {
-        "description": "Writes the timing jobs.proposal shows into its file, for the job's starter, while the file and its video are the ones the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
+        "description": "Writes the timing jobs.proposal shows into its file, for the job's starter, sending the version it shows as If-Match, while the file and its video are the ones the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
         "operationId": "jobs.apply_proposal",
         "parameters": [
           {
             "in": "path",
             "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
             "required": true,
             "schema": {
               "type": "string"
@@ -9224,6 +9240,7 @@
                     "code": {
                       "enum": [
                         "timing_invalid",
+                        "if_match_invalid",
                         "idempotency_key_unsupported",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -9239,6 +9256,7 @@
             "description": "Bad Request",
             "x-error-codes": [
               "timing_invalid",
+              "if_match_invalid",
               "idempotency_key_unsupported",
               "non_canonical_path",
               "forwarded_proto_required"
@@ -9400,6 +9418,29 @@
             "x-error-codes": [
               "outside_root",
               "format_unsupported"
+            ]
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "if_match_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Required",
+            "x-error-codes": [
+              "if_match_required"
             ]
           },
           "429": {
@@ -16014,6 +16055,11 @@
       "pre_lookup": true,
       "remediation": "Read the list again from its first page, without a cursor.",
       "status": 400
+    },
+    "file_missing": {
+      "no_effect": true,
+      "remediation": "List the item again: no subtitle of this name lies beside the video.",
+      "status": 404
     },
     "file_unreadable": {
       "no_effect": true,

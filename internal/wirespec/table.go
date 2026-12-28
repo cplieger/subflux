@@ -27,6 +27,7 @@ const (
 	notConfigured  errcode.Code = "not_configured"
 	rootUnknown    errcode.Code = "root_unknown"
 	noInstance     errcode.Code = "instance_unknown"
+	fileMissing    errcode.Code = "file_missing"
 	fileUnreadable errcode.Code = "file_unreadable"
 )
 
@@ -216,19 +217,19 @@ func fileRows() []httpwire.Endpoint {
 		}),
 		{
 			Name: "files.get", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}", Access: scoped(Read),
-			Params: reflect.TypeFor[FileParams](), Response: reflect.TypeFor[FileDoc](), Owners: writeOwners(),
+			Params: reflect.TypeFor[FileParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{fileMissing}, Owners: writeOwners(),
 			Summary: "One subtitle file", Description: "A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.",
 		},
 		{
 			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: scoped(Operate), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
-			Codes: []errcode.Code{fileUnreadable}, Owners: writeOwners(),
+			Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Save a file's timing", Description: "Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale_version although the edit landed: reload the item. The body is at most 256 KiB.",
 		},
 		{
 			Name: "files.render", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/render", Access: scoped(Read), MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[RenderRequest](), Response: reflect.TypeFor[RenderDoc](),
-			Codes: []errcode.Code{fileUnreadable}, Owners: writeOwners(),
+			Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Preview a timing as WebVTT", Description: "The file's cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from_ms, shifted so the window starts at 0; send the from_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.",
 		},
 		jobStart(&httpwire.Endpoint{
@@ -239,8 +240,8 @@ func fileRows() []httpwire.Endpoint {
 		{
 			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: scoped(Operate), IfMatch: true,
 			Params: reflect.TypeFor[FileParams](),
-			Codes:  []errcode.Code{fileUnreadable}, Owners: writeOwners(),
-			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 not_found.",
+			Codes:  []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
+			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "files.resync", Path: "/files/resync", Access: scoped(Operate), MaxBody: documentBody,
@@ -276,9 +277,9 @@ func jobRows() []httpwire.Endpoint {
 			Summary: "A sync job's proposal", Description: "The timing and outcome a finished files.sync job proposes, for its starter, kept 15 minutes.",
 		},
 		{
-			Name: "jobs.apply_proposal", Method: http.MethodPost, Path: "/jobs/{id}/apply-proposal", Access: scoped(Operate),
+			Name: "jobs.apply_proposal", Method: http.MethodPost, Path: "/jobs/{id}/apply-proposal", Access: scoped(Operate), IfMatch: true,
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{"proposal_unknown"}, Owners: writeOwners(),
-			Summary: "Take a sync job's proposal", Description: "Writes the timing jobs.proposal shows into its file, for the job's starter, while the file and its video are the ones the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
+			Summary: "Take a sync job's proposal", Description: "Writes the timing jobs.proposal shows into its file, for the job's starter, sending the version it shows as If-Match, while the file and its video are the ones the job looked at, else 412 stale_version. A retry after a lost success answers 412 too: reload the item.",
 		},
 		{
 			Name: "jobs.cancel", Method: http.MethodPost, Path: "/jobs/{id}/cancel", Access: scoped(Operate),

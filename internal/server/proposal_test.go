@@ -65,8 +65,9 @@ func TestProposalForAFileOfTheUser(t *testing.T) {
 	if got.Timing.Kind != wirespec.TimingShift || *got.Timing.Ms != 1500 || got.File.Name != "1.en.srt" || got.Outcome.Decision != nil {
 		t.Errorf("the proposal: %+v, want a shift of 1500 ms with no decision", got)
 	}
+	version := string(got.Version)
 	apply := func() (doc wirespec.FileDoc, status int, code string) {
-		status, e := r.call("jobs.apply_proposal", http.MethodPost, base+"/apply-proposal", "", &doc)
+		status, e := r.call("jobs.apply_proposal", http.MethodPost, base+"/apply-proposal", "", &doc, "If-Match", `"`+version+`"`)
 		return doc, status, string(e.Code)
 	}
 	r.caller = status.Caller{Owner: 8, Admin: true}
@@ -74,6 +75,11 @@ func TestProposalForAFileOfTheUser(t *testing.T) {
 		t.Errorf("somebody else takes it: %d %s, want 404 proposal_unknown", status, code)
 	}
 	r.caller = status.Caller{Owner: 7}
+	version = "0000000000000000.1"
+	if _, status, code := apply(); status != http.StatusPreconditionFailed || code != "stale_version" {
+		t.Errorf("with a version the proposal does not show: %d %s, want 412 stale_version", status, code)
+	}
+	version = string(got.Version)
 	now, err := os.Stat(filepath.Join(r.media, "1.mkv"))
 	r.must(err)
 	r.file("1.mkv", "another cut")

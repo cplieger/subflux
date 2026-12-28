@@ -33,7 +33,7 @@ func (s *server) found(ctx context.Context, inst statedb.InstanceID, name wiresp
 		return f, mediawrite.ErrPathPending
 	}
 	if i < 0 {
-		return f, refused(httpwire.CodeNotFound, "no subtitle of this name lies beside the video")
+		return f, refused("file_missing", "no subtitle of this name lies beside the video")
 	}
 	return inv.Files[i], nil
 }

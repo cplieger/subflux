@@ -161,8 +161,8 @@ func TestDeleteFile(t *testing.T) {
 	if status, code := del("1.en.srt", "0000000000000000.0"); status != http.StatusPreconditionFailed || code != "stale_version" {
 		t.Errorf("another version: %d %s, want 412 stale_version", status, code)
 	}
-	if status, code := del("1.fr.srt", seen); status != http.StatusNotFound || code != "not_found" {
-		t.Errorf("a file that is not there: %d %s, want 404 not_found", status, code)
+	if status, code := del("1.fr.srt", seen); status != http.StatusNotFound || code != "file_missing" {
+		t.Errorf("a file that is not there: %d %s, want 404 file_missing", status, code)
 	}
 	if got := r.read("1.en.srt"); got != line {
 		t.Fatalf("the refused calls left %q", got)
