@@ -199,9 +199,9 @@ COPY --from=sources /tmp/subflux-ffmpeg.cdx.json /usr/share/sbom/subflux-ffmpeg.
 COPY --from=builder --chmod=755 /subflux /subflux
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 # Ship an empty, nonroot-owned /config so the image starts standalone (e.g. the
-# CI image smoke test) with no mount; the first settings save writes
-# config.yaml there. In production /config is a bind mount. 65532 is the
-# distroless nonroot uid/gid.
+# CI image smoke test) with no mount; the first start makes its databases
+# there. In production /config is a bind mount. 65532 is the distroless
+# nonroot uid/gid.
 COPY --from=builder --chown=65532:65532 /config-skel /config
 USER nonroot:nonroot
 EXPOSE 8373 8374 8375

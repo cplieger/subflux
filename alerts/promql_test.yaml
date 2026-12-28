@@ -511,9 +511,9 @@ tests:
               summary: subflux is not being scraped successfully
               description: >
                 No successful scrape of subflux for 15m, so every rule in this group
-                is blind. The container may be down, the network wrong, or config.yaml
-                unreadable, which closes the port to other hosts. Set the job matcher to
-                your scrape job name.
+                is blind. The container may be down, the network wrong, or the name in
+                the scrape address not among those subflux answers for. Set the job
+                matcher to your scrape job name.
       - eval_time: 30m
         alertname: SubfluxTargetAbsent
         exp_alerts: []

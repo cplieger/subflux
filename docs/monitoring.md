@@ -10,7 +10,7 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 
 | Metric | Owner | Meaning |
 | --- | --- | --- |
-| `subflux_http_requests_total{method,path,status}` | web server | requests the web page and API answered on ports 8373 and 8374, labelled with the matched route; scrapes and health probes on port 8375 are not counted |
+| `subflux_http_requests_total{method,path,status}` | web server | requests answered on ports 8373 and 8374, labelled with the matched route; scrapes and health probes on port 8375 are not counted |
 | `subflux_http_request_duration_seconds` | web server | how long each request took, in buckets up to 30 seconds |
 | `subflux_panics_total` | web server | request handlers that crashed and were answered with a 500 |
 | `subflux_condition{code,id}` | status | one series for each condition code and each subject it can be about, 1 while that condition is active and 0 otherwise; a code with no subject has no `id` label, and a removed subject's series goes away |
@@ -86,10 +86,10 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `trusted_proxies_refused` | never raised: subflux checks each trusted proxy when you save it | none |
 | `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while a network is among the trusted proxies, so no network is trusted | `SubfluxTrustedProxiesUnverifiable` |
-| `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](hardening.md#rotating-the-root) | `SubfluxTLSRootExpiring` |
+| `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](https.md#rotating-the-root) | `SubfluxTLSRootExpiring` |
 | `tls_reissue_failed` | re-issuing the HTTPS certificate failed, and the previous one is still served | `SubfluxTLSReissueFailing` |
-| `tls_leaf_file_unwritten` | a write of the HTTPS certificate to `/config/tls/leaf.pem` failed, as [The local root and the serving certificate](hardening.md#the-local-root-and-the-serving-certificate) explains | none |
-| `tls_candidate_root_invalid` | the staged candidate root, `/config/tls/root.candidate.pem`, does not load; see [Rotating the root](hardening.md#rotating-the-root) | none |
+| `tls_leaf_file_unwritten` | a write of the HTTPS certificate to `/config/tls/leaf.pem` failed, as [The local root and the serving certificate](https.md#the-local-root-and-the-serving-certificate) explains | none |
+| `tls_candidate_root_invalid` | the staged candidate root, `/config/tls/root.candidate.pem`, does not load; see [Rotating the root](https.md#rotating-the-root) | none |
 | `host_list_refused` | never raised: subflux checks each host name when you save it | none |
 | `host_list_empty` | never raised: subflux with no host name is reached by its IP address | none |
 | `host_setting_refused` | never raised: subflux checks each host name when you save it | none |

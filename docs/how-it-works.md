@@ -79,9 +79,17 @@ A site that has nothing better than a subtitle already saved is asked again in t
 
 A site that fails 5 times within 10 minutes, by timing out, refusing the connection or answering with a server error, rests from automatic searches for an hour. Manual searches still ask it. A rate-limit answer pauses the search or the download that hit it for as long as the site's `Retry-After` header says, or 10 minutes, and at most 24 hours. YIFY Subtitles, SubX, TVsubtitles.net and MovieSubtitles.org, the four sites read without an API, are paused whole instead: a 403, 429 or 503 answer to a search, a download or the connection test pauses that site's searches, downloads and connection test for at least an hour, longer when `Retry-After` says so, and at most 24 hours. A `robots.txt` that answers with a server error or cannot be reached holds that host for an hour: searches, downloads and the connection test send it nothing, under any API key, and saving settings keeps the hold unless the save removes the site. A restart clears it. A 429 answer to `robots.txt` pauses the whole site like any other 429.
 
+## How the sites are read
+
+Every site but four is read through its official API or its published feed. YIFY Subtitles, TVsubtitles.net and MovieSubtitles.org have no API, and SubX serves the subtitles of Subdivx, which has none. subflux reads these four sparingly:
+
+- it follows each host's `robots.txt`,
+- it sends at most four requests for a search or a download,
+- it waits at least 10 seconds between automatic requests.
+
 ## Manual downloads and locks
 
-A download you pick by hand, or a subtitle file you upload, is saved as a numbered file next to the automatic one, for example `movie.fr.1.srt`, and locks that item's language and variant from automation. A lock clears when you delete the manual files, when the source replaces or deletes the video, or when you release it with `subflux unlock` or `POST /api/search/clear-lock`.
+A download you pick by hand, or a subtitle file you upload, is saved as a numbered file next to the automatic one, for example `movie.fr.1.srt`, and locks that item's language and variant from automation. A lock clears when you delete the manual files, when the source replaces or deletes the video, or when you release it with the call `instances.set_lock`.
 
 ## Timing
 
@@ -90,7 +98,7 @@ Downloaded subtitles rarely match your exact file, so subflux re-times each down
 - It compares the download's dialogue with a text subtitle track inside the video, which may be in another language, and finds the offset and any frame-rate difference between them. When that track cannot be read or holds too few lines, it can try one more text track.
 - Audio timing compares a voice-activity detector's output with the subtitle's dialogue. The detector is ported from WebRTC and re-tuned for film audio. It runs only when `timing.audio_fallback` is on and the subtitle tracks cannot verify the timing.
 
-A timing subflux is confident of is applied and marked verified. A download that fits the video's track too poorly to be the same cut is refused, and the search moves to the next result. One that fits a little better, but not well enough to verify, is saved as it arrived and marked "Timing unverified". The same happens when the video has no usable subtitle track and audio timing is off. Audio timing and manual offsets are always available from the timing dialog on the web page.
+A timing subflux is confident of is applied and marked verified. A download that fits the video's track too poorly to be the same cut is refused, and the search moves to the next result. One that fits a little better, but not well enough to verify, is saved as it arrived and marked "Timing unverified". The same happens when the video has no usable subtitle track and audio timing is off. Audio timing and an offset of your own are always available through the API.
 
 Downloads matched by file hash or from the same release skip timing, because their timing is already right. Forced subtitles skip it too, because they have too few lines to align. `timing.sync` turns timing off for every download.
 
@@ -100,26 +108,24 @@ Every saved file has HTML tags and extra whitespace removed and gets standard li
 
 When subflux saves or removes a series' or movie's subtitle files, it asks its source to rescan it. The source then shows the current files. When the source cannot be reached, subflux sends the rescan once it answers again.
 
-## The web page
+## The API
 
-The web page is served by the same program and updates live as subflux works. It is written in TypeScript with no framework, loads as native ES modules and receives updates over server-sent events.
+Everything subflux does can be seen and done through its API, by a script or by a person. This version has no web page. It returns in a later version, on top of the same calls. The [API reference](api-reference.gen.md) lists them, such as:
 
-- The coverage table lists every show and movie against your language rules, with have and total counts per language, embedded-track counts, a missing-only filter and a text search.
-- The timing editor streams the video at 360p, using the bundled FFmpeg, with the subtitle as a live caption track. Move the offset with a timecode control and the captions reload in place.
-- Manual search queries every site for an item, shows each result's fit class with the facts behind it and why automation would skip it, and lets you download a specific result.
-- The settings dialog renders every setting with a tooltip. A save is checked before it is applied; [Configuration](configuration.md#where-settings-live) says which settings wait for a restart.
-- History lists every download and search, filtered by type, language and site.
-
-Until a valid configuration is saved, the settings dialog opens on its own and the page offers nothing else.
+- `library.items` for every show and movie with what it has and what it lacks in each language,
+- `instances.candidates` to search every site for one video, with the fit class of each result and why subflux would not take it by itself,
+- `candidates.download` to take one of those results,
+- `files.sync` and `files.timing.save` to correct the timing of a file,
+- `history.list` for every download and search.
 
 ## Rejected credentials
 
 When a site rejects its credentials, such as a wrong password, passkey or API key, subflux stops calling it instead of retrying until the site locks the account. The first rejection pauses the site for 5 minutes and the second for 30 minutes. Each pause ends with one test request, and the third rejection disables the site.
 
-A disabled site raises an alert on the web page that stays until it is cleared, logs one ERROR line, sets `subflux_provider_health{provider,health="disabled"}` to 1 and fires the `SubfluxProviderUnusable` alert rule after 65 minutes. The disable survives a restart, and nothing turns the site back on by itself. Two things do:
+A disabled site raises an alert in `status.get` that stays until it is cleared, logs one ERROR line, sets `subflux_provider_health{provider,health="disabled"}` to 1 and fires the `SubfluxProviderUnusable` alert rule after 65 minutes. The disable survives a restart, and nothing turns the site back on by itself. Two things do:
 
 - Save the site with different credentials.
-- Press the site's **Test** button in the settings dialog. A pass with the recorded credentials turns the site back on. A pass with edited credentials asks you to save them.
+- Test the site, as [Subtitle sites](configuration.md#subtitle-sites) shows. A pass with the stored credentials turns the site back on. Others have to be saved first.
 
 Switching the site off clears its alert, and switching it back on with the same credentials disables it again. A rate-limit answer is not a rejection. It pauses only the operation that hit it, a search or a download, for as long as the site's `Retry-After` header says, or 10 minutes. YIFY Subtitles, SubX, TVsubtitles.net and MovieSubtitles.org pause whole, as [Backing off](#backing-off) says.
 
@@ -134,7 +140,7 @@ subflux saves subtitles next to the media, so a read-only media folder prevents 
 - in a folder where a save just failed,
 - every 5 minutes in a folder found unwritable.
 
-When subtitles cannot be written in a folder, subflux stops searching for and downloading subtitles there. It shows an alert on the web page naming the folder and the error. It resumes once a write test there succeeds. subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
+When subtitles cannot be written in a folder, subflux stops searching for and downloading subtitles there. It raises an alert in `status.get` naming the folder and the error. It resumes once a write test there succeeds. subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
 
 While such a folder stays unwritable, later imports from the same source also wait, whatever folder they land in. That includes the other imports reported in the same check. None is lost. They are processed in order once the folder recovers, and the next full scan covers healthy folders meanwhile. A waiting import is also released once it no longer needs a subtitle there. That happens when you tag its series with one of its source's `sources[].exclude_tags`, or when you delete its video. subflux checks it again at most 5 minutes plus one `poll_interval` after its last check.
 
@@ -150,9 +156,9 @@ subflux is one static Go program with no Python and no runtime dependencies, on 
 
 The bundled FFmpeg is about 5 MB, plus about 2 MB for ffprobe. It holds decoders for the common video and audio codecs and for SRT, ASS, MOV text, WebVTT, PGS, DVD and DVB subtitles, one x264 encoder for the 360p preview, and no network support. It detects tracks, extracts subtitles and audio and streams the preview.
 
-Your library, the locks and the history are in an SQLite database in `/config/sqlite-live`, and the accounts are in a file of their own, `/config/accounts.bolt`. A write is safe on disk once it returns. The `backup` section makes scheduled copies of the library database. [Database maintenance](database-maintenance.md) says more about both.
+Your library, the locks, the history and the settings are in one SQLite database in `/config/sqlite-live`, and the accounts are in a second one beside it. A write is safe on disk once it returns. The `backup` section makes scheduled copies of the library database. [Database maintenance](database-maintenance.md) says more about both.
 
 ## Limits
 
 - Sites behind Cloudflare protection, such as subf2m, AvistaZ and CinemaZ, are not supported.
-- An AnimeTosho or TsukiHime result is placed on an episode by animap's anime map, so a wrong or missing mapping there gives a wrong or missing subtitle.
+- An AnimeTosho or TsukiHime result is placed on an episode by animap's anime map, so a wrong or missing mapping there gives a wrong or missing subtitle. You can report one in the [animap repository](https://github.com/cplieger/animap).
