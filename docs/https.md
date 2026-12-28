@@ -19,7 +19,7 @@ The serving certificate is valid for 45 days. It names `subflux.internal`, `loca
 
 ## The trust bundle
 
-subflux writes the root's certificate, with no key, to `/config/tls-public/bundle.pem` at mode 0644. Point a reverse proxy and every local client at this file, and have it trust every certificate the file holds. Pin the root or trust the bundle, never the serving certificate, whose fingerprint changes at every re-issue. A proxy never needs `root.pem`, which holds the root's key. Copy the bundle to a proxy on another machine, since it holds no secret. Never add it to a device's or a browser's trust store: a root trusted there can vouch for any site that device visits.
+subflux writes the root's certificate, with no key, to `/config/tls-public/bundle.pem` at mode 0644. Point a reverse proxy and every local client at this file, and have it trust every certificate the file holds. Pin the root or trust the bundle, never the serving certificate, whose fingerprint changes at every re-issue. A proxy never needs `root.pem`, which holds the root's key. A proxy on another machine needs a copy. It holds no secret, but the proxy will trust whoever made it. So compare the copy with the `root:` line of `docker exec subflux /subflux fingerprint`, read on the Docker host, before you use it: `openssl x509 -noout -fingerprint -sha256 -in bundle.pem` prints the fingerprint of the copy. Never add it to a device's or a browser's trust store: a root trusted there can vouch for any site that device visits.
 
 ## Reaching subflux with no proxy
 

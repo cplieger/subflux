@@ -4,11 +4,11 @@ This page explains how subflux finds, ranks, times and saves subtitles, and what
 
 ## When subflux searches
 
-subflux reads your library from its media sources, Sonarr and Radarr instances, and keeps no library of its own. It checks each source's import history every 30 seconds by default (`scan.change_interval`), so a new download gets subtitles soon after it is imported. When a source refuses its API key or cannot be reached, subflux checks it again 1 minute later, then waits twice as long after each failed check, up to 30 minutes; a good check made when you save its settings ends the wait. A full library scan runs once a day by default (`scan.whole_interval`), 30 seconds after the container starts and then 24 hours after the previous scan ends. It fills gaps and looks for better matches.
+subflux reads your library from its media sources, Sonarr and Radarr instances, and keeps no library of its own. It checks each source's import history every 30 seconds by default (`change_interval_ms` in [the `scan` settings](configuration.md#scan)), so a new download gets subtitles soon after it is imported. When a source refuses its API key or cannot be reached, subflux checks it again 1 minute later, then waits twice as long after each failed check, up to 30 minutes; a good check made when you save its settings ends the wait. A full library scan runs once a day by default (`whole_interval_ms`), 30 seconds after the container starts and then 24 hours after the previous scan ends. It fills gaps and looks for better matches.
 
 A series or film the source no longer lists leaves subflux at the next full scan. Your locks and the search history stay, and count again when the title comes back. When a source suddenly lists less than half of its titles, and more than 10 are missing, subflux reports a problem with the source and keeps them all, because an application that starts with an empty database looks the same. The shorter list is accepted when you start a scan of the source, or after a day.
 
-A full scan that is cut short by a restart resumes where it stopped. Items scanned within the last `scan.whole_interval` are skipped. Before each full scan, subflux compares its database with the files on disk, so it corrects itself after you add or delete subtitle files by hand.
+A full scan that is cut short by a restart resumes where it stopped. Items scanned within that last day, or the time you have set, are skipped. Before each full scan, subflux compares its database with the files on disk, so it corrects itself after you add or delete subtitle files by hand.
 
 ## Search and fit
 
@@ -26,7 +26,7 @@ subflux then compares the result's release name with the video's and grades how 
 
 `search.min_fit` sets the lowest class downloaded automatically, `other` by default, and `search.min_fit_by_target` sets it per language. Results are ranked by language first: the exact language before a close variety, a human-made subtitle before a machine translation, the closest variety, and a subtitle made for the variant before one that only serves it. Fit comes next. Equal results go by frame rate, streaming service and cut, then a single episode before a season pack, then the site's `priority` and name.
 
-The best result is downloaded, timed, cleaned up and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for 30 days, or for the upgrade window when that is longer. When it had to check a result against the video and could not read the video, it tries that result again after 3 days, at most 3 times in 30 days.
+The best result is downloaded, timed, cleaned up and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for 30 days. When it had to check a result against the video and could not read the video, it can try that result again after 60 hours, at most 3 times in 30 days.
 
 A failed download is tried again at the next search when the cause can pass: a timeout, a server error, a host name that did not resolve, a redirect loop or a redirect to a host name that is not valid. A download the site answered as gone, or redirected to plain HTTP or to a local or private address, counts as tried.
 
@@ -142,7 +142,7 @@ subflux saves subtitles next to the media, so a read-only media folder prevents 
 
 When subtitles cannot be written in a folder, subflux stops searching for and downloading subtitles there. It raises an alert in `status.get` naming the folder and the error. It resumes once a write test there succeeds. subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
 
-While such a folder stays unwritable, later imports from the same source also wait, whatever folder they land in. That includes the other imports reported in the same check. None is lost. They are processed in order once the folder recovers, and the next full scan covers healthy folders meanwhile. A waiting import is also released once it no longer needs a subtitle there. That happens when you tag its series with one of its source's `sources[].exclude_tags`, or when you delete its video. subflux checks it again at most 5 minutes plus one `poll_interval` after its last check.
+While such a folder stays unwritable, later imports from the same source also wait, whatever folder they land in. That includes the other imports reported in the same check. None is lost. They are processed in order once the folder recovers, and the next full scan covers healthy folders meanwhile. A waiting import is also released once it no longer needs a subtitle there. That happens when you tag its series with one of its source's `sources[].exclude_tags`, or when you delete its video. subflux checks it again at most 5 minutes plus one `change_interval_ms` after its last check.
 
 ## Missing and unmounted media
 

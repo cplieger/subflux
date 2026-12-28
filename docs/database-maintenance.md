@@ -51,11 +51,12 @@ A database that cannot be opened stops the start. `docker logs subflux` shows `c
 
 ### Start over with an empty library
 
-An empty library fills itself again from your media sources and the files on disk. You lose the locks, the download history, and which subtitles subflux manages. The subtitle files stay on disk, and subflux lists them as not managed. The accounts stay, since they are in a file of their own.
+You lose the settings, the media sources and servers, the subtitle sites, the locks, the download history, and which subtitles subflux manages. The subtitle files stay on disk, and subflux lists them as not managed. The accounts stay, since they are in a file of their own. If you have a [backup](#backups), bring that back instead.
 
 1. Stop the container with `docker compose stop subflux`.
 2. Run `docker compose run --rm subflux store reset subflux`. What was there stays for 30 days, and `store back` returns to it.
 3. Start the container.
+4. Set it up again from [step 3 of the setup](setup.md#3-create-an-api-key) on. The library then fills itself from your media sources and the files on disk.
 
 ### Start over with no accounts
 
@@ -90,4 +91,4 @@ It prints one JSON object, with no name, stored value or secret in it:
 
 ## Files of older versions
 
-Versions before this one kept everything in `/config/subflux.bolt`, with `subflux.bolt.lock` and copies ending in `.old` beside it, and versions before those in `subflux.db`. subflux never reads or deletes them. Nothing in them is carried over: once the new version has read your library, you can delete them with `sudo rm -f /opt/appdata/subflux/subflux.bolt* /opt/appdata/subflux/subflux*.db*`.
+Versions before this one kept everything in `/config/subflux.bolt`, with `subflux.bolt.lock` and copies ending in `.old` beside it, and versions before those in `subflux.db`. subflux never reads or deletes them. Nothing in them is carried over, neither the settings nor the locks, the history or the accounts. Keep them for as long as you may want to go back to that version. After that you can delete them with `sudo rm -f /opt/appdata/subflux/subflux.bolt* /opt/appdata/subflux/subflux*.db*`.

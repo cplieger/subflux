@@ -11,7 +11,7 @@ subflux finds, downloads and times subtitles for the shows and movies in Sonarr 
 
 subflux is under active development and has not reached version 1.0. Any update can change the settings, the saved state, the API or the behavior. Read the [release notes](https://github.com/cplieger/subflux/releases) before you update.
 
-The version described here is the `dev` image, and it has no web page yet. You set it up with commands, and it then does the work below by itself. The web page returns later.
+The version described here is the `dev` image, and it has no web page yet. You set it up with commands, and then it does the work below. The web page returns later.
 
 ## What it does
 
@@ -47,8 +47,8 @@ services:
     restart: unless-stopped
     # subflux finishes its shutdown within 8 seconds; this leaves it room before Docker kills it.
     stop_grace_period: 10s
-    # Run "sudo install -d -o 1000 -g 1000 /opt/appdata/subflux" before the first start,
-    # or the container restarts in a loop. If .env sets PUID and PGID, use those numbers.
+    # Run "sudo install -d -o 1000 -g 1000 /opt/appdata/subflux" before the first start, on
+    # a local disk, or the container restarts in a loop. If .env sets PUID and PGID, use those.
     user: "${PUID:-1000}:${PGID:-1000}"
 
     ports:
@@ -68,13 +68,13 @@ services:
       - "/path/to/media:/media"
 ```
 
-1. Create the settings folder for user 1000 with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`. If your `.env` sets `PUID` and `PGID`, use those numbers.
+1. Create the settings folder for user 1000 on a local disk, not on a network share, with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`. If your `.env` sets `PUID` and `PGID`, use those numbers.
 2. Replace `/path/to/media` with your media folder, and `/media` with the root folder your sources show (in Sonarr and Radarr, under Settings, then Media Management). If they use two root folders, add one line for each.
 3. Run `docker compose up -d`.
 4. Run `docker logs subflux`. You should see `HTTP server listening`.
 5. Follow [Set up subflux with commands](docs/setup.md). It creates your account, chooses your languages, and connects Sonarr or Radarr and the subtitle sites.
 
-If the container restarts in a loop, the settings folder does not belong to the user of step 1.
+If the container restarts in a loop, `docker logs subflux` says why. Mostly the settings folder belongs to another user than the one of step 1, or lies on a network share.
 
 Port 8374 serves HTTPS under a certificate that subflux makes itself, so a browser warns at `https://<host address>:8374`. [Security](docs/https.md#the-local-root-and-the-serving-certificate) shows how to check it before you type anything, and which file in `/config/tls` to back up.
 
@@ -82,7 +82,7 @@ When one root folder holds several shares that are mounted separately, such as `
 
 ## Configuration reference
 
-subflux keeps its settings in its database and reads no settings file. You change them through the API, and a change takes effect at once. It does no work before you have set three things, a language, a media source and a subtitle site. Everything else has a default. [Configuration](docs/configuration.md) lists it all, with the command line.
+subflux keeps its settings in its database and reads no settings file. You change them through the API, and a change needs no restart. It does no work before you have set three things, a language, a media source and a subtitle site. Everything else has a default. [Configuration](docs/configuration.md) lists it all, with the command line.
 
 | Variable | Description | Default |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ subflux keeps its settings in its database and reads no settings file. You chang
 
 | Mount | Description |
 | --- | --- |
-| `/config` | The databases in `sqlite-live/`, their backups in `backups/`, the key that encrypts stored passwords in `keys/`, the TLS keys in `tls/` and the public trust bundle in `tls-public/` |
+| `/config` | The databases in `sqlite-live/`, their backups in `backups/`, the key that encrypts stored passwords in `keys/`, the TLS keys in `tls/` and the public trust bundle in `tls-public/`. It has to be on a local disk. Let your backup tool copy `backups/` and leave out `sqlite-live/` |
 | `/media` | Your media, where subflux writes subtitle files next to each video |
 
 | Port | Description |
@@ -103,9 +103,9 @@ subflux keeps its settings in its database and reads no settings file. You chang
 
 ## Security
 
-Everybody signs in, and no setting turns that off. The first account needs a code that only the server prints, unless the browser is on your own network. No password, cookie or key crosses plain HTTP, and the API never sends a stored one back.
+Everybody signs in, and no setting turns that off. The first account needs a code that only the server prints, unless the browser is on your own network. subflux takes no password, cookie or key over plain HTTP, except from a reverse proxy on the same host that you have listed as trusted. The API never sends a stored one back.
 
-Keep subflux on your own network. If you want to reach it from outside, put a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md) with HTTPS in front, as [Running behind a reverse proxy](docs/https.md#running-behind-a-reverse-proxy) says. subflux answers at every IP address of its host, and at a host name only once you have listed it.
+Keep subflux on your own network. If you want to reach it from outside, let the internet reach none of its ports and put a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md) with HTTPS in front, as [Running behind a reverse proxy](docs/https.md#running-behind-a-reverse-proxy) says. subflux answers at every IP address of its host, and at a host name only once you have listed it.
 
 `/healthz`, `/readyz` and `/metrics` on port 8375 answer without a sign-in. To keep them private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
 

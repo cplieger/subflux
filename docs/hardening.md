@@ -19,8 +19,6 @@ The first account is the owner. subflux asks for a code before it makes that acc
 
 A browser on your own network needs no code. subflux still asks for one when the request comes through a proxy or through the Docker host itself, and when `/config` holds a backup or the files of an older version.
 
-If the last owner cannot sign in any more, `docker exec subflux /subflux admin temporary-password <name>` prints a password that works once.
-
 ## Give subflux its address
 
 subflux answers at every IP address of its host. A host name has to be listed first, and passkeys and single sign-on work only at the one `address`. These settings are an owner's, and no API key can change them. Until the web page returns, you sign in from the shell.
@@ -32,25 +30,38 @@ cd /opt/appdata/subflux
 url=https://localhost:8374/api
 signin=$(mktemp -d)
 person() {
-  local hint=$(sed -n 's/^account-hint: *"*\([^"\r]*\).*/\1/ip' "$signin/answer" 2>/dev/null)
   curl -sS --cacert tls-public/bundle.pem -b "$signin/cookies" -c "$signin/cookies" \
     -D "$signin/answer" -H 'Wire-Version: 1.0' -H 'Sec-Fetch-Site: same-origin' \
-    -H "Account-Expect: \"$hint\"" "$@"
+    -H "Account-Expect: \"$(cat "$signin/hint" 2>/dev/null)\"" "$@"
   echo
+  sed -n 's/^account-hint: *"\([^"]*\)".*/\1/ip' "$signin/answer" | grep . >"$signin/new" &&
+    mv "$signin/new" "$signin/hint"
 }
 change() {
   local tag=$(person "$url/$1" | sed -n 's/.*"tag":"\([^"]*\)".*/\1/p')
   person -X PUT -H "If-Match: \"$tag\"" --json @- "$url/$1"
 }
+json() { printf '"%s"' "$(printf %s "$1" | sed 's/[\\"]/\\&/g')"; }
 ```
 
-Then sign in, and save what fits your network:
+Type the password of an owner. You do not see it.
 
 ```bash
 read -rsp 'Password: ' password; echo
+```
+
+Sign in with that owner's name:
+
+```bash
 person --json @- "$url/auth/login/password" <<END
-{"username": "alice@example.com", "password": "$password"}
+{"username": "alice@example.com", "password": $(json "$password")}
 END
+unset password
+```
+
+The answer begins with `{"signed_in":`. If it begins with `{"pending":`, the account asks for a second step, as [When somebody cannot sign in](#when-somebody-cannot-sign-in) shows. Then save what fits your network. This replaces the whole section:
+
+```bash
 change security/reach <<'END'
 {"value": {
   "address": "https://subflux.example.com",
@@ -70,6 +81,25 @@ Each name also goes into the certificate that port 8374 serves, so it needs lett
 
 A save that would drop the name you are using at that moment is refused with `name_in_use`. One that would lock the owner out is refused with `owner_locked_out`. If a wrong value keeps everybody out all the same, `docker exec subflux /subflux reach reset` empties `names` and `trusted_proxies`, and the IP address always works.
 
+## When somebody cannot sign in
+
+`docker exec subflux /subflux admin temporary-password <name>` prints a password for them, an owner included. It works once, within a day. It only opens the step in which they choose a new password, and with that one they then sign in. If they have lost their authenticator app too, add `--reset-second-factor`.
+
+Until the web page returns, that step is typed too. Prepare the shell as [Give subflux its address](#give-subflux-its-address) shows, and sign in there with the temporary password. The answer begins with `{"pending":` and holds a `ticket` and what comes `next`:
+
+- With `second_factor`, send a code from the authenticator app, and read the next answer: `person --json '{"ticket": "…", "code": "123456"}' "$url/auth/login/code"`
+- With `set_credential`, choose the new password and sign in again with it:
+
+```bash
+read -rsp 'New password: ' password; echo
+```
+
+```bash
+person --json @- "$url/auth/login/set-password" <<END
+{"ticket": "the-ticket-from-the-answer", "password": $(json "$password")}
+END
+```
+
 ## Passkeys
 
 Passkeys work once `address` is set, and only there. A passkey belongs to a host name, so subflux offers none at an IP address.
@@ -78,10 +108,14 @@ Passkeys work once `address` is set, and only there. A passkey belongs to a host
 
 ## Single sign-on
 
-People can sign in with an OpenID Connect provider, such as Authelia or Authentik. Set `address` first. At the provider, register `<address>/api/auth/oidc/callback` as the redirect address. Then save the section, with the shell from [Give subflux its address](#give-subflux-its-address):
+People can sign in with an OpenID Connect provider, such as Authelia or Authentik. Set `address` first. At the provider, register `<address>/api/auth/oidc/callback` as the redirect address. Then save the section, signed in as [Give subflux its address](#give-subflux-its-address) shows:
 
 ```bash
-change security/single_sign_on <<'END'
+read -rsp 'Client secret from the provider: ' secret; echo
+```
+
+```bash
+change security/single_sign_on <<END
 {"value": {
   "enabled": true,
   "issuer": "https://login.example.com",
@@ -89,8 +123,9 @@ change security/single_sign_on <<'END'
   "provider_name": "Authelia",
   "allowed_groups": ["subflux"],
   "auto_provision": false
-}, "secrets": {"client_secret": "the-secret-from-the-provider"}}
+}, "secrets": {"client_secret": $(json "$secret")}}
 END
+unset secret
 ```
 
 - Somebody who is linked to the provider signs in only that way. The owner keeps their password and passkeys, as the way back in when the provider fails.
@@ -128,6 +163,7 @@ A person's keys end when their password changes, when they get a temporary passw
 
 subflux is built for your own network. If you put it on the internet anyway:
 
+- **Let the internet reach the proxy and nothing else.** Forward no port of your router to 8373, 8374 or 8375. A gate at the proxy protects nothing when somebody can go around it.
 - **Put it behind a reverse proxy that serves HTTPS only,** set up as [Running behind a reverse proxy](https.md#running-behind-a-reverse-proxy) says. subflux sends `Strict-Transport-Security: max-age=31536000` on every answer over HTTPS. Add `includeSubDomains` at the proxy if you want it.
 - **Create the owner before you open it.**
 - **Prefer single sign-on with `allowed_groups`,** or a gate at the proxy such as Authelia or Authentik, so a sign-in passes your provider's own protections first.

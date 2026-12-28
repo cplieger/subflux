@@ -6,20 +6,20 @@ This page lists every setting of subflux with its default and its limits, the co
 
 subflux keeps its settings in its own database under `/config`. No settings file is read. You change them through the API, until the web page returns. Each setting belongs to a section, and a section is always saved whole.
 
-The examples use `api` and `save` from [Prepare the shell](setup.md#1-prepare-the-shell). Read a section, change the values you want, and send back everything that stands in `value`:
+The examples use the short commands from [Prepare the shell](setup.md#1-prepare-the-shell). Read a section, change the values you want, and send back everything that stands in `value`:
 
 ```bash
 api "$url/settings/scan"
 save settings/scan <<<'{"value": {"change_interval_ms": 60000, "whole_interval_ms": 86400000}}'
 ```
 
-- A save that is accepted takes effect at once, with no restart. Only the log's `format` waits for the next start.
+- A save that is accepted takes effect within moments, with no restart. subflux puts it to work in the background, and logs what it could not and tries that again. Only the log's `format` waits for the next start.
 - A save that is refused changes nothing, and names each field that is wrong.
-- When somebody else has saved the section since you read it, your save is refused with `stale_version`. Read it again first.
+- `save` replaces what stands there at that moment, also a change that somebody else has made since you read it. A script of your own can prevent that: send the `tag` you have read in `If-Match`, and the save is refused with `stale_version` when there is a newer one.
 - Every field has to be sent. A field that is sent empty is empty then.
 - Names that end in `_ms` are milliseconds. One hour is `3600000` and one day is `86400000`.
 
-Passwords and keys go into `secrets`, beside `value`. No call ever shows one again. The answer says `usable`, `not_set`, or `again` when you have to type it once more. A secret you leave out of a save stays, and `"clear": ["api_key"]` removes one.
+Passwords and keys go into `secrets`, beside `value`. Read them into a variable first, as [step 5 of the setup](setup.md#5-add-sonarr-or-radarr) does, so they do not stay in the history of your shell. No call ever shows one again. The answer says `usable`, `not_set`, or `again` when you have to type it once more. A secret you leave out of a save stays, and `"clear": ["api_key"]` removes one.
 
 Two more calls help with all sections at once:
 
@@ -88,9 +88,13 @@ save sources/tv <<'END'
 END
 ```
 
-Without an `api_key` the stored one stays, also for a new address. `api -X DELETE "$url/sources/tv"` removes a source. Its subtitles stay on the disk.
+Without an `api_key` the stored one stays, also for a new address. This removes a source, and its subtitles stay on the disk:
 
-**Change the address and the paths in two saves, not in one.** Another address can mean another installation, so subflux reads the source whole again before it writes anything for its titles. With both changed at once it could not tell its own subtitles from yours, so such a save is refused with `address_first`.
+```bash
+api -X DELETE -H "If-Match: \"$(tag sources/tv)\"" "$url/sources/tv"
+```
+
+**Change the address and the paths in two saves, not in one.** Another address can mean another installation, so subflux reads the source whole again before it writes anything for its titles. With both changed at once it could not tell its own subtitles from yours, so such a save is refused with `address_first`. Wait between the two: `api "$url/sources/tv"` shows `read_whole_at` again once subflux has read the source.
 
 ### Media folders
 
@@ -199,8 +203,17 @@ Send the same text to `sites/<name>/test` with `api --json @-` to try a site wit
 `settings/metadata` has no value, only the secret `tmdb_token`. It is the API read access token from the API page of your TMDB account. subflux needs it for a show whose episodes your source numbers by a TMDB episode group, such as a DVD order. Without it, the episodes of such a show are listed as unidentified and nothing is searched for them. Sonarr does not report such a group yet, so no show from Sonarr uses the token today.
 
 ```bash
-save settings/metadata <<<'{"value": {}, "secrets": {"tmdb_token": "the-token-from-TMDB"}}'
+read -rsp 'Token from TMDB: ' secret; echo
 ```
+
+```bash
+save settings/metadata <<END
+{"value": {}, "secrets": {"tmdb_token": $(json "$secret")}}
+END
+unset secret
+```
+
+The same text sent to `settings/metadata/test` with `api --json @-` tries the token and saves nothing.
 
 ## Backup
 
@@ -267,7 +280,7 @@ These commands ask the running subflux. Run each with `docker exec subflux /subf
 | Command | What it does |
 | --- | --- |
 | `admin setup-token` | Prints the code for the first account. It works for one day, and every earlier code ends |
-| `admin temporary-password <user>` | Prints a password for somebody who cannot sign in. It works once within a day, and ends their sign-ins and API keys. `--keep-keys` leaves the keys. `--reset-second-factor` also deletes their authenticator app, recovery code and passkeys |
+| `admin temporary-password <user>` | Prints a password for somebody who cannot sign in. It works once within a day, for [choosing a new password](hardening.md#when-somebody-cannot-sign-in), and ends their sign-ins and API keys. `--keep-keys` leaves the keys. `--reset-second-factor` also deletes their authenticator app, recovery code and passkeys |
 | `admin reset-second-factor <user>` | Deletes the authenticator app and the recovery code of somebody who lost them, and signs them out |
 | `admin relink-oidc <user>` | Removes the link to an account at the single sign-on provider that is lost, and prints a temporary password. It takes the same two options |
 | `admin create-key [<user>] --label <text> --right <name>...` | Prints a new API key of an owner. Name the owner if there are several. [API keys](hardening.md#api-keys-and-their-rights) lists the rights |
