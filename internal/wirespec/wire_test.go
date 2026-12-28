@@ -201,11 +201,11 @@ func TestEnumText(t *testing.T) {
 		zero   textEnum
 		decode func([]byte) (textEnum, error)
 	}{
-		"Scope": {
-			[]textEnum{wirespec.Public, wirespec.Read, wirespec.Operate, wirespec.Admin},
-			[]string{"public", "read", "operate", "admin"},
-			wirespec.Scope(0),
-			func(b []byte) (textEnum, error) { var v wirespec.Scope; err := v.UnmarshalText(b); return v, err },
+		"Readiness": {
+			[]textEnum{wirespec.Missing, wirespec.Off, wirespec.Waiting, wirespec.Refused, wirespec.Ready},
+			[]string{"missing", "off", "waiting", "refused", "ready"},
+			wirespec.Readiness(0),
+			func(b []byte) (textEnum, error) { var v wirespec.Readiness; err := v.UnmarshalText(b); return v, err },
 		},
 	}
 	for name, c := range cases {
@@ -229,8 +229,5 @@ func TestEnumText(t *testing.T) {
 				}
 			}
 		})
-	}
-	if wirespec.Public >= wirespec.Read || wirespec.Read >= wirespec.Operate || wirespec.Operate >= wirespec.Admin {
-		t.Error("scopes are not ordered public < read < operate < admin")
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/wirecodes"
-	"github.com/cplieger/subflux/internal/wirespec"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 // subfluxCodes is each code subflux answers beyond httpwire's and
@@ -98,7 +98,7 @@ func TestJobUnrecordedRetryAfter(t *testing.T) {
 
 // TestCatalogCodesUsed: every code subflux adds is in some row's union.
 func TestCatalogCodesUsed(t *testing.T) {
-	tbl, err := httpwire.Derive(wirespec.Table(), func(httpwire.Access) []errcode.Code { return nil })
+	tbl, err := httpwire.Derive(table(t), func(httpwire.Access) []errcode.Code { return nil })
 	if err != nil {
 		t.Fatalf("Derive: %v", err)
 	}
@@ -111,4 +111,15 @@ func TestCatalogCodesUsed(t *testing.T) {
 			t.Errorf("no row's union holds %s", code)
 		}
 	}
+}
+
+// table is subflux's table with the calls for the accounts.
+func table(t testing.TB) *httpwire.Table {
+	t.Helper()
+	tbl, stop, err := accountcalls.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return tbl
 }

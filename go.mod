@@ -24,10 +24,10 @@ require (
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/slogx v1.2.0-dev.8
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.7
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.23
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.24
 	github.com/cplieger/go/storewire v1.0.0-dev.1
 	github.com/cplieger/go/textsafe v1.2.0-dev.4
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.96
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.98
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 	github.com/cplieger/jellyapi v1.0.0-dev.51
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16

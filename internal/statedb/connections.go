@@ -231,8 +231,9 @@ func (s *Store) AddSource(ctx context.Context, tx *sqlitestore.Tx, c *mediasourc
 		return SourceRow{}, err
 	}
 	tag := rand.Text()
-	if err := exec(ctx, tx, `insert into sources (id, kind, url, public_url, enabled, paths, exclude_tags, api_key, key_number, tag, number)
-		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(c.ID), c.Type, c.URL, c.PublicURL, c.Enabled, paths, tags, key, n, tag, n); err != nil {
+	err = exec(ctx, tx, `insert into sources (id, kind, url, public_url, enabled, paths, exclude_tags, api_key, key_number, tag, number)
+		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(c.ID), c.Type, c.URL, c.PublicURL, c.Enabled, paths, tags, key, n, tag, n)
+	if err != nil {
 		return SourceRow{}, err
 	}
 	r, _, err := s.source(ctx, tx, c.ID, Seen{Tag: tag})
@@ -253,8 +254,9 @@ func (s *Store) AddMediaServer(ctx context.Context, tx *sqlitestore.Tx, c *media
 		return ServerRow{}, err
 	}
 	tag := rand.Text()
-	if err := exec(ctx, tx, "insert into media_servers (id, kind, url, enabled, paths, api_key, key_number, tag) values (?, ?, ?, ?, ?, ?, ?, ?)",
-		c.ID, c.Type, c.URL, c.Enabled, paths, key, n, tag); err != nil {
+	err = exec(ctx, tx, "insert into media_servers (id, kind, url, enabled, paths, api_key, key_number, tag) values (?, ?, ?, ?, ?, ?, ?, ?)",
+		c.ID, c.Type, c.URL, c.Enabled, paths, key, n, tag)
+	if err != nil {
 		return ServerRow{}, err
 	}
 	r, _, err := s.server(ctx, tx, c.ID, Seen{Tag: tag})
@@ -386,15 +388,17 @@ func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, by Seen
 		return was, err
 	}
 	next := rand.Text()
-	if err := exec(ctx, tx, "update media_servers set url = ?, enabled = ?, paths = ?, tag = ?, tag_from = ?, attempt = ? where id = ?", c.URL, c.Enabled, paths, next, by.Tag, by.Attempt, c.ID); err != nil {
+	err = exec(ctx, tx, "update media_servers set url = ?, enabled = ?, paths = ?, tag = ?, tag_from = ?, attempt = ? where id = ?", c.URL, c.Enabled, paths, next, by.Tag, by.Attempt, c.ID)
+	if err != nil {
 		return was, err
 	}
 	if !c.APIKey.IsZero() && !c.APIKey.Equal(was.APIKey) {
-		n, err := nextNumber(ctx, tx)
-		if err != nil {
-			return was, err
+		n, nerr := nextNumber(ctx, tx)
+		if nerr != nil {
+			return was, nerr
 		}
-		if err := s.putKey(ctx, tx, serversTable, c.ID, n, c.APIKey); err != nil {
+		err = s.putKey(ctx, tx, serversTable, c.ID, n, c.APIKey)
+		if err != nil {
 			return was, err
 		}
 	}

@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,15 +11,16 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/language/languagetest"
@@ -39,7 +41,7 @@ import (
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
-	"github.com/cplieger/subflux/internal/wirespec"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 const sonarr, radarr media.SourceID = "sonarr", "radarr"
@@ -50,7 +52,7 @@ func TestMain(m *testing.M) { ffmpegtest.Main(m) } // the test binary stands in 
 type everyone struct{}
 
 func (everyone) Admit(r *http.Request, _ string, _ httpwire.Access, _ bool) httpwire.Admission {
-	return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal("key-1", nil), "api_key")
+	return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal("key-1", nil), accesswire.SchemeKey)
 }
 
 func (everyone) Codes(httpwire.Access) []errcode.Code { return nil }
@@ -71,7 +73,9 @@ type rig struct {
 	library *sourcetest.Library // what it lists
 	caller  status.Caller
 	api     *httpwire.API
-	active  *server.Active       // nil outside active mode
+	active  *server.Active       // nil until something works on the library
+	stored  server.Stored        // what a person has set up
+	danger  *clientaddr.Exposure // nil when none was seen
 	media   string               // the folder the videos lie in
 	roots   []string             // the folders the settings name
 	found   []provider.Candidate // what the subtitle site finds
@@ -105,18 +109,21 @@ func newRig(t *testing.T, roots ...string) *rig {
 	}
 	r.active = &server.Active{
 		Languages: wanted(t, "en"), Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
-		Configured: []mediasource.Config{{ID: sonarr, Type: "fake"}}, Sources: r.sources(),
+		Sources: r.sources(),
 	}
-	r.active.ConfiguredServers = []mediaserver.Config{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}}
+	r.stored = server.Stored{
+		Languages: r.active.Languages, Sources: []statedb.SourceRow{{ID: sonarr, Type: "fake", Enabled: true}},
+		Servers: []statedb.ServerRow{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}},
+	}
 	r.active.Search = r.engine()
 	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
 	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.active.Sources)
-	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Active: func() (server.Active, bool) {
+	api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Stored: func() server.Stored { return r.stored }, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
 		if r.active == nil {
 			return server.Active{}, false
 		}
 		return *r.active, true
-	}}), httpwire.WithSchema([]byte("{}")), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
+	}}), httpwire.WithSchema([]byte("{}")), httpwire.WithSealer(statedbtest.Keys(t)), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
 		httpwire.WithCursorOwner(func(httpwire.Principal) string { return "1" }), httpwire.WithKeyRate(unhurried{}))
 	if err != nil {
 		t.Fatal(err)
@@ -127,19 +134,10 @@ func newRig(t *testing.T, roots ...string) *rig {
 	return r
 }
 
-// waiting are the rows that have no call yet.
-var waiting = []string{
-	"session.get",
-}
-
-// served is the table without them.
-func served() *httpwire.Table {
-	tbl := wirespec.Table()
+// served is the table without the calls of access.
+func served(t testing.TB) *httpwire.Table {
+	tbl := table(t)
 	tbl.Adapters = nil
-	tbl.Endpoints = slices.DeleteFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return slices.Contains(waiting, ep.Name) })
-	tbl.Areas = slices.DeleteFunc(tbl.Areas, func(a httpwire.Area) bool {
-		return !slices.ContainsFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return strings.HasPrefix(ep.Name, a.Name+".") })
-	})
 	return tbl
 }
 
@@ -281,7 +279,7 @@ func (r *rig) call(row, method, target, body string, out any, header ...string) 
 			q.Header.Set(header[i], header[i+1])
 		}
 		if method != http.MethodGet {
-			tbl := wirespec.Table()
+			tbl := table(r.t)
 			q.Header.Set("Wire-Version", tbl.Version.String())
 			q = q.WithContext(httpserver.WithTestAuthorityCovering(q.Context(), q.Host, tbl.CredentialNames()))
 		}
@@ -353,3 +351,14 @@ func keyOf(t *testing.T, text string) media.Key {
 }
 
 var _ httpwire.Guard = everyone{}
+
+// table is subflux's table with the calls for the accounts.
+func table(t testing.TB) *httpwire.Table {
+	t.Helper()
+	tbl, stop, err := accountcalls.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return tbl
+}

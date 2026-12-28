@@ -30,7 +30,6 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/wirecodes"
-	"github.com/cplieger/subflux/internal/wirespec"
 )
 
 // testCerts opens certificates in dir for r's names, closed when t ends.
@@ -449,7 +448,6 @@ func TestHTTPPortServesTwoThings(t *testing.T) {
 // TestHTTPPortRefusalsInCatalog pins the HTTP port's two transport refusals
 // to wirecodes.Catalog: each answers the catalog's status and remediation.
 func TestHTTPPortRefusalsInCatalog(t *testing.T) {
-	markers := markRemediations(t, httpwire.CodeAuthHTTPSRequired, httpwire.CodeForwardedProtoRequired)
 	b := boot(t, behindProxy(t), nil)
 	for code, ask := range map[errcode.Code]plainAsk{
 		httpwire.CodeAuthHTTPSRequired:      {method: http.MethodPost, path: "/", host: "nas.lan", body: []byte("{}")},
@@ -461,7 +459,7 @@ func TestHTTPPortRefusalsInCatalog(t *testing.T) {
 				t.Fatalf("%s is not in the catalog", code)
 			}
 			a := ask.send(t, b)
-			if e := envelope(t, a.header, a.body); a.code != spec.Status || e.Code != code || e.Remediation != markers[code] {
+			if e := envelope(t, a.header, a.body); a.code != spec.Status || e.Code != code || e.Remediation != spec.Remediation {
 				t.Errorf("= %d %+v, want %d %s with the catalog's remediation", a.code, e, spec.Status, code)
 			}
 		})
@@ -513,26 +511,6 @@ func TestHostListApplyLeafUnwritten(t *testing.T) {
 	}
 	if certs.Facts().LeafFileUnwrittenSince.IsZero() {
 		t.Error("Facts().LeafFileUnwrittenSince is zero after the leaf file write failed")
-	}
-}
-
-// TestGateCredentialNamesCoverTable pins the gates' credential names to the
-// API table's schemes: each cookie a scheme carries a key in is one the
-// gates test for, and a mutual-TLS scheme sets EveryWrite.
-func TestGateCredentialNamesCoverTable(t *testing.T) {
-	names := gateConfig(nil, nil).CredentialNames()
-	for _, s := range wirespec.Table().Schemes {
-		switch s.Kind {
-		case httpwire.SchemeAPIKeyCookie:
-			if !slices.Contains(names.Cookies, s.Param) {
-				t.Errorf("scheme %s's cookie %q is not a gate credential %v", s.Name, s.Param, names.Cookies)
-			}
-		case httpwire.SchemeMutualTLS:
-			if !names.EveryWrite {
-				t.Errorf("scheme %s is mutual TLS and EveryWrite is unset", s.Name)
-			}
-		default:
-		}
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -21,7 +22,7 @@ func TestLanguages(t *testing.T) {
 	if len(got.Names) != len(language.Names()) {
 		t.Errorf("%d languages to pick from, want %d", len(got.Names), len(language.Names()))
 	}
-	r.active = nil
+	r.active, r.stored = nil, server.Stored{}
 	if got := get[wirespec.LanguagesDoc](r, "languages.get", "/api/languages"); len(got.Targets) != 0 || len(got.Names) == 0 {
 		t.Errorf("before the setup: %d targets and %d names, want none and all", len(got.Targets), len(got.Names))
 	}
@@ -39,6 +40,10 @@ func TestSources(t *testing.T) {
 		t.Errorf("a source in trouble: %+v, want its condition with it", got)
 	}
 	r.active = nil
+	if got := get[[]wirespec.SourceDoc](r, "sources.all", "/api/sources/all"); len(got) != 1 || got[0].Probed {
+		t.Errorf("a source nobody has asked yet: %+v, want it with nothing known of it", got)
+	}
+	r.stored = server.Stored{}
 	if got := get[[]wirespec.SourceDoc](r, "sources.all", "/api/sources/all"); len(got) != 0 {
 		t.Errorf("before the setup: %+v, want none", got)
 	}

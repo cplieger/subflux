@@ -558,33 +558,53 @@ type CandidateList struct {
 // one of search's Refusal constants, "" for a delivered or staged attempt.
 type AttemptRefusal string
 
-// PrincipalDoc is the signed-in principal.
-type PrincipalDoc struct {
-	IdleDeadline     time.Time `json:"idle_deadline,omitzero"`
-	AbsoluteDeadline time.Time `json:"absolute_deadline,omitzero"`
-	Username         string    `json:"username"`
-	DisplayName      string    `json:"display_name,omitempty"`
-	Role             string    `json:"role"`
-	Method           string    `json:"method"`
-	UserID           Serial    `json:"user_id"`
-	KeyID            Serial    `json:"key_id,omitempty"`
-	Scope            Scope     `json:"scope"` // effective: min(key scope, role)
-}
-
 // ExposureDoc is why public clients' requests count as exposure, and since
 // when.
 type ExposureDoc struct {
-	Since    time.Time           `json:"since"`
-	LastSeen time.Time           `json:"last_seen"`
+	Since    time.Time           `json:"since,omitzero"`
+	LastSeen time.Time           `json:"last_seen,omitzero"`
 	Reasons  []clientaddr.Reason `json:"reasons"` // plain_http | no_trusted_proxies
 }
 
-// SessionDoc is public. Exposure is set for admins only.
-type SessionDoc struct {
-	Principal *PrincipalDoc `json:"principal"`
-	Exposure  *ExposureDoc  `json:"exposure,omitempty"`
-	Version   string        `json:"version"`
-	Boot      Hex16         `json:"boot"`
+// Readiness is how far one part of the setup is.
+type Readiness uint8
+
+// The states, the better one later. A part of which there can be several has the
+// state of its best.
+const (
+	// Missing: nobody has set it up.
+	Missing Readiness = iota + 1
+	// Off: it is there and switched off.
+	Off
+	// Waiting: it has not been asked yet.
+	Waiting
+	// Refused: it is not reached, refuses subflux, or lacks its key.
+	Refused
+	// Ready: it works.
+	Ready
+)
+
+var readinessNames = []string{Missing: "missing", Off: "off", Waiting: "waiting", Refused: "refused", Ready: "ready"}
+
+// MarshalText is missing, off, waiting, refused or ready.
+func (r Readiness) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(readinessNames, "readiness", r)
+}
+
+// UnmarshalText reads MarshalText's words and leaves r on error.
+func (r *Readiness) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(readinessNames, "readiness", b, r)
+}
+
+// Values lists the words MarshalText writes.
+func (Readiness) Values() []string { return enumtext.Values(readinessNames) }
+
+// ReadinessDoc is what there is of the setup, in the order it is needed.
+type ReadinessDoc struct {
+	Languages Readiness `json:"languages"`
+	Sources   Readiness `json:"sources"`
+	Sites     Readiness `json:"sites"`
+	Address   Readiness `json:"address"`
 }
 
 // TargetDoc is one configured subtitle target and its variants.

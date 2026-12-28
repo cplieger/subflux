@@ -82,7 +82,7 @@ var rowName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*(\.[a-z][a-z0-9]*(
 // TestRowNamesSnakeCase: every row is named area.snake_name, and each row
 // once named in camelCase serves under its snake name alone.
 func TestRowNamesSnakeCase(t *testing.T) {
-	tbl := wirespec.Table()
+	tbl := table(t)
 	for _, ep := range tbl.Endpoints {
 		if !rowName.MatchString(ep.Name) {
 			t.Errorf("row %q is not area.snake_name", ep.Name)
@@ -140,7 +140,7 @@ func TestTimingShapeRefusedAtTheBinder(t *testing.T) {
 		"a segment that starts at -1 s": {`{"kind":"piecewise","scale":1,"segments":[{"from_ms":-1000,"to_ms":0,"offset_ms":1},{"from_ms":0,"to_ms":0,"offset_ms":1}]}`, [2]string{"timing.segments[0].from_ms", "range"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			set, ran := *row(t, wirespec.Table(), "files.timing.save"), false
+			set, ran := *row(t, table(t), "files.timing.save"), false
 			req := jsonRequest(http.MethodPut, "/api/instances/7/files/a.en.srt/timing", `{"timing":`+c.body+`}`)
 			req.Header.Set("If-Match", `"`+string(wirespec.FileTag(mediawrite.Expectation{Generation: 1}))+`"`)
 			rec, e := serveOne(t, set, httpwire.Bind(set.Name,

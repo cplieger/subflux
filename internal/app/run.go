@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/slogx"
@@ -254,14 +255,19 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err = enforcer.enforce(ctx); err != nil {
 		slog.Error("the settings are not all in force at the start", "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
-	if err = m.Register(w.collectors()...); err != nil {
+	err = m.Register(w.collectors()...)
+	if err != nil {
 		return nil, err
 	}
 	backups := backup.New(backup.Deps{
 		Open:   func(keep int) (*statedb.Backups, error) { return store.Backups(cfg.Paths.Backups, keep) },
 		Status: st, Metrics: m, Logger: slog.Default(), Config: enforcer.backups,
 	})
-	https, plain, err := productServers(m, certs, proxies, det, cfg)
+	api, err := newAPI(p, accts, st, w, enforcer, det)
+	if err != nil {
+		return nil, err
+	}
+	https, plain, err := productServers(m, certs, proxies, det, api, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -327,12 +333,12 @@ const tlsFixedName = "subflux.internal"
 // productServers are the HTTPS and the HTTP port's servers over the page
 // and cfg's routes, each behind its gate; the HTTP port's redirects to the
 // HTTPS port's number.
-func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, det *clientaddr.Detector, cfg *Config) (https, plain *http.Server, err error) {
+func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, det *clientaddr.Detector, api *httpwire.API, cfg *Config) (https, plain *http.Server, err error) {
 	port, err := listenPort(cfg.HTTPS, httpsAddr)
 	if err != nil {
 		return nil, nil, err
 	}
-	gc := gateConfig(certs, proxies.set)
+	gc := gateConfig(certs, proxies.set, credentialNames(api))
 	httpsGate, err := httpserver.HTTPSGate(gc)
 	if err != nil {
 		return nil, nil, err
@@ -341,7 +347,7 @@ func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, 
 	if err != nil {
 		return nil, nil, err
 	}
-	mux := productMux(cfg.Routes)
+	mux := productMux(api, cfg.Routes)
 	return productServer(handler(m, httpsGate, proxies.live, det, mux)), productServer(handler(m, httpGate, proxies.live, det, mux)), nil
 }
 

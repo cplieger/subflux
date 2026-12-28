@@ -8,7 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/subflux/internal/wirespec"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 // operation is what the tests read of one OpenAPI operation.
@@ -87,7 +88,7 @@ func TestGenerate(t *testing.T) {
 		}
 	}
 
-	for _, ep := range wirespec.Table().Endpoints {
+	for _, ep := range table(t).Endpoints {
 		t.Run(ep.Name, func(t *testing.T) {
 			op, ok := ops[ep.Name]
 			if !ok {
@@ -104,4 +105,15 @@ func TestGenerate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// table is subflux's table with the calls for the accounts.
+func table(t testing.TB) *httpwire.Table {
+	t.Helper()
+	tbl, stop, err := accountcalls.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return tbl
 }

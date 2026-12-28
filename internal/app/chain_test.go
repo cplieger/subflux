@@ -39,11 +39,11 @@ func gatedHandler(t *testing.T, m *obs.Metrics, r accounts.Reach, routes func(*h
 	}
 	p := newProxySet(t.Context(), r.TrustedProxies, st)
 	t.Cleanup(func() { _ = p.close() })
-	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, t.TempDir(), &r), p.set))
+	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, t.TempDir(), &r), p.set, sessionCookie))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return handler(m, gate, p.live, clientaddr.NewDetector(), productMux(routes))
+	return handler(m, gate, p.live, clientaddr.NewDetector(), productMux(http.NotFoundHandler(), routes))
 }
 
 // chainRig is the HTTPS port's handler for reach with a 200, a
@@ -321,4 +321,9 @@ func TestReadyzAnswersVerdict(t *testing.T) {
 	if code := get(); code != http.StatusServiceUnavailable {
 		t.Errorf("once the drain begins = %d, want 503", code)
 	}
+}
+
+// sessionCookie is the one credential of the chain's tests.
+func sessionCookie() httpserver.CredentialNames {
+	return httpserver.CredentialNames{Cookies: accounts.CookieNames()}
 }

@@ -10,8 +10,8 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -27,10 +27,10 @@ func (s *server) config() []httpwire.Binding {
 }
 
 func (s *server) languages(context.Context, httpwire.Call[none, none, none, none]) (wirespec.LanguagesDoc, error) {
-	active, _ := s.Active()
-	targets, names := active.Languages.Targets(), language.Names()
+	wanted := s.Stored().Languages
+	targets, names := wanted.Targets(), language.Names()
 	return wirespec.LanguagesDoc{
-		CloseVarieties: active.Languages.CloseVarieties(),
+		CloseVarieties: wanted.CloseVarieties(),
 		Targets: each(targets, func(t *language.Target) wirespec.TargetDoc {
 			return wirespec.TargetDoc{Tag: t.Tag, Name: language.EnglishName(t.Tag), Variants: t.Variants}
 		}),
@@ -43,21 +43,23 @@ func (s *server) languages(context.Context, httpwire.Call[none, none, none, none
 }
 
 func (s *server) sources(context.Context, httpwire.Call[none, none, none, none]) ([]wirespec.SourceDoc, error) {
-	active, ok := s.Active()
-	if !ok {
-		return []wirespec.SourceDoc{}, nil
-	}
+	active, _ := s.Active()
 	snap, _ := s.Status.Snapshot()
-	out := make([]wirespec.SourceDoc, 0, len(active.Configured))
-	for i := range active.Configured {
-		c := &active.Configured[i]
-		known, err := active.Sources.Snapshot(c.ID)
-		if err != nil {
-			return nil, err
+	return each(s.Stored().Sources, func(r *statedb.SourceRow) wirespec.SourceDoc {
+		return sourceDoc(&r.Config, answered(active.Sources, r.ID), condition(snap.Conditions, status.CodeSource, string(r.ID)))
+	}), nil
+}
+
+// answered is what the source id has told of itself, nothing for one that is not
+// read.
+func answered(set *mediasource.Set, id media.SourceID) *mediasource.Snapshot {
+	known := &mediasource.Snapshot{}
+	if set != nil && slices.Contains(set.Sources(), id) {
+		if snap, err := set.Snapshot(id); err == nil {
+			known = &snap
 		}
-		out = append(out, sourceDoc(c, &known, condition(snap.Conditions, status.CodeSource, string(c.ID))))
 	}
-	return out, nil
+	return known
 }
 
 func sourceDoc(c *mediasource.Config, known *mediasource.Snapshot, broken *health.Condition) wirespec.SourceDoc {
@@ -71,9 +73,8 @@ func sourceDoc(c *mediasource.Config, known *mediasource.Snapshot, broken *healt
 }
 
 func (s *server) mediaServers(context.Context, httpwire.Call[none, none, none, none]) ([]wirespec.MediaServerDoc, error) {
-	active, _ := s.Active()
 	snap, _ := s.Status.Snapshot()
-	return each(active.ConfiguredServers, func(c *mediaserver.Config) wirespec.MediaServerDoc {
+	return each(s.Stored().Servers, func(c *statedb.ServerRow) wirespec.MediaServerDoc {
 		return wirespec.MediaServerDoc{ID: c.ID, Type: c.Type, Condition: condition(snap.Conditions, status.CodeMediaServer, c.ID)}
 	}), nil
 }

@@ -1,5 +1,5 @@
 // Package wirecodes holds subflux's one error catalog: every code any of its
-// listeners answers, httpwire's and httpserver's included. It imports no
+// listeners answers, httpwire's, httpserver's and access's included. It imports no
 // subflux package, so the host policy and the app's listeners reach
 // it without importing internal/wirespec, which imports them.
 package wirecodes
@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
@@ -105,7 +106,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 // mustCatalog panics on a refusal: its input is constant, so a refusal is a
 // build bug every test run reports.
 func mustCatalog() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(codes, httpwire.PlainSpecs(httpserver.HostRefusalSpecs(AllowedHostsSetting)))
+	c, err := httpwire.NewCatalog(codes, httpwire.PlainSpecs(httpserver.HostRefusalSpecs(AllowedHostsSetting)), accesswire.Specs(), accesswire.RouteSpecs())
 	if err != nil {
 		panic(err)
 	}

@@ -9,10 +9,12 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -20,8 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/syncsched"
 )
 
-// Deps is what the calls read. Active answers what the settings in force
-// give, false outside active mode.
+// Deps is what the calls read.
 type Deps struct {
 	Store  *statedb.Store
 	Status *status.Store
@@ -29,23 +30,36 @@ type Deps struct {
 	Sync   *syncsched.Aligner
 	Scan   *scan.Scanner
 	Logger *slog.Logger // nil for slog.Default()
+	// Active is what works on the library, false until there are languages and a
+	// source that can be read.
 	Active func() (Active, bool)
+	// Stored is what a person has set up.
+	Stored func() Stored
+	// Exposure is why requests from public addresses are a danger, false when
+	// none was seen.
+	Exposure func() (clientaddr.Exposure, bool)
 	// Caller names who sent the request ctx belongs to.
 	Caller func(ctx context.Context) status.Caller
 }
 
-// Active is what the settings in force give.
+// Active is what works on the library.
 type Active struct {
 	Languages language.Policy
 	Sources   *mediasource.Set
-	// Configured are the sources as the settings list them.
-	Configured []mediasource.Config
-	Servers    *mediaserver.Set
-	// ConfiguredServers are the media servers as the settings list them.
-	ConfiguredServers []mediaserver.Config
-	Search            *search.Engine
+	Servers   *mediaserver.Set
+	Search    *search.Engine
 	// IgnoredCodecs are the embedded tracks' codecs that satisfy no target.
 	IgnoredCodecs []string
+}
+
+// Stored is what a person has set up, whether it works or not.
+type Stored struct {
+	Languages language.Policy
+	Sources   []statedb.SourceRow
+	Servers   []statedb.ServerRow
+	Sites     []provider.Config
+	// Address is where people reach subflux, empty when it has only its number.
+	Address string
 }
 
 type server struct {
@@ -56,7 +70,7 @@ type server struct {
 // Bindings are the calls d serves, by the names of wirespec's table.
 func Bindings(d Deps) []httpwire.Binding {
 	s := &server{Deps: d}
-	return slices.Concat(s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config())
+	return slices.Concat(s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config())
 }
 
 const noInstance errcode.Code = "instance_unknown"

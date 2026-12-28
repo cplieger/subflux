@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/health/v2"
@@ -23,6 +24,7 @@ import (
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirespec"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 func main() {
@@ -33,7 +35,14 @@ func main() {
 }
 
 func generate(ctx context.Context, root string) error {
-	table, err := httpwire.Derive(wirespec.Table(), func(httpwire.Access) []errcode.Code { return nil })
+	calls, stop, err := accountcalls.Table(ctx)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	// access's calls are served, and stand in the document once its types can.
+	calls.Adapters = slices.DeleteFunc(calls.Adapters, func(u httpwire.AdapterUse) bool { return u.Admits })
+	table, err := httpwire.Derive(calls, func(httpwire.Access) []errcode.Code { return nil })
 	if err != nil {
 		return err
 	}
@@ -49,7 +58,7 @@ func generate(ctx context.Context, root string) error {
 			wiregen.TextEnum[search.Answer](), wiregen.TextEnum[search.WhyNot](),
 			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
-			wiregen.TextEnum[wirespec.Scope](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
+			wiregen.TextEnum[wirespec.Readiness](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
 		},
 		TSNames: map[wiregen.Type]string{
 			wiregen.TypeRef[media.Kind]():         "MediaKind",

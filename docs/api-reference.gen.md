@@ -11,6 +11,7 @@ Version\: `1.0`
   - [Pages](#pages)
   - [Idempotency keys](#idempotency-keys)
   - [Tags and If-Match](#tags-and-if-match)
+  - [Sending a write again](#sending-a-write-again)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `candidates`](#area-candidates)
@@ -53,13 +54,10 @@ Version\: `1.0`
   - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified)
 - [Area `media_servers`](#area-media_servers)
   - [`GET /api/media-servers/all` media\_servers.all](#get-apimedia-serversall-media_serversall)
-- [Area `session`](#area-session)
-  - [`GET /api/session` session.get](#get-apisession-sessionget)
-- [Area `settings`](#area-settings)
-  - [`GET /api/settings` settings.get](#get-apisettings-settingsget)
-  - [`PUT /api/settings` settings.save](#put-apisettings-settingssave)
-  - [`GET /api/settings/schemas` settings.schemas](#get-apisettingsschemas-settingsschemas)
-  - [`POST /api/settings/test` settings.test](#post-apisettingstest-settingstest)
+- [Area `reach`](#area-reach)
+  - [`GET /api/reach/exposure` reach.exposure](#get-apireachexposure-reachexposure)
+- [Area `readiness`](#area-readiness)
+  - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget)
 - [Area `sources`](#area-sources)
   - [`GET /api/sources/all` sources.all](#get-apisourcesall-sourcesall)
   - [`GET /api/sources/{source}/health` sources.health](#get-apisourcessourcehealth-sourceshealth)
@@ -86,6 +84,7 @@ Version\: `1.0`
   - [Shape `DownloadRequest`](#shape-downloadrequest)
   - [Shape `Envelope`](#shape-envelope)
   - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
+  - [Shape `Envelope.connections_full`](#shape-envelopeconnections_full)
   - [Shape `Envelope.idempotency_credential_changed`](#shape-envelopeidempotency_credential_changed)
   - [Shape `Envelope.idempotency_in_flight`](#shape-envelopeidempotency_in_flight)
   - [Shape `Envelope.job_not_cancellable`](#shape-envelopejob_not_cancellable)
@@ -101,9 +100,6 @@ Version\: `1.0`
   - [Shape `FactSpec`](#shape-factspec)
   - [Shape `Facts`](#shape-facts)
   - [Shape `FactsDoc`](#shape-factsdoc)
-  - [Shape `FieldDoc`](#shape-fielddoc)
-  - [Shape `FieldErrorDoc`](#shape-fielderrordoc)
-  - [Shape `FieldKind`](#shape-fieldkind)
   - [Shape `FileDoc`](#shape-filedoc)
   - [Shape `FileRefDoc`](#shape-filerefdoc)
   - [Shape `FileRefDocInput`](#shape-filerefdocinput)
@@ -135,7 +131,6 @@ Version\: `1.0`
   - [Shape `NumberingDoc`](#shape-numberingdoc)
   - [Shape `NumberingScheme`](#shape-numberingscheme)
   - [Shape `OutcomeDoc`](#shape-outcomedoc)
-  - [Shape `PrincipalDoc`](#shape-principaldoc)
   - [Shape `ProposalDoc`](#shape-proposaldoc)
   - [Shape `ProvenanceDoc`](#shape-provenancedoc)
   - [Shape `ProviderAnswer`](#shape-provideranswer)
@@ -143,6 +138,8 @@ Version\: `1.0`
   - [Shape `ProviderDoc`](#shape-providerdoc)
   - [Shape `ProviderHealth`](#shape-providerhealth)
   - [Shape `RangeUnit`](#shape-rangeunit)
+  - [Shape `Readiness`](#shape-readiness)
+  - [Shape `ReadinessDoc`](#shape-readinessdoc)
   - [Shape `RenderDoc`](#shape-renderdoc)
   - [Shape `RenderRequest`](#shape-renderrequest)
   - [Shape `ResyncFile`](#shape-resyncfile)
@@ -153,19 +150,9 @@ Version\: `1.0`
   - [Shape `RootFoldersDoc`](#shape-rootfoldersdoc)
   - [Shape `RootPage`](#shape-rootpage)
   - [Shape `RootSort`](#shape-rootsort)
-  - [Shape `SchemaDoc`](#shape-schemadoc)
-  - [Shape `SchemasDoc`](#shape-schemasdoc)
-  - [Shape `Scope`](#shape-scope)
-  - [Shape `SectionSchemaDoc`](#shape-sectionschemadoc)
   - [Shape `SegmentDoc`](#shape-segmentdoc)
   - [Shape `SegmentDocInput`](#shape-segmentdocinput)
   - [Shape `ServerLabelsDoc`](#shape-serverlabelsdoc)
-  - [Shape `SessionDoc`](#shape-sessiondoc)
-  - [Shape `SettingsDoc`](#shape-settingsdoc)
-  - [Shape `SettingsMode`](#shape-settingsmode)
-  - [Shape `SettingsSaveRequest`](#shape-settingssaverequest)
-  - [Shape `SettingsSaved`](#shape-settingssaved)
-  - [Shape `SettingsTestRequest`](#shape-settingstestrequest)
   - [Shape `SourceChoice`](#shape-sourcechoice)
   - [Shape `SourceDoc`](#shape-sourcedoc)
   - [Shape `SourceHealthDoc`](#shape-sourcehealthdoc)
@@ -176,8 +163,6 @@ Version\: `1.0`
   - [Shape `SyncMethod`](#shape-syncmethod)
   - [Shape `SyncRequest`](#shape-syncrequest)
   - [Shape `TargetDoc`](#shape-targetdoc)
-  - [Shape `TestResult`](#shape-testresult)
-  - [Shape `TestSection`](#shape-testsection)
   - [Shape `TimingAction`](#shape-timingaction)
   - [Shape `TimingKind`](#shape-timingkind)
   - [Shape `TimingMethod`](#shape-timingmethod)
@@ -225,7 +210,7 @@ A known member present as `null` breaks its rule, and an unknown member is ignor
 
 A refusal sent as written before the binder reads a `Keyed` row's idempotency slot carries `pre_lookup` in the document's `x-error-codes`\: it reports nothing about the key, so a resend under the same key may run. Whether the request had an effect is `no_effect`'s alone, which a `pre_lookup` code may lack, such as a guard's throttle that still counts the request. A `Keyed` row's own code is never `pre_lookup`.
 
-`outcome_unknown` (502) answers a write whose effect is not known\: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.
+`outcome_unknown` (502) answers a write whose effect is not known\: it may have run. A client sends an operation whose `x-resend` is `key` or `tag` again by itself, as "Sending a write again" says; of any other, and when that time is over, the person reads the result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire's own code, never kept from a handler. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, and `outcome_unknown` only when nobody knows whether that record was saved.
 
 `action_unresolved` (409, `no_effect`) is a handler's refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, `ActionUnresolved` in Go, carries `action_id`, the row that holds that act's state, and `since`, the time of the press it waits on. The code has no fixed delay\: an answer carries `retry_after_ms` and `Retry-After` when the handler sets `Error.RetryAfter` to the time left in the act's bound. An app's catalog set may give it other words but not another detail type. A `Keyed` row's handler that answers it keeps it, so a resend under the key replays it.
 
@@ -271,7 +256,7 @@ A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/sealed) value 
 
 A `Keyed` row requires one `Idempotency-Key` field line holding one quoted string of 22 to 255 base64url characters ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) section 5; a UUID passes), with any spaces or tabs around it. The server checks the key's spelling and length alone. It checks the key after the path's empty and dot-segment values, the media type, the body's size and JSON form and `If-Match`, so a request one of those refuses gets that refusal first, or `wire_mismatch` when this API does not serve the version it names, and before any lookup. The path, query, headers and body are read into the row's types only once the lookup lets the request run. A missing key answers `idempotency_key_required`. A key outside that grammar, or more than one `Idempotency-Key` field line, answers `idempotency_key_invalid`. Any other row refuses the header with `idempotency_key_unsupported`, but for a row with `x-admitted-by`, which gives a resend no protection and may ignore the header. A key is held per row and key, and its record carries a digest of the admitting principal's kind and credential, which every lookup compares, so one principal never replays another's answer.
 
-A resend with the same key is looked up as any request is. Under another credential than the record's it gets `idempotency_credential_changed`. Under the same credential, the same request gets the kept answer with the `Wire-Version` it names and its own `X-Request-Id`, and another request gets `idempotency_key_reused`. Two requests are the same when their path values, `Wire-Version`, declared headers as sent, the headers the guard reads for the row, `If-Match` tag and JSON body's bytes are, and, on a row that declares a query, their query parameters as parsed. A body spelled another way (member order, whitespace, `1` or `1.0e0`) or an optional member sent as its zero value makes another request, so a resend sends the bytes it sent first. The parsed query ignores the order of its names and how a value is percent-escaped, keeps the order of one name's values, and sorts a list the row declares as a set with its repeats dropped. A query that does not parse compares as its raw bytes. A row that declares no query ignores the query.
+A resend with the same key is looked up as any request is. Under another credential than the record's it gets `idempotency_credential_changed`. Under the same credential, the same request gets the kept answer with the `Wire-Version` it names and its own `X-Request-Id`, and another request gets `idempotency_key_reused`. Two requests are the same when their path values, `Wire-Version`, declared headers as sent, the headers the guard reads for the row, `If-Match` tag and JSON body's bytes are, and, on a row that declares a query, their query parameters as parsed. A body spelled another way (member order, whitespace, `1` or `1.0e0`) or an optional member sent as its zero value makes another request, so a resend sends the bytes it sent first. The parsed query ignores the order of its names and how a value is percent-escaped, keeps the order of one name's values, and sorts a list the row declares as a set with its repeats dropped. A query that does not parse compares as its raw bytes. A row that declares no query ignores the query. A refusal of the first run is its answer too, so after it a new try takes a new key. Only a refusal with `no_effect` that says in `retry_after_ms` when to come back is not kept\: the same key runs again.
 
 A request that reaches the key's claim while another on its row and key is looked up or run gets `idempotency_in_flight` (409) at once and runs nothing. Its `retry_after_ms` is always present\: the time left of the first request's run budget, at least 1 ms. A request past either cap on keyed requests in flight, 1,000 per credential and 10,000 overall, answers `idempotency_store_full` before the claim, a resend included.
 
@@ -281,7 +266,32 @@ A run's budget is the server's `WriteTimeout`, else 2 minutes. A kept answer rep
 
 An `IfMatch` row takes one `If-Match` header holding one quoted tag\: missing is `if_match_required` (428), malformed `if_match_invalid`, another tag `stale_version` (412).
 
-A tag is the store's own text, opaque to httpwire\: any run of visible ASCII other than `"` (an RFC 9110 section 8.8.3 strong entity-tag's characters, obs-text left out), sent inside `If-Match`'s quotes and answered in a read's `tag` field. httpwire hands an `IfMatch` row's handler the text inside the quotes, and the handler answers `stale_version` unless it equals the store's current tag byte for byte. A tag that an older file puts back after a restore must not match one read before, so the store keeps its revisions increasing across a restore, or puts its own epoch in the tag.
+Every write that lands gives a new tag, also a write that changes nothing, and no two states ever have one tag\: not after a value was changed back, not when a new thing takes the name of a removed one, and not after an older file is restored. Tags drawn at random do that by themselves. A counter in the file gives its numbers out a second time after a restore, so its tags carry a random part that each start of the app draws anew for the tags it gives. A restart leaves the tags that are there as they are.
+
+A tag is the store's own text, opaque to httpwire\: any run of visible ASCII other than `"` (an RFC 9110 section 8.8.3 strong entity-tag's characters, obs-text left out), sent inside `If-Match`'s quotes and answered in a read's `tag` field. httpwire hands an `IfMatch` row's handler the text inside the quotes, and the handler answers `stale_version` unless it equals the store's current tag byte for byte. A write that a client sends again after a lost answer names the tag of its first sending. The handler knows it by `httpwire.Attempt`, runs nothing, and answers a success with the tag that the thing has now.
+
+### Sending a write again
+
+A connection can break after the server ran a write and before its answer arrives, so the client does not know whether the write happened. `x-resend` on each operation that writes says in `by` how a client sends the write again on its own\:
+
+- `key`\: the operation takes an `Idempotency-Key`. The client sends the request again with the same key until half of the window in `x-idempotency` has passed.
+- `tag`\: the operation is a `PUT` or a `DELETE` under `If-Match` that takes JSON or no body and asks for a sign-in or a key. The client sends the request again with the same tag for up to 2 minutes.
+- `never`\: the client does not send the write again on its own.
+
+The time counts from the first sending. Every sending is the same request\: the same path, query, `Wire-Version` and headers of the operation, the same bytes of the body, and the same key or tag. It comes from the same sign-in or API key, whose cookie or secret may have been renewed in between. The client waits 1 second before the second sending and doubles the wait each time. Where an answer gives a longer `retry_after_ms`, it waits that long. It looks at the time right before each sending, and a wait that would last longer than the time that is left ends the write. A computer that slept can have two clocks that disagree, so the client goes by the one that says more time has passed.
+
+The server runs such a write at most once. A repeat gets a success as the first sending did\: under a key the kept answer, under a tag one with the tag that the thing has now. A `DELETE` that is sent again under its tag gets the code in `gone`. The server knows a repeat under a tag only while no later write changed the thing\: after one, it answers `stale_version`.
+
+What came back says what the client does next with a write of `key` or `tag`\:
+
+- No answer within the client's own limit, such as 30 seconds, an answer that breaks off, a 502, 503 or 504 that is no error envelope, or `outcome_unknown`\: it sends the write again.
+- `idempotency_in_flight`, `store_unavailable`, or a 429 or 503 whose code has both `no_effect` and `pre_lookup`\: it sends the write again. These are about the server at this moment. A refusal of the app's own, such as a full queue, is an answer and ends the write.
+- A success that the operation declares\: the write is done.
+- The code that `x-resend` names in `gone`, on a `DELETE` that was sent before\: the thing is not there, so the write is done. On the first sending it is a refusal as any other.
+- Any other refusal ends the write, and the client shows what it names. `action_unresolved` is one\: it names an act that is still going on.
+- Anything else ends the write too, such as a redirect or a web page that a proxy sent. The client follows no redirect.
+
+A write that ended without a success, or whose time is over, did nothing only if every sending got a refusal with `no_effect` other than `idempotency_in_flight`. The client then shows the last one. In every other case the write may have run\: the client says so, and reads what is there now. The same holds for a write of `never` after its one sending.
 
 ### Caching, waits and HTTP versions
 
@@ -349,9 +359,9 @@ Download a candidate
 
 Starts a download job for a handle from instances.candidates; a handle starts one download. A resend with the same Idempotency-Key and body answers the same job.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -510,9 +520,9 @@ Delete a subtitle file
 
 Removes the file while the version sent as If-Match still names it, else 412 stale\_version. A VobSub .sub is listed but never deleted (422 format\_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file\_missing.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `delete_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `delete_subtitles` or `key` (HTTP bearer) with scope `delete_subtitles`
 
 Parameters of files.delete
 
@@ -552,9 +562,9 @@ One subtitle file
 
 A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of files.get
 
@@ -590,9 +600,9 @@ Preview a timing as WebVTT
 
 The file's cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from\_ms, shifted so the window starts at 0; send the from\_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Request body\: JSON [`RenderRequest`](#shape-renderrequest)
 
@@ -634,9 +644,9 @@ Sync up to 500 files
 
 Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left\: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid\_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -681,9 +691,9 @@ Propose a sync
 
 Starts, or returns, a sync job that tries to find a timing for the file and leaves the subtitle file untouched; jobs.proposal reads the result it retains.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -730,9 +740,9 @@ Save a file's timing
 
 Moves the cues of one subtitle file as you say, sending the file's version as If-Match. The original cues are kept, so a later timing starts from them and identity brings them back. A file subflux did not download becomes one it manages. A retry after a lost success answers 412 stale\_version although the edit landed\: reload the item. The body is at most 256 KiB.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Request body\: JSON [`TimingRequest`](#shape-timingrequest)
 
@@ -776,9 +786,9 @@ Upload a subtitle
 
 Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -827,9 +837,9 @@ Download history
 
 Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of history.list
 
@@ -854,7 +864,8 @@ Errors of history.list
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -869,9 +880,9 @@ Manual search for one target
 
 Asks the providers for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it spends provider quota.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Request body\: JSON [`CandidatesRequest`](#shape-candidatesrequest)
 
@@ -911,9 +922,9 @@ How the media servers label a video's subtitles
 
 Asks every configured media server which subtitles it lists beside this video and under which names. A server has 5 seconds, and one that fails answers its error beside the others' labels.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of instances.labels
 
@@ -933,9 +944,10 @@ Errors of instances.labels
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors) |
@@ -946,9 +958,9 @@ Video preview
 
 Ten minutes of the video as fragmented MP4 from from\_ms, its timestamps starting at 0; ask again with a later from\_ms for what follows. For the timing editor\: send the same from\_ms to files.render. Each user streams one preview at a time\: opening another ends the previous one. A stream not read for 30 s ends\: reopen it at the playback position.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `watch`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `watch` or `key` (HTTP bearer) with scope `watch`
 
 Parameters of instances.preview
 
@@ -985,9 +997,9 @@ Search this video's missing subtitles now
 
 Starts a search job for every configured target this video lacks.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1028,9 +1040,9 @@ Lock or unlock a target
 
 Sets the manual lock on one target and variant of every item of a video file at once; a locked target is never searched or replaced. Setting the same value twice changes nothing.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Request body\: JSON [`LockRequest`](#shape-lockrequest)
 
@@ -1056,9 +1068,10 @@ Errors of instances.set\_lock
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1075,9 +1088,9 @@ Take a sync job's proposal
 
 Writes the timing jobs.proposal shows into its file, for the job's starter, sending the version it shows as If-Match, while the file and its video are the ones the job looked at, else 412 stale\_version. A retry after a lost success answers 412 too\: reload the item.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Parameters of jobs.apply\_proposal
 
@@ -1116,9 +1129,9 @@ Cancel a job
 
 Asks a running job to stop; its starter or an admin may. Answers 200 with the job; status.get reports when it is Done.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Parameters of jobs.cancel
 
@@ -1153,9 +1166,9 @@ One job
 
 A job's state, progress and outcome, live or from its record, kept 24 hours after the job ends.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of jobs.get
 
@@ -1188,9 +1201,9 @@ List unfinished jobs
 
 Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of jobs.list
 
@@ -1224,9 +1237,9 @@ A sync job's proposal
 
 The timing and outcome a finished files.sync job proposes, for its starter, kept 15 minutes.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Parameters of jobs.proposal
 
@@ -1261,11 +1274,11 @@ The configured target languages and their variants.
 
 Configured languages
 
-The targets with their variants and English names, and the close-variety switch; empty outside active mode.
+The targets with their variants and English names, and the close-variety switch.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of languages.get
 
@@ -1293,11 +1306,11 @@ The series and movies the sources report, their items and coverage.
 
 One item with its files
 
-The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Outside active mode the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.
+The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.item.get
 
@@ -1320,7 +1333,7 @@ Errors of library.item.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1333,9 +1346,9 @@ List a root's items
 
 The episodes or the movie of one root with coverage per configured target, one page per call.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.items
 
@@ -1357,9 +1370,10 @@ Errors of library.items
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -1370,9 +1384,9 @@ Refetch this root from its source
 
 Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source\_ambiguous lists them in its detail.
 
-Access\: an API key with scope `operate`
+Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `operate` or `api_key` (HTTP bearer) with scope `operate`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1398,9 +1412,10 @@ Errors of library.rescan
 | --- | --- |
 | 400 Bad Request | [`source_unsupported`](#errors), [`bad_query`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`source_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`source_unknown`](#errors), [`not_found`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`source_ambiguous`](#errors), [`not_lockable`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`source_ambiguous`](#errors), [`not_lockable`](#errors), [`connections_full`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`scan_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -1414,9 +1429,9 @@ One library root
 
 A series or movie by key, as library.roots lists it.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.root.get
 
@@ -1436,9 +1451,10 @@ Errors of library.root.get
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
@@ -1448,9 +1464,9 @@ Find library roots
 
 Series and movies by title, one page per call. Every condition narrows the list\: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.roots
 
@@ -1479,7 +1495,8 @@ Errors of library.roots
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -1490,9 +1507,9 @@ List unidentified items
 
 Items a source reports without an external id, which no search can serve, one page per call.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.unidentified
 
@@ -1515,7 +1532,8 @@ Errors of library.unidentified
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`connections_full`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -1528,11 +1546,11 @@ The media servers subflux asks to refresh after a write.
 
 Media servers
 
-Each configured media server with its type and media\_server condition; empty outside active mode.
+Each configured media server with its type and its media\_server condition.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of media\_servers.all
 
@@ -1552,55 +1570,27 @@ Errors of media\_servers.all
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
-## Area `session`
+## Area `reach`
 
-Who the caller is and what mode subflux is in.
+How subflux is reached from other machines.
 
-### `GET /api/session` session.get
+### `GET /api/reach/exposure` reach.exposure
 
-Mode and caller
+Whether strangers reach subflux unprotected
 
-Answers every caller, anonymous included\: the setup mode, the signed-in principal with its effective scope, the sign-in button label, the version and the boot id. Admins also get the failed settings fields and the exposure warning. An account store failure answers 503 rather than reporting the caller signed out.
+Why requests from public addresses count as a danger, and since when\: they came over plain HTTP, or through a proxy nobody has listed as trusted. No reason means that none was seen.
 
-Access\: public\: no credential
+Access\: an API key with scope `connections`
 
-Answers of session.get
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`SessionDoc`](#shape-sessiondoc) |
-
-Errors of session.get
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-
-## Area `settings`
-
-The settings document\: reading, testing and saving it.
-
-### `GET /api/settings` settings.get
-
-Current settings
-
-The settings document as JSON; every stored secret is null and its path listed in unchanged.
-
-Access\: an API key with scope `admin`
-
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `admin` or `api_key` (HTTP bearer) with scope `admin`
-
-Answers of settings.get
+Answers of reach.exposure
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`SettingsDoc`](#shape-settingsdoc) |
+| 200 OK | JSON [`ExposureDoc`](#shape-exposuredoc) |
 
-Errors of settings.get
+Errors of reach.exposure
 
 | Status | Codes |
 | --- | --- |
@@ -1612,68 +1602,27 @@ Errors of settings.get
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
-### `PUT /api/settings` settings.save
+## Area `readiness`
 
-Save settings
+What subflux still needs before it finds subtitles.
 
-Validates, stores and activates the document, sending the revision settings.get answered as If-Match; a document saved since answers 412 stale\_version. Send a stored secret back as null with its path in unchanged to keep it. Sending a kept secret to a changed address needs a signed-in session. An API key cannot change the auth section. The body is at most 1 MiB.
+### `GET /api/readiness` readiness.get
 
-Access\: an API key with scope `admin`
+What is still missing
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `admin` or `api_key` (HTTP bearer) with scope `admin`
+Says of each part of the setup, in the order they are needed, whether it is there and works\: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+Access\: an API key with scope `view`
 
-Request body\: JSON [`SettingsSaveRequest`](#shape-settingssaverequest)
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
-Parameters of settings.save
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of settings.save
+Answers of readiness.get
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`SettingsSaved`](#shape-settingssaved) |
+| 200 OK | JSON [`ReadinessDoc`](#shape-readinessdoc) |
 
-Errors of settings.save
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 428 Precondition Required | [`if_match_required`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`activation_failed`](#errors), [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 503 Service Unavailable | [`settings_closing`](#errors) |
-
-### `GET /api/settings/schemas` settings.schemas
-
-Settings form schemas
-
-The field schema of each source kind, media server kind and provider.
-
-Access\: an API key with scope `admin`
-
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `admin` or `api_key` (HTTP bearer) with scope `admin`
-
-Answers of settings.schemas
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`SchemasDoc`](#shape-schemasdoc) |
-
-Errors of settings.schemas
+Errors of readiness.get
 
 | Status | Codes |
 | --- | --- |
@@ -1682,47 +1631,6 @@ Errors of settings.schemas
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-
-### `POST /api/settings/test` settings.test
-
-Test a connection
-
-Asks the service of one unsaved source, media server or provider entry, or of the metadata section's TMDB token, whether it accepts the credentials, taking each null secret from the stored entry; ok false carries the service's message. Sending a kept secret to a changed address needs a signed-in session. The body is at most 1 MiB.
-
-Access\: an API key with scope `admin`
-
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `admin` or `api_key` (HTTP bearer) with scope `admin`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
-
-Request body\: JSON [`SettingsTestRequest`](#shape-settingstestrequest)
-
-Parameters of settings.test
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of settings.test
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`TestResult`](#shape-testresult) |
-
-Errors of settings.test
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`person_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
@@ -1734,11 +1642,11 @@ The media sources subflux reads its library from.
 
 Media sources
 
-Each configured source with its type, what it can do for each kind of title, and its condition if it has one; empty outside active mode.
+Each configured source with its type, what it can do for each kind of title, and its condition if it has one. A source nobody has asked yet, or one that is switched off, has probed false and no kinds.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of sources.all
 
@@ -1764,9 +1672,9 @@ Ping a source
 
 Whether the source answers with its stored credentials, and the cause when it does not.
 
-Access\: an API key with scope `admin`
+Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `admin` or `api_key` (HTTP bearer) with scope `admin`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Parameters of sources.health
 
@@ -1800,9 +1708,9 @@ A source's root folders
 
 The source's root folder paths, for path mapping.
 
-Access\: an API key with scope `admin`
+Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `admin` or `api_key` (HTTP bearer) with scope `admin`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Parameters of sources.root\_folders
 
@@ -1836,9 +1744,9 @@ Scan a source
 
 Starts a full scan job of one source.
 
-Access\: an API key with scope `admin`
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `admin` or `api_key` (HTTP bearer) with scope `admin`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1883,9 +1791,9 @@ Condition codes
 
 Every condition code status.get may name, with its subject, level, urgency, facts and meaning, so a client meeting a code it does not know still learns how to rank and show it.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of status.codes.all
 
@@ -1911,9 +1819,9 @@ Jobs, conditions and providers
 
 The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider's health, at the boot id and seq they were read at.
 
-Access\: an API key with scope `read`
+Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `read` or `api_key` (HTTP bearer) with scope `read`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of status.get
 
@@ -1940,19 +1848,19 @@ Every error code
 | Code | Status | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| `activation_failed` | 500 | yes | no | | [the error envelope](#the-error-envelope) | The previous settings stay live; check the store condition, then save again. |
-| `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the request over HTTPS. |
+| `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs HTTPS. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | `candidate_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Search again\: a candidate handle lives 15 minutes and starts one download. |
+| `connections_full` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Delete one first\: there can be 16 sources and 8 media servers. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | `file_missing` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the item again\: no subtitle of this name lies beside the video. |
 | `file_unreadable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give subflux the right to read the file, or make it smaller than 16 MiB. |
 | `format_unsupported` | 422 | yes | no | | [the error envelope](#the-error-envelope) | subflux reads SRT, ASS, SSA and WebVTT only. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
-| `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Add this request's host name to server.allowed\_hosts, or use a host name it lists. |
+| `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Add this request's host name to reach.names, or use a host name it lists. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
 | `idempotency_credential_changed` | 409 | yes | no | | [the error envelope](#the-error-envelope) | This key's request was made under an earlier sign-in and was answered there. Check whether the action happened before doing it again. |
 | `idempotency_in_flight` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Wait, then resend with the same Idempotency-Key to get the first request's answer. |
@@ -1985,7 +1893,6 @@ Every error code
 | `order_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry after the next scan\: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series. |
 | `outcome_unknown` | 502 | no | no | | [the error envelope](#the-error-envelope) | The request may have run. Read its result before you send it again. |
 | `outside_root` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Map the video's folder into a media root in the source's path mappings. |
-| `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Do this from a signed-in session; an API key cannot. |
 | `preview_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Close another preview, then retry. |
 | `preview_range` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Seek within 0 to 24 hours. |
 | `preview_replaced` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nothing to do\: a newer preview from the same user replaced this one. |
@@ -1995,7 +1902,6 @@ Every error code
 | `scan_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Wait for this source's queued scans to start, then retry. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `search_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held. |
-| `settings_closing` | 503 | yes | no | | [the error envelope](#the-error-envelope) | subflux is shutting down; save again after it restarts. |
 | `source_ambiguous` | 409 | yes | no | | [`Envelope.source_ambiguous`](#shape-envelopesource_ambiguous) | Name one of the sources its detail lists in the source query parameter. |
 | `source_failed` | 502 | yes | no | | [the error envelope](#the-error-envelope) | Check the source's address and credentials; reason names the cause. |
 | `source_reloading` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry in a few seconds; new settings are being applied to this source. |
@@ -2230,6 +2136,24 @@ Members of Envelope.account\_mismatch
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.connections_full`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.connections\_full
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"connections_full"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.idempotency_credential_changed`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2371,9 +2295,9 @@ Members of ExposureDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `last_seen` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `last_seen` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `reasons` | array of [`ExposureReason`](#shape-exposurereason) or null | yes | |
-| `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `ExposureReason`
 
@@ -2431,40 +2355,6 @@ Members of FactsDoc
 | `season_pack` | boolean | yes | |
 | `service` | [`Agreement`](#shape-agreement) | yes | |
 | `source` | [`Agreement`](#shape-agreement) | yes | |
-
-### Shape `FieldDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of FieldDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `boot_only` | boolean | no | |
-| `default` | string | no | |
-| `enum` | array of string | no | |
-| `help` | string | no | |
-| `key` | string | yes | |
-| `kind` | [`FieldKind`](#shape-fieldkind) | yes | |
-| `label` | string | yes | |
-| `max` | integer | no | `-9007199254740991` to `9007199254740991` |
-| `min` | integer | no | `-9007199254740991` to `9007199254740991` |
-| `required` | boolean | yes | |
-
-### Shape `FieldErrorDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of FieldErrorDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `message` | string | yes | |
-| `path` | string | yes | |
-
-### Shape `FieldKind`
-
-Type\: one of `"string"`, `"secret"`, `"bool"`, `"int"`, `"duration_ms"`, `"enum"`, `"string_list"`
 
 ### Shape `FileDoc`
 
@@ -2800,24 +2690,6 @@ Members of OutcomeDoc
 | `offset_ms` | integer | yes | `-21600000` to `21600000` |
 | `verdict` | [`TimingVerdict`](#shape-timingverdict) | yes | |
 
-### Shape `PrincipalDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of PrincipalDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `absolute_deadline` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-| `display_name` | string | no | |
-| `idle_deadline` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-| `key_id` | integer | no | `0` to `9007199254740991` |
-| `method` | string | yes | |
-| `role` | string | yes | |
-| `scope` | [`Scope`](#shape-scope) | yes | |
-| `user_id` | integer | yes | `0` to `9007199254740991` |
-| `username` | string | yes | |
-
 ### Shape `ProposalDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2889,6 +2761,23 @@ Type\: one of `"ok"`, `"degraded"`, `"disabled"`
 ### Shape `RangeUnit`
 
 Type\: one of `"value"`, `"characters"`, `"bytes"`, `"items"`
+
+### Shape `Readiness`
+
+Type\: one of `"missing"`, `"off"`, `"waiting"`, `"refused"`, `"ready"`
+
+### Shape `ReadinessDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ReadinessDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `address` | [`Readiness`](#shape-readiness) | yes | |
+| `languages` | [`Readiness`](#shape-readiness) | yes | |
+| `sites` | [`Readiness`](#shape-readiness) | yes | |
+| `sources` | [`Readiness`](#shape-readiness) | yes | |
 
 ### Shape `RenderDoc`
 
@@ -3008,46 +2897,6 @@ Members of RootPage
 
 Type\: one of `"title"`, `"missing"`
 
-### Shape `SchemaDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of SchemaDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `fields` | array of [`FieldDoc`](#shape-fielddoc) or null | yes | |
-| `summary` | string | no | |
-| `type` | string | yes | |
-
-### Shape `SchemasDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of SchemasDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `media_servers` | array of [`SchemaDoc`](#shape-schemadoc) or null | yes | |
-| `providers` | array of [`SchemaDoc`](#shape-schemadoc) or null | yes | |
-| `sections` | array of [`SectionSchemaDoc`](#shape-sectionschemadoc) or null | yes | |
-| `sources` | array of [`SchemaDoc`](#shape-schemadoc) or null | yes | |
-
-### Shape `Scope`
-
-Type\: one of `"public"`, `"read"`, `"operate"`, `"admin"`
-
-### Shape `SectionSchemaDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of SectionSchemaDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `fields` | array of [`FieldDoc`](#shape-fielddoc) or null | yes | |
-| `key` | string | yes | |
-
 ### Shape `SegmentDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3086,74 +2935,6 @@ Members of ServerLabelsDoc
 | `labels` | array of [`LabelDoc`](#shape-labeldoc) or null | yes | |
 | `not_held` | boolean | no | |
 | `server` | string | yes | |
-
-### Shape `SessionDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of SessionDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `boot` | string | yes | |
-| `exposure` | [`ExposureDoc`](#shape-exposuredoc) | no | |
-| `failure` | array of [`FieldErrorDoc`](#shape-fielderrordoc) | no | |
-| `mode` | [`SettingsMode`](#shape-settingsmode) | yes | |
-| `principal` | [`PrincipalDoc`](#shape-principaldoc) or null | yes | |
-| `version` | string | yes | |
-
-### Shape `SettingsDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of SettingsDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `diverged` | boolean | yes | |
-| `document` | any JSON value | yes | |
-| `failure` | array of [`FieldErrorDoc`](#shape-fielderrordoc) | no | |
-| `mode` | [`SettingsMode`](#shape-settingsmode) | yes | |
-| `revision` | string | yes | |
-| `unchanged` | array of string or null | yes | unique items |
-
-### Shape `SettingsMode`
-
-Type\: one of `"unconfigured"`, `"failed"`, `"active"`
-
-### Shape `SettingsSaveRequest`
-
-A member not listed here is refused.
-
-Members of SettingsSaveRequest
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `document` | any JSON value | yes | |
-| `unchanged` | array of string or null | yes | unique items |
-
-### Shape `SettingsSaved`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of SettingsSaved
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `mode` | [`SettingsMode`](#shape-settingsmode) | yes | |
-| `revision` | string | yes | |
-
-### Shape `SettingsTestRequest`
-
-A member not listed here is refused.
-
-Members of SettingsTestRequest
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `entry` | any JSON value | yes | |
-| `section` | [`TestSection`](#shape-testsection) | yes | |
-| `unchanged` | array of string or null | yes | unique items |
 
 ### Shape `SourceChoice`
 
@@ -3254,21 +3035,6 @@ Members of TargetDoc
 | `name` | string | yes | |
 | `tag` | string | yes | |
 | `variants` | array of [`SubtitleVariant`](#shape-subtitlevariant) or null | yes | |
-
-### Shape `TestResult`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of TestResult
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `message` | string | no | |
-| `ok` | boolean | yes | |
-
-### Shape `TestSection`
-
-Type\: one of `"sources"`, `"media_servers"`, `"providers"`, `"metadata"`
 
 ### Shape `TimingAction`
 

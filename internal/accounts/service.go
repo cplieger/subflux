@@ -27,6 +27,9 @@ const appName = "subflux"
 // cookies is the cookie configuration access sets every cookie under.
 var cookies = access.CookieConfig{Name: "sfx_session"}
 
+// Cookies are the settings of the cookies the account service sets.
+func Cookies() access.CookieConfig { return cookies }
+
 // SessionCookie is the session cookie's name as a request carries it.
 func SessionCookie() string { return cookies.CookieName() }
 

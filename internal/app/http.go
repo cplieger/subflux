@@ -12,10 +12,10 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/wirecodes"
+	"github.com/cplieger/subflux/internal/wirespec"
 )
 
 //go:embed placeholder.html
@@ -24,15 +24,17 @@ var placeholder []byte
 // csp is every product answer's Content-Security-Policy.
 const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
-// productMux is the mux both product ports serve: the page, and the routes
-// routes adds.
-func productMux(routes func(*http.ServeMux)) *http.ServeMux {
+// productMux is the mux both product ports serve: the page, the API, and the
+// routes routes adds.
+func productMux(api http.Handler, routes func(*http.ServeMux)) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		_, _ = w.Write(placeholder)
 	})
+	mux.Handle(wirespec.Prefix+"/", api)
+	mux.Handle("/.well-known/", api)
 	if routes != nil {
 		routes(mux)
 	}
@@ -63,14 +65,14 @@ func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.
 const hstsMaxAge = 365 * 24 * time.Hour
 
 // gateConfig is the one GateConfig both product ports' gates take: the
-// authority list certs holds, the trusted set, the account service's cookie
-// names as the credentials, the security headers and HSTS, every refusal
+// authority list certs holds, the trusted set, what the API takes for a
+// credential, the security headers and HSTS, every refusal
 // answered through the catalog.
-func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies) httpserver.GateConfig {
+func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies, names func() httpserver.CredentialNames) httpserver.GateConfig {
 	return httpserver.GateConfig{
 		Certs:           certs,
 		Trusted:         trusted,
-		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
+		CredentialNames: names,
 		Security:        []httpserver.SecurityOption{httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")},
 		HSTS:            httpserver.HSTS{MaxAge: hstsMaxAge},
 		Errors:          wirecodes.Refuse(),

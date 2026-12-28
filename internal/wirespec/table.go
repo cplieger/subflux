@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
@@ -61,23 +62,16 @@ var (
 	scanSourceCodes = []errcode.Code{"source_unknown", "source_unsupported"}
 )
 
-var public = httpwire.Access{Class: httpwire.Public}
-
-// The table's schemes: the browser's session cookie and an API key sent as a
-// bearer token.
-const (
-	schemeSession = "session"
-	schemeAPIKey  = "api_key"
-)
-
+// schemes are the ones access's guard admits by: the browser's session cookie and
+// an API key sent as a bearer token.
 var schemes = []httpwire.Scheme{
-	{Name: schemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: accounts.SessionCookie()},
-	{Name: schemeAPIKey, Kind: httpwire.SchemeBearer},
+	{Name: accesswire.SchemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: accounts.SessionCookie()},
+	{Name: accesswire.SchemeKey, Kind: httpwire.SchemeBearer},
 }
 
 // right is a call for a person and an API key that have it.
 func right(name string) httpwire.Access {
-	return httpwire.Access{Class: httpwire.Scoped, Scope: name, Schemes: []string{schemeSession, schemeAPIKey}}
+	return httpwire.Access{Class: httpwire.Scoped, Scope: name, Schemes: []string{accesswire.SchemeSession, accesswire.SchemeKey}}
 }
 
 // jobStart is a Keyed POST answering the started job, as it was recorded. The
@@ -89,26 +83,32 @@ func jobStart(ep *httpwire.Endpoint) httpwire.Endpoint {
 	return *ep
 }
 
-// Table answers a fresh copy of subflux's API table. Derive fills each row's
-// error union.
-func Table() *httpwire.Table {
+// Prefix is where the calls lie.
+const Prefix = "/api"
+
+// Table answers a fresh copy of subflux's API table with the calls of accounts,
+// which are access's own. Derive fills each row's error union.
+func Table(accountCalls *httpwire.Adapter) *httpwire.Table {
 	description := httpwire.DescriptionAdapter()
 	return &httpwire.Table{
 		Catalog:   wirecodes.Catalog,
-		Prefix:    "/api",
+		Prefix:    Prefix,
 		Version:   httpwire.APIVersion{Major: 1},
 		Schemes:   schemes,
 		Window:    24 * time.Hour,
 		Areas:     areas,
-		Endpoints: slices.Concat(sessionRows(), libraryRows(), fileRows(), jobRows(), configRows()),
+		Endpoints: slices.Concat(setupRows(), libraryRows(), fileRows(), jobRows(), configRows()),
 		Adapters: []httpwire.AdapterUse{{
 			Adapter: &description, Mount: []string{httpwire.DocumentRow, httpwire.VersionRow, httpwire.ReferenceRow, httpwire.APICatalogRow},
+		}, {
+			Adapter: accountCalls, Mount: accountRows, Skip: accountRowsLeftOut, Admits: true,
 		}},
 	}
 }
 
 var areas = []httpwire.Area{
-	{Name: "session", Description: "Who the caller is and what mode subflux is in."},
+	{Name: "readiness", Description: "What subflux still needs before it finds subtitles."},
+	{Name: "reach", Description: "How subflux is reached from other machines."},
 	{Name: "library", Description: "The series and movies the sources report, their items and coverage."},
 	{Name: "instances", Description: "One video file: its searches, candidates, preview and manual locks."},
 	{Name: "history", Description: "The record of subtitle deliveries and refusals."},
@@ -121,11 +121,15 @@ var areas = []httpwire.Area{
 	{Name: "media_servers", Description: "The media servers subflux asks to refresh after a write."},
 }
 
-func sessionRows() []httpwire.Endpoint {
+func setupRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
-			Name: "session.get", Method: http.MethodGet, Path: "/session", Access: public, Response: reflect.TypeFor[SessionDoc](),
-			Summary: "Mode and caller", Description: "Answers every caller, anonymous included: the setup mode, the signed-in principal with its effective scope, the sign-in button label, the version and the boot id. Admins also get the failed settings fields and the exposure warning. An account store failure answers 503 rather than reporting the caller signed out.",
+			Name: "readiness.get", Method: http.MethodGet, Path: "/readiness", Access: right(access.RightView), Response: reflect.TypeFor[ReadinessDoc](),
+			Summary: "What is still missing", Description: "Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.",
+		},
+		{
+			Name: "reach.exposure", Method: http.MethodGet, Path: "/reach/exposure", Access: right(access.RightConnections), Response: reflect.TypeFor[ExposureDoc](),
+			Summary: "Whether strangers reach subflux unprotected", Description: "Why requests from public addresses count as a danger, and since when: they came over plain HTTP, or through a proxy nobody has listed as trusted. No reason means that none was seen.",
 		},
 	}
 }
@@ -153,7 +157,7 @@ func libraryRows() []httpwire.Endpoint {
 			Params: reflect.TypeFor[ItemParams](), Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[ItemDoc](),
 			Codes:   []errcode.Code{"item_unknown", noInstance},
 			Owners:  slices.Concat(storeOwners(), writeOwners()),
-			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Outside active mode the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
+			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
 		},
 		{
 			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: right(access.RightView), List: true,
@@ -237,7 +241,7 @@ func fileRows() []httpwire.Endpoint {
 			Summary: "Propose a sync", Description: "Starts, or returns, a sync job that tries to find a timing for the file and leaves the subtitle file untouched; jobs.proposal reads the result it retains.",
 		}),
 		{
-			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: right(accounts.RightDeleteSubtitles), IfMatch: true,
+			Name: "files.delete", Method: http.MethodDelete, Path: "/instances/{instance}/files/{name}", Access: right(accounts.RightDeleteSubtitles), IfMatch: true, Gone: fileMissing,
 			Params: reflect.TypeFor[FileParams](),
 			Codes:  []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
@@ -292,11 +296,11 @@ func configRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "languages.get", Method: http.MethodGet, Path: "/languages", Access: right(access.RightView), Response: reflect.TypeFor[LanguagesDoc](),
-			Summary: "Configured languages", Description: "The targets with their variants and English names, and the close-variety switch; empty outside active mode.",
+			Summary: "Configured languages", Description: "The targets with their variants and English names, and the close-variety switch.",
 		},
 		{
 			Name: "sources.all", Method: http.MethodGet, Path: "/sources/all", Access: right(access.RightView), Response: reflect.TypeFor[[]SourceDoc](),
-			Summary: "Media sources", Description: "Each configured source with its type, what it can do for each kind of title, and its condition if it has one; empty outside active mode.",
+			Summary: "Media sources", Description: "Each configured source with its type, what it can do for each kind of title, and its condition if it has one. A source nobody has asked yet, or one that is switched off, has probed false and no kinds.",
 		},
 		{
 			Name: "sources.health", Method: http.MethodGet, Path: "/sources/{source}/health", Access: right(access.RightConnections),
@@ -315,7 +319,7 @@ func configRows() []httpwire.Endpoint {
 		}),
 		{
 			Name: "media_servers.all", Method: http.MethodGet, Path: "/media-servers/all", Access: right(access.RightView), Response: reflect.TypeFor[[]MediaServerDoc](),
-			Summary: "Media servers", Description: "Each configured media server with its type and media_server condition; empty outside active mode.",
+			Summary: "Media servers", Description: "Each configured media server with its type and its media_server condition.",
 		},
 	}
 }
