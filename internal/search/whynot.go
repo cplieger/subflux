@@ -27,12 +27,12 @@ const (
 	DifferentEpisode
 	EpisodeCount
 	OrderUndetermined
-	// FileUndetermined: an automatic run within attemptMemory could not tell
+	// fileUndetermined: an automatic run within attemptMemory could not tell
 	// which file of the candidate's archive is the film's (8.12).
-	FileUndetermined
-	// ReferenceUnread: an automatic run within unreadMemory could not read the
+	fileUndetermined
+	// referenceUnread: an automatic run within unreadMemory could not read the
 	// video that was to tell.
-	ReferenceUnread
+	referenceUnread
 )
 
 var whyNotText = []string{
@@ -40,7 +40,7 @@ var whyNotText = []string{
 	PreRelease: "pre_release", LanguageManualOnly: "language_manual_only", PartialCoverage: "partial_coverage",
 	FormatUnsupported: RefusalFormatUnsupported, IdentityUnconfirmed: RefusalIdentityUnconfirmed,
 	DifferentEpisode: RefusalDifferentEpisode, EpisodeCount: RefusalEpisodeCount, OrderUndetermined: RefusalOrderUndetermined,
-	FileUndetermined: RefusalFileUndetermined, ReferenceUnread: RefusalReferenceUnread,
+	fileUndetermined: RefusalFileUndetermined, referenceUnread: RefusalReferenceUnread,
 }
 
 // MarshalText is the reason's wire spelling, refusing any other value.
