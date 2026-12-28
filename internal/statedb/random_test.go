@@ -2,6 +2,7 @@ package statedb
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -218,7 +219,7 @@ func TestWorld(t *testing.T) {
 	for seed := range uint64(12) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			w := &world{library: newLibrary(t, "sonarr"), r: rand.New(rand.NewPCG(seed, 1))}
-			w.there = func(path string) bool {
+			w.there = func(_ context.Context, path string) bool {
 				return slices.ContainsFunc(w.shows, func(s *show) bool {
 					return slices.ContainsFunc(s.episodes, func(e *episode) bool { return e.path == path })
 				})
