@@ -328,7 +328,7 @@ func TestProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Stream{{Index: 2, Type: "subtitle", Codec: "ass", Language: "fre"}}
-	if !slices.Equal(got, want) {
+	if !slices.Equal(got.Streams, want) {
 		t.Errorf("Probe = %+v, want %+v", got, want)
 	}
 }
