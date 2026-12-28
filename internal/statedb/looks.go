@@ -234,7 +234,7 @@ func (s *Store) setLock(ctx context.Context, tx *sqlitestore.Tx, r *rules, inst 
 	if err != nil {
 		return err
 	}
-	at, serves, err := s.lockables(ctx, tx, r, names, inst, p)
+	at, serves, err := lockables(ctx, tx, r, names, inst, p)
 	if err != nil {
 		return err
 	}
@@ -259,7 +259,7 @@ func (s *Store) setLock(ctx context.Context, tx *sqlitestore.Tx, r *rules, inst 
 	return s.countAll(ctx, tx, names...)
 }
 
-func (s *Store) lockables(ctx context.Context, tx *sqlitestore.Tx, r *rules, names []string, inst InstanceID, p pair) (at []place, serves bool, err error) {
+func lockables(ctx context.Context, tx *sqlitestore.Tx, r *rules, names []string, inst InstanceID, p pair) (at []place, serves bool, err error) {
 	for _, name := range names {
 		places, ok, e := lockable(ctx, tx, r, name, inst, p)
 		if e != nil {

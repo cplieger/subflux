@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base32"
 	"encoding/json"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -113,12 +114,12 @@ func rowsOf(root *mediasource.Root, items []mediasource.Item) titleRow {
 // idText is a source's own id as SQLite keeps it. No message holds one.
 func idText(id mediasource.NativeID) string { return string(id) }
 
-// whole is an id as SQLite keeps it; ValidExternalID bounds each one used.
+// whole is an id as SQLite keeps it, 0 for one no catalogue gives.
 func whole(id uint64) int64 {
-	if !media.ValidExternalID(id) {
+	if id > math.MaxInt64 || !media.ValidExternalID(id) {
 		return 0
 	}
-	return int64(id) //nolint:gosec // G115: at most 2^53-1
+	return int64(id)
 }
 
 func tagList(ts []language.Tag) string {

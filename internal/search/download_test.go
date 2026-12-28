@@ -80,6 +80,7 @@ func (r *rig) manual() (*scripted, statedb.InstanceID, *search.Engine, search.Ha
 }
 
 func TestDownloadTakesHandleOnly(t *testing.T) {
+	t.Parallel()
 	m, ok := reflect.TypeFor[*search.Engine]().MethodByName("Download")
 	if !ok {
 		t.Fatal("no Download")
@@ -128,6 +129,7 @@ func TestDownloadTakesHandleOnly(t *testing.T) {
 }
 
 func TestHandleSingleUse(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		_, _, e, h := r.manual()
 		r.script(alignedAs(t, timing.Verified))
@@ -152,6 +154,7 @@ func TestHandleSingleUse(t *testing.T) {
 }
 
 func TestHandleRestoredOnUnrecorded(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		p := r.hooked()
 		_, _, e, h := r.manual()
@@ -172,6 +175,7 @@ func TestHandleRestoredOnUnrecorded(t *testing.T) {
 }
 
 func TestVariantUnserved(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en, variants: [standard, hi]}]", func(t *testing.T, r *rig) {
 		hiForced := func(c *provider.Candidate) { c.Flags = language.Flags{HI: true, Forced: true} }
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"), hiForced)).serve("a", nil, srtBytes)
@@ -191,6 +195,7 @@ func TestVariantUnserved(t *testing.T) {
 }
 
 func TestDownloadCausesClosed(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		arrange func(r *rig, p *scripted)
 		name    string
@@ -322,6 +327,7 @@ func (r *rig) seededInst() statedb.InstanceID {
 }
 
 func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
@@ -377,6 +383,7 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 }
 
 func TestManualDownloadDrainRecordsFailed(t *testing.T) {
+	t.Parallel()
 	for _, failing := range []bool{false, true} {
 		name := "recorded"
 		if failing {
@@ -422,6 +429,7 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 }
 
 func TestManualDownloadOutlivesRequest(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		_, inst, e, h := r.manual()
 		r.script(alignedAs(t, timing.Verified))
@@ -442,6 +450,7 @@ func TestManualDownloadOutlivesRequest(t *testing.T) {
 }
 
 func TestManualDownloadOutsideRunLimit(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		ids := r.instances(search.RunsInFlight + 1)
@@ -464,6 +473,7 @@ func TestManualDownloadOutsideRunLimit(t *testing.T) {
 }
 
 func TestManualPickRunsPlan(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		edit func(*provider.Candidate)
 		name string
@@ -491,6 +501,7 @@ func TestManualPickRunsPlan(t *testing.T) {
 }
 
 func TestManualDownloadWaitsForItemSlot(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		ids := r.instances(search.ItemRunsInFlight + 1)
@@ -534,6 +545,7 @@ func (r *rig) reobserve(src media.SourceID, root mediasource.Root, items ...medi
 // TestDownloadRefusesACorrectedKey: a handle from a search before the
 // source corrected the movie's id delivers nothing under the new key.
 func TestDownloadRefusesACorrectedKey(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 		it := movie()

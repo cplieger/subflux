@@ -241,7 +241,7 @@ func (w *Writer) prepare(ctx context.Context, b *borrowed, d *Delivery, in *stat
 	if err != nil {
 		return nil, err
 	}
-	if err := w.sameVideo(l, filepath.Base(b.rel), d.Video); err != nil {
+	if err := sameVideo(l, filepath.Base(b.rel), d.Video); err != nil {
 		_ = l.dir.Close()
 		return nil, err
 	}
@@ -353,7 +353,7 @@ func (w *Writer) numbered(l *listing, d *Delivery, ext subtitlefile.Ext) (string
 }
 
 // sameVideo refuses a write made for another version of the video.
-func (w *Writer) sameVideo(l *listing, name string, chosen statedb.VideoStamp) error {
+func sameVideo(l *listing, name string, chosen statedb.VideoStamp) error {
 	if chosen == (statedb.VideoStamp{}) {
 		return nil
 	}

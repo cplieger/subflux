@@ -37,7 +37,6 @@ type Metrics struct {
 // backupSeries are whether backups are made, their last success and failures.
 type backupSeries struct {
 	enabled     *measure.Gauge
-	interval    *measure.Gauge
 	lastSuccess *measure.Gauge
 	failures    *measure.Counter
 }

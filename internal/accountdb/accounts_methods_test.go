@@ -58,7 +58,7 @@ func storedMethodState(t *testing.T, s *Store) (AuthMethodState, bool) {
 
 func commits(t *testing.T, s *Store) uint64 {
 	t.Helper()
-	st, err := s.db.stats(t.Context())
+	st, err := s.db.db.Stats(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

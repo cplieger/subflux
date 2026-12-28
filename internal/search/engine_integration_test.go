@@ -121,6 +121,7 @@ func siteEntry() provider.Entry {
 // for one it lists none for books a no-result row, so a rescan after a
 // restart asks the site nothing for it.
 func TestEngineScanDeliversAndBacksOff(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		listed, unlisted := episode(1), episode(2)
 		s := &site{subs: map[string][]siteSub{"S01E01": {{ID: "sub-1", Release: listed.ReleaseName}}}}

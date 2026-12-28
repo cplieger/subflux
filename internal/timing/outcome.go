@@ -138,6 +138,3 @@ func (f Format) MarshalText() ([]byte, error) {
 func (f *Format) UnmarshalText(b []byte) error {
 	return enumtext.Unmarshal(formatNames, "subtitle format", b, f)
 }
-
-// Values lists the words MarshalText writes.
-func (Format) Values() []string { return enumtext.Values(formatNames) }

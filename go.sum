@@ -48,8 +48,8 @@ github.com/cplieger/go/sealed/v2 v2.0.0-dev.20 h1:mJ1UeCvwn++NiSElQQca4o9EeLdIdn
 github.com/cplieger/go/sealed/v2 v2.0.0-dev.20/go.mod h1:GQ5NwkwZxcO4Dy2fCYJNhgX/oUd7r4oDNJcDkeuL8gI=
 github.com/cplieger/go/slogx v1.2.0-dev.8 h1:yD0oye2EVMZpjTUQDBfQLZD1TWN8TjQhm4o0uOy5CYE=
 github.com/cplieger/go/slogx v1.2.0-dev.8/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
-github.com/cplieger/go/sqlitestore v1.0.0-dev.7 h1:q+CEFc31ZOrYg4T2HzUMofk3zuKypwcA3JEhSw0EIDg=
-github.com/cplieger/go/sqlitestore v1.0.0-dev.7/go.mod h1:ybtLlbuKClsBwQL+OOVGSTf6rW15qlqIzyExq+uP+Q8=
+github.com/cplieger/go/sqlitestore v1.0.0-dev.8 h1:hYwJrgK1AquiSqmfjNmk/Qc+gU3JeULxIw9gh87gEzM=
+github.com/cplieger/go/sqlitestore v1.0.0-dev.8/go.mod h1:ybtLlbuKClsBwQL+OOVGSTf6rW15qlqIzyExq+uP+Q8=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.46 h1:mnqiS0FRj4avo5llQlX+UsqkWTaErFEmaFc0bJPNg1c=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.46/go.mod h1:emdzuU/9Of7O0XFIoAurpITqm+NKqwNLlTml+mLq7DA=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.23 h1:N7h0FdKw+vYWE/PuvSCR9q/RD0GuM9JjrTMBN+WtbaQ=
@@ -72,6 +72,8 @@ github.com/cplieger/langtag/v3 v3.3.0-dev.16 h1:KzbOOnYkGciuL0NNu1wUbzNmFq4iCIvw
 github.com/cplieger/langtag/v3 v3.3.0-dev.16/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.63 h1:9vzXRNEexpGjS1004tAwGil5xa3F3FXhu/PZnuGYEz8=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.63/go.mod h1:mzG5A93nCk16reQCNZswhPAOcDWiVqza7Y8Nvg7+UJc=
+github.com/cplieger/releasename v1.0.0-dev.2 h1:F+PFQEsnAjWVQDNrWHK8hQIb8O6GvJHK96mkd95Vwy4=
+github.com/cplieger/releasename v1.0.0-dev.2/go.mod h1:X/8Jzs113kq4xIsUDz+bwTIBmfdLO2e4/bnD3w6p5mQ=
 github.com/dlclark/regexp2/v2 v2.18.0 h1:ZCoxYkl8EcHuCxsRw9qFNjI0Q/pmnxchDLjR5VZCDBA=
 github.com/dlclark/regexp2/v2 v2.18.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=

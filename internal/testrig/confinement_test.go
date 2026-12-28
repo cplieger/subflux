@@ -19,10 +19,10 @@ const modulePath = "github.com/cplieger/subflux"
 
 // importRules is the package confinement table.
 var importRules = []importrules.Rule{
-	importrules.OnlyFrom("github.com/cplieger/arrapi/v4/releasename/...", "./internal/rank").
+	importrules.OnlyFrom("github.com/cplieger/releasename/...", "./internal/rank").
 		Because("only rank may directly import the release-name reader, and it owns the comparison policy over its facts"),
 	importrules.OnlyImports("./internal/rank", "./internal/enumtext", "./internal/epmarker", "./internal/errtext", "./internal/media",
-		"github.com/cplieger/arrapi/v4/releasename", "github.com/cplieger/arrapi/v4/releasename/upstream").
+		"github.com/cplieger/releasename", "github.com/cplieger/releasename/upstream").
 		Because("rank may directly import only the release-name reader, enumtext, epmarker, errtext and media"),
 	importrules.OnlyFrom("./internal/provider/internal/dialhook", "./internal/provider", "./internal/provider/providertest").Production().
 		Because("no adapter or other production code can carry a test dial past the Client's host pin"),

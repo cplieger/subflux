@@ -69,6 +69,7 @@ func (r *rig) wroteNothing(inst statedb.InstanceID, k media.Key) {
 }
 
 func TestUploadRefusesBeforeJob(t *testing.T) {
+	t.Parallel()
 	k1, k2 := keyOf(t, show, ep1), keyOf(t, show, episode(2))
 	for _, c := range []struct {
 		want error
@@ -119,6 +120,7 @@ func TestUploadRefusesBeforeJob(t *testing.T) {
 }
 
 func TestUploadArchiveCaps(t *testing.T) {
+	t.Parallel()
 	names := make([]string, 4097)
 	for i := range names {
 		names[i] = fmt.Sprintf("Show.S01E01.part%04d.srt", i)
@@ -153,6 +155,7 @@ func TestUploadArchiveCaps(t *testing.T) {
 }
 
 func TestUploadDeliversLocked(t *testing.T) {
+	t.Parallel()
 	t.Run("a season pack's member for its item", func(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 			const name = "Futurama S02\r\npack.zip"
@@ -227,6 +230,7 @@ func TestUploadDeliversLocked(t *testing.T) {
 }
 
 func TestUploadDuringDrain(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		inst := r.seed(show, nil, ep1)[0]
 		e := r.engine()
@@ -244,6 +248,7 @@ func TestUploadDuringDrain(t *testing.T) {
 }
 
 func TestDeliveredJobSucceedsThroughDrain(t *testing.T) {
+	t.Parallel()
 	for _, via := range []string{"download", "upload"} {
 		t.Run(via, func(t *testing.T) {
 			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {

@@ -18,6 +18,7 @@ import (
 )
 
 func TestManualPackNeverRefusedByCount(t *testing.T) {
+	t.Parallel()
 	const rel = "Futurama.S02.1080p.WEB-DL.DDP5.1.H.264-FLUX"
 	pack := addic7ed()
 	for _, c := range []struct {
@@ -49,6 +50,7 @@ func TestManualPackNeverRefusedByCount(t *testing.T) {
 }
 
 func TestProviderAnswerCredit(t *testing.T) {
+	t.Parallel()
 	credit := provider.Credit{Text: "Results from Subs (subs.example.test)", URL: "https://subs.example.test"}
 	slow := &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: time.Hour}
 	cases := []struct {

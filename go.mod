@@ -23,7 +23,7 @@ require (
 	github.com/cplieger/go/ownersock v1.1.0-dev.19
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/slogx v1.2.0-dev.8
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.7
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.8
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.23
 	github.com/cplieger/go/storewire v1.0.0-dev.1
 	github.com/cplieger/go/textsafe v1.2.0-dev.4
@@ -32,6 +32,7 @@ require (
 	github.com/cplieger/jellyapi v1.0.0-dev.51
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.63
+	github.com/cplieger/releasename v1.0.0-dev.2
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/ulikunitz/xz v0.5.18
 	go.yaml.in/yaml/v4 v4.0.0

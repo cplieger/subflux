@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/arrapi/v4/releasename"
+	"github.com/cplieger/releasename"
 	"github.com/cplieger/subflux/internal/media"
 )
 

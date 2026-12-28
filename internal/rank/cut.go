@@ -1,6 +1,6 @@
 package rank
 
-import "github.com/cplieger/arrapi/v4/releasename"
+import "github.com/cplieger/releasename"
 
 const (
 	primaryCuts = releasename.CutTheatrical | releasename.CutExtended | releasename.CutDirectors | releasename.CutUltimate |

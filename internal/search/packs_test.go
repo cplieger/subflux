@@ -153,6 +153,7 @@ func numberedPack(prefix string, season, n int, suffix string) []string {
 }
 
 func TestSelectDVDPackForAiredItem(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		var pack []string
 		for _, e := range fireflySeason {
@@ -175,6 +176,7 @@ func TestSelectDVDPackForAiredItem(t *testing.T) {
 }
 
 func TestSelectAiredPackForDVDItem(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		var pack []string
 		for i, e := range fireflySeason {
@@ -196,6 +198,7 @@ func TestSelectAiredPackForDVDItem(t *testing.T) {
 var fireflyUntitled = numberedPack("Firefly.", 1, 14, ".720p.HDTV.x264.srt")
 
 func TestUntitledPackOrdersDisagree(t *testing.T) {
+	t.Parallel()
 	greek := []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"}
 	sixDVD := series{
 		root: mediasource.Root{
@@ -338,6 +341,7 @@ func torn(t *testing.T, pack []string, bad ...string) []byte {
 // A member that does not unpack is no fit, wherever it stands among those
 // compared, and its bytes never reach the reference.
 func TestComparedMemberFailingToUnpack(t *testing.T) {
+	t.Parallel()
 	const release = "Firefly.S01.1080p.WEB-DL.DDP5.1.H.264-FLUX"
 	dvd, aired := fireflyUntitled[0], fireflyUntitled[fireflySerenity-1]
 	for _, c := range []struct {
@@ -374,6 +378,7 @@ func TestComparedMemberFailingToUnpack(t *testing.T) {
 // measured in the order of their paths, whatever the archive's, and one is
 // taken unmeasured only when each is the film.
 func TestFilmFilesCompared(t *testing.T) {
+	t.Parallel()
 	releases := []string{"Dune.2021.BluRay.srt", "Dune.2021.WEB.srt"}
 	untold := []string{"a.srt", "b.srt"}
 	many := make([]string, 33)
@@ -445,6 +450,7 @@ func TestFilmFilesCompared(t *testing.T) {
 // TestForcedFilesNotCompared: a forced track holds too few lines for the
 // reference to refuse it, so one of the film's is taken as a single one is.
 func TestForcedFilesNotCompared(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en, variants: [forced]}]", func(t *testing.T, r *rig) {
 		cand := movieCand("en", func(c *provider.Candidate) { c.Flags.Forced = true })
 		pack := []string{"Dune.2021.BluRay.forced.srt", "Dune.2021.WEB.forced.srt"}
@@ -500,6 +506,7 @@ func addic7ed() []string {
 }
 
 func TestPackCountRefused(t *testing.T) {
+	t.Parallel()
 	const rel, single = "Futurama.S02.1080p.WEB-DL.DDP5.1.H.264-FLUX", "Futurama.S02E05.720p.HDTV.x264-OTHER"
 	titled := addic7ed()
 	titled[4] = "Futurama - 2x05 - I Second That Emotion.srt"
@@ -537,6 +544,7 @@ func TestPackCountRefused(t *testing.T) {
 }
 
 func TestNumberChosenNeverSkipsSameRelease(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		r.timing = timing.Config{Sync: true}
 		const rel = "Show.S01.1080p.WEB-DL.x264-GRP"
@@ -558,6 +566,7 @@ func TestNumberChosenNeverSkipsSameRelease(t *testing.T) {
 }
 
 func TestNumberChosenRefusalIsDifferentEpisode(t *testing.T) {
+	t.Parallel()
 	t.Run("a member chosen by number", func(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 			p := r.provider("p", "en")
@@ -600,6 +609,7 @@ func TestNumberChosenRefusalIsDifferentEpisode(t *testing.T) {
 }
 
 func TestComparisonAlignsEveryMember(t *testing.T) {
+	t.Parallel()
 	a1, a2 := "Firefly.S01E01.720p.HDTV.x264-A1.srt", "Firefly.S01E01.720p.HDTV.x264-A2.srt"
 	b1 := fireflyUntitled[fireflySerenity-1]
 	for _, reversed := range []bool{false, true} {
@@ -628,6 +638,7 @@ func TestComparisonAlignsEveryMember(t *testing.T) {
 }
 
 func TestComparisonUsesOneTrial(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		const rel = "Firefly.S01.1080p.WEB-DL.DDP5.1.H.264-FLUX"
 		pack := append([]string{"Firefly.S01E01.720p.HDTV.x264-A1.srt", "Firefly.S01E01.720p.HDTV.x264-A2.srt"}, fireflyUntitled[1:]...)
@@ -658,6 +669,7 @@ func TestComparisonUsesOneTrial(t *testing.T) {
 }
 
 func TestPackMemberServesItsVariant(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		const rel = "Show.S01.720p.HDTV.x264-A"
 		pack := []string{"Show.S01E01.srt", "Show.S01E02.sdh.srt", "Show.S01E02.srt", "Show.S01E03.srt"}
@@ -678,6 +690,7 @@ func TestPackMemberServesItsVariant(t *testing.T) {
 // flags no member, so a Standard target takes the plain member, never the
 // HI one beside it.
 func TestPackMemberFlagsBesideTitle(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		root := show
 		root.Title = "Rescue: HI-Surf"
@@ -699,6 +712,7 @@ func TestPackMemberFlagsBesideTitle(t *testing.T) {
 // TestPackMemberOfAnotherLanguage: a pack of two languages delivers the
 // item's member in the candidate's, never the other's before it.
 func TestPackMemberOfAnotherLanguage(t *testing.T) {
+	t.Parallel()
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		const rel = "Show.S01.720p.HDTV.x264-A"
 		pack := []string{
@@ -716,6 +730,7 @@ func TestPackMemberOfAnotherLanguage(t *testing.T) {
 }
 
 func TestPackMemberParsesBaseName(t *testing.T) {
+	t.Parallel()
 	long := rank.Bound(strings.Repeat("x", 4096)) + ".S01E02.srt"
 	for _, c := range []struct {
 		name    string
@@ -755,6 +770,7 @@ func TestPackMemberParsesBaseName(t *testing.T) {
 // TestPackOfSeveralSeasons: in an archive of two seasons whose files carry
 // bare numbers, an episode takes the file in its own season's folder.
 func TestPackOfSeveralSeasons(t *testing.T) {
+	t.Parallel()
 	const rel = "Show.COMPLETE.720p.WEB-X"
 	pack := []string{"Season 1/01.srt", "Season 1/02.srt", "Season 2/01.srt", "Season 2/02.srt"}
 	var items []mediasource.Item
@@ -823,6 +839,7 @@ func placed(c provider.Candidate, at media.Numbering) provider.Candidate {
 }
 
 func TestSingleMemberArchive(t *testing.T) {
+	t.Parallel()
 	pilot, err := os.ReadFile(filepath.Join("testdata", "tv-file-12100.zip"))
 	if err != nil {
 		t.Fatal(err)
@@ -946,6 +963,7 @@ func TestSingleMemberArchive(t *testing.T) {
 // serving the pair whose name gives it no other language than the
 // candidate's, and refuses when none is left.
 func TestMovieMemberLanguage(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name    string
 		pack    []string
@@ -986,6 +1004,7 @@ func TestMovieMemberLanguage(t *testing.T) {
 }
 
 func TestManualPlacedSingleMember(t *testing.T) {
+	t.Parallel()
 	idPlaced := packCand("Firefly 1x14 (DVDRip.XviD)")
 	idPlaced.Covers = []media.Numbering{{Scheme: media.TVDB, Season: 1, Episode: 12}}
 	for name, c := range map[string]provider.Candidate{
@@ -1014,6 +1033,7 @@ func TestManualPlacedSingleMember(t *testing.T) {
 // mapping between the two, is never written automatically, but is offered
 // unconfirmed and its member taken on a manual download.
 func TestOtherSchemeCoversMember(t *testing.T) {
+	t.Parallel()
 	root := show
 	root.External.TMDB, root.Scheme = 1399, media.TMDB
 	at := media.Numbering{Scheme: media.TMDB, Season: 2, Episode: 5}
@@ -1053,6 +1073,7 @@ func TestOtherSchemeCoversMember(t *testing.T) {
 // TestHalfAFilmNotTaken: a site's subtitle for one disc of a release cut in
 // two is not taken for a whole video, nor a whole one for a disc.
 func TestHalfAFilmNotTaken(t *testing.T) {
+	t.Parallel()
 	const whole = "Dune.2021.DVDRip.XviD-GRP"
 	for _, c := range []struct {
 		name    string
@@ -1100,6 +1121,7 @@ func TestHalfAFilmNotTaken(t *testing.T) {
 // TestSingleFileInDoubt: a file that stands alone and does not surely say that
 // it is the episode is saved by itself only once its timing is verified.
 func TestSingleFileInDoubt(t *testing.T) {
+	t.Parallel()
 	const undetermined, unconfirmed, different = search.RefusalOrderUndetermined, search.RefusalIdentityUnconfirmed, search.RefusalDifferentEpisode
 	byID := func(release string) provider.Candidate {
 		c := packCand(release)
@@ -1210,6 +1232,7 @@ func TestSingleFileInDoubt(t *testing.T) {
 // the video failed, is tried again after three days, and three times in all
 // while it goes on failing; its site is not put off for it meanwhile.
 func TestFailedReadingTriedAgain(t *testing.T) {
+	t.Parallel()
 	failed := alignedAs(t, timing.Unverified)
 	failed.Aligned.Outcome.Method, failed.Err = timing.MethodNone, syncsched.ErrSyncFailed
 	for _, c := range []struct {
@@ -1265,6 +1288,7 @@ func TestFailedReadingTriedAgain(t *testing.T) {
 // TestSpanPackBareNumbers: in a pack named for several seasons a bare number
 // needs its season stated, or its timing verified.
 func TestSpanPackBareNumbers(t *testing.T) {
+	t.Parallel()
 	const rel = "Show.S01-S03.720p.HDTV.x264-OTHER"
 	second := func(n int) mediasource.Item {
 		it, at := episode(n), media.Numbering{Scheme: media.TVDB, Season: 2, Episode: n}

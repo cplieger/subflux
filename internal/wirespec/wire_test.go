@@ -15,8 +15,6 @@ import (
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
-func jsonName(f reflect.StructField) string { return tagName(f.Name, string(f.Tag)) }
-
 func tagName(name, tag string) string {
 	if n, _, _ := strings.Cut(reflect.StructTag(tag).Get("json"), ","); n != "" {
 		return n
