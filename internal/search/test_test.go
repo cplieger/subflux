@@ -66,6 +66,7 @@ func (failingVerify) Verify(context.Context, string, string) (bool, error) {
 }
 
 func TestTestAnswers(t *testing.T) {
+	t.Parallel()
 	type want struct {
 		message string
 		ok      bool
@@ -242,6 +243,7 @@ func searchThrough(p *scripted) func() error {
 }
 
 func TestRobotsHoldOutlivesAdapter(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		ctx, robots, pages := robotsDown(t)
 		p, inst := heldByFetch(t, ctx, r)
@@ -269,6 +271,7 @@ func TestRobotsHoldOutlivesAdapter(t *testing.T) {
 }
 
 func TestDraftHoldOutlivesUnrelatedSave(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		ctx, robots, pages := robotsDown(t)
 		p := r.provider("p", "en").answer(nil, cand(1, "en"))

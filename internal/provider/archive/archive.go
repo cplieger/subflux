@@ -1,14 +1,18 @@
 // Package archive unwraps a fetched subtitle payload: Decompress removes a
-// gzip or xz layer and Extract takes one member out of a zip or rar.
+// gzip or xz layer and Open reads the members of a zip or rar.
 //
 // Every decoder allocation is bounded from the headers before the decoder
-// runs (xz.go, zipwalk.go, rar.go), since a few crafted header bytes can
+// runs (xz.go, zipwalk.go, rar.go), a rar's whole reading by the system
+// (rarchild.go), since a few crafted header bytes can
 // otherwise declare gigabytes. ErrNotArchive is the only refusal a caller
 // branches on; every refusal of bytes that did open is one line and
-// httpclient.Permanent, so no retry fetches the same bytes again.
+// httpclient.Permanent, so no retry fetches the same bytes again. ErrReader is
+// none.
 package archive
 
 import (
+	"bytes"
+	"context"
 	"errors"
 
 	"github.com/cplieger/go/httpclient/v2"
@@ -27,68 +31,114 @@ const (
 	maxEntries = 4096
 )
 
-// Extract returns the member choose picks, calling it once with every gated
-// member's full name in archive order. Before zip.NewReader, which reads
-// central-directory headers until a bad one whatever the end record
-// declares, it walks the directory from its classic or ZIP64 offset,
-// refusing at record maxEntries+1 or a count the walk contradicts, and
-// checks len(r.File) after the open. Bytes neither zip nor rar give
-// ErrNotArchive; any other error, a choose error or an index outside the
-// list included, refuses an archive that did open.
-func Extract(data []byte, choose func(names []string) (int, error)) ([]byte, error) {
-	members, err := open(data)
+// ErrReader says that the reader of rar files did not get to an answer, which
+// says nothing about the file: another try may read it.
+var ErrReader = errtext.New("the reader of rar files gave no answer")
+
+// ErrTooMuch says that Load had no room for a member beside the others.
+var ErrTooMuch = errtext.New("the members of the archive are too large to be read at once")
+
+// Archive is an opened zip or rar: its members that may be a subtitle. It is
+// for one goroutine.
+type Archive struct {
+	load    func(ctx context.Context, which []int) error // nil for a zip
+	members []member
+}
+
+// Open reads the list of data's members. Bytes neither zip nor rar give
+// ErrNotArchive, a reader that failed ErrReader, and the end of ctx its cause;
+// any other error refuses an archive that did open.
+func Open(ctx context.Context, data []byte) (*Archive, error) {
+	a, err := open(ctx, data)
 	if err != nil {
 		return nil, err
 	}
-	var gated []member
-	for _, m := range members {
-		if gate(m) {
-			gated = append(gated, m)
-		}
+	if len(a.members) == 0 {
+		return nil, refuse(nil, errtext.Say("the archive holds no subtitle"))
 	}
-	if len(gated) == 0 {
-		return nil, refuse(nil, errtext.Say("archive holds no subtitle member among its %d", len(members)))
-	}
-	names := make([]string, len(gated))
-	for i := range gated {
-		names[i] = gated[i].name
-	}
-	i, err := choose(names)
-	if err != nil {
-		return nil, refuse(err, errtext.Say("no member chosen of %d", len(gated)))
-	}
-	if i < 0 || i >= len(gated) {
-		return nil, refuse(nil, errtext.Say("member %d chosen of %d", i, len(gated)))
-	}
-	return gated[i].read()
+	return a, nil
 }
 
-// open reads data's members by its magic, trying both containers when it
-// carries neither at offset zero (a self-extracting or prefixed archive).
-func open(data []byte) ([]member, error) {
+// Names are the members' full names, in the archive's order.
+func (a *Archive) Names() []string {
+	out := make([]string, len(a.members))
+	for i := range a.members {
+		out[i] = a.members[i].name
+	}
+	return out
+}
+
+// Load reads the members which, numbered as Names, for Read, and drops those it
+// read before. Its errors are as Open's.
+func (a *Archive) Load(ctx context.Context, which ...int) error {
+	for _, i := range which {
+		if i < 0 || i >= len(a.members) {
+			return refuse(nil, errtext.Say("member %d chosen of %d", i, len(a.members)))
+		}
+	}
+	if a.load == nil || len(which) == 0 {
+		return nil
+	}
+	return a.load(ctx, which)
+}
+
+// Read is the content of member i, which Load has read.
+func (a *Archive) Read(i int) ([]byte, error) { return a.members[i].read() }
+
+// Extract opens data and returns the member choose picks by the names. An error
+// of choose refuses the archive.
+func Extract(ctx context.Context, data []byte, choose func(names []string) (int, error)) ([]byte, error) {
+	a, err := Open(ctx, data)
+	if err != nil {
+		return nil, err
+	}
+	i, err := choose(a.Names())
+	if err != nil {
+		return nil, refuse(err, errtext.Say("no member chosen of %d", len(a.members)))
+	}
+	if err := a.Load(ctx, i); err != nil {
+		return nil, err
+	}
+	return a.Read(i)
+}
+
+// open reads the list of data's members by its magic, trying both containers
+// when it carries neither at offset zero (a self-extracting or prefixed archive).
+func open(ctx context.Context, data []byte) (*Archive, error) {
 	switch {
 	case hasZIPMagic(data):
-		ms, err := zipMembers(data)
+		a, err := openZIP(data)
 		if errors.Is(err, errNoContainer) {
 			return nil, refuse(nil, errtext.Say("zip has no end of central directory record"))
 		}
-		return ms, err
-	case hasRARMagic(data):
-		ms, err := rarMembers(data)
+		return a, err
+	case bytes.HasPrefix(data, rarMagic):
+		a, err := openRAR(ctx, data)
 		if errors.Is(err, errNoContainer) {
 			return nil, refuse(nil, errtext.Say("rar signature unreadable"))
 		}
-		return ms, err
+		return a, err
 	}
-	ms, err := zipMembers(data)
+	a, err := openZIP(data)
 	if !errors.Is(err, errNoContainer) {
-		return ms, err
+		return a, err
 	}
-	ms, err = rarMembers(data)
+	if !bytes.Contains(data, rarMagic) {
+		return nil, ErrNotArchive
+	}
+	a, err = openRAR(ctx, data)
 	if errors.Is(err, errNoContainer) {
 		return nil, ErrNotArchive
 	}
-	return ms, err
+	return a, err
+}
+
+func openZIP(data []byte) (*Archive, error) {
+	ms, err := zipMembers(data)
+	if err != nil {
+		return nil, err
+	}
+	return &Archive{members: ms}, nil
 }
 
 // errNoContainer is a reader finding no trace of its container, which open
@@ -122,6 +172,4 @@ func hasZIPMagic(data []byte) bool {
 	return len(data) >= 4 && string(data[:4]) == "PK\x03\x04"
 }
 
-func hasRARMagic(data []byte) bool {
-	return len(data) >= 6 && string(data[:6]) == "Rar!\x1a\x07"
-}
+var rarMagic = []byte("Rar!\x1a\x07")

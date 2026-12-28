@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
@@ -217,7 +218,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 			return e.unfetched(ctx, t, j, err)
 		}
 		var a aligned
-		err = e.alignPayload(ctx, t, j, f.body, &a)
+		err = e.alignPayload(ctx, t, j, &f.opened, &a)
 		if !a.unread || !f.stale || ctx.Err() != nil {
 			return e.conclude(ctx, t, j, &a, err)
 		}
@@ -243,6 +244,8 @@ func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, a *aligned, 
 	switch {
 	case ctx.Err() != nil:
 		return refused, e.ended(ctx, t, &row, ctx.Err())
+	case errors.Is(err, archive.ErrReader):
+		return e.unfetched(ctx, t, j, err)
 	case err != nil:
 		return refused, e.ended(ctx, t, &row, errtext.Errorf("could not align instance %d's attempt: %w", row.Inst, err))
 	}

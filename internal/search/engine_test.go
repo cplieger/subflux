@@ -47,6 +47,7 @@ func (r *reporting) latest() func(bool, time.Time) {
 }
 
 func TestEntrySummaryBounds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, summary string
 		ok            bool
@@ -80,6 +81,7 @@ func TestEntrySummaryBounds(t *testing.T) {
 }
 
 func TestEntryCreditRule(t *testing.T) {
+	t.Parallel()
 	const site = "https://subs.example.test/about"
 	cases := []struct {
 		name   string
@@ -123,6 +125,7 @@ func TestEntryCreditRule(t *testing.T) {
 }
 
 func TestEntryDeclarationRule(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		set  func(*provider.Entry)
@@ -147,6 +150,7 @@ func TestEntryDeclarationRule(t *testing.T) {
 // TestRegistryBuilds builds every production entry, so a registry fault fails
 // here and not once a person switches a site on.
 func TestRegistryBuilds(t *testing.T) {
+	t.Parallel()
 	entries := providers.New().Entries
 	cfgs := make([]provider.Config, len(entries))
 	for i := range entries {
@@ -158,6 +162,7 @@ func TestRegistryBuilds(t *testing.T) {
 }
 
 func TestNewRefusesAFaultyRegistry(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		edit func(*search.Deps, *[]provider.Config)
 		name string
@@ -196,6 +201,7 @@ func TestNewLeavesOutASiteWithoutItsLogin(t *testing.T) {
 }
 
 func TestEntryDataReconciled(t *testing.T) {
+	t.Parallel()
 	var data, off reporting
 	plain := testEntry("plain")
 	entries := []provider.Entry{data.entry("data"), plain, off.entry("off")}
@@ -237,6 +243,7 @@ func TestEntryDataReconciled(t *testing.T) {
 // TestExceptionSpacing pins New's interval: an Exception entry's Automatic
 // calls start at least 10 s apart whatever scan_delay says (5.1).
 func TestExceptionSpacing(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name      string
 		exception bool

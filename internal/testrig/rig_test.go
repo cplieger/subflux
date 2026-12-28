@@ -330,19 +330,32 @@ func TestRigSourceImportFlow(t *testing.T) {
 	if o := endedJob(t, r.Status, status.Scan, readyBudget); o != status.Succeeded {
 		t.Fatalf("the whole pass ended %v", o)
 	}
-	imported.Store(true)
-	if o := endedJob(t, r.Status, status.Import, 3*readyBudget); o != status.Succeeded {
-		t.Fatalf("the import batch ended %v", o)
-	}
-	ws, err := r.Store.NextWork(t.Context(), 1000)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The search takes the line's first at once, so the line is read from before
+	// they stand in it.
 	insts := map[statedb.InstanceID]bool{}
-	for _, w := range ws {
-		if w.Cause == statedb.Import {
-			insts[w.Inst] = true
+	ctx, cancel := context.WithCancel(t.Context())
+	var reads sync.WaitGroup
+	reads.Go(func() {
+		for ctx.Err() == nil {
+			ws, err := r.Store.NextWork(t.Context(), 1000)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			for _, w := range ws {
+				if w.Cause == statedb.Import {
+					insts[w.Inst] = true
+				}
+			}
+			time.Sleep(time.Millisecond)
 		}
+	})
+	imported.Store(true)
+	o := endedJob(t, r.Status, status.Import, 3*readyBudget)
+	cancel()
+	reads.Wait()
+	if o != status.Succeeded {
+		t.Fatalf("the import batch ended %v", o)
 	}
 	if len(insts) != files {
 		t.Errorf("Import work names %d instances, want Firefly's %d files in English", len(insts), files)

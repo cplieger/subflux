@@ -25,7 +25,7 @@ type answer struct {
 	status      int
 }
 
-func (r *rig) preview(server *httptest.Server, target string) <-chan answer {
+func preview(server *httptest.Server, target string) <-chan answer {
 	out := make(chan answer, 1)
 	go func() {
 		res, err := server.Client().Get(server.URL + target)
@@ -64,14 +64,14 @@ func TestPreview(t *testing.T) {
 	target := "/api/instances/" + r.beside().String() + "/preview"
 	server := r.serve()
 	ffmpegtest.UseFor(t, ffmpegtest.Preview, "echo-video")
-	if got := wait(t, r.preview(server, target+"?from_ms=1000")); got.err != nil || got.status != http.StatusOK || got.contentType != "video/mp4" || string(got.body) != "video" {
+	if got := wait(t, preview(server, target+"?from_ms=1000")); got.err != nil || got.status != http.StatusOK || got.contentType != "video/mp4" || string(got.body) != "video" {
 		t.Errorf("the preview: %+v, want the video's bytes as video/mp4", got)
 	}
 	for bad, want := range map[string]struct {
 		code   string
 		status int
 	}{"/api/instances/99/preview": {"instance_unknown", http.StatusNotFound}, target + "?from_ms=86400001": {"bad_query", http.StatusBadRequest}} {
-		got := wait(t, r.preview(server, bad))
+		got := wait(t, preview(server, bad))
 		if e, err := httpwire.DecodeEnvelope(got.body); err != nil || got.status != want.status || string(e.Code) != want.code {
 			t.Errorf("%s = %d %s, want %d %s", bad, got.status, got.body, want.status, want.code)
 		}
@@ -86,7 +86,7 @@ func TestPreviewSaysThatItsShareIsGone(t *testing.T) {
 	r.report(sonarr, series("7", "Ex", 1), episode(1, empty+"/1.mkv"))
 	rows, err := r.db.Copies(t.Context(), keyOf(t, "tvdb-1-s01e01"))
 	r.must(err)
-	got := wait(t, r.preview(r.serve(), "/api/instances/"+rows[0].Inst.String()+"/preview"))
+	got := wait(t, preview(r.serve(), "/api/instances/"+rows[0].Inst.String()+"/preview"))
 	if e, err := httpwire.DecodeEnvelope(got.body); err != nil || got.status != http.StatusServiceUnavailable || e.Code != "media_root_unavailable" {
 		t.Errorf("a share that is not mounted: %d %s, want 503 media_root_unavailable", got.status, got.body)
 	}
@@ -141,13 +141,13 @@ func TestPreviewOfWhatIsNoVideo(t *testing.T) {
 		status int
 	}{"fail": {"video_unreadable", http.StatusUnprocessableEntity}, "pcm:0": {"preview_range", http.StatusBadRequest}} {
 		ffmpegtest.UseFor(t, ffmpegtest.Preview, behaviour)
-		got := wait(t, r.preview(server, target))
+		got := wait(t, preview(server, target))
 		if e, err := httpwire.DecodeEnvelope(got.body); err != nil || got.status != want.status || string(e.Code) != want.code {
 			t.Errorf("ffmpeg that does %s: %d %s, want %d %s", behaviour, got.status, got.body, want.status, want.code)
 		}
 	}
 	r.must(os.Remove(filepath.Join(r.media, "1.mkv")))
-	got := wait(t, r.preview(server, target))
+	got := wait(t, preview(server, target))
 	if e, err := httpwire.DecodeEnvelope(got.body); err != nil || got.status != http.StatusConflict || e.Code != "video_gone" {
 		t.Errorf("a video that has gone: %d %s, want 409 video_gone", got.status, got.body)
 	}
@@ -171,14 +171,14 @@ func testReplaced(t *testing.T, http2 bool) {
 	}
 	calls := ffmpegtest.Calls(t)
 	ffmpegtest.UseFor(t, ffmpegtest.Preview, "hang")
-	first := r.preview(server, target)
+	first := preview(server, target)
 	for began := time.Now(); calls(ffmpegtest.Preview) == 0; time.Sleep(time.Millisecond) {
 		if time.Since(began) > 20*time.Second {
 			t.Fatal("the first preview does not begin")
 		}
 	}
 	ffmpegtest.UseFor(t, ffmpegtest.Preview, "echo-video")
-	if second := wait(t, r.preview(server, target)); second.status != http.StatusOK {
+	if second := wait(t, preview(server, target)); second.status != http.StatusOK {
 		t.Errorf("the second preview: %+v", second)
 	}
 	got := wait(t, first)

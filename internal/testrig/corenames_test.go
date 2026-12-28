@@ -81,7 +81,7 @@ func serverNameViolations(root string) ([]string, error) {
 			return skipDir(path, rel, d.Name())
 		}
 		name := d.Name()
-		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || ignoredName(name) {
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || ignoredName(name) || slices.Contains(serverNamers, rel) {
 			return nil
 		}
 		vs, err := serverNamesInFile(path, rel)

@@ -3,6 +3,7 @@ package archive
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -81,7 +82,7 @@ func TestExtractCallsChooseOnce(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			c := &chooser{pick: tt.pick}
-			got, err := Extract(tt.data, c.choose)
+			got, err := Extract(context.Background(), tt.data, c.choose)
 			if err != nil || string(got) != tt.want {
 				t.Errorf("Extract = %q, %v; want %q", got, err, tt.want)
 			}
@@ -109,7 +110,7 @@ func TestExtractRefusesOutsideTheChoice(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := Extract(data, tt.c.choose)
+			got, err := Extract(context.Background(), data, tt.c.choose)
 			if got != nil || err == nil {
 				t.Fatalf("Extract = %q, %v; want a refusal", got, err)
 			}
@@ -128,7 +129,7 @@ func TestExtractMemberPolicy(t *testing.T) {
 	t.Run("choose_names_none", func(t *testing.T) {
 		t.Parallel()
 		data := makeZip(t, zipEntry{name: "Show.S01E01.srt", content: []byte(srt)})
-		got, err := Extract(data, func([]string) (int, error) { return 0, errors.New("no member for S01E05") })
+		got, err := Extract(context.Background(), data, func([]string) (int, error) { return 0, errors.New("no member for S01E05") })
 		if got != nil || err == nil {
 			t.Fatalf("Extract = %q, %v; want a refusal", got, err)
 		}
@@ -138,7 +139,7 @@ func TestExtractMemberPolicy(t *testing.T) {
 		t.Parallel()
 		c := &chooser{}
 		data := makeZip(t, zipEntry{name: "readme.txt", content: []byte("x")}, zipEntry{name: "dir/", content: nil})
-		got, err := Extract(data, c.choose)
+		got, err := Extract(context.Background(), data, c.choose)
 		if got != nil || err == nil || len(c.calls) != 0 {
 			t.Fatalf("Extract = %q, %v after %d choose calls; want a refusal and none", got, err, len(c.calls))
 		}
@@ -216,7 +217,7 @@ func TestRefusalsPermanent(t *testing.T) {
 	for _, tt := range extract {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := Extract(tt.data, first)
+			got, err := Extract(context.Background(), tt.data, first)
 			if got != nil || err == nil {
 				t.Fatalf("Extract = %q, %v; want a refusal", got, err)
 			}
@@ -231,7 +232,7 @@ func TestRefusalsPermanent(t *testing.T) {
 	}
 	t.Run("zip64_count_contradicted", func(t *testing.T) {
 		t.Parallel()
-		got, err := Extract(zip64Declaring(t, 65_538, zipEntry{name: "a.srt", content: []byte(srt)}, zipEntry{name: "b.srt", content: []byte(srt)}), first)
+		got, err := Extract(context.Background(), zip64Declaring(t, 65_538, zipEntry{name: "a.srt", content: []byte(srt)}, zipEntry{name: "b.srt", content: []byte(srt)}), first)
 		if got != nil || err == nil {
 			t.Fatalf("Extract = %q, %v; want a refusal", got, err)
 		}
@@ -239,7 +240,7 @@ func TestRefusalsPermanent(t *testing.T) {
 	})
 	t.Run("zip64_count_kept", func(t *testing.T) {
 		t.Parallel()
-		got, err := Extract(zip64Declaring(t, 2, zipEntry{name: "a.srt", content: []byte(srt)}, zipEntry{name: "b.srt", content: []byte(srt)}), first)
+		got, err := Extract(context.Background(), zip64Declaring(t, 2, zipEntry{name: "a.srt", content: []byte(srt)}, zipEntry{name: "b.srt", content: []byte(srt)}), first)
 		if err != nil || string(got) != srt {
 			t.Errorf("Extract = %q, %v; want %q", got, err, srt)
 		}
@@ -251,7 +252,7 @@ func TestRefusalsPermanent(t *testing.T) {
 			files[i] = rarFile{name: fmt.Sprintf("%d.srt", i), content: []byte("x")}
 		}
 		c := &chooser{}
-		got, err := Extract(rar5(false, files...), c.choose)
+		got, err := Extract(context.Background(), rar5(false, files...), c.choose)
 		if got != nil || err == nil || len(c.calls) != 0 {
 			t.Fatalf("Extract = %q, %v after %d choose calls; want a refusal and none", got, err, len(c.calls))
 		}
@@ -264,7 +265,7 @@ func TestRefusalsPermanent(t *testing.T) {
 			files[i] = rarFile{name: fmt.Sprintf("%d.srt", i), content: fmt.Appendf(nil, "%s%d", srt, i)}
 		}
 		c := &chooser{pick: maxEntries - 1}
-		got, err := Extract(rar5(false, files...), c.choose)
+		got, err := Extract(context.Background(), rar5(false, files...), c.choose)
 		if want := fmt.Sprintf("%s%d", srt, maxEntries-1); err != nil || string(got) != want {
 			t.Errorf("Extract = %q, %v; want %q", got, err, want)
 		}
@@ -303,7 +304,7 @@ func TestNotArchiveKeepsBytes(t *testing.T) {
 			t.Parallel()
 			in := bytes.Clone(tt.data)
 			c := &chooser{}
-			got, err := Extract(in, c.choose)
+			got, err := Extract(context.Background(), in, c.choose)
 			if got != nil || !errors.Is(err, ErrNotArchive) || httpclient.IsPermanent(err) || len(c.calls) != 0 {
 				t.Errorf("Extract = %q, %v (permanent %v, %d choose calls); want ErrNotArchive alone",
 					got, err, httpclient.IsPermanent(err), len(c.calls))
@@ -330,7 +331,7 @@ func TestExtractPrefixedArchive(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := Extract(tt.data, first)
+			got, err := Extract(context.Background(), tt.data, first)
 			if err != nil || string(got) != tt.want {
 				t.Errorf("Extract = %q, %v; want %q", got, err, tt.want)
 			}

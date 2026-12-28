@@ -15,6 +15,7 @@ import (
 )
 
 func TestIdentityReadsIDCovers(t *testing.T) {
+	t.Parallel()
 	anime := mediasource.Root{Native: mediasource.NativeRef{ID: "8", Kind: media.Episode}, Title: "Anime", External: media.ExternalIDs{TVDB: 267440}, Scheme: media.TVDB}
 	item := mediasource.Item{
 		Native: "s3e17", VideoPath: "Anime/Anime.S03E17.1080p.WEB-DL.x264-GRP.mkv", ReleaseName: "Anime.S03E17.1080p.WEB-DL.x264-GRP",
@@ -45,6 +46,7 @@ func TestIdentityReadsIDCovers(t *testing.T) {
 }
 
 func TestUnconfirmedManualOnly(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", func(c *provider.Candidate) {
 			c.Release, c.Unconfirmed = "[Group] Show NCOP [1080p]", true
@@ -57,6 +59,7 @@ func TestUnconfirmedManualOnly(t *testing.T) {
 }
 
 func TestMachineTranslatedRanksAfterHuman(t *testing.T) {
+	t.Parallel()
 	inRig(t, "close pt-BR", func(t *testing.T, r *rig) {
 		hashed := func(c *provider.Candidate) { c.MatchedBy = rank.Hash }
 		machine := func(c *provider.Candidate) { c.MachineTranslated = true }
@@ -76,6 +79,7 @@ func TestMachineTranslatedRanksAfterHuman(t *testing.T) {
 }
 
 func TestHIOnlyNeverServesStandard(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", func(c *provider.Candidate) { c.Flags.HI = true }))
 		got := pickOf(t, r.pick(r.seed(show, nil, episode(1))[0], statedb.Scan), "en", language.Standard)
@@ -86,6 +90,7 @@ func TestHIOnlyNeverServesStandard(t *testing.T) {
 }
 
 func TestVariantOwnFlagsFirst(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en:forced", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil,
 			cand(1, "en", withRef("hi forced"), func(c *provider.Candidate) {
@@ -101,6 +106,7 @@ func TestVariantOwnFlagsFirst(t *testing.T) {
 }
 
 func TestCompareFeedsPlan(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", func(c *provider.Candidate) { c.Release = "Show.S01.1080p.WEB-DL.x264-OTHER" }))
 		got := pickOf(t, r.pick(r.seed(show, nil, episode(1))[0], statedb.Scan), "en", language.Standard)
@@ -118,6 +124,7 @@ func TestCompareFeedsPlan(t *testing.T) {
 }
 
 func TestEpisodeEditionNeverOutranksHash(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil,
 			cand(1, "en", sameRelease, withRef("name")),
@@ -130,6 +137,7 @@ func TestEpisodeEditionNeverOutranksHash(t *testing.T) {
 }
 
 func TestTitleMatchNeedsYear(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		skip   search.WhyNot
@@ -157,6 +165,7 @@ func TestTitleMatchNeedsYear(t *testing.T) {
 }
 
 func TestCloserTierFirst(t *testing.T) {
+	t.Parallel()
 	inRig(t, "close pt-BR", func(t *testing.T, r *rig) {
 		r.provider("p", "pt-PT", "pt").answer(nil, cand(1, "pt-PT", sameRelease), cand(1, "pt", otherFit))
 		got := pickOf(t, r.pick(r.seed(show, nil, episode(1))[0], statedb.Scan), "pt-BR", language.Standard)
@@ -167,6 +176,7 @@ func TestCloserTierFirst(t *testing.T) {
 }
 
 func TestConflictNeverAutomatic(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		video, sub string
 		skip       search.WhyNot
@@ -190,6 +200,7 @@ func TestConflictNeverAutomatic(t *testing.T) {
 }
 
 func TestLanguageNotAskedDropped(t *testing.T) {
+	t.Parallel()
 	inRig(t, "pt-BR", func(t *testing.T, r *rig) {
 		p := r.provider("p", "pt-BR", "pt-PT").answer(nil, cand(1, "pt-PT", sameRelease))
 		got := pickOf(t, r.pick(r.seed(show, nil, episode(1))[0], statedb.Scan), "pt-BR", language.Standard)
@@ -213,6 +224,7 @@ func TestLanguageNotAskedDropped(t *testing.T) {
 }
 
 func TestPartialCoverageManualOnly(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		release string
 		skip    search.WhyNot
@@ -236,6 +248,7 @@ func TestPartialCoverageManualOnly(t *testing.T) {
 }
 
 func TestEpisodeContradictionDropped(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil,
 			cand(2, "en"),
@@ -251,6 +264,7 @@ func TestEpisodeContradictionDropped(t *testing.T) {
 }
 
 func TestMinFitByTarget(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en fr", func(t *testing.T, r *rig) {
 		r.cfg.TargetMinFit = map[language.Tag]rank.Fit{mustTag("en"): rank.SameRelease}
 		r.provider("p", "en", "fr").answer(nil, cand(1, "en", sameSource), cand(1, "fr", sameSource))

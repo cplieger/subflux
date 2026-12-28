@@ -496,7 +496,7 @@ func TestMovieSubtitlesFetch(t *testing.T) {
 					t.Errorf("fetch asked %s on %s, want %s on %s", r.uri, r.host, c.file, host)
 				}
 				var listed []string
-				sub, err := archive.Extract(b, func(names []string) (int, error) { listed = names; return 0, nil })
+				sub, err := archive.Extract(t.Context(), b, func(names []string) (int, error) { listed = names; return 0, nil })
 				if err != nil || len(sub) == 0 || !slices.Equal(listed, c.members) {
 					t.Errorf("the ZIP offers %q (%d bytes, %v), want %q", listed, len(sub), err, c.members)
 				}

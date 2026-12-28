@@ -115,7 +115,7 @@ func (r *rig) stop() {
 	}
 }
 
-func (r *rig) after(d time.Duration) {
+func after(d time.Duration) {
 	time.Sleep(d)
 	synctest.Wait()
 }
@@ -176,16 +176,16 @@ func TestOneEveryNight(t *testing.T) {
 		if last, _, on := r.m.read(); r.in(r.dir) != 1 || last.IsZero() || !on {
 			t.Errorf("%d backups, the last %v, on %v", r.in(r.dir), last, on)
 		}
-		r.after(24 * time.Hour)
+		after(24 * time.Hour)
 		r.want("a day later", "", ok, ok)
 		r.stop()
 		r.start()
-		r.after(30 * time.Minute)
+		after(30 * time.Minute)
 		r.want("a restart in between", "", ok, ok)
 		hour := nightly
 		hour.Hour = 4
 		r.set(hour)
-		r.after(time.Minute)
+		after(time.Minute)
 		r.want("another hour, at which yesterday has none", "", ok, ok, ok)
 		r.stop()
 	})
@@ -195,14 +195,14 @@ func TestTurnedOff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, backup.Config{Hour: 2, Keep: 7})
 		r.start()
-		r.after(48 * time.Hour)
+		after(48 * time.Hour)
 		r.want("turned off", "")
 		_, _, on := r.m.read()
 		if _, err := os.Stat(r.dir); !os.IsNotExist(err) || on {
 			t.Errorf("the folder is there: %v; the gauge says on: %v", err, on)
 		}
 		r.set(nightly)
-		r.after(time.Minute)
+		after(time.Minute)
 		r.want("turned on", "", ok)
 		r.stop()
 	})
@@ -217,19 +217,19 @@ func TestChosenFolder(t *testing.T) {
 		r := newRig(t, cfg)
 		r.start()
 		defer r.stop()
-		r.after(5 * time.Minute)
+		after(5 * time.Minute)
 		r.want("not there yet", status.StateFolderGone)
 		if n := r.failures("MARKER"); n != 1 {
 			t.Errorf("%d lines say so, want one", n)
 		}
 		mkdir(t, cfg.Path)
-		r.after(time.Minute)
+		after(time.Minute)
 		r.want("there", "", ok)
 		if err := os.RemoveAll(cfg.Path); err != nil {
 			t.Fatal(err)
 		}
 		mkdir(t, cfg.Path) // as an unmounted share leaves it
-		r.after(24 * time.Hour)
+		after(24 * time.Hour)
 		if got := r.outcomes(); len(got) < 2 || slices.Contains(got[1:], ok) || r.wrong() != status.StateFolderGone {
 			t.Errorf("away: runs %v, state %q; want failures alone", got, r.wrong())
 		}
@@ -238,7 +238,7 @@ func TestChosenFolder(t *testing.T) {
 		}
 		r.failures("MARKER")
 		r.set(nightly)
-		r.after(time.Minute)
+		after(time.Minute)
 		if got := r.outcomes(); got[len(got)-1] != ok || r.wrong() != "" || r.in(r.dir) != 1 {
 			t.Errorf("back in subflux's own folder: runs %v, state %q", got, r.wrong())
 		}

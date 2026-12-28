@@ -3,8 +3,8 @@ package rank
 import (
 	"unicode/utf8"
 
-	"github.com/cplieger/arrapi/v4/releasename"
-	"github.com/cplieger/arrapi/v4/releasename/upstream"
+	"github.com/cplieger/releasename"
+	"github.com/cplieger/releasename/upstream"
 	"github.com/cplieger/subflux/internal/epmarker"
 	"github.com/cplieger/subflux/internal/media"
 )

@@ -62,6 +62,7 @@ func answerOf(t *testing.T, got search.Results, id provider.ProviderID) search.P
 }
 
 func TestCandidatesReportsProviderAnswers(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		paused := r.provider("paused", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow down"), RetryAfter: time.Hour})
 		r.credentialed("disabled", "old-key", "en")
@@ -137,6 +138,7 @@ func TestCandidatesReportsProviderAnswers(t *testing.T) {
 }
 
 func TestCandidatesBudgetCoversSlotWait(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		queued := r.provider("queued", "en").answer(nil, cand(1, "en"))
 		inst := r.seed(show, nil, ep1)[0]
@@ -177,6 +179,7 @@ func TestCandidatesBudgetCoversSlotWait(t *testing.T) {
 }
 
 func TestAnswerTextClosed(t *testing.T) {
+	t.Parallel()
 	for a, text := range map[search.Answer]string{search.Answered: "answered", search.Paused: "paused", search.Disabled: "disabled", search.Failed: "failed", search.NotAsked: "not_asked"} {
 		b, err := a.MarshalText()
 		if err != nil || string(b) != text {
@@ -197,6 +200,7 @@ func TestAnswerTextClosed(t *testing.T) {
 }
 
 func TestCandidatesRefusals(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en"))
 		inst := r.seed(show, nil, ep1)[0]
@@ -214,6 +218,7 @@ func TestCandidatesRefusals(t *testing.T) {
 }
 
 func TestCandidatesChecks(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en:standard,hi", func(t *testing.T, r *rig) {
 		other := func(c *provider.Candidate) { c.Release = "Show.S01E05.1080p.WEB-DL.x264-GRP" }
 		forced := func(c *provider.Candidate) { c.Flags = language.Flags{Forced: true} }
@@ -250,6 +255,7 @@ func TestCandidatesChecks(t *testing.T) {
 }
 
 func TestCandidatesAtMostMax(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		var cands []provider.Candidate
 		for i := range search.MaxCandidates + 10 {
@@ -264,6 +270,7 @@ func TestCandidatesAtMostMax(t *testing.T) {
 }
 
 func TestCandidateBounds(t *testing.T) {
+	t.Parallel()
 	t.Run("handles", func(t *testing.T) {
 		inRig(t, "en", func(t *testing.T, r *rig) {
 			covers := make([]media.Numbering, provider.MaxCovers)
@@ -333,6 +340,7 @@ func TestCandidateBounds(t *testing.T) {
 }
 
 func TestCandidatesCapacity(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en"))
 		inst := r.seed(show, nil, ep1)[0]
@@ -348,6 +356,7 @@ func TestCandidatesCapacity(t *testing.T) {
 }
 
 func TestTitleFoldsDiacritics(t *testing.T) {
+	t.Parallel()
 	amelie := mediasource.Root{
 		Native: mediasource.NativeRef{ID: "194", Kind: media.Movie}, Title: "Amélie",
 		External: media.ExternalIDs{TMDB: 194}, Year: 2001,

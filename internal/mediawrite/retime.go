@@ -71,7 +71,7 @@ func (w *Writer) retimeInput(ctx context.Context, ref FileRef, expect Expectatio
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	err = w.sameVideo(t.l, filepath.Base(t.b.rel), video)
+	err = sameVideo(t.l, filepath.Base(t.b.rel), video)
 	var rendered []byte
 	var adopt *timing.Cues
 	if err == nil {

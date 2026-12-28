@@ -54,6 +54,8 @@ var subfluxCodes = map[errcode.Code]struct {
 	"source_unsupported":     {http.StatusBadRequest, "This source does not serve that kind of root."},
 	"scan_capacity":          {http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."},
 	"source_reloading":       {http.StatusServiceUnavailable, "Retry in a few seconds; new settings are being applied to this source."},
+	"media_server_unknown":   {http.StatusNotFound, "List media servers at /api/media-servers."},
+	"address_first":          {http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."},
 	"connections_full":       {http.StatusConflict, "Delete one first: there can be 16 sources and 8 media servers."},
 }
 

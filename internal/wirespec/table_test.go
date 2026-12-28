@@ -93,6 +93,12 @@ func TestJobStarts(t *testing.T) {
 	}
 	for _, ep := range own(tbl) {
 		t.Run(ep.Name, func(t *testing.T) {
+			if strings.HasSuffix(ep.Name, ".create") {
+				if !ep.Keyed || ep.Status != http.StatusCreated {
+					t.Errorf("keyed %v at %d, want a Keyed 201: sent again it makes no second one", ep.Keyed, ep.Status)
+				}
+				return
+			}
 			if !slices.Contains(jobStarts, ep.Name) {
 				if ep.Keyed {
 					t.Error("Keyed, but not a job start")
@@ -133,7 +139,12 @@ func TestCustomMethodPathEndsInVerb(t *testing.T) {
 func TestRights(t *testing.T) {
 	want := map[string]string{
 		"instances.preview": accounts.RightWatch, "files.delete": accounts.RightDeleteSubtitles, "sources.scan": access.RightSettings,
-		"sources.health": access.RightConnections, "sources.root_folders": access.RightConnections, "reach.exposure": access.RightConnections,
+		"sources.root_folders": access.RightConnections, "reach.exposure": access.RightConnections,
+	}
+	for _, of := range []string{"sources.", "media_servers."} {
+		for _, verb := range []string{"get", "create", "save", "delete", "test"} {
+			want[of+verb] = access.RightConnections
+		}
 	}
 	for _, name := range []string{
 		"instances.search", "instances.candidates", "candidates.download", "files.upload", "files.timing.save", "files.sync", "files.resync",
@@ -217,7 +228,8 @@ func TestListedCodesOwned(t *testing.T) {
 		bare.Codes = nil
 		given := httpwire.Union(tbl, &bare, nil)
 		for _, code := range ep.Codes {
-			if slices.Contains(given, code) {
+			// Listed, invalid_body is the handler's to answer too.
+			if slices.Contains(given, code) && code != httpwire.CodeInvalidBody {
 				t.Errorf("%s lists %s, which its owners or features already give", ep.Name, code)
 			}
 		}

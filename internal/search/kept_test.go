@@ -17,6 +17,7 @@ import (
 // TestSeasonArchiveFetchedOnce: the archive of a season is fetched once for
 // all its episodes, each getting its own file, and again an hour later.
 func TestSeasonArchiveFetchedOnce(t *testing.T) {
+	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 3, ".720p.HDTV.x264-A.srt")
 	season := func(t *testing.T, r *rig) (*scripted, []statedb.InstanceID) {
@@ -73,6 +74,7 @@ func TestSeasonArchiveFetchedOnce(t *testing.T) {
 // TestBrokenArchiveNotKept: an answer that is no readable archive of several
 // files is asked for again for the next episode, not kept for it.
 func TestBrokenArchiveNotKept(t *testing.T) {
+	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 2, ".720p.HDTV.x264-A.srt")
 	inRig(t, "en", func(t *testing.T, r *rig) {
@@ -100,6 +102,7 @@ func TestBrokenArchiveNotKept(t *testing.T) {
 // is fetched anew for the episode wanting that file, whose attempt is the new
 // answer's.
 func TestKeptArchiveWithBrokenMember(t *testing.T) {
+	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 3, ".720p.HDTV.x264-A.srt")
 	whole := zipOf(t, pack...)
@@ -146,6 +149,7 @@ func TestKeptArchiveWithBrokenMember(t *testing.T) {
 
 // TestKeptPayloadsBounded: past the bound the oldest payload goes first.
 func TestKeptPayloadsBounded(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		big := append(make([]byte, search.KeptBytes/2), zipOf(t, "Show.S01E01.srt", "Show.S01E02.srt")...)
@@ -166,6 +170,7 @@ func TestKeptPayloadsBounded(t *testing.T) {
 // TestKeptArchiveRenewedInVain: a refetch that gives no archive to keep is
 // not tried again by the next episode.
 func TestKeptArchiveRenewedInVain(t *testing.T) {
+	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 3, ".720p.HDTV.x264-A.srt")
 	inRig(t, "en", func(t *testing.T, r *rig) {
@@ -186,10 +191,71 @@ func TestKeptArchiveRenewedInVain(t *testing.T) {
 	})
 }
 
+// TestUnreadArchiveKept: a season's archive whose list could not be read just
+// now is not fetched again for the next episode.
+func TestUnreadArchiveKept(t *testing.T) {
+	t.Parallel()
+	const rel = "Show.S01.720p.HDTV.x264-A"
+	pack := numberedPack("Show.", 1, 2, ".720p.HDTV.x264-A.srt")
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
+		insts := r.seed(show, nil, episode(1), episode(2))
+		rec := r.script(alignedAs(t, timing.Verified))
+		e := r.engine()
+		readerFails(e, 1)
+		for _, inst := range insts {
+			time.Sleep(time.Minute)
+			if err := search.RunFor(t.Context(), e, statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+				t.Errorf("run of %d: %v", inst, err)
+			}
+		}
+		if got := len(p.fetches()); got != 1 {
+			t.Errorf("%d fetches, want one for both", got)
+		}
+		if got := alignedMembers(rec, pack); !slices.Equal(got, pack[1:]) {
+			t.Errorf("aligned %q, want the second episode's", got)
+		}
+	})
+}
+
+// TestKeptArchiveNotRenewedUnread: a refetched archive its reader gave no
+// answer for leaves the kept one to be renewed by the next episode.
+func TestKeptArchiveNotRenewedUnread(t *testing.T) {
+	t.Parallel()
+	const rel = "Show.S01.720p.HDTV.x264-A"
+	pack := numberedPack("Show.", 1, 3, ".720p.HDTV.x264-A.srt")
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, torn(t, pack, pack[1:]...))
+		insts := r.seed(show, nil, episode(1), episode(2), episode(3))
+		rec := r.script(alignedAs(t, timing.Verified), alignedAs(t, timing.Verified))
+		e := r.engine()
+		p.onFetch = func(context.Context) error {
+			if len(p.fetches()) == 2 {
+				readerFails(e, 1)
+			}
+			return nil
+		}
+		for _, inst := range insts {
+			time.Sleep(time.Minute)
+			if err := search.RunFor(t.Context(), e, statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+				t.Errorf("run of %d: %v", inst, err)
+			}
+			p.serve(rel, nil, zipOf(t, pack...))
+		}
+		if got := len(p.fetches()); got != 3 {
+			t.Errorf("%d fetches, want one more for the third episode", got)
+		}
+		if got := alignedMembers(rec, pack); !slices.Equal(got, []string{pack[0], pack[2]}) {
+			t.Errorf("aligned %q, want the first and the third", got)
+		}
+	})
+}
+
 // TestKeptArchiveRenewedOnce: episodes that meet unreadable files of one kept
 // archive fetch it anew once between them, and never again when the new one
 // is no better.
 func TestKeptArchiveRenewedOnce(t *testing.T) {
+	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 4, ".720p.HDTV.x264-A.srt")
 	inRig(t, "en", func(t *testing.T, r *rig) {

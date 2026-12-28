@@ -92,7 +92,7 @@ func TestRowNamesSnakeCase(t *testing.T) {
 		"instances.setLock":   "instances.set_lock",
 		"files.setTiming":     "files.timing.save",
 		"sources.rootFolders": "sources.root_folders",
-		"mediaServers.list":   "media_servers.all",
+		"mediaServers.list":   "media_servers.list",
 	} {
 		if slices.ContainsFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return ep.Name == camel }) {
 			t.Errorf("the table still holds %s", camel)

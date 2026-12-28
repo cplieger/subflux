@@ -34,6 +34,7 @@ func rowTags(rows []statedb.NoResult, key media.Key, id string) []string {
 }
 
 func TestNoResultTagIsTarget(t *testing.T) {
+	t.Parallel()
 	inRig(t, "close nb pt-BR", func(t *testing.T, r *rig) {
 		maps := r.provider("maps", "no", "pt-PT")
 		items := []mediasource.Item{episode(1), episode(2), episode(3), episode(4)}
@@ -70,6 +71,7 @@ func TestNoResultTagIsTarget(t *testing.T) {
 }
 
 func TestOneProviderEmptyOthersStillAsked(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		empty := r.provider("empty", "en")
 		other := r.provider("other", "en").answer(nil, cand(1, "en"))
@@ -93,6 +95,7 @@ func attemptKey(id provider.ProviderID, c *provider.Candidate) [32]byte {
 }
 
 func TestTriedOnlyAnswerBacksOff(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		edit  func(*provider.Candidate)
 		name  string
@@ -137,6 +140,7 @@ func TestTriedOnlyAnswerBacksOff(t *testing.T) {
 }
 
 func TestNoResultVariantOrderFree(t *testing.T) {
+	t.Parallel()
 	for _, answer := range []string{"hi", "forced"} {
 		var rows [2][]string
 		for i, order := range []string{"standard,hi,forced", "forced,hi,standard"} {
@@ -159,6 +163,7 @@ func TestNoResultVariantOrderFree(t *testing.T) {
 }
 
 func TestNoResultBookedOnlyForAskedEmpty(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en fr", func(t *testing.T, r *rig) {
 		r.provider("english", "en")
 		r.provider("french", "fr").answer(nil, cand(1, "fr"))
@@ -176,6 +181,7 @@ func TestNoResultBookedOnlyForAskedEmpty(t *testing.T) {
 }
 
 func TestPartialAnswerBooksNothing(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").
 			answer(nil).
@@ -200,6 +206,7 @@ func TestPartialAnswerBooksNothing(t *testing.T) {
 }
 
 func TestSkippedBooksNoEvidence(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("skips", "en").answer(&provider.Skipped{Cause: errtext.Say("no IMDb id")})
 		r.provider("answers", "en")
@@ -217,6 +224,7 @@ func TestSkippedBooksNoEvidence(t *testing.T) {
 }
 
 func TestNoResultBackOffDoubles(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en")
 		item := episode(1)
@@ -249,6 +257,7 @@ func newEpisode(n int) mediasource.Item {
 // new episode is asked again after 6 hours, then daily for three weeks, and
 // the wait after them is a week.
 func TestNewEpisodeAskedAgain(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		start := time.Now()
@@ -282,6 +291,7 @@ func TestNewEpisodeAskedAgain(t *testing.T) {
 
 // TestNewEpisodeRepeatEnds: the first subtitle ends the repeats.
 func TestNewEpisodeRepeatEnds(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		inst := r.seed(show, nil, newEpisode(1))[0]
@@ -301,6 +311,7 @@ func TestNewEpisodeRepeatEnds(t *testing.T) {
 // TestNewEpisodeFailingSite: a site that fails is asked again after 6 hours,
 // not at once and not only by the next scan.
 func TestNewEpisodeFailingSite(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(&provider.Failure{Kind: provider.Transient, Msg: errtext.Say("down")})
 		r.enqueue(statedb.Scan, r.seed(show, nil, newEpisode(1))...)
@@ -315,6 +326,7 @@ func TestNewEpisodeFailingSite(t *testing.T) {
 
 // TestNewItem: what counts as new, by the air date, else by the video file.
 func TestNewItem(t *testing.T) {
+	t.Parallel()
 	const soon, week = 6 * time.Hour, 7 * day
 	for _, c := range []struct {
 		name string
@@ -362,6 +374,7 @@ func TestNewItem(t *testing.T) {
 // TestNewEpisodeOldWait: a week's wait booked before the episode counted as
 // new, or by a clock set wrong, does not hold a site off.
 func TestNewEpisodeOldWait(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		item := newEpisode(1)
@@ -380,6 +393,7 @@ func TestNewEpisodeOldWait(t *testing.T) {
 // TestNewEpisodeNotStoppedBySeason: three episodes with nothing keep an old
 // one of their season from being asked for, never a new one.
 func TestNewEpisodeNotStoppedBySeason(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		insts := r.seed(show, nil, episode(1), episode(2), episode(3), episode(4), newEpisode(5))
@@ -397,6 +411,7 @@ func TestNewEpisodeNotStoppedBySeason(t *testing.T) {
 // TestBetterFitAskedDaily: while the upgrade window lasts, every site is
 // asked once a day for a better fit, whatever it had before.
 func TestBetterFitAskedDaily(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		held := movieCand("en", func(c *provider.Candidate) { c.Release = "Dune.2021.720p.WEB-DL.x264-OTHER" })
 		r.provider("p", "en").answer(nil, held).serve(held.Ref.Token(), nil, srtBytes)
@@ -420,6 +435,7 @@ func TestBetterFitAskedDaily(t *testing.T) {
 }
 
 func TestExpiredNoResultAsksAgain(t *testing.T) {
+	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		inst := r.seed(show, nil, episode(1))[0]
