@@ -155,6 +155,22 @@ func TestUploadArchiveCaps(t *testing.T) {
 	}
 }
 
+// TestUploadUnread: an archive the reader gave no answer for says so, since
+// another try may do.
+func TestUploadUnread(t *testing.T) {
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inst := r.seed(show, nil, ep1)[0]
+		e := r.engine()
+		r.script(alignedAs(t, timing.Verified))
+		readerFails(e, 1)
+		j := r.uploaded(e, inst, uploadOf(keyOf(t, show, ep1), "upload.zip", zipOf(t, "a.srt")))
+		if j.Outcome != status.Failed || j.Cause.String() != "archive_unread" {
+			t.Errorf("job %v %q, want Failed archive_unread", j.Outcome, j.Cause)
+		}
+		r.wroteNothing(inst, keyOf(t, show, ep1))
+	})
+}
+
 func TestUploadDeliversLocked(t *testing.T) {
 	t.Run("a season pack's member for its item", func(t *testing.T) {
 		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {

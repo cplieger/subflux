@@ -245,8 +245,8 @@ func TestAnswerCapped(t *testing.T) {
 			t.Errorf("Write(%q) = %d, %v", s, n, err)
 		}
 	}
-	if !c.over || c.b.String() != "ab" {
-		t.Errorf("kept %q, over %v; want the first write alone", c.b.String(), c.over)
+	if !c.over || c.b.String() != "abcd" {
+		t.Errorf("kept %q, over %v; want what fits", c.b.String(), c.over)
 	}
 }
 

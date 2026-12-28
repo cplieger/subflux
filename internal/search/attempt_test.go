@@ -691,7 +691,7 @@ func TestOnlyDeliveredPublishedAllRecorded(t *testing.T) {
 // readerFails has e's reader of archives give no answer for its first n.
 func readerFails(e *search.Engine, n int) {
 	search.WrapOpen(e, func(open search.OpenFunc) search.OpenFunc {
-		return func(ctx context.Context, data []byte) (*archive.Archive, error) {
+		return func(ctx context.Context, data []byte) (search.Pack, error) {
 			if n--; n >= 0 {
 				return nil, archive.ErrReader
 			}

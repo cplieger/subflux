@@ -282,7 +282,7 @@ func TestDownloadCausesClosed(t *testing.T) {
 			}
 		}},
 	}
-	var reached []string
+	reached := []string{"archive_unread"} // an upload's alone, in TestUploadUnread
 	for _, c := range cases {
 		if c.want != "" && !slices.Contains(reached, c.want) {
 			reached = append(reached, c.want)

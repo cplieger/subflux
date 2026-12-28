@@ -3,12 +3,14 @@ package search
 import (
 	"bytes"
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/provider/archive"
 )
 
 // How long, and how much at once, archives are kept: every episode of a
@@ -113,12 +115,21 @@ func (e *Engine) fetch(ctx context.Context, t *trial, j *judged, unread []byte) 
 	}
 	f, admitted, err = e.ask(ctx, t, j)
 	switch {
-	case err == nil && f.err == nil && len(f.archive.Names()) > 1:
+	case err == nil && f.worthKeeping(unread != nil):
 		e.kept.put(keptPayload{at: time.Now(), body: f.body, key: j.key, renewed: unread != nil})
 	case unread != nil && !unknown(ctx, f.err):
 		e.kept.settle(j.key)
 	}
 	return f, admitted, err
+}
+
+// worthKeeping reports whether f, renewing a kept archive or not, is one of
+// several files. One whose list could not be read for now may be.
+func (f *fetched) worthKeeping(renewing bool) bool {
+	if f.err != nil {
+		return !renewing && errors.Is(f.err, archive.ErrReader)
+	}
+	return len(f.archive.Names()) > 1
 }
 
 // ask fetches j's payload from its provider.

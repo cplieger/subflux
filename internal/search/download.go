@@ -22,6 +22,7 @@ var ErrVariantUnserved = errtext.New("this candidate does not serve that variant
 // The Download job causes beyond the attempt refusals.
 const (
 	causeProviderFailed       = "provider_failed"
+	causeArchiveUnread        = "archive_unread" // not read just now, which says nothing about it
 	causeSettingsChanged      = "settings_changed"
 	causeMediaRootUnavailable = "media_root_unavailable"
 	causeOutsideRoot          = "outside_root"
@@ -32,7 +33,7 @@ const (
 // DownloadCauses is every cause a Download job ends with, in its wire
 // spelling.
 var DownloadCauses = []string{
-	RefusalFormatUnsupported, RefusalDifferentCut, RefusalDifferentEpisode, causeProviderFailed,
+	RefusalFormatUnsupported, RefusalDifferentCut, RefusalDifferentEpisode, causeProviderFailed, causeArchiveUnread,
 	causeSettingsChanged, causeMediaRootUnavailable, causeOutsideRoot, causeOrderUnavailable, causeWriteFailed,
 	causeInstanceUnknown,
 }

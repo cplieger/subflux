@@ -186,6 +186,32 @@ func TestKeptArchiveRenewedInVain(t *testing.T) {
 	})
 }
 
+// TestUnreadArchiveKept: a season's archive whose list could not be read just
+// now is not fetched again for the next episode.
+func TestUnreadArchiveKept(t *testing.T) {
+	const rel = "Show.S01.720p.HDTV.x264-A"
+	pack := numberedPack("Show.", 1, 2, ".720p.HDTV.x264-A.srt")
+	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
+		insts := r.seed(show, nil, episode(1), episode(2))
+		rec := r.script(alignedAs(t, timing.Verified))
+		e := r.engine()
+		readerFails(e, 1)
+		for _, inst := range insts {
+			time.Sleep(time.Minute)
+			if err := search.RunFor(t.Context(), e, statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Scan}); err != nil {
+				t.Errorf("run of %d: %v", inst, err)
+			}
+		}
+		if got := len(p.fetches()); got != 1 {
+			t.Errorf("%d fetches, want one for both", got)
+		}
+		if got := alignedMembers(rec, pack); !slices.Equal(got, pack[1:]) {
+			t.Errorf("aligned %q, want the second episode's", got)
+		}
+	})
+}
+
 // TestKeptArchiveNotRenewedUnread: a refetched archive its reader gave no
 // answer for leaves the kept one to be renewed by the next episode.
 func TestKeptArchiveNotRenewedUnread(t *testing.T) {

@@ -38,9 +38,8 @@ type rarPack struct {
 	data   []byte
 }
 
-// openRAR lists data's members. What the reader does until it has a list, or a
-// content, can be much more than a member's size says, so each is a process of
-// its own that reads no further than it has to.
+// openRAR lists data's members. The list and the contents are read by a process
+// each, no further than they have to be.
 func openRAR(ctx context.Context, data []byte) (*Archive, error) {
 	var names []string
 	if err := askRAR(ctx, data, nil, &names); err != nil {
@@ -56,19 +55,8 @@ func openRAR(ctx context.Context, data []byte) (*Archive, error) {
 
 // load has a process read the members which.
 func (p *rarPack) load(ctx context.Context, which []int) error {
-	which = slices.Sorted(slices.Values(which))
-	var all []rarContent
-	if err := askRAR(ctx, p.data, which, &all); err != nil {
-		return err
-	}
-	if len(all) != len(which) {
-		return ErrReader
-	}
-	p.loaded = make(map[int]rarContent, len(all))
-	for k, i := range which {
-		p.loaded[i] = all[k]
-	}
-	return nil
+	p.loaded = nil
+	return askRAR(ctx, p.data, which, &p.loaded)
 }
 
 func (p *rarPack) read(i int) ([]byte, error) {
@@ -110,13 +98,12 @@ func rarNames(data []byte) ([]string, error) {
 	return names, err
 }
 
-// rarContents reads the members which, ascending, of data, and nothing behind
+// rarContents reads the members which of data, by number, and nothing behind
 // the last of them.
-func rarContents(data []byte, which []int) ([]rarContent, error) {
-	var all []rarContent
-	size := 0
+func rarContents(data []byte, which []int) (map[int]rarContent, error) {
+	all, last, size := map[int]rarContent{}, slices.Max(which), 0
 	err := walkRAR(data, func(i int, _ string, r io.Reader) (bool, error) {
-		if i != which[len(all)] {
+		if !slices.Contains(which, i) {
 			return true, nil
 		}
 		var c rarContent
@@ -130,8 +117,8 @@ func rarContents(data []byte, which []int) ([]rarContent, error) {
 			c.Data = b
 			size += len(b)
 		}
-		all = append(all, c)
-		return len(all) < len(which), nil
+		all[i] = c
+		return i < last, nil
 	})
 	return all, err
 }

@@ -157,9 +157,9 @@ type capped struct {
 }
 
 func (c *capped) Write(p []byte) (int, error) {
-	if c.over = c.over || c.b.Len()+len(p) > c.max; !c.over {
-		_, _ = c.b.Write(p) // never fails
-	}
+	fit := min(len(p), c.max-c.b.Len())
+	c.over = c.over || fit < len(p)
+	_, _ = c.b.Write(p[:fit]) // never fails
 	return len(p), nil
 }
 

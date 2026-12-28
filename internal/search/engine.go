@@ -51,7 +51,7 @@ type Engine struct {
 	// drainer's store read, the status store's Begin, the writer's Deliver and
 	// archive.Open; tests wrap them.
 	run         func(ctx context.Context, w statedb.Work) (runReport, error)
-	openArchive func(ctx context.Context, data []byte) (*archive.Archive, error)
+	openArchive func(ctx context.Context, data []byte) (pack, error)
 	begin       func(ctx context.Context, job status.Job, stop func()) (status.Job, bool, error)
 	deliverTo   func(ctx context.Context, d mediawrite.Delivery) (statedb.FileRecord, error)
 	log         *slog.Logger
@@ -122,7 +122,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 		inFlight: map[statedb.InstanceID]bool{}, leftSince: map[statedb.InstanceID]bool{}, retries: map[statedb.InstanceID]*retry{},
 		jobs: map[status.JobID]context.CancelFunc{}, slots: make(chan struct{}, itemRunsInFlight),
 		waiters: map[statedb.InstanceID][]*waiter{}, running: map[statedb.InstanceID]*itemRun{},
-		handles: newHandleStore(), kept: newKeptPayloads(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver, openArchive: archive.Open,
+		handles: newHandleStore(), kept: newKeptPayloads(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver, openArchive: func(ctx context.Context, data []byte) (pack, error) { return archive.Open(ctx, data) },
 	}
 	e.run = e.work
 	e.scans.SetLimit(runsInFlight)
