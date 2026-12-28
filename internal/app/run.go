@@ -251,10 +251,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			return accts.Run(canceled(ctx))
 		})
 	}()
-	if err := enforcer.enforce(ctx); err != nil {
+	if err = enforcer.enforce(ctx); err != nil {
 		slog.Error("the settings are not all in force at the start", "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
-	if err := m.Register(w.collectors()...); err != nil {
+	if err = m.Register(w.collectors()...); err != nil {
 		return nil, err
 	}
 	backups := backup.New(backup.Deps{

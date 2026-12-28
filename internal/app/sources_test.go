@@ -80,8 +80,8 @@ func storedSources(t *testing.T, db *statedb.Store, v settings.Values) *stored {
 func TestEditsOf(t *testing.T) {
 	row := func(id string, number int64, tag string, edit ...func(*statedb.SourceRow)) statedb.SourceRow {
 		r := statedb.SourceRow{
-			Config: mediasource.Config{ID: media.SourceID(id), Type: "sonarr", URL: "http://" + id, APIKey: masked.NewSecret("k"), Number: number, Enabled: true},
-			Stored: statedb.Stored{Tag: tag, Key: sections.Usable},
+			ID: media.SourceID(id), Type: "sonarr", URL: "http://" + id, APIKey: masked.NewSecret("k"), Number: number, Enabled: true,
+			Tag: tag, Key: sections.Usable,
 		}
 		for _, e := range edit {
 			e(&r)
@@ -533,7 +533,7 @@ func TestApplyLeavesOutTheUnusable(t *testing.T) {
 		cause := func(id media.SourceID) string {
 			f, _ := conditionFacts(r.jobs, status.CodeSource, string(id))
 			c, _ := f.Text(status.FactCause)
-			return string(c)
+			return c
 		}
 		try := func(edit func(*statedb.SourceRow)) []media.SourceID {
 			t.Helper()
@@ -612,7 +612,7 @@ func (f *forgetting) Forget(id media.SourceID) {
 func TestAnotherInstallForgetsOrderMemos(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := runningRig(t, nil)
-		f := &forgetting{OwnPlaces: sourcetest.OwnPlaces{Of: media.TVDB}}
+		f := &forgetting{Of: media.TVDB}
 		r.m.orders.Store(&[]mediasource.OrderCatalogue{f})
 		r.save(t, "b", newKey)
 		r.apply(t)

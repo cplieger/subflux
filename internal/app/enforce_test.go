@@ -208,7 +208,7 @@ func TestSearchFollowsSaves(t *testing.T) {
 	reason := func() string {
 		f, _ := conditionFacts(e.alerts, status.CodeProvider, "subdl")
 		r, _ := f.Text(status.FactReason)
-		return string(r)
+		return r
 	}
 	put(t, e.stores.library.DB(), site, func(s *provider.Site) { s.Enabled = true })
 	enforce(t, e)
