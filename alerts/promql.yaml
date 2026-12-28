@@ -135,34 +135,19 @@ groups:
             Nightly backups are on, but none has succeeded for 50 hours. The
             subflux log names the error of each failed one; check that the
             backup folder is there, is writable and has space.
-      # backup is left to SubfluxBackupStale above, and restart_pending and
-      # auth_disabled, a restart request and a setting you chose, page nobody.
-      - alert: SubfluxConfigNotLive
+      # backup is left to SubfluxBackupStale above, and restart_pending, a restart
+      # request, pages nobody.
+      - alert: SubfluxSettingRefused
         expr: subflux_condition{code="config"} == 1
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "subflux's config.yaml may not match the live settings"
+          summary: "subflux no longer takes one of its saved settings"
           description: >
-            A settings save could not be activated and config.yaml could not be
-            restored, so the file may differ from the running settings. A settings
-            save that succeeds clears this; see Recovering settings in subflux's
-            docs/configuration.md.
-      # The mode the file was read in. A first start that waits for its settings
-      # is mode="unconfigured", which pages nobody. A file whose server section
-      # cannot be read refuses the scrape too, so SubfluxTargetDown fires then.
-      - alert: SubfluxConfigFailed
-        expr: subflux_config_mode{mode="failed"} == 1
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: "subflux could not load its config.yaml"
-          description: >
-            config.yaml did not load or its sign-in settings were refused, so nothing is
-            scanned or searched. The subflux log names the error; see Recovering settings in
-            subflux's docs/configuration.md.
+            This version of subflux refuses a saved setting, so what needs it is
+            paused. The subflux log names the part; save that part of the
+            settings again.
       - alert: SubfluxAdminSocketFailed
         expr: subflux_condition{code="admin_socket"} == 1
         for: 15m
@@ -236,18 +221,6 @@ groups:
             For 15m the media server could not be set up, could not be
             reached, could not be used with subflux's folders, or failed a
             refresh. Check its address, its credentials and its library paths.
-      - alert: SubfluxTrustedProxyRefused
-        expr: subflux_condition{code="trusted_proxies_refused"} == 1
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: "subflux refuses the trusted_proxies entry at position {{ $labels.id }}"
-          description: >
-            A server.trusted_proxies entry is neither an IP address nor a
-            network, or covers every address, so it is left out and that
-            proxy's clients are read as the proxy. Replace the entry in
-            config.yaml with the proxy's address and restart subflux.
       - alert: SubfluxTrustedProxiesUnverifiable
         expr: subflux_condition{code="trusted_proxies_unverifiable"} == 1
         for: 15m
@@ -258,7 +231,7 @@ groups:
           description: >
             subflux cannot read or watch the host's default gateway addresses,
             so it cannot leave them out of a listed network, and it trusts no
-            network in trusted_proxies. The subflux log names the error.
+            network among them. The subflux log names the error.
       # The root lasts ten years and nothing replaces it automatically, so this
       # pages once, 90 days ahead, with time to rotate it and re-trust it.
       - alert: SubfluxTLSRootExpiring

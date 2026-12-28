@@ -54,6 +54,13 @@ type Config struct {
 	Enabled  bool
 }
 
+// Equal reports whether c and o are the same.
+func (c *Config) Equal(o *Config) bool {
+	a, b := &c.Account, &o.Account
+	return c.ID == o.ID && c.Priority == o.Priority && c.Enabled == o.Enabled &&
+		a.Username == b.Username && a.Options == b.Options && a.Password.Equal(b.Password) && a.APIKey.Equal(b.APIKey)
+}
+
 // Site is a provider's section of the settings, one shape for all. Its
 // secrets are kept beside it.
 type Site struct {

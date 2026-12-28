@@ -13,25 +13,9 @@ tests:
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="media_server",id="plex"}'
         values: '1x30'
-      - series: 'subflux_condition{job="subflux",instance="a",code="trusted_proxies_refused",id="0"}'
-        values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="trusted_proxies_unverifiable"}'
         values: '1x30'
     alert_rule_test:
-      - eval_time: 14m
-        alertname: SubfluxTrustedProxyRefused
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: SubfluxTrustedProxyRefused
-        exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, code: trusted_proxies_refused, id: "0"}
-            exp_annotations:
-              summary: subflux refuses the trusted_proxies entry at position 0
-              description: >
-                A server.trusted_proxies entry is neither an IP address nor a
-                network, or covers every address, so it is left out and that
-                proxy's clients are read as the proxy. Replace the entry in
-                config.yaml with the proxy's address and restart subflux.
       - eval_time: 14m
         alertname: SubfluxTrustedProxiesUnverifiable
         exp_alerts: []
@@ -44,21 +28,20 @@ tests:
               description: >
                 subflux cannot read or watch the host's default gateway addresses,
                 so it cannot leave them out of a listed network, and it trusts no
-                network in trusted_proxies. The subflux log names the error.
+                network among them. The subflux log names the error.
       - eval_time: 14m
-        alertname: SubfluxConfigNotLive
+        alertname: SubfluxSettingRefused
         exp_alerts: []
       - eval_time: 15m
-        alertname: SubfluxConfigNotLive
+        alertname: SubfluxSettingRefused
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux, instance: a, code: config}
             exp_annotations:
-              summary: subflux's config.yaml may not match the live settings
+              summary: subflux no longer takes one of its saved settings
               description: &config >
-                A settings save could not be activated and config.yaml could not be
-                restored, so the file may differ from the running settings. A settings
-                save that succeeds clears this; see Recovering settings in subflux's
-                docs/configuration.md.
+                This version of subflux refuses a saved setting, so what needs it is
+                paused. The subflux log names the part; save that part of the
+                settings again.
       - eval_time: 14m
         alertname: SubfluxAdminSocketFailed
         exp_alerts: []
@@ -320,10 +303,10 @@ tests:
                 an hour. Check its credentials in the settings, and whether the
                 site is up.
       - eval_time: 65m
-        alertname: SubfluxConfigNotLive
+        alertname: SubfluxSettingRefused
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux, instance: a, code: config}
-            exp_annotations: {summary: subflux's config.yaml may not match the live settings, description: *config}
+            exp_annotations: {summary: subflux no longer takes one of its saved settings, description: *config}
       - eval_time: 65m
         alertname: SubfluxJobRecordsUnsaved
         exp_alerts: []
@@ -651,30 +634,3 @@ tests:
       - eval_time: 40m
         alertname: SubfluxHTTP5xx
         exp_alerts: []
-
-  # Settings that do not load page after 15m; a first start waiting for its
-  # settings never does.
-  - interval: 1m
-    input_series:
-      - series: 'subflux_config_mode{job="subflux",instance="a",mode="failed"}'
-        values: '1x30'
-      - series: 'subflux_config_mode{job="subflux",instance="a",mode="active"}'
-        values: '0x30'
-      - series: 'subflux_config_mode{job="subflux",instance="b",mode="failed"}'
-        values: '0x30'
-      - series: 'subflux_config_mode{job="subflux",instance="b",mode="unconfigured"}'
-        values: '1x30'
-    alert_rule_test:
-      - eval_time: 14m
-        alertname: SubfluxConfigFailed
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: SubfluxConfigFailed
-        exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, mode: failed}
-            exp_annotations:
-              summary: subflux could not load its config.yaml
-              description: >
-                config.yaml did not load or its sign-in settings were refused, so nothing is
-                scanned or searched. The subflux log names the error; see Recovering settings in
-                subflux's docs/configuration.md.

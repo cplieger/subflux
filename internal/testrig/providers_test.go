@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -33,7 +34,6 @@ import (
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
-	"go.yaml.in/yaml/v4"
 )
 
 // plainHasher fingerprints a credential as itself.
@@ -142,15 +142,7 @@ func newEngineRig(t *testing.T) *engineRig {
 	if err := os.WriteFile(filepath.Join(r.dir, ".root"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("en"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(doc.Content[0])
-	if errs != nil {
-		t.Fatal(errs)
-	}
-	r.policy = p
+	r.policy = languagetest.Policy(t, "en")
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
@@ -286,16 +278,12 @@ func keyOf(t *testing.T, it mediasource.Item) media.Key {
 // engine builds an engine over gestdown's entry, enabled with no settings.
 func (r *engineRig) engine() *search.Engine {
 	r.t.Helper()
-	cfg, errs := search.ParseConfig(nil, r.policy)
-	if errs != nil {
-		r.t.Fatal(errs)
-	}
 	entry := gestdown.NewEntry()
 	deps := search.Deps{
 		Store: r.db, Funnel: r.funnel, Writer: r.writer,
 		Prober: embedded.New(r.db), Aligner: r.aligner, Evidence: r, Status: r.st,
 	}
-	e, err := search.New(deps, []provider.Entry{entry}, []provider.Config{providertest.Config(entry, provider.Account{})}, r.policy, cfg, timing.Config{})
+	e, err := search.New(deps, []provider.Entry{entry}, []provider.Config{providertest.Config(entry, provider.Account{})}, r.policy, search.NewSection().Default(), timing.Config{})
 	if err != nil {
 		r.t.Fatal(err)
 	}

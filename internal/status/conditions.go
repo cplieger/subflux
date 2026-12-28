@@ -22,7 +22,6 @@ const (
 	CodeStore          ConditionCode = "store"
 	CodeJobRecords     ConditionCode = "job_records"
 	CodeBackup         ConditionCode = "backup"
-	CodeAuthDisabled   ConditionCode = "auth_disabled"
 	CodeAdminSocket    ConditionCode = "admin_socket"
 	CodeRestartPending ConditionCode = "restart_pending"
 	CodePendingWrites  ConditionCode = "pending_writes"
@@ -32,13 +31,11 @@ const (
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 
-	CodeTrustedProxiesRefused      ConditionCode = "trusted_proxies_refused"
 	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
 	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
 	CodeTLSReissueFailed           ConditionCode = "tls_reissue_failed"
 	CodeTLSLeafFileUnwritten       ConditionCode = "tls_leaf_file_unwritten"
 	CodeTLSCandidateRootInvalid    ConditionCode = "tls_candidate_root_invalid"
-	CodeHostListRefused            ConditionCode = "host_list_refused"
 )
 
 // Subject is what a condition's id names.
@@ -46,12 +43,10 @@ type Subject string
 
 // The subjects, each the Subject of its codes in Codes.
 const (
-	SubjectProvider     Subject = "provider"
-	SubjectSource       Subject = "source"
-	SubjectMediaServer  Subject = "media_server"
-	SubjectMediaRoot    Subject = "media_root"
-	SubjectTrustedProxy Subject = "trusted_proxy"
-	SubjectHostEntry    Subject = "host_entry"
+	SubjectProvider    Subject = "provider"
+	SubjectSource      Subject = "source"
+	SubjectMediaServer Subject = "media_server"
+	SubjectMediaRoot   Subject = "media_root"
 )
 
 // Fact names and closed text values the reporters set.
@@ -59,7 +54,6 @@ const (
 	FactFailedCount      = "failed_count"
 	FactLastOKAt         = "last_ok_at"
 	FactLogFormat        = "log_format"
-	FactAuth             = "auth"
 	FactWaitingCount     = "waiting_count"
 	FactRemovedRootCount = "removed_root_count"
 	FactNotAfterAt       = "not_after_at"
@@ -72,8 +66,7 @@ const (
 	FactSeries           = "series"
 	FactState            = "state"
 
-	AuthDisabled = "disabled"
-
+	ReasonIncomplete = "login_incomplete"
 	ReasonRefused    = "credential_refused"
 	ReasonRefused401 = "credential_refused_401"
 	ReasonRefused403 = "credential_refused_403"
@@ -81,6 +74,8 @@ const (
 	ReasonRefusedTCP = "connection_refused"
 	ReasonTLS        = "tls"
 
+	CauseKeyAgain    = "key_again"
+	CauseSetting     = "setting_refused"
 	CauseCredentials = "credentials_refused"
 	CauseFailed      = "failed"
 	CauseUnserved    = "setting_unserved"
@@ -105,7 +100,7 @@ const (
 var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
-		Meaning: "config.yaml may not match the live settings after a failed restore. A save that succeeds clears it.",
+		Meaning: "This version no longer takes a stored setting, so what needs it is paused. Save that part of the settings again.",
 	},
 	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,
@@ -131,10 +126,6 @@ var Codes = slices.Concat(health.Codes{
 		Meaning: "The database has no backup of last night.",
 	},
 	{
-		Name: string(CodeAuthDisabled), Level: health.LevelWarning, Urgent: true,
-		Meaning: "auth.disable_auth turns authentication off, so every request acts as the admin.",
-	},
-	{
 		Name: string(CodeAdminSocket), Level: health.LevelWarning,
 		Meaning: "The admin socket could not be set up, so the local admin commands are unavailable.",
 	},
@@ -142,7 +133,6 @@ var Codes = slices.Concat(health.Codes{
 		Name: string(CodeRestartPending), Level: health.LevelWarning,
 		Facts: []health.FactSpec{
 			{Name: FactLogFormat, Kind: health.FactText, Values: []string{"json", "text"}, Optional: true, Meaning: "The requested log format, which only a start applies."},
-			{Name: FactAuth, Kind: health.FactText, Values: []string{AuthDisabled}, Optional: true, Meaning: "Set when the settings request authentication off and it is on in this process."},
 		},
 		Meaning: "A requested setting differs from the one in force, and only a start applies it.",
 	},
@@ -159,8 +149,8 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactReason, Kind: health.FactText,
-				Values:  []string{ReasonRefused, ReasonRefused401, ReasonRefused403, ReasonDNS, ReasonRefusedTCP, ReasonTLS},
-				Meaning: "Why the subtitle site is unusable: its credential was refused, with the HTTP status when 401 or 403, or its host failed to resolve, refused the connection or failed the TLS handshake.",
+				Values:  []string{ReasonIncomplete, ReasonRefused, ReasonRefused401, ReasonRefused403, ReasonDNS, ReasonRefusedTCP, ReasonTLS},
+				Meaning: "Why the subtitle site is unusable: it is on and lacks its user name, password or key, its credential was refused, with the HTTP status when 401 or 403, or its host failed to resolve, refused the connection or failed the TLS handshake.",
 			},
 		},
 		Meaning: "A subtitle site's credential is disabled, or the site cannot be reached for a cooldown.",
@@ -177,8 +167,8 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactCause, Kind: health.FactText,
-				Values:  []string{CauseCredentials, CauseFailed, CauseUnserved, CauseCatalogue, CauseConflict, CausePreserved},
-				Meaning: "The first of the source's conditions: its credential was refused, it failed, it no longer serves a setting, a catalogue refused its token, two of its items claim one id, or a root waits for an order its catalogue cannot place.",
+				Values:  []string{CauseKeyAgain, CauseSetting, CauseCredentials, CauseFailed, CauseUnserved, CauseCatalogue, CauseConflict, CausePreserved},
+				Meaning: "The first of the source's conditions: its key has to be given again, this version refuses its settings, its credential was refused, it failed, it no longer serves a setting, a catalogue refused its token, two of its items claim one id, or a root waits for an order its catalogue cannot place.",
 			},
 			{Name: FactOtherCount, Kind: health.FactNumber, Reading: true, Meaning: "The source's further conditions beyond cause."},
 			{

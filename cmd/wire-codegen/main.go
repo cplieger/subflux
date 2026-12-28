@@ -13,14 +13,12 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/subflux/internal/clientaddr"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
-	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
@@ -44,17 +42,16 @@ func generate(ctx context.Context, root string) error {
 		OpenAPI: wiregen.OpenAPIInfo{Title: "subflux"},
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
-			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](), wiregen.TextEnum[wirespec.RootSort](), wiregen.TextEnum[formschema.Kind](),
+			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](), wiregen.TextEnum[wirespec.RootSort](),
 			wiregen.TextEnum[language.Class](), wiregen.TextEnum[language.Closeness](), wiregen.TextEnum[language.Variant](),
 			wiregen.TextEnum[media.Kind](), wiregen.TextEnum[media.Scheme](), wiregen.TextEnum[mediasource.Reason](), wiregen.TextEnum[mediawrite.FolderState](),
 			wiregen.TextEnum[rank.Fit](), wiregen.TextEnum[rank.MatchedBy](), wiregen.TextEnum[rank.Tri](),
-			wiregen.TextEnum[search.Answer](), wiregen.TextEnum[search.WhyNot](), wiregen.TextEnum[settings.Mode](),
+			wiregen.TextEnum[search.Answer](), wiregen.TextEnum[search.WhyNot](),
 			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
-			wiregen.TextEnum[wirespec.Scope](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.TestSection](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
+			wiregen.TextEnum[wirespec.Scope](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
 		},
 		TSNames: map[wiregen.Type]string{
-			wiregen.TypeRef[formschema.Kind]():    "FieldKind",
 			wiregen.TypeRef[media.Kind]():         "MediaKind",
 			wiregen.TypeRef[mediasource.Reason](): "UnidentifiedReason",
 			wiregen.TypeRef[media.Scheme]():       "NumberingScheme",
@@ -67,7 +64,6 @@ func generate(ctx context.Context, root string) error {
 			wiregen.TypeRef[language.Variant]():   "SubtitleVariant",
 			wiregen.TypeRef[clientaddr.Reason]():  "ExposureReason",
 			wiregen.TypeRef[search.Answer]():      "ProviderAnswer",
-			wiregen.TypeRef[settings.Mode]():      "SettingsMode",
 			wiregen.TypeRef[rank.Tri]():           "Agreement",
 			wiregen.TypeRef[timing.Action]():      "TimingAction",
 			wiregen.TypeRef[timing.Method]():      "TimingMethod",

@@ -30,7 +30,6 @@ type component struct {
 // redacted from what a sink's outstanding names.
 type supervision struct {
 	beginDrain       func()
-	shutdownSettings func(ctx context.Context) error
 	closeProviders   func(ctx context.Context) error
 	closeStore       func() error
 	secrets          func() []string
@@ -48,8 +47,7 @@ type exit struct {
 // supervise returns at the first of: ctx ends (nil), or a component returns
 // while its phase is live, the cause even when nil ("<name> exited"). Each
 // cause runs one drain: beginDrain; within httpGrace the producers cancelled,
-// stopped (each stop bounding its own) and awaited, then the settings shut
-// down; then the sinks cancelled and awaited, and the providers closed,
+// stopped (each stop bounding its own) and awaited; then the sinks cancelled and awaited, and the providers closed,
 // until drainBudget. An overrun or a drain-time error joins the cause and
 // leaves the store open for a request or job still on it.
 func supervise(ctx context.Context, sv *supervision) error {
@@ -118,9 +116,6 @@ func (sv *supervision) phaseOne(producers []<-chan struct{}) []error {
 	}
 	if !awaitAll(ctx, producers) {
 		errs = append(errs, errtext.New("the producers overran the HTTP grace"))
-	}
-	if err := sv.shutdownSettings(ctx); err != nil {
-		errs = append(errs, errtext.Errorf("a settings save overran the HTTP grace: %w", err))
 	}
 	return errs
 }

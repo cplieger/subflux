@@ -38,6 +38,9 @@ const (
 	serversTable = "media_servers"
 )
 
+// ChangedConnections is the kind of every change of a source or a media server.
+const ChangedConnections = "connections"
+
 // Stored is what the store says of a source or a media server beside its
 // configuration.
 type Stored struct {
@@ -61,6 +64,17 @@ type SourceRow struct {
 type ServerRow struct {
 	mediaserver.Config
 	Stored
+}
+
+// Connections answers every media source and media server, by id, as tx sees
+// them.
+func (s *Store) Connections(ctx context.Context, tx *sqlitestore.Tx) ([]SourceRow, []ServerRow, error) {
+	sources, err := s.sourceRows(ctx, tx, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	servers, err := s.serverRows(ctx, tx, "")
+	return sources, servers, err
 }
 
 // Sources answers every media source, by id.
@@ -400,9 +414,16 @@ func (s *Store) DeleteMediaServer(ctx context.Context, tx *sqlitestore.Tx, id, t
 	return exec(ctx, tx, "delete from media_servers where id = ?", id)
 }
 
-// Change runs do as one save; what names it for the log.
+// Change runs do as one save of sources or media servers; what names it for the
+// log.
 func (s *Store) Change(ctx context.Context, what string, do func(context.Context, *sqlitestore.Tx) error) error {
-	return s.save(ctx, what, do)
+	return s.save(ctx, what, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if err := do(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.Changed(ctx, ChangedConnections)
+		return err
+	})
 }
 
 // keysOf gives the connections tx has back the keys of today, where today has

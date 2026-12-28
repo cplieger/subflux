@@ -5,9 +5,7 @@
 package obs
 
 import (
-	"log/slog"
 	"net/http"
-	"slices"
 	"strconv"
 	"time"
 
@@ -21,15 +19,12 @@ import (
 // declares with that library registers here.
 type Metric = measure.Metric
 
-var configModes = []string{"unconfigured", "failed", "active"}
-
 // Metrics is the process's one registry; New builds it.
 type Metrics struct {
 	registry     *measure.Registry
 	httpRequests *measure.LabeledCounter
 	httpDuration *measure.Histogram
 	panics       *measure.Counter
-	configMode   *measure.StateSet
 	authDropped  *measure.Counter
 	backup       backupSeries
 }
@@ -51,7 +46,6 @@ func New() *Metrics {
 		httpRequests: measure.NewLabeledCounter("http_requests_total", "HTTP requests by method, route and status.", measure.UnitCount, []string{"method", "path", "status"}),
 		httpDuration: measure.NewHistogram("http_request_duration_seconds", "HTTP request latency.", measure.UnitSeconds, measure.WithBuckets(measure.APIBuckets())),
 		panics:       measure.NewCounter("panics_total", "HTTP handler panics recovered.", measure.UnitCount),
-		configMode:   measure.NewStateSet("config_mode", "1 for the configuration's current mode, 0 for the others.", []string{"mode"}, configModes),
 		authDropped:  measure.NewCounter("auth_events_dropped_total", "Sign-in audit events dropped because the audit log queue was full.", measure.UnitCount),
 		backup: backupSeries{
 			enabled:     measure.NewGauge("backup_enabled", "1 while nightly backups are on, else 0.", measure.UnitNone),
@@ -60,7 +54,7 @@ func New() *Metrics {
 		},
 	}
 	buildInfo := measure.NewInfo("build_info", "The running version.", []string{"version"})
-	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.panics, m.configMode, m.authDropped,
+	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.panics, m.authDropped,
 		m.backup.enabled, m.backup.lastSuccess, m.backup.failures, buildInfo)
 	buildInfo.Set(buildinfo.Version())
 	return m
@@ -91,17 +85,6 @@ func (m *Metrics) RecordHTTP(r httpserver.RequestMetric) {
 
 // RecordPanic counts one recovered handler panic.
 func (m *Metrics) RecordPanic() { m.panics.Inc() }
-
-// SetConfigMode sets mode's config_mode series to 1 and the others to 0. A
-// mode outside settings' three is a programming fault: logged at ERROR, and
-// nothing changes.
-func (m *Metrics) SetConfigMode(mode string) {
-	if !slices.Contains(configModes, mode) {
-		slog.Error("the config mode is unknown", "mode", mode)
-		return
-	}
-	m.configMode.Set(mode)
-}
 
 // IncAuthEventsDropped counts one sign-in audit event the full audit queue
 // dropped.

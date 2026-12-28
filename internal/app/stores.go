@@ -1,0 +1,129 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/buildinfo"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/server"
+	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/statedb"
+)
+
+// stores are the key file, the open databases and the sections in them.
+type stores struct {
+	keys     *sealed.KeyFile
+	library  *statedb.Store
+	accounts *sqlitestore.DB
+	settings *settings.Sections
+	signIn   *accounts.Settings
+}
+
+// openStores opens all of it or nothing, and makes what is not there.
+func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *stores, rerr error) {
+	s := &stores{}
+	defer func() {
+		if rerr != nil {
+			slog.Error("could not open what subflux keeps", "error", errtext.Line(rerr), "error_type", errtext.Type(rerr))
+			rerr = errors.Join(rerr, s.close())
+		}
+	}()
+	var err error
+	if s.keys, err = openKeys(ctx, paths.Keys); err != nil {
+		return nil, err
+	}
+	c, err := s.config(paths, sites)
+	if err != nil {
+		return nil, err
+	}
+	if s.library, err = statedb.Open(ctx, c); err != nil {
+		return nil, err
+	}
+	if s.accounts, err = s.library.Accounts(); err != nil {
+		return nil, errtext.Errorf("could not open the accounts: %w", err)
+	}
+	return s, nil
+}
+
+// config describes the databases under s's key.
+func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config, err error) {
+	keys := s.keys.Sealer()
+	if s.settings, err = settings.New(keys, sites, paths.Store); err != nil {
+		return c, err
+	}
+	if s.signIn, err = accounts.NewSettings(keys); err != nil {
+		return c, err
+	}
+	return statedb.Config{
+		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
+		Settings: []sqlitestore.Part{s.settings.All.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
+	}, nil
+}
+
+// keysWait bounds the wait for the key file, which a running subflux holds until
+// it has ended.
+var keysWait = 5 * time.Second
+
+var errRunning = errtext.New("subflux is running on these files already; stop it first")
+
+// openKeys opens the key file at path, and makes one where none is. Under a new
+// key every stored password and key has to be given again.
+func openKeys(ctx context.Context, path string) (*sealed.KeyFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, keysWait)
+	defer cancel()
+	keys, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(slog.Default()))
+	if errors.Is(err, sealed.ErrKeyFileInUse) {
+		return nil, errRunning
+	}
+	if err != nil {
+		return nil, errtext.Errorf("could not open the key file: %w", err)
+	}
+	if keys.Sealer().KeyIDs().Current != "" {
+		return keys, nil
+	}
+	if err := keys.Create(ctx); err != nil {
+		return nil, errtext.Errorf("could not make the key file: %w", errors.Join(err, keys.Close()))
+	}
+	return keys, nil
+}
+
+// ResetReach empties the further names and the trusted proxies, for the day a
+// wrong one keeps everybody out. The address stays: passkeys and single sign-on
+// hang on it.
+func (s *stores) ResetReach(ctx context.Context) error {
+	err := s.accounts.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := s.signIn.Reach.Change(ctx, tx, "subflux reach reset", func(r *accounts.Reach) error {
+			r.Names, r.TrustedProxies = []string{}, []string{}
+			return nil
+		})
+		return err
+	})
+	if err != nil {
+		return errtext.Errorf("could not reset how subflux is reached: %w", err)
+	}
+	return nil
+}
+
+// closeTimeout bounds the end of a database whose reads do not.
+const closeTimeout = 5 * time.Second
+
+func (s *stores) close() error {
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+	var errs []error
+	if s.library != nil {
+		errs = append(errs, s.library.Close(ctx))
+	}
+	if s.keys != nil {
+		errs = append(errs, s.keys.Close())
+	}
+	return errors.Join(errs...)
+}

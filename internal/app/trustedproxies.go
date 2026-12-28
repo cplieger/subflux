@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,16 +14,15 @@ import (
 	"github.com/cplieger/subflux/internal/status"
 )
 
-// proxyRecheck is how often the trusted-proxy conditions re-read the set's
-// refusals. A network change re-checks the set itself at once and tells the
-// app nothing, so only the conditions lag, by at most this.
+// proxyRecheck is how often the condition is read again from the set. A network
+// change re-checks the set itself at once and tells the app nothing, so only the
+// condition lags, by at most this.
 const proxyRecheck = 10 * time.Second
 
-// proxySet is the live trusted-proxy set over the server section in force
-// and the conditions its refusals raise: trusted_proxies_refused for each
-// refused position, and trusted_proxies_unverifiable while the gateway
+// proxySet is the live trusted-proxy set, whose entries the settings have
+// checked, and the condition trusted_proxies_unverifiable while the gateway
 // addresses cannot be read and a network is listed, which then counts for
-// nothing. A refused entry is left out and never fails start.
+// nothing.
 type proxySet struct {
 	set     *httpserver.TrustedProxies
 	alerts  *status.Store
@@ -35,9 +33,8 @@ type proxySet struct {
 // newProxySet builds the set over entries; its route watch runs until ctx
 // ends or run returns.
 func newProxySet(ctx context.Context, entries []string, alerts *status.Store) *proxySet {
-	set, refused := httpserver.NewTrustedProxies(ctx, entries, slog.Default())
+	set, _ := httpserver.NewTrustedProxies(ctx, entries, slog.Default())
 	p := &proxySet{set: set, alerts: alerts, entries: slices.Clone(entries)}
-	warnRefused(refused)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.reportLocked()
@@ -47,44 +44,27 @@ func newProxySet(ctx context.Context, entries []string, alerts *status.Store) *p
 // live is the prefixes trusted now, what each request resolves against.
 func (p *proxySet) live() []netip.Prefix { return p.set.Live() }
 
-// apply swaps in entries through Replace when they differ from the set's
-// and re-derives the conditions; a Replace error is logged, as newActivate
-// requires.
-func (p *proxySet) apply(entries []string) {
+// apply swaps in entries when they differ from the set's, re-derives the
+// condition and answers whether it did. The set is closed only at the end of
+// the process, which is the one way it can fail.
+func (p *proxySet) apply(entries []string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if slices.Equal(entries, p.entries) {
-		return
+		return false
 	}
-	refused, err := p.set.Replace(entries)
-	if err != nil {
+	if _, err := p.set.Replace(entries); err != nil {
 		slog.Info("the trusted_proxies change could not be applied", "err", errtext.Line(err), "error_type", errtext.Type(err))
-		return
+		return false
 	}
 	p.entries = slices.Clone(entries)
-	warnRefused(refused)
 	p.reportLocked()
+	return true
 }
 
-func warnRefused(positions []int) {
-	if len(positions) > 0 {
-		slog.Warn("a trusted_proxies entry is refused and left out; the others still count", "positions_from_0", positions)
-	}
-}
-
-// reportLocked raises the conditions from the set's refusals, each stored
-// entry's position a configured trusted_proxy id; p.mu is held.
+// reportLocked raises the condition; p.mu is held.
 func (p *proxySet) reportLocked() {
-	r := p.set.Refused()
-	ids := make([]string, len(p.entries))
-	for i := range p.entries {
-		ids[i] = strconv.Itoa(i)
-	}
-	p.alerts.Configure(status.SubjectTrustedProxy, ids)
-	for i, id := range ids {
-		p.alerts.Report(status.CodeTrustedProxiesRefused, id, slices.Contains(r.Positions, i), nil)
-	}
-	p.alerts.Report(status.CodeTrustedProxiesUnverifiable, "", r.RoutesUnreadable && slices.ContainsFunc(p.entries, isNetwork), nil)
+	p.alerts.Report(status.CodeTrustedProxiesUnverifiable, "", p.set.Refused().RoutesUnreadable && slices.ContainsFunc(p.entries, isNetwork), nil)
 }
 
 // isNetwork reports whether a trusted_proxies entry names more than one address.
@@ -93,7 +73,7 @@ func isNetwork(entry string) bool {
 	return err == nil && !p.IsSingleIP()
 }
 
-// run re-derives the conditions every proxyRecheck until ctx ends, then
+// run re-derives the condition every proxyRecheck until ctx ends, then
 // closes the set.
 func (p *proxySet) run(ctx context.Context) error {
 	t := time.NewTicker(proxyRecheck)

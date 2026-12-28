@@ -15,7 +15,6 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
-	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/wirecodes"
 )
 
@@ -88,23 +87,19 @@ func clientIP(r *http.Request) string {
 	return a.IP().String()
 }
 
-// opsConfig is the ops listener on addr: GET /healthz over healthz, GET
-// /readyz over readyz and GET /metrics. It admits the Hosts of the server
-// section in force (settings.Server.OpsHosts), read per request so a save
-// applies to the next scrape, and its requests stay out of
+// opsConfig is the ops listener on addr: GET /healthz, GET
+// /readyz and GET /metrics, both over checks. It admits hosts, read per request
+// so a save applies to the next scrape, and its requests stay out of
 // http_requests_total, which counts the product ports' alone.
-func opsConfig(addr string, m *obs.Metrics, snapshot func() settings.Snapshot, healthz, readyz []health.Check) httpserver.OpsConfig {
+func opsConfig(addr string, m *obs.Metrics, hosts func() *httpserver.HostPolicy, checks ...health.Check) httpserver.OpsConfig {
 	return httpserver.OpsConfig{
-		HostPolicy: func() *httpserver.HostPolicy {
-			srv, _ := snapshot().Server()
-			return srv.OpsHosts()
-		},
-		Metrics: m.Handler(),
-		Healthz: health.CheckHandler(healthz...),
-		Readyz:  health.CheckHandler(readyz...),
-		Errors:  wirecodes.Refuse(),
-		Setting: OpsAddrSetting,
-		Addr:    addr,
+		HostPolicy: hosts,
+		Metrics:    m.Handler(),
+		Healthz:    health.CheckHandler(checks...),
+		Readyz:     health.CheckHandler(checks...),
+		Errors:     wirecodes.Refuse(),
+		Setting:    OpsAddrSetting,
+		Addr:       addr,
 	}
 }
 
@@ -147,20 +142,6 @@ func httpProducer(product []httpserver.Served, ops *httpserver.Ops, drain func()
 // routes answer with no sign-in.
 func servingCheck(verdict *health.Status) health.Check {
 	return health.Check{Signal: verdict, Reason: "subflux is starting or shutting down"}
-}
-
-// healthChecks are the verdict GET /healthz answers.
-func healthChecks(verdict *health.Status, svc *settings.Service) []health.Check {
-	return []health.Check{
-		servingCheck(verdict),
-		{Signal: health.SignalFunc(func() bool { return svc.Snapshot().Mode() != settings.Failed }), Reason: "The settings file did not load."},
-	}
-}
-
-// readyChecks are the verdict GET /readyz answers: the process serving
-// alone, whatever the settings.
-func readyChecks(verdict *health.Status) []health.Check {
-	return []health.Check{servingCheck(verdict)}
 }
 
 // healthProbeTimeout is the health subcommand's budget, below the image's

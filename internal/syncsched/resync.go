@@ -3,6 +3,7 @@ package syncsched
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -63,9 +64,9 @@ func (a *Aligner) startResync(ctx context.Context, r *statedb.Resync) (status.Jo
 
 // Resume goes on with what the end of the program or a media folder that was
 // away left undone, under a new job each, whose scope is the one it goes on
-// with. Call it once the media folders are known, and again when one comes back
-// or a sync ends, never twice at a time: one that cannot begin waits for the
-// next call, and its error is answered. A sync that ended in any other way is
+// with. Call it again and again once the media folders are known, never twice at
+// a time: one whose folders are all away, or that cannot begin, waits for the
+// next call, and the error of the latter is answered. A sync that ended in any other way is
 // not gone on with, whatever is still noted of it.
 func (a *Aligner) Resume(ctx context.Context) error {
 	left, err := a.store.Resyncs(ctx)
@@ -90,6 +91,9 @@ func (a *Aligner) resume(ctx context.Context, r *statedb.Resync) error {
 		return nil
 	case found && was.Outcome != status.Interrupted: // the record of one long ago is gone
 		return a.store.ForgetResync(ctx, r.Job)
+	}
+	if !slices.ContainsFunc(r.Files, func(f statedb.ResyncFile) bool { return !a.writer.Away(ctx, f.Inst) }) {
+		return nil
 	}
 	r.Replaces = r.Job
 	job, err := a.startResync(ctx, r)

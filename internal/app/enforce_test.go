@@ -1,0 +1,287 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/go/sqlitestore"
+	sections "github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediaserver"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
+	"github.com/cplieger/subflux/internal/obs"
+	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/provider/providers"
+	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/status/statustest"
+)
+
+type countedResets struct{ n int }
+
+func (c *countedResets) Reset() { c.n++ }
+
+// newEnforcer is an enforcer over new stores, which nothing runs.
+func newEnforcer(t *testing.T) (*enforcer, *countedResets) {
+	t.Helper()
+	all := openAll(t, testPaths(t, t.TempDir()))
+	t.Cleanup(func() { _ = all.close() })
+	st, err := status.New(t.Context(), statustest.NewMemPersister())
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := all.read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &process{stores: all, providers: providers.New()}
+	accts, err := newAccounts(t.Context(), p, obs.New(), noProxies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := newWork(p, st, accts.Hasher(), mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxies := newProxySet(t.Context(), nil, st)
+	resets := &countedResets{}
+	e := &enforcer{
+		stores: all, accounts: accts, level: new(slog.LevelVar), format: slogx.JSON, alerts: st, wake: make(chan struct{}, 1),
+		hosts: newHostList(testCerts(t, t.TempDir(), &first.signIn.Reach), &first.signIn.Reach), proxies: proxies, exposure: resets,
+		writer: w.live.writer, sources: w.sources, servers: w.servers, engine: w.engine,
+	}
+	t.Cleanup(func() {
+		ctx := context.WithoutCancel(t.Context())
+		e.end(ctx)
+		w.live.load().Close()
+		if err := errors.Join(proxies.close(), accts.Run(canceled(ctx))); err != nil {
+			t.Error(err)
+		}
+	})
+	return e, resets
+}
+
+func enforce(t *testing.T, e *enforcer) {
+	t.Helper()
+	if err := e.enforce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What is known of the proxies in front and of the names people use begins anew
+// with other ones, and only then.
+func TestEnforceForgetsExposure(t *testing.T) {
+	e, resets := newEnforcer(t)
+	enforce(t, e)
+	for _, c := range []struct {
+		name string
+		save func()
+		want int
+	}{
+		{"nothing", func() {}, 0},
+		{"another log level", func() {
+			put(t, e.stores.library.DB(), e.stores.settings.Log, func(l *settings.Log) { l.Level = "warn" })
+		}, 0},
+		{"another name", func() { named(t, "nas.lan")(e.stores) }, 1},
+		{"another proxy", func() {
+			e.stores.reach(t, accounts.Reach{Names: []string{"nas.lan"}, TrustedProxies: []string{"192.0.2.7"}})
+		}, 2},
+		{"the same again", func() {}, 2},
+	} {
+		c.save()
+		enforce(t, e)
+		if resets.n != c.want {
+			t.Errorf("after %s: %d resets, want %d", c.name, resets.n, c.want)
+		}
+	}
+}
+
+// addServer stores a media server that is on.
+func addServer(t *testing.T, s *stores, c mediaserver.Config) {
+	t.Helper()
+	c.APIKey, c.Enabled = masked.NewSecret("key"), true
+	if err := s.library.Change(t.Context(), "add a media server of a test", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := s.library.AddMediaServer(ctx, tx, &c)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What cannot be put in force holds nothing else up, and is tried again without
+// another save.
+func TestEnforcerTriesAgain(t *testing.T) {
+	var refuse atomic.Bool
+	refuse.Store(true)
+	fake := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}})
+	kind := sourcetest.FakeKind("fake", fake)
+	kind.New = func(_ mediasource.Config, d mediasource.Deps) (mediasource.Adapter, error) {
+		if refuse.Load() && d.Logger != nil {
+			return nil, errors.New("no adapter")
+		}
+		return fake, nil
+	}
+	shorten(t, &sourceKinds, []mediasource.AdapterKind{kind})
+	e, _ := newEnforcer(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- e.run(ctx) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("run = %v", err)
+		}
+	}()
+	if !eventually(func() bool { return e.now.Load() != nil }) {
+		t.Fatal("nothing was put in force at the start")
+	}
+	addSource(t, e.stores.library, "films", "fake", "http://films")
+	addServer(t, e.stores, mediaserver.Config{ID: "plex", Type: "plex", URL: "http://plex.invalid"})
+	if !eventually(func() bool { return slices.Equal(e.servers.set.Load().Servers(), []string{"plex"}) }) {
+		t.Error("a source that could not be put in force held up the media servers")
+	}
+	if got := e.sources.live.load().Sources(); len(got) != 0 {
+		t.Fatalf("%v is read by an adapter that could not be made", got)
+	}
+	refuse.Store(false)
+	if !eventually(func() bool { return slices.Equal(e.sources.live.load().Sources(), []media.SourceID{"films"}) }) {
+		t.Error("the source was not tried again")
+	}
+}
+
+// Media servers follow their saves; one that did not change keeps its Set.
+func TestMediaServersFollowSaves(t *testing.T) {
+	e, _ := newEnforcer(t)
+	addServer(t, e.stores, mediaserver.Config{ID: "plex", Type: "plex", URL: "http://plex.invalid"})
+	enforce(t, e)
+	set := e.servers.set.Load()
+	if got := set.Servers(); !slices.Equal(got, []string{"plex"}) {
+		t.Fatalf("servers = %v, want plex", got)
+	}
+	enforce(t, e)
+	if e.servers.set.Load() != set {
+		t.Error("the same servers got another Set")
+	}
+	rows, err := e.stores.library.MediaServers(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := rows[0].Config
+	off.Enabled = false
+	if err := e.stores.library.Change(t.Context(), "turn it off", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := e.stores.library.SaveMediaServer(ctx, tx, rows[0].Tag, &off)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	enforce(t, e)
+	if got := e.servers.set.Load().Servers(); len(got) != 0 {
+		t.Errorf("turned off, %v is still asked", got)
+	}
+}
+
+// The search starts anew under other settings only, and says which site lacks its
+// login.
+func TestSearchFollowsSaves(t *testing.T) {
+	e, _ := newEnforcer(t)
+	enforce(t, e)
+	first := e.engine.live.Load()
+	put(t, e.stores.library.DB(), e.stores.settings.Log, func(l *settings.Log) { l.Level = "warn" })
+	enforce(t, e)
+	if e.engine.live.Load() != first {
+		t.Error("another log level started another engine")
+	}
+	i := slices.IndexFunc(e.stores.settings.Sites, func(s settings.Site) bool { return s.Entry.ID == "subdl" })
+	site := e.stores.settings.Sites[i].Section
+	reason := func() string {
+		f, _ := conditionFacts(e.alerts, status.CodeProvider, "subdl")
+		r, _ := f.Text(status.FactReason)
+		return string(r)
+	}
+	put(t, e.stores.library.DB(), site, func(s *provider.Site) { s.Enabled = true })
+	enforce(t, e)
+	second := e.engine.live.Load()
+	if second == first {
+		t.Error("a site turned on started no other engine")
+	}
+	if got := reason(); got != status.ReasonIncomplete {
+		t.Errorf("a site without its key says %q, want %s", got, status.ReasonIncomplete)
+	}
+	if err := e.stores.library.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := site.Change(ctx, tx, "me", func(s *provider.Site) error { s.Priority++; return nil })
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	enforce(t, e)
+	if got := reason(); got != status.ReasonIncomplete {
+		t.Errorf("still without its key it says %q", got)
+	}
+	if err := e.stores.library.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		now, err := site.Get(ctx, tx)
+		if err != nil {
+			return err
+		}
+		_, err = site.Set(ctx, tx, "me", sections.Input[provider.Site]{Tag: now.Tag, Value: now.Value, Secrets: map[string]sections.SecretChange{"api_key": sections.Replace(masked.NewSecret("k"))}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	enforce(t, e)
+	if got := reason(); got != "" {
+		t.Errorf("with its key it still says %q", got)
+	}
+}
+
+// ResetReach takes the names and the proxies away and leaves the address.
+func TestResetReach(t *testing.T) {
+	all := openAll(t, testPaths(t, t.TempDir()))
+	t.Cleanup(func() { _ = all.close() })
+	all.reach(t, accounts.Reach{Address: "https://subflux.example", Names: []string{"nas.lan"}, TrustedProxies: []string{"192.0.2.7"}})
+	if err := all.ResetReach(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	now, err := all.read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := now.signIn.Reach; r.Address != "https://subflux.example" || len(r.Names)+len(r.TrustedProxies) != 0 {
+		t.Errorf("after the reset: %+v, want the address alone", r)
+	}
+}
+
+// TestStartRefusals: a start that cannot go on says what a person can do.
+func TestStartRefusals(t *testing.T) {
+	t.Run("another subflux runs on the files", func(t *testing.T) {
+		shorten(t, &keysWait, 50*time.Millisecond)
+		b := boot(t, nil, nil)
+		if err := Run(t.Context(), Config{Paths: b.paths, HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: io.Discard}); !errors.Is(err, errRunning) {
+			t.Errorf("a second start = %v, want %v", err, errRunning)
+		}
+	})
+	t.Run("nobody may manage users", func(t *testing.T) {
+		b := boot(t, nil, nil)
+		if _, err := b.Accounts.Account().CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: "somebody@home", Rights: []string{access.RightView}}); err != nil {
+			t.Fatal(err)
+		}
+		b.cancel()
+		if err := b.wait(t); err != nil {
+			t.Fatal(err)
+		}
+		if err := Run(t.Context(), Config{Paths: b.paths, HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: io.Discard}); !errors.Is(err, errNobodyManages) {
+			t.Errorf("a start with no owner = %v, want %v", err, errNobodyManages)
+		}
+	})
+}

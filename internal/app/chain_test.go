@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -20,9 +18,9 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
-	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/wirecodes"
@@ -31,30 +29,28 @@ import (
 // noProxies is a trusted set that trusts no proxy.
 func noProxies() []netip.Prefix { return nil }
 
-// gatedHandler is the HTTPS port's handler over snap's server section: its
-// gate over certificates for the section's authority list and a proxy set
-// over its trusted_proxies, both closed when t ends.
-func gatedHandler(t *testing.T, m *obs.Metrics, snap settings.Snapshot, routes func(*http.ServeMux)) http.Handler {
+// gatedHandler is the HTTPS port's handler for r: its gate over certificates for
+// r's names and a proxy set over its proxies, both closed when t ends.
+func gatedHandler(t *testing.T, m *obs.Metrics, r accounts.Reach, routes func(*http.ServeMux)) http.Handler {
 	t.Helper()
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, _ := snap.Server()
-	p := newProxySet(t.Context(), srv.TrustedProxies(), st)
+	p := newProxySet(t.Context(), r.TrustedProxies, st)
 	t.Cleanup(func() { _ = p.close() })
-	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, srv), p.set))
+	gate, err := httpserver.HTTPSGate(gateConfig(testCerts(t, t.TempDir(), &r), p.set))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return handler(m, gate, p.live, clientaddr.NewDetector(), productMux(routes))
 }
 
-// chainRig is the HTTPS port's handler over a snapshot with a 200, a
+// chainRig is the HTTPS port's handler for reach with a 200, a
 // panicking and a large JSON test route, and a stream and a video route.
-func chainRig(t *testing.T, snap settings.Snapshot, seen func(*http.Request)) http.Handler {
+func chainRig(t *testing.T, reach accounts.Reach, seen func(*http.Request)) http.Handler {
 	t.Helper()
-	return gatedHandler(t, obs.New(), snap, func(mux *http.ServeMux) {
+	return gatedHandler(t, obs.New(), reach, func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/ok", func(w http.ResponseWriter, r *http.Request) {
 			if seen != nil {
 				seen(r)
@@ -114,15 +110,17 @@ func markRemediations(t *testing.T, codes ...errcode.Code) map[errcode.Code]stri
 	return markers
 }
 
-// up is a check that always passes.
-var up = []health.Check{{Signal: health.SignalFunc(func() bool { return true }), Reason: "up"}}
+// nas answers for one name.
+var nas = accounts.Reach{Names: []string{"nas.lan"}}
 
-// serveOps runs opsConfig's listener on a loopback port until t ends, over
-// settings that list no allowed host.
-func serveOps(t *testing.T, healthz, readyz []health.Check) string {
+// up is a check that always passes.
+var up = health.Check{Signal: health.SignalFunc(func() bool { return true }), Reason: "up"}
+
+// serveOps runs opsConfig's listener on a loopback port until t ends, for no
+// name.
+func serveOps(t *testing.T, checks ...health.Check) string {
 	t.Helper()
-	snap := loaded(t, validLanguages)
-	ops, err := httpserver.ListenOps(t.Context(), opsConfig("127.0.0.1:0", obs.New(), func() settings.Snapshot { return snap }, healthz, readyz))
+	ops, err := httpserver.ListenOps(t.Context(), opsConfig("127.0.0.1:0", obs.New(), func() *httpserver.HostPolicy { return nil }, checks...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +154,7 @@ func statusOf(t *testing.T, addr, path string) int {
 func TestRefusalsUseCatalog(t *testing.T) {
 	markers := markRemediations(t, httpwire.CodeHostNotAllowed, httpwire.CodeInternalError, httpwire.CodeNotFound, httpwire.CodeNonCanonicalPath)
 	hostMarker, internalMarker, notFoundMarker := markers[httpwire.CodeHostNotAllowed], markers[httpwire.CodeInternalError], markers[httpwire.CodeNotFound]
-	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
+	h := chainRig(t, nas, nil)
 
 	t.Run("a refused host", func(t *testing.T) {
 		rec := ask(h, remotePeer, "other.lan", "/api/ok")
@@ -184,7 +182,7 @@ func TestRefusalsUseCatalog(t *testing.T) {
 		}
 	})
 	t.Run("an unknown path on the ops listener", func(t *testing.T) {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+serveOps(t, up, up)+"/nothing", http.NoBody)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+serveOps(t, up)+"/nothing", http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -204,7 +202,7 @@ func TestRefusalsUseCatalog(t *testing.T) {
 }
 
 func TestEveryAnswerCarriesHeaders(t *testing.T) {
-	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
+	h := chainRig(t, nas, nil)
 	for name, c := range map[string]struct {
 		host, path string
 		code       int
@@ -243,7 +241,7 @@ func TestProxiedClientOneAddress(t *testing.T) {
 	logger, rec := capture.New()
 	capture.SwapDefault(t, logger)
 	var inner string
-	h := chainRig(t, loaded(t, "server:\n  trusted_proxies: [192.0.2.7]\n  allowed_hosts: [nas.lan]\n"+validLanguages), func(r *http.Request) {
+	h := chainRig(t, accounts.Reach{Names: []string{"nas.lan"}, TrustedProxies: []string{"192.0.2.7"}}, func(r *http.Request) {
 		if a, ok := clientaddr.From(r.Context()); ok {
 			inner = a.IP().String()
 		}
@@ -275,7 +273,7 @@ func TestForwardedClientByNetwork(t *testing.T) {
 	for entry, want := range map[string]string{"192.0.2.0/24": "203.0.113.9", "198.51.100.0/24": "192.0.2.7", "0.0.0.0/0": "192.0.2.7"} {
 		t.Run(entry, func(t *testing.T) {
 			var inner string
-			h := chainRig(t, loaded(t, "server:\n  trusted_proxies: ["+entry+"]\n  allowed_hosts: [nas.lan]\n"+validLanguages), func(r *http.Request) {
+			h := chainRig(t, accounts.Reach{Names: []string{"nas.lan"}, TrustedProxies: []string{entry}}, func(r *http.Request) {
 				if a, ok := clientaddr.From(r.Context()); ok {
 					inner = a.IP().String()
 				}
@@ -292,7 +290,7 @@ func TestForwardedClientByNetwork(t *testing.T) {
 }
 
 func TestGzipSkipsStreams(t *testing.T) {
-	h := chainRig(t, loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages), nil)
+	h := chainRig(t, nas, nil)
 	for path, want := range map[string]string{"/api/big": "gzip", "/api/stream": "", "/api/video": ""} {
 		req := tlsRequest(remotePeer, "nas.lan", path)
 		req.Header.Set("Accept-Encoding", "gzip")
@@ -304,13 +302,13 @@ func TestGzipSkipsStreams(t *testing.T) {
 	}
 }
 
-// TestReadyzAnswersVerdict pins /readyz over readyChecks through a verdict's
+// TestReadyzAnswersVerdict pins /readyz through a verdict's
 // life: 503 before Run sets it, 200 once set, 503 again from the drain on.
 // Run serves the ops listener before it sets the verdict, so the boot gap
 // answers the first state.
 func TestReadyzAnswersVerdict(t *testing.T) {
 	verdict := health.NewStatus()
-	addr := serveOps(t, up, readyChecks(verdict))
+	addr := serveOps(t, servingCheck(verdict))
 	get := func() int { return statusOf(t, addr, "/readyz") }
 	if code := get(); code != http.StatusServiceUnavailable {
 		t.Errorf("before the verdict is set = %d, want 503", code)
@@ -322,28 +320,5 @@ func TestReadyzAnswersVerdict(t *testing.T) {
 	verdict.BeginDrain()
 	if code := get(); code != http.StatusServiceUnavailable {
 		t.Errorf("once the drain begins = %d, want 503", code)
-	}
-}
-
-// TestReadyzIgnoresFailedSettings pins the split between the two verdicts: a
-// settings file that did not load fails /healthz and leaves /readyz at 200.
-func TestReadyzIgnoresFailedSettings(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte("languages: 7\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	snap := settings.Load(path, settings.Registries{})
-	if snap.Mode() != settings.Failed {
-		t.Fatal("the fixture did not load Failed")
-	}
-	svc := settings.NewService(path, settings.Registries{}, snap, nil, nil, nil)
-	verdict := health.NewStatus()
-	verdict.Set(true)
-	addr := serveOps(t, healthChecks(verdict, svc), readyChecks(verdict))
-	if code := statusOf(t, addr, "/healthz"); code != http.StatusServiceUnavailable {
-		t.Errorf("/healthz = %d, want 503", code)
-	}
-	if code := statusOf(t, addr, "/readyz"); code != http.StatusOK {
-		t.Errorf("/readyz = %d, want 200", code)
 	}
 }

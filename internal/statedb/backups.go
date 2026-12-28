@@ -16,7 +16,15 @@ import (
 // backups describes the backups of the store of c. dir is the app's own folder for
 // them, which also says where a person has sent them.
 func (c Config) backups(dir string, keep int, open func() *sqlitestore.Set) backup.Config {
-	return backup.Config{Store: c.set(), Open: open, App: file, Dir: dir, Keep: map[string]backup.Keep{file: {Nightly: keep}}}
+	each := map[string]backup.Keep{}
+	set := c.set()
+	for _, f := range set.Files {
+		each[f.Name] = backup.Keep{Nightly: keep}
+	}
+	return backup.Config{
+		Store: set, Open: open, App: file, Dir: dir, Keep: each,
+		KeyID: func() string { return c.Keys.KeyIDs().Current },
+	}
 }
 
 // Backups are the store's backups.

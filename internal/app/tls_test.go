@@ -8,7 +8,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -16,6 +15,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/http/httptrace"
 	"net/netip"
 	"os"
@@ -27,20 +27,16 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
-	"github.com/cplieger/subflux/internal/settings"
-	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
-// testCerts opens certificates under a temp directory for srv's authority
-// list, closed when t ends.
-func testCerts(t *testing.T, srv settings.Server) *httpserver.Certs {
+// testCerts opens certificates in dir for r's names, closed when t ends.
+func testCerts(t *testing.T, dir string, r *accounts.Reach) *httpserver.Certs {
 	t.Helper()
-	dir := t.TempDir()
-	a, _ := srv.Authorities()
+	a, _ := httpserver.NewAuthorities(nil, origins(hostsOf(r)))
 	certs, err := httpserver.OpenCerts(t.Context(), httpserver.CertConfig{
 		Dir: filepath.Join(dir, "tls"), TrustBundleFile: filepath.Join(dir, "bundle.pem"), FixedName: tlsFixedName,
 	}, a)
@@ -111,7 +107,7 @@ func bundleRoot(t *testing.T, b *booted) string {
 // root across a host-list Save and a restart, and the serving line is the
 // certificate a new handshake receives, moving at that Save.
 func TestFingerprints(t *testing.T) {
-	b := boot(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages, nil)
+	b := boot(t, named(t, "nas.lan"), nil)
 	first := fingerprints(t, b)
 	if root := bundleRoot(t, b); first.Root != root {
 		t.Errorf("root line %s, want the bundle's %s", first.Root, root)
@@ -119,20 +115,23 @@ func TestFingerprints(t *testing.T) {
 	if leaf := adminsock.FingerprintText(sha256.Sum256(servedLeaf(t, b, tlsFixedName).Raw)); first.Serving != leaf {
 		t.Errorf("serving line %s, want the served certificate's %s", first.Serving, leaf)
 	}
-	saveText(t, b.svc, "server:\n  allowed_hosts: [nas.lan, other.lan]\n"+validLanguages)
-	saved := fingerprints(t, b)
+	named(t, "nas.lan", "other.lan")(b.stores)
+	saved := first
+	if !eventually(func() bool { saved = fingerprints(t, b); return saved.Serving != first.Serving }) {
+		t.Fatal("another name brought no other certificate")
+	}
 	if saved.Root != first.Root {
 		t.Errorf("root line after the save %s, want %s", saved.Root, first.Root)
 	}
 	leaf := adminsock.FingerprintText(sha256.Sum256(servedLeaf(t, b, tlsFixedName).Raw))
-	if saved.Serving == first.Serving || saved.Serving != leaf {
-		t.Errorf("serving line after the save %s (before %s), want the re-issued certificate's %s", saved.Serving, first.Serving, leaf)
+	if saved.Serving != leaf {
+		t.Errorf("serving line after the save %s, want the re-issued certificate's %s", saved.Serving, leaf)
 	}
 	b.cancel()
 	if err := b.wait(t); err != nil {
 		t.Fatalf("Run = %v", err)
 	}
-	again := boot(t, "", func(c *Config) { c.Paths = b.paths })
+	again := boot(t, nil, func(c *Config) { c.Paths = b.paths })
 	if got := fingerprints(t, again); got.Root != first.Root {
 		t.Errorf("root line after a restart %s, want %s", got.Root, first.Root)
 	}
@@ -142,13 +141,16 @@ func TestFingerprints(t *testing.T) {
 // an allowed host re-issues a certificate naming it, served from the next
 // handshake, while a connection opened before the Save keeps answering.
 func TestServingCertNames(t *testing.T) {
-	b := boot(t, validLanguages, nil)
+	b := boot(t, nil, nil)
 	if leaf := servedLeaf(t, b, tlsFixedName); slices.Contains(leaf.DNSNames, "nas.lan") {
 		t.Fatalf("before the save the certificate names %v", leaf.DNSNames)
 	}
 	c := bundleClient(t, b)
 	before := getOver(t, c, b)
-	saveText(t, b.svc, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages)
+	named(t, "nas.lan")(b.stores)
+	if !eventually(func() bool { return slices.Contains(servedLeaf(t, b, tlsFixedName).DNSNames, "nas.lan") }) {
+		t.Fatal("the saved name never came into the certificate")
+	}
 	after := getOver(t, c, b)
 	if !after.reused || !after.leaf.Equal(before.leaf) || after.code != http.StatusOK {
 		t.Errorf("the open connection after the save: reused %v, same certificate %v, status %d; want reused, the same and 200", after.reused, after.leaf.Equal(before.leaf), after.code)
@@ -219,7 +221,7 @@ func get(t *testing.T, c *http.Client, url, host string) (int, http.Header, []by
 }
 
 func TestProductPortServesHTTPS(t *testing.T) {
-	b := boot(t, validLanguages, nil)
+	b := boot(t, nil, nil)
 	code, _, body := get(t, bundleClient(t, b), "https://"+b.addr+"/", "")
 	if code != http.StatusOK || !bytes.Equal(body, placeholder) {
 		t.Errorf("GET / over TLS = %d %q, want 200 and the placeholder", code, body)
@@ -248,7 +250,7 @@ func TestProductPortServesHTTPS(t *testing.T) {
 // request that counts as HTTPS, refusals included, and on no other: a direct
 // TLS request, or the trusted proxy's with one X-Forwarded-Proto: https.
 func TestHSTSOnlyOnHTTPS(t *testing.T) {
-	b := boot(t, plainConfig, nil)
+	b := boot(t, behindProxy(t), nil)
 	c := bundleClient(t, b)
 	forwarded := http.Header{"X-Forwarded-Proto": {"https"}}
 	t.Run("the HTTPS port", func(t *testing.T) {
@@ -309,8 +311,12 @@ func TestHSTSOnlyOnHTTPS(t *testing.T) {
 // every other plain request comes from 127.0.0.1, a direct client.
 const proxyPeer = "127.0.0.2"
 
-// plainConfig trusts proxyPeer and lists nas.lan.
-const plainConfig = "server:\n  trusted_proxies: [" + proxyPeer + "]\n  allowed_hosts: [nas.lan]\n" + validLanguages
+// behindProxy trusts proxyPeer and lists nas.lan.
+func behindProxy(t *testing.T) func(*stores) {
+	return func(s *stores) {
+		s.reach(t, accounts.Reach{Names: []string{"nas.lan"}, TrustedProxies: []string{proxyPeer}})
+	}
+}
 
 // plainClient follows no redirect and dials from the loopback address from.
 func plainClient(from string) *http.Client {
@@ -370,7 +376,7 @@ func (a plainAsk) send(t *testing.T, b *booted) plainAnswer {
 // port for a credential-free direct read, the trusted proxy's HTTPS request
 // served, and every other request refused before any route or body read.
 func TestHTTPPortServesTwoThings(t *testing.T) {
-	b := boot(t, plainConfig, nil)
+	b := boot(t, behindProxy(t), nil)
 	_, httpsPort, _ := net.SplitHostPort(b.addr)
 	const secret = "SECRETVALUE"
 	cookie := func(name string) http.Header { return http.Header{"Cookie": {name + "=" + secret}} }
@@ -444,7 +450,7 @@ func TestHTTPPortServesTwoThings(t *testing.T) {
 // to wirecodes.Catalog: each answers the catalog's status and remediation.
 func TestHTTPPortRefusalsInCatalog(t *testing.T) {
 	markers := markRemediations(t, httpwire.CodeAuthHTTPSRequired, httpwire.CodeForwardedProtoRequired)
-	b := boot(t, plainConfig, nil)
+	b := boot(t, behindProxy(t), nil)
 	for code, ask := range map[errcode.Code]plainAsk{
 		httpwire.CodeAuthHTTPSRequired:      {method: http.MethodPost, path: "/", host: "nas.lan", body: []byte("{}")},
 		httpwire.CodeForwardedProtoRequired: {path: "/", host: "nas.lan", from: proxyPeer},
@@ -462,70 +468,48 @@ func TestHTTPPortRefusalsInCatalog(t *testing.T) {
 	}
 }
 
-// TestHostListApply pins apply's two outcomes on a changed alias list: a
-// persist error leaves the old list and serving certificate live, and a
-// persist that stores publishes the new list with a re-issued certificate.
+// TestHostListApply: other names get a certificate of their own, the ones there
+// are already none.
 func TestHostListApply(t *testing.T) {
-	st, err := status.New(t.Context(), statustest.NewMemPersister())
-	if err != nil {
+	before, after := accounts.Reach{Names: []string{"nas.lan"}}, accounts.Reach{Address: "https://subflux.example:8443", Names: []string{"nas.lan"}}
+	certs := testCerts(t, t.TempDir(), &before)
+	hosts := newHostList(certs, &before)
+	served := certs.ServingFingerprint()
+	if err := hosts.apply(&before); err != nil || certs.ServingFingerprint() != served {
+		t.Errorf("the same names again = %v, with another certificate: %v", err, certs.ServingFingerprint() != served)
+	}
+	if err := hosts.apply(&after); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages).Server()
-	after, _ := loaded(t, "server:\n  allowed_hosts: [nas.lan, other.lan]\n"+validLanguages).Server()
-	certs := testCerts(t, before)
-	hosts := newHostList(certs, st, before)
-	served := certs.ServingFingerprint()
-	refused := errors.New("persist refused")
-	if err := hosts.apply(after, func() error { return refused }); !errors.Is(err, refused) {
-		t.Errorf("apply with a failing persist = %v, want its error", err)
+	if certs.ServingFingerprint() == served {
+		t.Error("another address left the old certificate live")
 	}
-	if a, _ := before.Authorities(); certs.Authorities() != a || certs.ServingFingerprint() != served {
-		t.Error("a failed persist changed the live list or the serving certificate")
-	}
-	persisted := false
-	if err := hosts.apply(after, func() error { persisted = true; return nil }); err != nil || !persisted {
-		t.Fatalf("apply = %v with persist run %v, want nil and run", err, persisted)
-	}
-	if a, _ := after.Authorities(); certs.Authorities() != a || certs.ServingFingerprint() == served {
-		t.Error("a stored persist left the old list or serving certificate live")
-	}
-	runs := 0
-	if err := hosts.apply(after, func() error { runs++; return nil }); err != nil || runs != 1 || certs.Authorities() == nil {
-		t.Errorf("apply of the live list = %v with %d persist runs, want nil and one", err, runs)
+	for _, name := range []string{"nas.lan", "subflux.example"} {
+		if r := httptest.NewRequest(http.MethodGet, "http://"+name+"/metrics", http.NoBody); !hosts.ops.Load().Allows(r) {
+			t.Errorf("the ops port does not answer for %s", name)
+		}
 	}
 }
 
-// TestHostListApplyLeafUnwritten pins a serving certificate file write that
-// fails after persist stored the list: apply returns nil, the new list is
-// live and the store records the unwritten file.
+// TestHostListApplyLeafUnwritten: with the new certificate served, a file it
+// cannot be written to is no failure.
 func TestHostListApplyLeafUnwritten(t *testing.T) {
-	st, err := status.New(t.Context(), statustest.NewMemPersister())
-	if err != nil {
-		t.Fatal(err)
-	}
-	before, _ := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages).Server()
-	after, _ := loaded(t, "server:\n  allowed_hosts: [nas.lan, other.lan]\n"+validLanguages).Server()
-	dir := filepath.Join(t.TempDir(), "tls")
-	a, _ := before.Authorities()
-	certs, err := httpserver.OpenCerts(t.Context(), httpserver.CertConfig{
-		Dir: dir, TrustBundleFile: filepath.Join(filepath.Dir(dir), "bundle.pem"), FixedName: tlsFixedName,
-	}, a)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = certs.Close() })
-	leaf := filepath.Join(dir, "leaf.pem")
+	before, after := accounts.Reach{Names: []string{"nas.lan"}}, accounts.Reach{Names: []string{"other.lan"}}
+	dir := t.TempDir()
+	certs := testCerts(t, dir, &before)
+	leaf := filepath.Join(dir, "tls", "leaf.pem")
 	if err := os.Remove(leaf); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(leaf, "block"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := newHostList(certs, st, before).apply(after, func() error { return nil }); err != nil {
+	served := certs.ServingFingerprint()
+	if err := newHostList(certs, &before).apply(&after); err != nil {
 		t.Fatalf("apply = %v, want nil", err)
 	}
-	if want, _ := after.Authorities(); certs.Authorities() != want {
-		t.Error("the new list is not live after the leaf file write failed")
+	if certs.ServingFingerprint() == served {
+		t.Error("the new names' certificate is not live after its file could not be written")
 	}
 	if certs.Facts().LeafFileUnwrittenSince.IsZero() {
 		t.Error("Facts().LeafFileUnwrittenSince is zero after the leaf file write failed")

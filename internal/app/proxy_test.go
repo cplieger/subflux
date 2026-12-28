@@ -14,13 +14,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sqlitestore"
+	sections "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/ssrf/v2"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/proxytest"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
-	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
 // clearProxyEnv sets every proxy key empty for the test, which reads as
@@ -37,7 +41,7 @@ func TestBootLogsTheSetProxyKeysAndNoValue(t *testing.T) {
 	t.Setenv("https_proxy", "http://owner:PROXYSECRET@proxy.example:3128")
 	t.Setenv("NO_PROXY", "nas.example")
 	var logs syncBuffer
-	boot(t, "", func(c *Config) { c.LogOutput = &logs })
+	boot(t, nil, func(c *Config) { c.LogOutput = &logs })
 	out := logs.String()
 	if !strings.Contains(out, `"set":"https_proxy, NO_PROXY"`) {
 		t.Errorf("logs %q, want the outbound proxy line naming https_proxy and NO_PROXY", out)
@@ -53,7 +57,7 @@ func TestBootTakesASOCKS5Proxy(t *testing.T) {
 	clearProxyEnv(t)
 	t.Setenv("HTTPS_PROXY", "socks5://owner:PROXYSECRET@proxy.example:1080")
 	var logs syncBuffer
-	boot(t, "", func(c *Config) { c.LogOutput = &logs })
+	boot(t, nil, func(c *Config) { c.LogOutput = &logs })
 	if out := logs.String(); !strings.Contains(out, `"set":"HTTPS_PROXY"`) {
 		t.Errorf("logs %q, want the outbound proxy line naming HTTPS_PROXY", out)
 	}
@@ -62,7 +66,7 @@ func TestBootTakesASOCKS5Proxy(t *testing.T) {
 func TestBootLogsNoProxyKeySet(t *testing.T) {
 	clearProxyEnv(t)
 	var logs syncBuffer
-	boot(t, "", func(c *Config) { c.LogOutput = &logs })
+	boot(t, nil, func(c *Config) { c.LogOutput = &logs })
 	if out := logs.String(); !strings.Contains(out, `"msg":"outbound proxy settings","set":""`) {
 		t.Errorf("logs %q, want the outbound proxy line with no key set", out)
 	}
@@ -149,7 +153,7 @@ func TestRunSendsSourceRequestsThroughTheConfiguredProxy(t *testing.T) {
 	pinEmptyEnvironmentProxy(t)
 	rig := proxytest.New(t, nil)
 	t.Setenv("HTTPS_PROXY", rig.URL)
-	boot(t, validLanguages+"sources:\n  - {id: tv, type: sonarr, url: 'https://"+rig.Target+"', api_key: tv-key}\n", nil)
+	boot(t, func(s *stores) { addSource(t, s.library, "tv", "sonarr", "https://"+rig.Target) }, nil)
 	if !eventually(func() bool { return slices.Contains(rig.Proxied(), rig.Target) }) || rig.Direct() != 0 {
 		t.Errorf("proxy asked for %q and the target dialed %d times, want the Sonarr probe through the proxy only", rig.Proxied(), rig.Direct())
 	}
@@ -159,27 +163,36 @@ func TestRunSendsSignInThroughTheProxySetAtStart(t *testing.T) {
 	clearProxyEnv(t)
 	rig := proxytest.New(t, nil)
 	t.Setenv("HTTPS_PROXY", rig.URL)
-	withA := recordOf(t, validLanguages+"auth:\n"+oidcA)
-	s := bootSite(t, validLanguages+"auth:\n"+oidcA, linkedSeed(t, &withA, false))
-	r := httptest.NewRequest(http.MethodPost, "https://nas.example/api/auth/oidc/start/signin", strings.NewReader("{}"))
-	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Origin", "https://nas.example")
-	r.Header.Set("Sec-Fetch-Site", "same-origin")
-	r.RemoteAddr = net.JoinHostPort(publicPeer, "40000")
-	s.mux.ServeHTTP(httptest.NewRecorder(), r)
+	b := boot(t, func(s *stores) {
+		s.reach(t, accounts.Reach{Address: "https://subflux.example", Names: []string{}, TrustedProxies: []string{}})
+		if err := s.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := s.signIn.SingleSignOn.Set(ctx, tx, "me", sections.Input[accounts.SingleSignOn]{
+				Value:   accounts.SingleSignOn{Enabled: true, Issuer: "https://idp.example", ClientID: "subflux", ProviderName: "Login", AllowedGroups: []string{}},
+				Secrets: map[string]sections.SecretChange{"client_secret": sections.Replace(masked.NewSecret("sso"))},
+			})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}, nil)
+	r := httptest.NewRequest(http.MethodPost, "https://subflux.example/", http.NoBody)
+	if _, err := b.Accounts.Account().OIDCStart(account.Client{}, httptest.NewRecorder(), r, "/"); err == nil {
+		t.Error("a sign-in began at a login service nobody runs")
+	}
 	if got := rig.Proxied(); !slices.Contains(got, "idp.example:443") {
 		t.Errorf("proxy asked for %q, want OIDC discovery of idp.example:443 through it", got)
 	}
 }
 
-// The catalogues of a metadata section: TVDB's, one Service whatever the
+// The catalogues: TVDB's, one Service whatever the
 // token, and TMDB's only with a token; each sends through the deps proxy.
 func TestCataloguesSendThroughTheDepsProxy(t *testing.T) {
 	rig := proxytest.New(t, nil)
 	path := filepath.Join(t.TempDir(), "sqlite-live")
 	store := statedbtest.OpenAt(t, path)
-	cats := catalogues(sourceDeps(slog.New(slog.DiscardHandler), path, rig.Func(t, "")), store)
-	none, token := cats(tmdbcatalogue.Config{}), cats(metadataWith(t, "test-token"))
+	deps := sourceDeps(slog.New(slog.DiscardHandler), path, rig.Func(t, ""))
+	cats := catalogues(newTVDB(deps, store), deps, store)
+	none, token := cats(masked.Secret{}), cats(masked.NewSecret("test-token"))
 	if len(none) != 1 || none[0].Scheme() != media.TVDB {
 		t.Fatalf("catalogues without a token %v, want TVDB's alone", none)
 	}
@@ -200,14 +213,4 @@ func TestCataloguesSendThroughTheDepsProxy(t *testing.T) {
 	if got := rig.Proxied(); !slices.Contains(got, "skyhook.sonarr.tv:443") || !slices.Contains(got, "api.themoviedb.org:443") {
 		t.Errorf("proxy asked for %q, want SkyHook and TMDB through it", got)
 	}
-}
-
-// metadataWith is the metadata section holding token.
-func metadataWith(t *testing.T, token string) tmdbcatalogue.Config {
-	t.Helper()
-	c, errs := tmdbcatalogue.ParseConfig(parseNode(t, "tmdb_token: "+token))
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	return c
 }

@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,22 +21,24 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
-	"github.com/cplieger/subflux/internal/accountdb"
+	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/app"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
-	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
-	"github.com/cplieger/subflux/internal/tmdbcatalogue"
-	"go.yaml.in/yaml/v4"
 )
 
 // get asks the product listener for path; ops asks the ops listener.
@@ -126,79 +127,72 @@ func TestRecoveredPanicCounted(t *testing.T) {
 // TestBootOverRealStore: a second start finds the account and the languages the
 // first one left.
 func TestBootOverRealStore(t *testing.T) {
-	first := Start(t, Options{Config: []byte("languages:\n  default: [{tag: en}]\n")})
-	paths := first.Paths
+	const name = "somebody@home"
+	first := Start(t, Options{})
+	english(t, first)
+	if _, err := first.Accounts.Account().CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: name, Rights: []string{access.RightView, access.RightUsers}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := first.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	addUser(t, paths.Accounts)
-	second := Start(t, Options{Mutate: func(c *app.Config) { c.Paths = paths }})
-	if err := second.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	accts, err := accountdb.Open(paths.Accounts)
+	second := Start(t, Options{Mutate: func(c *app.Config) { c.Paths = first.Paths }})
+	db, err := second.Store.Accounts()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = accts.Close() }()
-	if _, found, err := accts.Accounts().UserByUsername(t.Context(), "admin"); err != nil || !found {
-		t.Errorf("the account after a second start: %v, %v", found, err)
-	}
-	in, err := statedbtest.OpenAt(t, paths.Store).Inspect(t.Context(), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(in.Tables, statedb.TableStat{Name: "rules", Rows: 1}) {
-		t.Errorf("tables %+v, want the language rules kept", in.Tables)
-	}
-}
-
-// addUser adds an owner admin to the stopped rig's accounts.
-func addUser(t *testing.T, path string) {
-	t.Helper()
-	s, err := accountdb.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Close() }()
-	now := time.Now()
-	u := &access.User{Username: "admin", Role: access.RoleAdmin, Enabled: true, Owner: true, WebAuthnHandle: access.GenerateWebAuthnHandle(), CreatedAt: now, UpdatedAt: now}
-	if err := s.Accounts().CreateUser(t.Context(), u); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// save commits text through the rig's settings service.
-func save(t *testing.T, r *Rig, text string) {
-	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-		t.Fatal(err)
-	}
-	if _, errs, err := r.Settings.Save(t.Context(), doc.Content[0], r.Settings.Snapshot().Revision()); err != nil || len(errs) != 0 {
-		t.Fatalf("Save(%q) = %v, %v", text, errs, err)
-	}
-}
-
-func TestConfigModeFollowsSave(t *testing.T) {
-	r := Start(t, Options{})
-	for _, line := range []string{`subflux_config_mode{mode="unconfigured"} 1`, `subflux_config_mode{mode="active"} 0`, `subflux_config_mode{mode="failed"} 0`} {
-		if !metric(t, r, line) {
-			t.Errorf("an unconfigured boot lacks %s", line)
+	if err := db.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, found, err := accessdb.In(tx).UserByUsername(ctx, name)
+		if !found {
+			t.Error("the account is gone after a second start")
 		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
-	save(t, r, "server:\n  log_level: info\nlanguages:\n  default: [{tag: en}]\n")
-	want := []string{`subflux_config_mode{mode="active"} 1`, `subflux_config_mode{mode="unconfigured"} 0`, `subflux_config_mode{mode="failed"} 0`}
-	if !eventually(func() bool {
-		for _, line := range want {
-			if !metric(t, r, line) {
-				return false
-			}
-		}
-		return true
-	}) {
-		_, body := ops(t, r, "/metrics")
-		t.Errorf("after a save the mode gauge reads:\n%s", body)
+	if got := second.Store.Policy().Digest(); got != languagetest.Policy(t, "en").Digest() {
+		t.Error("the languages after a second start are not the ones saved before it")
+	}
+}
+
+// put edits a section of r's library in its own save.
+func put[T any](t *testing.T, r *Rig, s *settings.Section[T], edit func(*T)) {
+	t.Helper()
+	if err := r.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := s.Change(ctx, tx, "a test", func(v *T) error { edit(v); return nil })
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// english wants a standard English subtitle of every video.
+func english(t *testing.T, r *Rig) {
+	t.Helper()
+	en, _ := language.Parse("en")
+	put(t, r, r.Settings.Languages, func(l *language.Settings) {
+		l.Default = []language.Wanted{{Tag: en, Variants: []language.Variant{language.Standard}, HICounts: true}}
+	})
+	want := languagetest.Policy(t, "en").Digest()
+	if !eventually(func() bool { return r.Store.Policy().Digest() == want }) {
+		t.Fatal("the saved languages were not put in force")
+	}
+}
+
+// addTV stores the Sonarr source tv at url, on, with /media/tv mapped to root
+// when it is not empty.
+func addTV(t *testing.T, r *Rig, url, root string) {
+	t.Helper()
+	c := arrtest.Config("sonarr", url, "")
+	c.ID, c.Enabled = "tv", true
+	if root != "" {
+		c.PathMappings = []mediasource.PathMapping{{From: "/media/tv", To: root}}
+	}
+	if err := r.Store.Change(t.Context(), "add a source of a test", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := r.Store.AddSource(ctx, tx, &c)
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -249,31 +243,20 @@ func within(d time.Duration, cond func() bool) bool {
 // sonarrRecording is the recorded Sonarr v5 the source rigs serve.
 var sonarrRecording = filepath.Join(moduleRoot, "internal", "mediasource", "sonarr", "testdata", "v5-api-v5")
 
-// tvdbOnly answers every metadata section the catalogue placing each TVDB
-// episode at its own place.
-func tvdbOnly(tmdbcatalogue.Config) []mediasource.OrderCatalogue { return sourcetest.TVDBPlaces() }
+// tvdbOnly answers for every token the catalogue placing each TVDB episode at
+// its own place.
+func tvdbOnly(masked.Secret) []mediasource.OrderCatalogue { return sourcetest.TVDBPlaces() }
 
-// sourceRig is a rig whose settings hold one Sonarr source, tv, at url, and
-// scan, a scan section; it hands back the Scanner and the status store. The
-// catalogues are sourcetest.TVDBPlaces, so no rig reaches SkyHook.
-func sourceRig(t *testing.T, url, scanSection string) (*Rig, *scan.Scanner, *status.Store) {
+// sourceRig is a rig wanting English with one Sonarr source, tv, at url, asked
+// for changes every 10 seconds. The catalogues are sourcetest.TVDBPlaces, so no
+// rig reaches SkyHook.
+func sourceRig(t *testing.T, url, root string) *Rig {
 	t.Helper()
-	scanners, stores := make(chan *scan.Scanner, 1), make(chan *status.Store, 1)
-	r := Start(t, Options{
-		Config: []byte("languages:\n  default: [{tag: en}]\nsources:\n  - {id: tv, type: sonarr, url: '" + url + "', api_key: " + arrtest.Key + "}\nscan:\n" + scanSection),
-		Mutate: func(c *app.Config) {
-			c.Scanner = func(s *scan.Scanner) { scanners <- s }
-			c.Status = func(s *status.Store) { stores <- s }
-			c.Orders = tvdbOnly
-		},
-	})
-	select {
-	case sc := <-scanners:
-		return r, sc, <-stores
-	default:
-		t.Fatal("the boot's Active settings built no Scanner")
-		return nil, nil, nil
-	}
+	r := Start(t, Options{Mutate: func(c *app.Config) { c.Orders = tvdbOnly }})
+	english(t, r)
+	put(t, r, r.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.ChangeMs = (10 * time.Second).Milliseconds() })
+	addTV(t, r, url, root)
+	return r
 }
 
 // endedJob waits up to d for a job of kind on source tv to end, and answers
@@ -343,21 +326,15 @@ func TestRigSourceImportFlow(t *testing.T) {
 		srv.Write(w, http.StatusOK, []byte("[]"))
 	})
 	files := fireflyFiles(t, srv)
-	r, sc, st := sourceRig(t, srv.URL(), "  change_interval: 10s\n")
-	sc.PassNow()
-	if o := endedJob(t, st, status.Scan, readyBudget); o != status.Succeeded {
+	r := sourceRig(t, srv.URL(), "")
+	if o := endedJob(t, r.Status, status.Scan, readyBudget); o != status.Succeeded {
 		t.Fatalf("the whole pass ended %v", o)
 	}
 	imported.Store(true)
-	if o := endedJob(t, st, status.Import, 3*readyBudget); o != status.Succeeded {
+	if o := endedJob(t, r.Status, status.Import, 3*readyBudget); o != status.Succeeded {
 		t.Fatalf("the import batch ended %v", o)
 	}
-	if err := r.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	db := statedbtest.OpenAt(t, r.Paths.Store)
-	defer func() { _ = db.Close(context.Background()) }()
-	ws, err := db.NextWork(t.Context(), 1000)
+	ws, err := r.Store.NextWork(t.Context(), 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,8 +364,7 @@ func closedURL(t *testing.T) string {
 }
 
 func TestRigBootWithArrDown(t *testing.T) {
-	r, sc, _ := sourceRig(t, closedURL(t), "  change_interval: 10s\n")
-	sc.PassNow()
+	r := sourceRig(t, closedURL(t), "")
 	if !eventually(func() bool { return metric(t, r, `subflux_condition{code="source",id="tv"} 1`) }) {
 		_, body := ops(t, r, "/metrics")
 		t.Errorf("an unreachable source raised no source condition:\n%s", body)
@@ -398,67 +374,20 @@ func TestRigBootWithArrDown(t *testing.T) {
 	}
 }
 
-func TestRigSaveRefusesBadKey(t *testing.T) {
-	arr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
-	t.Cleanup(arr.Close)
-	const before = "languages:\n  default: [{tag: en}]\n"
-	r := Start(t, Options{Config: []byte(before)})
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(before+"sources:\n  - {id: tv, type: sonarr, url: '"+arr.URL+"', api_key: wrong}\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	_, errs, err := r.Settings.Save(t.Context(), doc.Content[0], r.Settings.Snapshot().Revision())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "refused subflux's credentials"; len(errs) != 1 || errs[0].Path != "sources[0]" || !strings.Contains(errs[0].Message, want) {
-		t.Errorf("Save with a refused key = %+v, want one error at sources[0] naming %s", errs, want)
-	}
-	if a, ok := r.Settings.Snapshot().Active(); !ok || len(a.Sources) != 0 {
-		t.Errorf("after the refused save the live settings hold %d sources, want the previous none", len(a.Sources))
-	}
-	if b, err := os.ReadFile(r.Paths.Config); err != nil || string(b) != before {
-		t.Errorf("config.yaml = %q, %v; want it unchanged", b, err)
-	}
-}
-
 // fireflyVideo is the recorded Firefly S01E01's file, as Sonarr reports it.
 const fireflyVideo = "/media/tv/Firefly (2002) {imdb-tt0303461}/Season 01/Firefly (2002) - S01E01 - Serenity [DSNP][WEBDL-1080p][EAC3 5.1][h264]-FLUX.mkv"
 
-// mediaRig is a rig whose Sonarr source, tv, maps /media/tv to a temp media
-// root holding Firefly S01E01's video, with the parts of the app the media
-// cases drive.
+// mediaRig is a sourceRig whose tv maps /media/tv to a temp media root holding
+// Firefly S01E01's video.
 type mediaRig struct {
 	*Rig
-	scanners chan *scan.Scanner
-	scanned  *scan.Scanner
-	status   *status.Store
-	store    *statedb.Store
-	writer   *mediawrite.Writer
 	// root is the local media root; video the local Firefly S01E01.
 	root, video string
 }
 
-const mediaLanguages = "languages:\n  default: [{tag: en}]\n"
-
-// sourceSection is a sources section naming tv at url, /media/tv mapped to
-// root.
-func sourceSection(url, root string) string {
-	return "sources:\n  - {id: tv, type: sonarr, url: '" + url + "', api_key: " + arrtest.Key + ", path_mappings: [{from: /media/tv, to: '" + root + "'}]}\n"
-}
-
-// newMediaRig boots the rig with tv at url configured when withSource is
-// set, else with languages alone.
-func newMediaRig(t *testing.T, url string, withSource bool) *mediaRig {
+func newMediaRig(t *testing.T, url string) *mediaRig {
 	t.Helper()
-	return startMediaRig(t, url, withSource, nil)
-}
-
-// startMediaRig is newMediaRig with mutate, when set, applied to the
-// Config after the rig's own hooks.
-func startMediaRig(t *testing.T, url string, withSource bool, mutate func(*app.Config)) *mediaRig {
-	t.Helper()
-	m := &mediaRig{root: filepath.Join(t.TempDir(), "tv"), scanners: make(chan *scan.Scanner, 1)}
+	m := &mediaRig{root: filepath.Join(t.TempDir(), "tv")}
 	m.video = filepath.Join(m.root, strings.TrimPrefix(fireflyVideo, "/media/tv/"))
 	if err := os.MkdirAll(filepath.Dir(m.video), 0o750); err != nil {
 		t.Fatal(err)
@@ -466,47 +395,21 @@ func startMediaRig(t *testing.T, url string, withSource bool, mutate func(*app.C
 	if err := os.WriteFile(m.video, []byte("video"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg := mediaLanguages
-	if withSource {
-		cfg += sourceSection(url, m.root)
-	}
-	stores, statuses, writers := make(chan *statedb.Store, 1), make(chan *status.Store, 1), make(chan *mediawrite.Writer, 1)
-	m.Rig = Start(t, Options{
-		Config: []byte(cfg),
-		Mutate: func(c *app.Config) {
-			c.Scanner = func(s *scan.Scanner) { m.scanners <- s }
-			c.Status = func(s *status.Store) { statuses <- s }
-			c.Store = func(s *statedb.Store) { stores <- s }
-			c.Writer = func(w *mediawrite.Writer) { writers <- w }
-			c.Orders = tvdbOnly
-			if mutate != nil {
-				mutate(c)
-			}
-		},
-	})
-	m.store, m.status, m.writer = <-stores, <-statuses, <-writers
+	m.Rig = sourceRig(t, url, m.root)
 	return m
 }
 
-// firefly runs a whole pass of tv and answers Firefly S01E01's instance.
+// firefly waits for the first whole pass of tv and answers Firefly S01E01's instance.
 func (m *mediaRig) firefly(t *testing.T) statedb.InstanceID {
 	t.Helper()
-	if m.scanned == nil {
-		select {
-		case m.scanned = <-m.scanners:
-		case <-time.After(readyBudget):
-			t.Fatal("no Active settings built a Scanner")
-		}
-	}
-	m.scanned.PassNow()
-	if o := endedJob(t, m.status, status.Scan, readyBudget); o != status.Succeeded {
+	if o := endedJob(t, m.Status, status.Scan, readyBudget); o != status.Succeeded {
 		t.Fatalf("the whole pass ended %v", o)
 	}
 	k, ok := media.Choose(media.Episode, media.ExternalIDs{TVDB: 78874}, media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1})
 	if !ok {
 		t.Fatal("no key for Firefly S01E01")
 	}
-	row, found, err := statedbtest.ItemRow(t.Context(), m.store, k)
+	row, found, err := statedbtest.ItemRow(t.Context(), m.Store, k)
 	if err != nil || !found || row.Inst == 0 {
 		t.Fatalf("ItemRow(%s) = %v, %v, %v; want Firefly S01E01's instance", k, row.Inst, found, err)
 	}
@@ -523,7 +426,7 @@ func (m *mediaRig) deliver(t *testing.T, inst statedb.InstanceID, text string) s
 	en, _ := language.Parse("en")
 	ctx, cancel := context.WithTimeout(t.Context(), readyBudget)
 	defer cancel()
-	rec, err := m.writer.Deliver(ctx, mediawrite.Delivery{
+	rec, err := m.Writer.Deliver(ctx, mediawrite.Delivery{
 		Inst: inst, Tag: en, Target: en, Variant: language.Standard, Cues: cues, Timing: timing.Identity{},
 		Provenance: statedb.Provenance{Provider: "opensubtitles", Release: "Firefly.S01E01"},
 		Run:        statedb.RunID{1}, Attempt: 1, Candidate: sha256.Sum256([]byte(text)),
@@ -572,7 +475,7 @@ func (c *rescans) of(series int) int {
 func TestRigDeliveryRescansSource(t *testing.T) {
 	srv := arrtest.Load(t, sonarrRecording)
 	sent := countRescans(srv, nil)
-	m := newMediaRig(t, srv.URL(), true)
+	m := newMediaRig(t, srv.URL())
 	m.deliver(t, m.firefly(t), "Hello")
 	if !eventually(func() bool { return sent.of(2188) > 0 }) {
 		t.Fatal("Sonarr received no RescanSeries for Firefly after the delivery")
@@ -595,7 +498,7 @@ func TestRigWriteNeverWaitsOnSink(t *testing.T) {
 		}
 		<-r.Context().Done()
 	})
-	m := newMediaRig(t, srv.URL(), true)
+	m := newMediaRig(t, srv.URL())
 	inst := m.firefly(t)
 	m.deliver(t, inst, "Hello")
 	select {
@@ -624,7 +527,7 @@ func (m *mediaRig) agrees(t *testing.T, rec statedb.FileRecord, want timing.Timi
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), readyBudget)
 	defer cancel()
-	cur, err := m.writer.Current(ctx, mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256})
+	cur, err := m.Writer.Current(ctx, mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256})
 	if err != nil {
 		t.Fatalf("Current = %v", err)
 	}
@@ -642,7 +545,7 @@ func (m *mediaRig) agrees(t *testing.T, rec statedb.FileRecord, want timing.Timi
 func TestRigWriteJourney(t *testing.T) {
 	srv := arrtest.Load(t, sonarrRecording)
 	countRescans(srv, nil)
-	m := newMediaRig(t, srv.URL(), true)
+	m := newMediaRig(t, srv.URL())
 	inst := m.firefly(t)
 	rec := m.deliver(t, inst, "Hello")
 	m.agrees(t, rec, timing.Identity{}, "Hello")
@@ -650,53 +553,27 @@ func TestRigWriteJourney(t *testing.T) {
 	shift := timing.Shift{Ms: 500}
 	ctx, cancel := context.WithTimeout(t.Context(), readyBudget)
 	defer cancel()
-	retimed, err := m.writer.Retime(ctx, mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, shift, nil, statedb.VideoStamp{})
+	retimed, err := m.Writer.Retime(ctx, mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, shift, nil, statedb.VideoStamp{})
 	if err != nil {
 		t.Fatalf("Retime = %v", err)
 	}
 	m.agrees(t, retimed, shift, "Hello")
 
-	if err := m.writer.Delete(ctx, mediawrite.RefOf(retimed), mediawrite.Expectation{Generation: retimed.Generation, SHA256: retimed.Identity.SHA256}); err != nil {
+	if err := m.Writer.Delete(ctx, mediawrite.RefOf(retimed), mediawrite.Expectation{Generation: retimed.Generation, SHA256: retimed.Identity.SHA256}); err != nil {
 		t.Fatalf("Delete = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(m.video), retimed.Name)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("after Delete, stat %s = %v; want it gone", retimed.Name, err)
 	}
-	if files, err := m.store.Files(ctx, inst); err != nil || len(files) != 0 {
+	if files, err := m.Store.Files(ctx, inst); err != nil || len(files) != 0 {
 		t.Errorf("after Delete the store holds %+v, %v; want no record", files, err)
 	}
-}
-
-func TestRigSaveAddsWritableRoot(t *testing.T) {
-	srv := arrtest.Load(t, sonarrRecording)
-	countRescans(srv, nil)
-	url := srv.URL()
-	m := newMediaRig(t, url, false)
-	save(t, m.Rig, mediaLanguages+sourceSection(url, m.root))
-	inst := m.firefly(t)
-	m.deliver(t, inst, "Hello")
 }
 
 func TestRigSaveAppliesToNextDelivery(t *testing.T) {
 	srv := arrtest.Load(t, sonarrRecording)
 	countRescans(srv, nil)
-	url := srv.URL()
-	// Every apply after boot is held until the test returns, so the delivery
-	// below can see the saved section only through the settings commit.
-	held, release := make(chan struct{}, 1), make(chan struct{})
-	defer close(release)
-	m := startMediaRig(t, url, true, func(c *app.Config) {
-		c.SourcesApply = func(ctx context.Context) {
-			select {
-			case held <- struct{}{}:
-			default:
-			}
-			select {
-			case <-release:
-			case <-ctx.Done():
-			}
-		}
-	})
+	m := newMediaRig(t, srv.URL())
 	inst := m.firefly(t)
 	read := func(rec statedb.FileRecord) string {
 		t.Helper()
@@ -709,14 +586,13 @@ func TestRigSaveAppliesToNextDelivery(t *testing.T) {
 	if got := read(m.deliver(t, inst, "<i>Hello</i>")); strings.Contains(got, "<i>") || !strings.Contains(got, "Hello") {
 		t.Errorf("under the default section the delivery reads %q, want its tags stripped", got)
 	}
-	save(t, m.Rig, mediaLanguages+sourceSection(url, m.root)+"post_processing:\n  strip_tags: false\n")
-	select {
-	case <-held:
-	case <-time.After(readyBudget):
-		t.Fatal("the save woke no media sources apply")
-	}
-	if got := read(m.deliver(t, inst, "<i>Hello again</i>")); !strings.Contains(got, "<i>Hello again</i>") {
-		t.Errorf("the delivery right after a strip_tags: false save, its sources apply held, reads %q, want its tags kept", got)
+	put(t, m.Rig, m.Settings.PostProcessing, func(o *timing.CleanOptions) { o.StripTags = false })
+	var got string
+	if !eventually(func() bool {
+		got = read(m.deliver(t, inst, "<i>Hello again</i>"))
+		return strings.Contains(got, "<i>Hello again</i>")
+	}) {
+		t.Errorf("after a save that keeps the tags a delivery reads %q", got)
 	}
 }
 
@@ -740,8 +616,7 @@ func TestRigSocketAfterUncleanExit(t *testing.T) {
 		t.Fatalf("the stale socket is gone before boot: %v", err)
 	}
 	Start(t, Options{Mutate: func(c *app.Config) { c.Paths.Socket = path }})
-	reply, err := adminsock.Call(t.Context(), path, &adminsock.Request{Command: adminsock.SetupToken})
-	if err != nil || reply.Secret == "" {
-		t.Errorf("setup-token over the rebound socket = %+v, %v; want a token", reply, err)
+	if reply, err := adminsock.Call(t.Context(), path, &adminsock.Request{Command: adminsock.Store}); err != nil || reply.Inspection == nil {
+		t.Errorf("store over the rebound socket = %+v, %v; want an inspection", reply, err)
 	}
 }

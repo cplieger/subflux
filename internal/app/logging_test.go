@@ -13,56 +13,50 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/status"
 )
 
-func TestBootLoggingFollowsServerSection(t *testing.T) {
-	t.Run("failed_file_keeps_text", func(t *testing.T) {
-		out := &syncBuffer{}
-		boot(t, "server:\n  log_format: text\nbogus: 1\n"+validLanguages, func(c *Config) { c.LogOutput = out })
-		got := out.String()
-		if !strings.Contains(got, "level=WARN") || !strings.Contains(got, "msg=\"settings failed to load") || strings.Contains(got, "{\"time\"") {
-			t.Errorf("a Failed file with log_format text logged:\n%s", got)
-		}
-		if !strings.Contains(got, "fields=bogus") {
-			t.Errorf("the failure line does not name the path:\n%s", got)
-		}
-	})
-	t.Run("broken_server_section_logs_json_at_info", func(t *testing.T) {
-		out := &syncBuffer{}
-		boot(t, "server:\n  log_level: debug\n  log_format: yaml\n", func(c *Config) { c.LogOutput = out })
-		slog.Debug("probe-debug")
-		got := out.String()
-		if !strings.HasPrefix(got, "{") || !strings.Contains(got, `"level":"WARN"`) {
-			t.Errorf("a broken server section logged:\n%s", got)
-		}
-		if strings.Contains(got, "probe-debug") {
-			t.Error("a broken server section's debug level was applied")
-		}
-	})
-	t.Run("captured_logger_follows_a_save", func(t *testing.T) {
-		out := &syncBuffer{}
-		b := boot(t, "", func(c *Config) { c.LogOutput = out })
-		captured := slog.Default()
-		if captured.Enabled(context.Background(), slog.LevelDebug) {
-			t.Fatal("DEBUG enabled before the save")
-		}
-		saveText(t, b.svc, "server:\n  log_level: debug\n"+validLanguages)
-		if !eventually(func() bool { return captured.Enabled(context.Background(), slog.LevelDebug) }) {
-			t.Fatal("a logger captured before the save never reached DEBUG")
-		}
-		captured.Debug("probe-after-save")
-		if !strings.Contains(out.String(), "probe-after-save") {
-			t.Errorf("the captured logger's DEBUG line is missing:\n%s", out.String())
-		}
-	})
+// TestLogSetting: a start takes both, a save the level at once, and another
+// format waits for the next start, which the condition says.
+func TestLogSetting(t *testing.T) {
+	out := &syncBuffer{}
+	save := func(s *stores, to settings.Log) {
+		put(t, s.library.DB(), s.settings.Log, func(l *settings.Log) { *l = to })
+	}
+	b := boot(t, func(s *stores) { save(s, settings.Log{Level: "warn", Format: "text"}) }, func(c *Config) { c.LogOutput = out })
+	captured := slog.Default()
+	captured.Warn("probe-of-the-start")
+	if got := out.String(); !strings.Contains(got, "level=WARN msg=probe-of-the-start") || strings.Contains(got, "HTTP server listening") {
+		t.Errorf("a start with the level warn in text logged:\n%s", got)
+	}
+	save(b.stores, settings.Log{Level: "debug", Format: "json"})
+	if !eventually(func() bool { return captured.Enabled(context.Background(), slog.LevelDebug) }) {
+		t.Fatal("a logger captured before the save never reached DEBUG")
+	}
+	captured.Debug("probe-after-save")
+	if !strings.Contains(out.String(), "level=DEBUG msg=probe-after-save") {
+		t.Errorf("the captured logger's DEBUG line is missing, or not in text:\n%s", out.String())
+	}
+	if !eventually(func() bool { return hasCondition(b.Status, status.CodeRestartPending) }) {
+		t.Fatal("another log format raised no restart_pending")
+	}
+	facts, _ := conditionFacts(b.Status, status.CodeRestartPending)
+	if got, _ := facts.Text(status.FactLogFormat); got != "json" {
+		t.Errorf("restart_pending names the format %q, want json", got)
+	}
+	save(b.stores, settings.Log{Level: "debug", Format: "text"})
+	if !eventually(func() bool { return !hasCondition(b.Status, status.CodeRestartPending) }) {
+		t.Error("restart_pending stayed after the format was put back")
+	}
 }
 
 // TestLoggingWithholdsUnsolicitedBytes drives net/http's idle-connection line
-// through the handler setupLogging installs: a server that writes bytes on an
+// through the handler Run installs: a server that writes bytes on an
 // idle client connection gets their count logged, never the bytes.
 func TestLoggingWithholdsUnsolicitedBytes(t *testing.T) {
-	// Not parallel: setupLogging replaces the slog default and the log package's output.
+	// Not parallel: slogx.Setup replaces the slog default and the log package's output.
 	prevLogger, prevWriter, prevFlags := slog.Default(), log.Writer(), log.Flags()
 	t.Cleanup(func() {
 		slog.SetDefault(prevLogger)
@@ -70,7 +64,7 @@ func TestLoggingWithholdsUnsolicitedBytes(t *testing.T) {
 		log.SetFlags(prevFlags)
 	})
 	out := &syncBuffer{}
-	setupLogging(settings.Snapshot{}, out)
+	slogx.Setup(slogx.Options{Output: out, Format: slogx.JSON, Level: slog.LevelInfo})
 
 	const marker = "token-echoed-by-upstream"
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")

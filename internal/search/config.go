@@ -2,6 +2,7 @@ package search
 
 import (
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -65,6 +66,11 @@ func inRange(f settings.Findings, path string, n, low, high int64) {
 	if n < low || n > high {
 		f.RefuseRange(path, errcode.Range{Min: &low, Max: &high, Of: errcode.RangeValue}, path)
 	}
+}
+
+// Equal reports whether c and o are the same.
+func (c *Config) Equal(o *Config) bool {
+	return c.MinFit == o.MinFit && c.UpgradeWindowDays == o.UpgradeWindowDays && c.ScanDelayMs == o.ScanDelayMs && maps.Equal(c.TargetMinFit, o.TargetMinFit)
 }
 
 func (c *Config) scanDelay() time.Duration { return time.Duration(c.ScanDelayMs) * time.Millisecond }

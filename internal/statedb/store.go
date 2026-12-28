@@ -22,8 +22,11 @@ import (
 //go:embed tables.sql
 var tables string
 
-// file is the database's name in the live folder.
-const file = "subflux"
+// The databases' names in the live folder.
+const (
+	file         = "subflux"
+	accountsFile = "accounts"
+)
 
 // part is the app's tables. Those of NoBackup are seen on a disk or asked of a
 // catalogue again.
@@ -59,16 +62,22 @@ type Store struct {
 // words a job as the answer of the call that starts it, which the store keeps
 // for that call sent again; nil where no call reaches the store. Keys seal the
 // keys of the sources and media servers. Settings are the tables of the
-// settings, which lie beside them.
+// settings, which lie beside them. Accounts are those of the people who sign
+// in, in a file of their own; without any there is no such file.
 type Config struct {
 	Answer       func(*status.Job) any
 	Keys         *sealed.Sealer
 	Dir, Version string
 	Settings     []sqlitestore.Part
+	Accounts     []sqlitestore.Part
 }
 
 func (c Config) set() sqlitestore.Config {
-	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: []sqlitestore.File{{Name: file, Parts: append([]sqlitestore.Part{part(), storewire.Part()}, c.Settings...)}}}
+	files := []sqlitestore.File{{Name: file, Parts: append([]sqlitestore.Part{part(), storewire.Part()}, c.Settings...)}}
+	if len(c.Accounts) > 0 {
+		files = append(files, sqlitestore.File{Name: accountsFile, Parts: c.Accounts})
+	}
+	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: files}
 }
 
 // Open opens the store, and makes it where nothing of one is there.
@@ -94,7 +103,13 @@ func (s *Store) Answers() httpwire.IdempotencyStore {
 	return storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.db.DB, nil })
 }
 
-// Close ends every save and closes the file.
+// DB is the library's database, for the settings beside the library.
+func (s *Store) DB() *sqlitestore.DB { return s.db.DB }
+
+// Accounts is the database of the people who sign in.
+func (s *Store) Accounts() (*sqlitestore.DB, error) { return s.set.DB(accountsFile) }
+
+// Close ends every save and closes the files.
 func (s *Store) Close(ctx context.Context) error { return said(s.set.Close(ctx)) }
 
 // save runs do as one save; what names it for the log.
