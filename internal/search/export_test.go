@@ -104,7 +104,7 @@ type NextFunc = func(ctx context.Context, limit int) ([]statedb.Work, error)
 func WrapNext(e *Engine, wrap func(NextFunc) NextFunc) { e.next = wrap(e.next) }
 
 // BeginFunc is the status store's Begin.
-type BeginFunc = func(ctx context.Context, job status.Job, stop func()) (status.Job, bool, error)
+type BeginFunc = func(ctx context.Context, job status.Job, stop func()) (status.Job, error)
 
 // WrapBegin has e begin its jobs through wrap of the status store's Begin.
 func WrapBegin(e *Engine, wrap func(BeginFunc) BeginFunc) { e.begin = wrap(e.begin) }

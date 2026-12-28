@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"testing/synctest"
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -44,7 +42,7 @@ func (r *rig) firstItem(inst statedb.InstanceID) media.Key {
 // uploaded starts e's upload of f for inst and returns the settled job.
 func (r *rig) uploaded(e *search.Engine, inst statedb.InstanceID, f search.UploadFile) status.Job {
 	r.t.Helper()
-	j, err := e.Upload(r.t.Context(), owner, inst, f, nil)
+	j, err := e.Upload(r.t.Context(), owner, inst, f)
 	if err != nil {
 		r.t.Fatalf("Upload: %v", err)
 	}
@@ -91,12 +89,11 @@ func TestUploadRefusesBeforeJob(t *testing.T) {
 				if c.other {
 					inst = ids[1] + 100
 				}
-				key := &status.JobKey{Key: "k"}
-				if _, err := r.engine().Upload(t.Context(), owner, inst, c.f, key); !errors.Is(err, c.want) {
+				if _, err := r.engine().Upload(t.Context(), owner, inst, c.f); !errors.Is(err, c.want) {
 					t.Errorf("Upload = %v, want %v", err, c.want)
 				}
-				if j, ok, err := r.st.Keyed(t.Context(), owner, *key); err != nil || ok {
-					t.Errorf("Keyed = %+v, %v, %v; want no job begun", j, ok, err)
+				if snap, _ := r.st.Snapshot(); len(snap.Jobs) != 0 {
+					t.Errorf("jobs %+v; want none begun", snap.Jobs)
 				}
 			})
 		})
@@ -229,90 +226,13 @@ func TestUploadDeliversLocked(t *testing.T) {
 	})
 }
 
-func TestUploadKeyedReplay(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		inst := r.seed(show, nil, ep1)[0]
-		e := r.engine()
-		al := r.script(alignedAs(t, timing.Verified))
-		f := uploadOf(keyOf(t, show, ep1), "a.srt", srtBytes)
-		key := &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}
-		var (
-			wg   sync.WaitGroup
-			ids  [2]status.JobID
-			errs [2]error
-		)
-		for i := range 2 {
-			wg.Go(func() {
-				j, err := e.Upload(t.Context(), owner, inst, f, key)
-				ids[i], errs[i] = j.ID, err
-			})
-		}
-		wg.Wait()
-		if errs[0] != nil || errs[1] != nil || ids[0] != ids[1] || ids[0] == "" {
-			t.Fatalf("concurrent same-key uploads = %v %v, %v; want one job", ids, errs[0], errs[1])
-		}
-		if j := r.settled(ids[0]); j.Outcome != status.Succeeded {
-			t.Fatalf("job %v %q, want Succeeded", j.Outcome, j.Cause)
-		}
-		if j, err := r.engine().Upload(t.Context(), owner, inst, f, key); err != nil || j.ID != ids[0] {
-			t.Errorf("the resend on the next engine = %v, %v; want job %s", j.ID, err, ids[0])
-		}
-		if n := len(al.Payloads()); n != 1 {
-			t.Errorf("%d payloads aligned, want one delivery", n)
-		}
-		r.record(inst)
-		r.retire()
-		if _, found, err := r.db.Instance(t.Context(), inst); err != nil || found {
-			t.Fatalf("Instance after the retiring pass = %v, %v; want it gone", found, err)
-		}
-		if j, err := r.engine().Upload(t.Context(), owner, inst, f, key); err != nil || j.ID != ids[0] {
-			t.Errorf("the resend after the instance retired = %v, %v; want job %s", j.ID, err, ids[0])
-		}
-	})
-}
-
-func TestUploadResendRacingRetirement(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p := r.hooked()
-		inst := r.seed(show, nil, ep1)[0]
-		e := r.engine()
-		r.script(alignedAs(t, timing.Verified))
-		f := uploadOf(keyOf(t, show, ep1), "a.srt", srtBytes)
-		key := &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}
-		type answer struct {
-			err error
-			j   status.Job
-		}
-		resent := make(chan answer, 1)
-		// While the original records its job, the instance retires and the
-		// resend arrives: it must wait for the original and find its job.
-		p.onInsert = func() {
-			p.onInsert = nil
-			r.retire()
-			go func() {
-				j, err := e.Upload(t.Context(), owner, inst, f, key)
-				resent <- answer{err: err, j: j}
-			}()
-			synctest.Wait()
-		}
-		j, err := e.Upload(t.Context(), owner, inst, f, key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := <-resent; got.err != nil || got.j.ID != j.ID {
-			t.Errorf("the resend = %v, %v; want job %s", got.j.ID, got.err, j.ID)
-		}
-		r.settled(j.ID)
-	})
-}
-
 func TestUploadDuringDrain(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		inst := r.seed(show, nil, ep1)[0]
 		e := r.engine()
 		r.script(alignedAs(t, timing.Verified))
 		search.BeginDrain(e)
-		j, err := e.Upload(t.Context(), owner, inst, uploadOf(keyOf(t, show, ep1), "a.srt", srtBytes), nil)
+		j, err := e.Upload(t.Context(), owner, inst, uploadOf(keyOf(t, show, ep1), "a.srt", srtBytes))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -345,9 +265,9 @@ func TestDeliveredJobSucceedsThroughDrain(t *testing.T) {
 					err error
 				)
 				if via == "download" {
-					j, err = e.Download(t.Context(), owner, h, language.Standard, nil)
+					j, err = e.Download(t.Context(), owner, h, language.Standard)
 				} else {
-					j, err = e.Upload(t.Context(), owner, inst, uploadOf(keyOf(t, show, ep1), "a.srt", srtBytes), nil)
+					j, err = e.Upload(t.Context(), owner, inst, uploadOf(keyOf(t, show, ep1), "a.srt", srtBytes))
 				}
 				if err != nil {
 					t.Fatal(err)

@@ -58,7 +58,6 @@ const (
 // The sentinels the job calls return.
 var (
 	ErrJobUnrecorded  = errtext.New("the job was not recorded")
-	ErrKeyReused      = errtext.New("the idempotency key was already used for another request")
 	ErrJobCapacity    = errtext.New("the job records are full")
 	ErrNotCancellable = errtext.New("the job cannot be cancelled")
 	ErrUnknownJob     = errtext.New("the job is unknown")
@@ -69,17 +68,10 @@ var (
 // only errtext builds.
 type Cause = errtext.Text
 
-// JobKey is an Idempotency-Key as its owner sent it; the owner is Job.Owner.
-type JobKey struct {
-	Key         string
-	Fingerprint [32]byte
-}
-
 // Job is one unit of work as observers and the persister see it.
 type Job struct {
 	Started time.Time
 	Ended   time.Time
-	Key     *JobKey
 	ID      JobID
 	Scope   string
 	Phase   string
@@ -110,22 +102,12 @@ type liveJob struct {
 
 // Begin records job and makes it live: it assigns ID, Rev 1 and Queued and
 // inserts the record before returning, so the caller runs the work only
-// after a nil error with replayed false. A keyed resend of the same request
-// returns the existing job, its live state while live, with replayed true. A
-// SystemOwner job with a Key is ErrJobUnrecorded, writing nothing.
-// ErrKeyReused and ErrJobCapacity pass through; any other failure is
+// after a nil error. ErrJobCapacity passes through; any other failure is
 // ErrJobUnrecorded.
-func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replayed bool, _ error) {
+func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 	if !validKind(job.Kind) {
 		slog.Error("a job of an invalid kind was refused", "kind", int(job.Kind))
-		return Job{}, false, ErrJobUnrecorded
-	}
-	if job.Key != nil {
-		if job.Owner == SystemOwner || job.Key.Key == "" {
-			slog.Error("a keyed job with no owner or an empty key was refused", "owner", job.Owner)
-			return Job{}, false, ErrJobUnrecorded
-		}
-		job.Key = &JobKey{Key: job.Key.Key, Fingerprint: job.Key.Fingerprint}
+		return Job{}, ErrJobUnrecorded
 	}
 	job.ID = newJobID()
 	job.Rev = 1
@@ -137,61 +119,29 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (_ Job, replaye
 	job.Ended = time.Time{}
 	job.Cancellable = stop != nil
 
-	stored, replay, err := s.p.InsertJob(ctx, job, DefaultLimits)
-	switch {
-	case errors.Is(err, ErrKeyReused):
-		return Job{}, false, ErrKeyReused
+	switch err := s.p.InsertJob(ctx, job, DefaultLimits); {
 	case errors.Is(err, ErrJobCapacity):
 		if job.Owner == SystemOwner {
 			slog.Error("the system's job records are full of unfinished jobs", "kind", job.Kind.String())
 		}
-		return Job{}, false, ErrJobCapacity
+		return Job{}, ErrJobCapacity
 	case err != nil:
 		slog.Error("could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return Job{}, false, ErrJobUnrecorded
+		return Job{}, ErrJobUnrecorded
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if replay {
-		if l, ok := s.live[stored.ID]; ok {
-			return cloneJob(l.job), true, nil
-		}
-		return stored, true, nil
-	}
 	s.live[job.ID] = &liveJob{job: job, stop: stop, durable: true}
 	s.bump()
-	return cloneJob(job), false, nil
-}
-
-// Keyed is the job owner started under k.Key while the persister holds its
-// record, read as the live job when it is live. A job under that key with
-// another fingerprint is ErrKeyReused; a failed read is ErrJobUnrecorded.
-func (s *Store) Keyed(ctx context.Context, owner int64, k JobKey) (Job, bool, error) {
-	j, ok, err := s.p.JobByKey(ctx, owner, k.Key)
-	if err != nil {
-		slog.Error("could not read a keyed job", "error", errtext.Line(err), "error_type", errtext.Type(err))
-		return Job{}, false, ErrJobUnrecorded
-	}
-	if !ok {
-		return Job{}, false, nil
-	}
-	if j.Key == nil || j.Key.Fingerprint != k.Fingerprint {
-		return Job{}, false, ErrKeyReused
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if l, ok := s.live[j.ID]; ok {
-		return cloneJob(l.job), true, nil
-	}
-	return j, true, nil
+	return job, nil
 }
 
 // Get answers the live job, then the stored record.
 func (s *Store) Get(ctx context.Context, id JobID) (Job, bool, error) {
 	s.mu.Lock()
 	if l, ok := s.live[id]; ok {
-		j := cloneJob(l.job)
+		j := l.job
 		s.mu.Unlock()
 		return j, true, nil
 	}
@@ -217,9 +167,9 @@ func (s *Store) Update(id JobID, fn func(*Job)) {
 		return
 	}
 	prev := l.job
-	next := cloneJob(prev)
+	next := prev
 	fn(&next)
-	next.ID, next.Kind, next.Scope, next.Owner, next.Key, next.Started = prev.ID, prev.Kind, prev.Scope, prev.Owner, prev.Key, prev.Started
+	next.ID, next.Kind, next.Scope, next.Owner, next.Started = prev.ID, prev.Kind, prev.Scope, prev.Owner, prev.Started
 	next.Rev = prev.Rev + 1
 	if !validState(next.State) {
 		slog.Error("a job update set an invalid state", "job", string(id), "state", int(next.State))
@@ -281,19 +231,11 @@ func (s *Store) liveJobs(keep func(*Job) bool) []Job {
 	jobs := make([]Job, 0, len(s.live))
 	for _, l := range s.live {
 		if keep(&l.job) {
-			jobs = append(jobs, cloneJob(l.job))
+			jobs = append(jobs, l.job)
 		}
 	}
 	slices.SortFunc(jobs, func(a, b Job) int { return jobOrder(&a, b.Started, b.ID) })
 	return jobs
-}
-
-func cloneJob(j Job) Job {
-	if j.Key != nil {
-		k := *j.Key
-		j.Key = &k
-	}
-	return j
 }
 
 func newJobID() JobID {

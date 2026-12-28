@@ -62,7 +62,7 @@ func (r *rig) settled(id status.JobID) status.Job {
 // job.
 func (r *rig) downloaded(e *search.Engine, h search.Handle, v language.Variant) status.Job {
 	r.t.Helper()
-	j, err := e.Download(r.t.Context(), owner, h, v, nil)
+	j, err := e.Download(r.t.Context(), owner, h, v)
 	if err != nil {
 		r.t.Fatalf("Download: %v", err)
 	}
@@ -131,21 +131,21 @@ func TestHandleSingleUse(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		_, _, e, h := r.manual()
 		r.script(alignedAs(t, timing.Verified))
-		if _, err := e.Download(t.Context(), owner+1, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner+1, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("another owner's download = %v, want ErrCandidateUnknown", err)
 		}
 		r.downloaded(e, h, language.Standard)
-		if _, err := e.Download(t.Context(), owner, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("a second download = %v, want ErrCandidateUnknown", err)
 		}
-		if _, err := e.Download(t.Context(), owner, "AAAAAAAAAAAAAAAAAAAAAA", language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, "AAAAAAAAAAAAAAAAAAAAAA", language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("an unknown handle = %v, want ErrCandidateUnknown", err)
 		}
 	})
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
 		_, _, e, h := r.manual()
 		time.Sleep(search.HandleTTL)
-		if _, err := e.Download(t.Context(), owner, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("an expired handle = %v, want ErrCandidateUnknown", err)
 		}
 	})
@@ -153,20 +153,15 @@ func TestHandleSingleUse(t *testing.T) {
 
 func TestHandleRestoredOnUnrecorded(t *testing.T) {
 	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
-		inst := r.seed(show, nil, ep1)[0]
-		e := r.engine()
-		got, err := e.Candidates(t.Context(), status.SystemOwner, inst, mustTag("en"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		h := handleOf(t, got)
-		key := &status.JobKey{Key: "k"}
-		if _, err := e.Download(t.Context(), status.SystemOwner, h, language.Standard, key); !errors.Is(err, status.ErrJobUnrecorded) {
+		p := r.hooked()
+		_, _, e, h := r.manual()
+		p.fault = errors.New("disk full")
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, status.ErrJobUnrecorded) {
 			t.Fatalf("Download = %v, want ErrJobUnrecorded", err)
 		}
+		p.fault = nil
 		r.script(alignedAs(t, timing.Verified))
-		j, err := e.Download(t.Context(), status.SystemOwner, h, language.Standard, nil)
+		j, err := e.Download(t.Context(), owner, h, language.Standard)
 		if err != nil {
 			t.Fatalf("the handle after an unrecorded job = %v, want it given back", err)
 		}
@@ -184,49 +179,13 @@ func TestVariantUnserved(t *testing.T) {
 		e := r.engine()
 		h := handleOf(t, r.candidates(e, inst, "en"))
 		for _, v := range []language.Variant{language.Standard, language.Forced} {
-			if _, err := e.Download(t.Context(), owner, h, v, nil); !errors.Is(err, search.ErrVariantUnserved) {
+			if _, err := e.Download(t.Context(), owner, h, v); !errors.Is(err, search.ErrVariantUnserved) {
 				t.Errorf("variant %d = %v, want ErrVariantUnserved", v, err)
 			}
 		}
 		r.script(alignedAs(t, timing.Verified))
 		if j := r.downloaded(e, h, language.HI); j.Outcome != status.Succeeded {
 			t.Errorf("the handle given back downloads HI to %+v, want Succeeded", j)
-		}
-	})
-}
-
-func TestDownloadKeyedReplay(t *testing.T) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
-		p, _, e, h := r.manual()
-		r.script(alignedAs(t, timing.Verified))
-		key := &status.JobKey{Key: "k", Fingerprint: [32]byte{1}}
-		var (
-			wg   sync.WaitGroup
-			ids  [2]status.JobID
-			errs [2]error
-		)
-		for i := range 2 {
-			wg.Go(func() {
-				j, err := e.Download(t.Context(), owner, h, language.Standard, key)
-				ids[i], errs[i] = j.ID, err
-			})
-		}
-		wg.Wait()
-		if errs[0] != nil || errs[1] != nil || ids[0] != ids[1] || ids[0] == "" {
-			t.Fatalf("concurrent same-key downloads = %v %v, %v; want one job", ids, errs[0], errs[1])
-		}
-		r.settled(ids[0])
-		swapped := r.engine()
-		if j, err := swapped.Download(t.Context(), owner, h, language.Standard, key); err != nil || j.ID != ids[0] {
-			t.Errorf("the resend on the next engine = %v, %v; want job %s", j.ID, err, ids[0])
-		}
-		if got := p.fetches(); len(got) != 1 {
-			t.Errorf("fetched %q, want the handle taken once", got)
-		}
-		for name, k := range map[string]*status.JobKey{"another key": {Key: "other"}, "no key": nil} {
-			if _, err := e.Download(t.Context(), owner, h, language.Standard, k); !errors.Is(err, search.ErrCandidateUnknown) {
-				t.Errorf("%s = %v, want ErrCandidateUnknown", name, err)
-			}
 		}
 	})
 }
@@ -311,7 +270,7 @@ func TestDownloadCausesClosed(t *testing.T) {
 				var j status.Job
 				if c.name == "drained" {
 					stop := r.drain(e)
-					started, err := e.Download(t.Context(), owner, h, language.Standard, nil)
+					started, err := e.Download(t.Context(), owner, h, language.Standard)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -377,7 +336,7 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 			)
 			wg.Go(func() { _ = stop() })
 			wg.Go(func() {
-				j, err := e.Download(t.Context(), owner, handleOf(t, hs), language.Standard, nil)
+				j, err := e.Download(t.Context(), owner, handleOf(t, hs), language.Standard)
 				if errors.Is(err, search.ErrCandidateUnknown) {
 					return
 				}
@@ -401,13 +360,13 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 		if err := r.drain(e)(); !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-		if _, err := e.Download(t.Context(), owner, h, language.Standard, nil); !errors.Is(err, search.ErrCandidateUnknown) {
+		if _, err := e.Download(t.Context(), owner, h, language.Standard); !errors.Is(err, search.ErrCandidateUnknown) {
 			t.Errorf("a handle of a drained engine = %v, want ErrCandidateUnknown: its handles went", err)
 		}
 		draining := r.engine()
 		h = handleOf(t, r.candidates(draining, inst, "en"))
 		search.BeginDrain(draining)
-		j, err := draining.Download(t.Context(), owner, h, language.Standard, nil)
+		j, err := draining.Download(t.Context(), owner, h, language.Standard)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -436,7 +395,7 @@ func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 					return ctx.Err()
 				}
 				stop := r.drain(e)
-				j, err := e.Download(t.Context(), owner, h, language.Standard, nil)
+				j, err := e.Download(t.Context(), owner, h, language.Standard)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -468,7 +427,7 @@ func TestManualDownloadOutlivesRequest(t *testing.T) {
 		r.script(alignedAs(t, timing.Verified))
 		defer r.drain(e)()
 		ctx, cancel := context.WithCancel(t.Context())
-		j, err := e.Download(ctx, owner, h, language.Standard, nil)
+		j, err := e.Download(ctx, owner, h, language.Standard)
 		cancel()
 		if err != nil {
 			t.Fatal(err)
@@ -544,7 +503,7 @@ func TestManualDownloadWaitsForItemSlot(t *testing.T) {
 		synctest.Wait()
 		h := handleOf(t, r.candidates(e, ids[0], "en"))
 		r.script(alignedAs(t, timing.Verified))
-		j, err := e.Download(t.Context(), owner, h, language.Standard, nil)
+		j, err := e.Download(t.Context(), owner, h, language.Standard)
 		if err != nil {
 			t.Fatal(err)
 		}

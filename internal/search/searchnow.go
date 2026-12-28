@@ -32,30 +32,18 @@ type itemRun struct {
 
 // SearchNow starts an ItemScan job settled by the first Item run of inst
 // starting after it: Succeeded, Partial with the skips' reasons in Cause,
-// Failed on a run error, instance_unknown or order_unavailable. With idem,
-// under Starts' lock, the job started under that key is returned whatever
-// inst's state; else an instance not held or itemless is
-// ErrInstanceUnknown before any job.
+// Failed on a run error, instance_unknown or order_unavailable. An
+// instance not held or itemless is ErrInstanceUnknown before any job.
 // Cancelling settles it Cancelled and cancels a run no other job waits on;
 // on a drained engine the work is enqueued and the job settles Interrupted.
-func (e *Engine) SearchNow(ctx context.Context, owner int64, inst statedb.InstanceID, idem *status.JobKey) (status.Job, error) {
-	unlock, err := e.deps.Starts.lock(ctx, owner, idem)
-	if err != nil {
-		return status.Job{}, err
-	}
-	defer unlock()
-	if idem != nil {
-		if j, ok, kerr := e.deps.Status.Keyed(ctx, owner, *idem); kerr != nil || ok {
-			return j, kerr
-		}
-	}
+func (e *Engine) SearchNow(ctx context.Context, owner int64, inst statedb.InstanceID) (status.Job, error) {
 	if ok, aerr := e.attached(ctx, inst); aerr != nil || !ok {
 		return status.Job{}, cmpErr(aerr, ErrInstanceUnknown)
 	}
 	w := &waiter{}
-	job := status.Job{Kind: status.ItemScan, Owner: owner, Key: idem, Scope: strconv.FormatUint(uint64(inst), 10)}
-	j, replayed, err := e.begin(ctx, job, func() { e.cancelWaiter(inst, w) })
-	if err != nil || replayed {
+	job := status.Job{Kind: status.ItemScan, Owner: owner, Scope: strconv.FormatUint(uint64(inst), 10)}
+	j, err := e.begin(ctx, job, func() { e.cancelWaiter(inst, w) })
+	if err != nil {
 		return j, err
 	}
 	if err := e.await(ctx, inst, w, j.ID); err != nil {

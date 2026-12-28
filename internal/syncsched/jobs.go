@@ -35,18 +35,10 @@ type ending struct {
 	outcome status.Outcome
 }
 
-// keyed is owner's job under key, when it sent one and status holds it.
-func (a *Aligner) keyed(ctx context.Context, owner int64, key *status.JobKey) (status.Job, bool, error) {
-	if key == nil {
-		return status.Job{}, false, nil
-	}
-	return a.status.Keyed(ctx, owner, *key)
-}
-
 // begin admits j under the bounds, with a proposal reservation when pk is
-// set, and records it with status. replayed is an earlier job answering
-// the same request: an unexpired proposal under pk, or a keyed resend.
-func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ status.Job, _ stopper, replayed bool, _ error) {
+// set, and records it with status. kept reports the job of an unexpired
+// proposal under pk, answered in place of a new one.
+func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ status.Job, _ stopper, kept bool, _ error) {
 	a.mu.Lock()
 	now := time.Now()
 	if pk != nil {
@@ -65,13 +57,13 @@ func (a *Aligner) begin(ctx context.Context, j status.Job, pk *proposalKey) (_ s
 		return status.Job{}, stopper{}, false, err
 	}
 	st := newStopper()
-	job, replayed, err := a.status.Begin(ctx, j, st.stop)
+	job, err := a.status.Begin(ctx, j, st.stop)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err != nil || replayed {
+	if err != nil {
 		a.ledger.withdraw(j.Owner, pk != nil)
 		st.stop()
-		return job, stopper{}, replayed, err
+		return job, stopper{}, false, err
 	}
 	if pk != nil {
 		a.ledger.hold(job.ID, pk)

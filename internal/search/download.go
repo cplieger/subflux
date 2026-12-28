@@ -37,23 +37,11 @@ var DownloadCauses = []string{
 	causeInstanceUnknown,
 }
 
-// Download starts a Download job fetching h's candidate for variant. With
-// idem set, under Starts' lock on (owner, idem), the job started under that
-// key is returned and h left alone; otherwise h is taken, and given back
-// when the variant is not served or the job cannot be recorded. The job
-// runs under the engine, never ctx, in the Item group under the instance's
+// Download starts a Download job fetching h's candidate for variant. h is
+// taken, and given back when the variant is not served or the job cannot be
+// recorded. The job runs under the engine, never ctx, in the Item group under the instance's
 // gate, and on a drained engine it ends Interrupted at once.
-func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language.Variant, idem *status.JobKey) (status.Job, error) {
-	unlock, err := e.deps.Starts.lock(ctx, owner, idem)
-	if err != nil {
-		return status.Job{}, err
-	}
-	defer unlock()
-	if idem != nil {
-		if j, ok, kerr := e.deps.Status.Keyed(ctx, owner, *idem); kerr != nil || ok {
-			return j, kerr
-		}
-	}
+func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language.Variant) (status.Job, error) {
 	c, ok := e.handles.take(owner, h, time.Now())
 	if !ok {
 		return status.Job{}, ErrCandidateUnknown
@@ -62,9 +50,9 @@ func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language
 		e.handles.giveBack(c)
 		return status.Job{}, ErrVariantUnserved
 	}
-	job := status.Job{Kind: status.Download, Owner: owner, Key: idem, Scope: strconv.FormatUint(uint64(c.inst), 10)}
-	j, replayed, err := e.begin(ctx, job, nil)
-	if err != nil || replayed {
+	job := status.Job{Kind: status.Download, Owner: owner, Scope: strconv.FormatUint(uint64(c.inst), 10)}
+	j, err := e.begin(ctx, job, nil)
+	if err != nil {
 		e.handles.giveBack(c)
 		return j, err
 	}

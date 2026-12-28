@@ -132,13 +132,12 @@ type engineRig struct {
 	items   []mediasource.Item
 	dir     string
 	dbPath  string
-	starts  *search.Starts
 	aligner *searchtest.Aligner
 }
 
 func newEngineRig(t *testing.T) *engineRig {
 	t.Helper()
-	r := &engineRig{t: t, dir: t.TempDir(), dbPath: filepath.Join(t.TempDir(), "state.bolt"), starts: search.NewStarts()}
+	r := &engineRig{t: t, dir: t.TempDir(), dbPath: filepath.Join(t.TempDir(), "state.bolt")}
 	// The writer takes an empty root for an unmounted one.
 	if err := os.WriteFile(filepath.Join(r.dir, ".root"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -292,7 +291,7 @@ func (r *engineRig) engine() *search.Engine {
 	}
 	entry := gestdown.NewEntry()
 	deps := search.Deps{
-		Starts: r.starts, Store: r.db, Funnel: r.funnel, Writer: r.writer,
+		Store: r.db, Funnel: r.funnel, Writer: r.writer,
 		Prober: embedded.New(r.db), Aligner: r.aligner, Evidence: r, Status: r.st,
 	}
 	e, err := search.New(deps, []provider.Entry{entry}, []provider.Config{providertest.Config(r.t, entry, "")}, r.policy, cfg, timing.Config{})

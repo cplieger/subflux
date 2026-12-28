@@ -2,7 +2,6 @@ package statustest
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"sync"
@@ -26,18 +25,15 @@ func PersisterContract(t *testing.T, open func(t *testing.T) status.Persister, l
 		run  func(t *testing.T, c *contract)
 		name string
 	}{
-		{endedKeyedRecordsMakeRoom, "EndedKeyedRecordsMakeRoom"},
-		{endedKeylessRecordMakesRoom, "EndedKeylessRecordMakesRoom"},
+		{oldestEndedMakesRoom, "OldestEndedMakesRoom"},
+		{unfinishedStays, "UnfinishedStays"},
 		{unfinishedRefuses, "UnfinishedRefuses"},
 		{totalEvictsAnyUsersOldestEnded, "TotalEvictsAnyUsersOldestEnded"},
 		{totalUnfinishedRefuses, "TotalUnfinishedRefuses"},
 		{systemOwnerOutsideTotal, "SystemOwnerOutsideTotal"},
 		{systemOwnerEvictsItsOwnOldest, "SystemOwnerEvictsItsOwnOldest"},
 		{systemOwnerUnfinishedRefuses, "SystemOwnerUnfinishedRefuses"},
-		{keyedResendAtFullTableReplays, "KeyedResendAtFullTableReplays"},
-		{evictedKeyStartsAgain, "EvictedKeyStartsAgain"},
 		{concurrentInsertsStoreExactlyTheBound, "ConcurrentInsertsStoreExactlyTheBound"},
-		{concurrentSameKeyOneWins, "ConcurrentSameKeyOneWins"},
 		{insertExistingIDFails, "InsertExistingIDFails"},
 		{putJobRevisions, "PutJobRevisions"},
 		{unfinishedJobs, "UnfinishedJobs"},
@@ -59,7 +55,7 @@ type contract struct {
 
 // job is a fresh record of owner, ended at base plus its sequence number in
 // minutes when ended is true.
-func (c *contract) job(owner int64, key string, ended bool) status.Job {
+func (c *contract) job(owner int64, ended bool) status.Job {
 	n := c.n.Add(1)
 	j := status.Job{
 		ID:      status.JobID(fmt.Sprintf("%032x", n)),
@@ -69,9 +65,6 @@ func (c *contract) job(owner int64, key string, ended bool) status.Job {
 		Rev:     1,
 		Started: c.base.Add(time.Duration(n) * time.Minute),
 	}
-	if key != "" {
-		j.Key = &status.JobKey{Key: key, Fingerprint: sha256.Sum256([]byte(j.ID))}
-	}
 	if ended {
 		j.State, j.Outcome, j.Ended = status.Done, status.Succeeded, j.Started
 	}
@@ -80,22 +73,17 @@ func (c *contract) job(owner int64, key string, ended bool) status.Job {
 
 func (c *contract) insert(t *testing.T, j status.Job) status.Job {
 	t.Helper()
-	got, replayed, err := c.p.InsertJob(t.Context(), j, c.lim)
-	if err != nil || replayed {
-		t.Fatalf("InsertJob(%s owner %d): replayed %v, %v; want stored", j.ID, j.Owner, replayed, err)
+	if err := c.p.InsertJob(t.Context(), j, c.lim); err != nil {
+		t.Fatalf("InsertJob(%s owner %d): %v", j.ID, j.Owner, err)
 	}
-	return got
+	return j
 }
 
-func (c *contract) fill(t *testing.T, owner int64, n int, keyed, ended bool) []status.Job {
+func (c *contract) fill(t *testing.T, owner int64, n int, ended bool) []status.Job {
 	t.Helper()
 	out := make([]status.Job, 0, n)
-	for i := range n {
-		key := ""
-		if keyed {
-			key = fmt.Sprintf("k-%d-%d", owner, i)
-		}
-		out = append(out, c.insert(t, c.job(owner, key, ended)))
+	for range n {
+		out = append(out, c.insert(t, c.job(owner, ended)))
 	}
 	return out
 }
@@ -111,7 +99,7 @@ func (c *contract) present(t *testing.T, id status.JobID) bool {
 
 func (c *contract) refused(t *testing.T, j status.Job, want error) {
 	t.Helper()
-	if _, _, err := c.p.InsertJob(t.Context(), j, c.lim); !errors.Is(err, want) {
+	if err := c.p.InsertJob(t.Context(), j, c.lim); !errors.Is(err, want) {
 		t.Fatalf("InsertJob(owner %d) = %v, want %v", j.Owner, err, want)
 	}
 	if c.present(t, j.ID) {
@@ -136,23 +124,23 @@ func (c *contract) unfinishedOf(t *testing.T, owner int64) int {
 
 const owner7 = int64(7)
 
-func endedKeyedRecordsMakeRoom(t *testing.T, c *contract) {
-	old := c.fill(t, owner7, c.lim.PerOwner, true, true)
-	fresh := c.insert(t, c.job(owner7, "fresh", false))
+func oldestEndedMakesRoom(t *testing.T, c *contract) {
+	old := c.fill(t, owner7, c.lim.PerOwner, true)
+	fresh := c.insert(t, c.job(owner7, false))
 	if c.present(t, old[0].ID) {
-		t.Error("the oldest-ended keyed record survived a fresh-key start at the bound")
+		t.Error("the oldest ended record survived a start at the bound")
 	}
 	if !c.present(t, old[1].ID) || !c.present(t, fresh.ID) {
 		t.Error("the start deleted more than the oldest-ended record")
 	}
 }
 
-func endedKeylessRecordMakesRoom(t *testing.T, c *contract) {
-	running := c.fill(t, owner7, c.lim.PerOwner-1, true, false)
-	ended := c.insert(t, c.job(owner7, "", true))
-	c.insert(t, c.job(owner7, "", false))
+func unfinishedStays(t *testing.T, c *contract) {
+	running := c.fill(t, owner7, c.lim.PerOwner-1, false)
+	ended := c.insert(t, c.job(owner7, true))
+	c.insert(t, c.job(owner7, false))
 	if c.present(t, ended.ID) {
-		t.Error("the one ended keyless record survived a start at the bound")
+		t.Error("the one ended record survived a start at the bound")
 	}
 	if !c.present(t, running[0].ID) {
 		t.Error("an unfinished record was deleted")
@@ -160,14 +148,12 @@ func endedKeylessRecordMakesRoom(t *testing.T, c *contract) {
 }
 
 func unfinishedRefuses(t *testing.T, c *contract) {
-	c.fill(t, owner7, c.lim.PerOwner/2, true, false)
-	c.fill(t, owner7, c.lim.PerOwner/2, false, false)
-	c.refused(t, c.job(owner7, "", false), status.ErrJobCapacity)
-	c.refused(t, c.job(owner7, "next", false), status.ErrJobCapacity)
+	c.fill(t, owner7, c.lim.PerOwner, false)
+	c.refused(t, c.job(owner7, false), status.ErrJobCapacity)
 	if n := c.unfinishedOf(t, owner7); n != c.lim.PerOwner {
 		t.Errorf("%d unfinished records after refusals, want %d", n, c.lim.PerOwner)
 	}
-	c.insert(t, c.job(owner7+1, "", false))
+	c.insert(t, c.job(owner7+1, false))
 }
 
 // fillUsers stores Total records across user owners from 1, Total/11+1 at
@@ -181,17 +167,17 @@ func fillUsers(t *testing.T, c *contract, firstEnded bool) []status.Job {
 		n := min(per, c.lim.Total-len(all))
 		ended := firstEnded && len(all) == 0
 		if ended {
-			all = append(all, c.insert(t, c.job(o, "", true)))
+			all = append(all, c.insert(t, c.job(o, true)))
 			n--
 		}
-		all = append(all, c.fill(t, o, n, false, false)...)
+		all = append(all, c.fill(t, o, n, false)...)
 	}
 	return all
 }
 
 func totalEvictsAnyUsersOldestEnded(t *testing.T, c *contract) {
 	all := fillUsers(t, c, true)
-	c.insert(t, c.job(11, "", false))
+	c.insert(t, c.job(11, false))
 	if c.present(t, all[0].ID) {
 		t.Errorf("owner 11's start at the full Total of %d kept owner 1's ended record", c.lim.Total)
 	}
@@ -199,19 +185,19 @@ func totalEvictsAnyUsersOldestEnded(t *testing.T, c *contract) {
 
 func totalUnfinishedRefuses(t *testing.T, c *contract) {
 	fillUsers(t, c, false)
-	c.refused(t, c.job(11, "", false), status.ErrJobCapacity)
-	c.refused(t, c.job(status.BypassOwner, "k", false), status.ErrJobCapacity)
+	c.refused(t, c.job(11, false), status.ErrJobCapacity)
+	c.refused(t, c.job(status.BypassOwner, false), status.ErrJobCapacity)
 }
 
 func systemOwnerOutsideTotal(t *testing.T, c *contract) {
 	fillUsers(t, c, false)
-	c.insert(t, c.job(status.SystemOwner, "", false))
+	c.insert(t, c.job(status.SystemOwner, false))
 }
 
 func systemOwnerEvictsItsOwnOldest(t *testing.T, c *contract) {
-	user := c.insert(t, c.job(owner7, "", true))
-	sys := c.fill(t, status.SystemOwner, c.lim.PerOwner, false, true)
-	c.insert(t, c.job(status.SystemOwner, "", false))
+	user := c.insert(t, c.job(owner7, true))
+	sys := c.fill(t, status.SystemOwner, c.lim.PerOwner, true)
+	c.insert(t, c.job(status.SystemOwner, false))
 	if c.present(t, sys[0].ID) || !c.present(t, sys[1].ID) {
 		t.Errorf("system insert %d did not delete exactly its own oldest ended record", c.lim.PerOwner+1)
 	}
@@ -221,67 +207,21 @@ func systemOwnerEvictsItsOwnOldest(t *testing.T, c *contract) {
 }
 
 func systemOwnerUnfinishedRefuses(t *testing.T, c *contract) {
-	c.fill(t, status.SystemOwner, c.lim.PerOwner, false, false)
-	c.refused(t, c.job(status.SystemOwner, "", false), status.ErrJobCapacity)
-}
-
-func keyedResendAtFullTableReplays(t *testing.T, c *contract) {
-	ended := c.insert(t, c.job(owner7, "", true))
-	keyed := c.insert(t, c.job(owner7, "k", false))
-	c.fill(t, owner7, c.lim.PerOwner-2, false, false)
-	resend := c.job(owner7, "k", false)
-	resend.Key.Fingerprint = keyed.Key.Fingerprint
-	got, replayed, err := c.p.InsertJob(t.Context(), resend, c.lim)
-	if err != nil || !replayed || got.ID != keyed.ID {
-		t.Fatalf("resend = %s replayed %v, %v; want %s replayed", got.ID, replayed, err, keyed.ID)
-	}
-	other := c.job(owner7, "k", false)
-	if _, _, err := c.p.InsertJob(t.Context(), other, c.lim); !errors.Is(err, status.ErrKeyReused) {
-		t.Errorf("another fingerprint = %v, want ErrKeyReused", err)
-	}
-	if !c.present(t, ended.ID) {
-		t.Error("a replay or a reused key evicted the ended record")
-	}
-	if c.present(t, resend.ID) || c.present(t, other.ID) {
-		t.Error("a replay or a reused key stored a record")
-	}
-}
-
-func evictedKeyStartsAgain(t *testing.T, c *contract) {
-	first := c.insert(t, c.job(owner7, "k", true))
-	running := c.fill(t, owner7, c.lim.PerOwner-1, false, false)
-	c.insert(t, c.job(owner7, "", false))
-	if c.present(t, first.ID) {
-		t.Fatal("the ended keyed record survived a start at the bound")
-	}
-	done := running[0]
-	done.State, done.Outcome, done.Ended, done.Rev = status.Done, status.Succeeded, done.Started, 2
-	if err := c.p.PutJob(t.Context(), done); err != nil {
-		t.Fatal(err)
-	}
-	again := c.job(owner7, "k", false)
-	again.Key.Fingerprint = first.Key.Fingerprint
-	got, replayed, err := c.p.InsertJob(t.Context(), again, c.lim)
-	if err != nil || replayed || got.ID != again.ID {
-		t.Errorf("an evicted key's resend = %s replayed %v, %v; want the new job %s stored", got.ID, replayed, err, again.ID)
-	}
+	c.fill(t, status.SystemOwner, c.lim.PerOwner, false)
+	c.refused(t, c.job(status.SystemOwner, false), status.ErrJobCapacity)
 }
 
 const concurrentRoom = 10
 
 func concurrentInsertsStoreExactlyTheBound(t *testing.T, c *contract) {
 	const room, racers = concurrentRoom, 32
-	c.fill(t, owner7, c.lim.PerOwner-room, false, false)
+	c.fill(t, owner7, c.lim.PerOwner-room, false)
 	var wg sync.WaitGroup
 	var stored, refused atomic.Int32
-	for i := range racers {
-		key := ""
-		if i%2 == 0 {
-			key = fmt.Sprintf("race-%d", i)
-		}
-		j := c.job(owner7, key, false)
+	for range racers {
+		j := c.job(owner7, false)
 		wg.Go(func() {
-			_, _, err := c.p.InsertJob(context.WithoutCancel(t.Context()), j, c.lim)
+			err := c.p.InsertJob(context.WithoutCancel(t.Context()), j, c.lim)
 			switch {
 			case err == nil:
 				stored.Add(1)
@@ -301,44 +241,15 @@ func concurrentInsertsStoreExactlyTheBound(t *testing.T, c *contract) {
 	}
 }
 
-func concurrentSameKeyOneWins(t *testing.T, c *contract) {
-	a, b := c.job(owner7, "k", false), c.job(owner7, "k", false)
-	errs := make(chan error, 2)
-	var wg sync.WaitGroup
-	for _, j := range []*status.Job{&a, &b} {
-		wg.Go(func() {
-			_, _, err := c.p.InsertJob(context.WithoutCancel(t.Context()), *j, c.lim)
-			errs <- err
-		})
-	}
-	wg.Wait()
-	close(errs)
-	var ok, reused int
-	for err := range errs {
-		switch {
-		case err == nil:
-			ok++
-		case errors.Is(err, status.ErrKeyReused):
-			reused++
-		default:
-			t.Errorf("InsertJob: %v", err)
-		}
-	}
-	if ok != 1 || reused != 1 {
-		t.Errorf("%d stored, %d ErrKeyReused; want one each", ok, reused)
-	}
-}
-
 func insertExistingIDFails(t *testing.T, c *contract) {
-	j := c.insert(t, c.job(owner7, "", false))
-	j.Key = nil
-	if _, _, err := c.p.InsertJob(t.Context(), j, c.lim); err == nil {
+	j := c.insert(t, c.job(owner7, false))
+	if err := c.p.InsertJob(t.Context(), j, c.lim); err == nil {
 		t.Error("inserting an existing id succeeded")
 	}
 }
 
 func putJobRevisions(t *testing.T, c *contract) {
-	j := c.insert(t, c.job(owner7, "k", false))
+	j := c.insert(t, c.job(owner7, false))
 	j.State, j.Outcome, j.Ended, j.Rev = status.Done, status.Failed, j.Started, 3
 	if err := c.p.PutJob(t.Context(), j); err != nil {
 		t.Fatalf("PutJob rev 3: %v", err)
@@ -355,17 +266,14 @@ func putJobRevisions(t *testing.T, c *contract) {
 	if err != nil || !ok || got.Rev != 3 || got.State != status.Done {
 		t.Errorf("stored %+v %v %v; want rev 3 Done", got, ok, err)
 	}
-	if byKey, ok, err := c.p.JobByKey(t.Context(), owner7, "k"); err != nil || !ok || byKey.ID != j.ID {
-		t.Errorf("JobByKey after PutJob = %s %v %v", byKey.ID, ok, err)
-	}
-	if err := c.p.PutJob(t.Context(), c.job(owner7, "", false)); err == nil {
+	if err := c.p.PutJob(t.Context(), c.job(owner7, false)); err == nil {
 		t.Error("PutJob of an absent id succeeded")
 	}
 }
 
 func unfinishedJobs(t *testing.T, c *contract) {
-	running := c.insert(t, c.job(owner7, "", false))
-	c.insert(t, c.job(owner7, "", true))
+	running := c.insert(t, c.job(owner7, false))
+	c.insert(t, c.job(owner7, true))
 	got, err := c.p.UnfinishedJobs(t.Context())
 	if err != nil || len(got) != 1 || got[0].ID != running.ID {
 		t.Errorf("UnfinishedJobs = %v, %v; want only %s", got, err, running.ID)
@@ -373,17 +281,14 @@ func unfinishedJobs(t *testing.T, c *contract) {
 }
 
 func deleteJobsEndedBefore(t *testing.T, c *contract) {
-	old := c.insert(t, c.job(owner7, "old", true))
-	recent := c.insert(t, c.job(owner7, "", true))
-	running := c.insert(t, c.job(owner7, "", false))
+	old := c.insert(t, c.job(owner7, true))
+	recent := c.insert(t, c.job(owner7, true))
+	running := c.insert(t, c.job(owner7, false))
 	n, err := c.p.DeleteJobsEndedBefore(t.Context(), recent.Ended)
 	if err != nil || n != 1 {
 		t.Fatalf("DeleteJobsEndedBefore = %d, %v; want 1", n, err)
 	}
 	if c.present(t, old.ID) || !c.present(t, recent.ID) || !c.present(t, running.ID) {
 		t.Error("the sweep deleted other than the record ended before the cut")
-	}
-	if _, ok, err := c.p.JobByKey(t.Context(), owner7, "old"); err != nil || ok {
-		t.Errorf("a swept record's key still answers: %v %v", ok, err)
 	}
 }

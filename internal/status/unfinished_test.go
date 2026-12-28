@@ -39,11 +39,11 @@ func pastWindow(t *testing.T) (s *status.Store, want []status.JobID) {
 		if i%2 == 0 {
 			time.Sleep(time.Second)
 		}
-		unfinished = append(unfinished, begin(t, s, 7, nil, nil))
+		unfinished = append(unfinished, begin(t, s, 7, nil))
 	}
 	time.Sleep(time.Second)
 	for range 5 {
-		finish(s, begin(t, s, 7, nil, nil).ID, status.Succeeded)
+		finish(s, begin(t, s, 7, nil).ID, status.Succeeded)
 	}
 	return s, newestFirst(unfinished)
 }

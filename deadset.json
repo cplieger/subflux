@@ -98,7 +98,6 @@
       "go://github.com/cplieger/subflux/internal/search#Engine.SearchNow",
       "go://github.com/cplieger/subflux/internal/search#Engine.Upload",
       "go://github.com/cplieger/subflux/internal/search#New",
-      "go://github.com/cplieger/subflux/internal/search#NewStarts",
       "go://github.com/cplieger/subflux/internal/search#ProviderAnswer.*",
       "go://github.com/cplieger/subflux/internal/search#Results.Providers",
       "go://github.com/cplieger/subflux/internal/search#Test",

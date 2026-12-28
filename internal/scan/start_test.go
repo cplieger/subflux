@@ -1,7 +1,6 @@
 package scan_test
 
 import (
-	"crypto/sha256"
 	"errors"
 	"sync"
 	"testing"
@@ -10,9 +9,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
-	"github.com/cplieger/subflux/internal/status"
 )
 
 // recorded counts every job status holds, live or ended.
@@ -170,78 +167,14 @@ func TestStartRefusesUnknownSource(t *testing.T) {
 func TestStartOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 4)
-		key := &status.JobKey{Key: "idem", Fingerprint: sha256.Sum256([]byte("scan src"))}
-		first, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Key: key})
-		if err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-		if got := r.job(t, first.ID); got.Outcome != status.Succeeded {
-			t.Fatalf("the keyed pass is %v %v, want Succeeded", got.State, got.Outcome)
-		}
 		for n := 1; n <= 4; n++ {
 			if _, err := r.scanner.Start(t.Context(), refetch(1, n)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		again, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Key: key})
-		if err != nil || again.ID != first.ID || again.Outcome != status.Succeeded {
-			t.Errorf("a keyed resend with the owner's slots full = %s %v, %v; want the recorded job %s", again.ID, again.Outcome, err, first.ID)
-		}
 		show := mediasource.NativeRef{ID: "1", Kind: media.Episode}
 		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Root: &show}); causeOf(err) != mediasource.Unsupported {
 			t.Errorf("an unsupported refetch with the owner full = %v, want Unsupported before capacity", err)
-		}
-		reused := &status.JobKey{Key: "idem", Fingerprint: sha256.Sum256([]byte("another body"))}
-		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Key: reused}); !errors.Is(err, status.ErrKeyReused) {
-			t.Errorf("the key with another body = %v, want status's ErrKeyReused", err)
-		}
-	})
-}
-
-// TestKeyedResendAfterRemoval: a keyed request already recorded answers its
-// job whatever its source has done since, a full queue or a Save removing
-// the source included.
-func TestKeyedResendAfterRemoval(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, movieCaps, daily)
-		b := newAdapter(&sourcetest.Library{}, movieCaps)
-		r.over(setOf(t, map[media.SourceID]*adapter{src: r.ad, other: b}))
-		r.start(t)
-		advance(30 * time.Second)
-		keyed := scan.Request{Owner: 1, Source: other, Key: &status.JobKey{Key: "idem", Fingerprint: sha256.Sum256([]byte("scan other"))}}
-		first, err := r.scanner.Start(t.Context(), keyed)
-		if err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
-		if got := r.job(t, first.ID); got.Outcome != status.Succeeded {
-			t.Fatalf("the keyed pass is %v %v, want Succeeded, so a resend would need a new slot", got.State, got.Outcome)
-		}
-		for n := 1; n <= 16; n++ {
-			ref := movieRef(n)
-			if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: int64(n + 1), Source: other, Root: &ref}); err != nil {
-				t.Fatalf("refetch %d: %v", n, err)
-			}
-		}
-		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: other}); !errors.Is(err, scan.ErrScanCapacity) {
-			t.Fatalf("an unkeyed whole request = %v, want the source's 16 slots full", err)
-		}
-		before := r.recorded()
-		again, err := r.scanner.Start(t.Context(), keyed)
-		if err != nil || again.ID != first.ID {
-			t.Errorf("a keyed resend with the queue full = %s, %v; want the recorded job %s", again.ID, err, first.ID)
-		}
-		if n := r.recorded() - before; n != 0 {
-			t.Errorf("the keyed resend recorded %d jobs", n)
-		}
-		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil, nil)
-		again, err = r.scanner.Start(t.Context(), keyed)
-		if err != nil || again.ID != first.ID {
-			t.Errorf("a keyed resend after its source was removed = %s, %v; want the recorded job %s", again.ID, err, first.ID)
-		}
-		if n := r.recorded() - before; n != 0 {
-			t.Errorf("the keyed resends recorded %d jobs", n)
 		}
 	})
 }

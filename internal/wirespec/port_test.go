@@ -259,7 +259,7 @@ var ownerCodes = []struct {
 }{
 	{statedb.Owner, map[error]errcode.Code{statedb.ErrNotLockable: "not_lockable"}},
 	{status.Owner, map[error]errcode.Code{
-		status.ErrKeyReused: httpwire.CodeIdempotencyKeyReused, status.ErrJobCapacity: "job_capacity", status.ErrJobUnrecorded: "job_unrecorded",
+		status.ErrJobCapacity: "job_capacity", status.ErrJobUnrecorded: "job_unrecorded",
 		status.ErrUnknownJob: "job_unknown", status.ErrNotCancellable: "job_not_cancellable",
 	}},
 	{status.CancelOwner, map[error]errcode.Code{status.ErrJobNotOwned: "job_not_owned"}},

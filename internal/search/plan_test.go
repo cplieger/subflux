@@ -697,7 +697,7 @@ func TestPreservedRootNotSearched(t *testing.T) {
 			t.Errorf("Upload under a preserved root ended %+v, want Failed with order_unavailable", j)
 		}
 		defer r.drain(e)()
-		if got := r.settled(r.searchNow(e, inst, nil).ID); got.Outcome != status.Failed || got.Cause.String() != "order_unavailable" {
+		if got := r.settled(r.searchNow(e, inst).ID); got.Outcome != status.Failed || got.Cause.String() != "order_unavailable" {
 			t.Errorf("Search Now under a preserved root ended %+v, want Failed with order_unavailable", got)
 		}
 		// pick moves the clock an hour, past the handle's life: it runs last.

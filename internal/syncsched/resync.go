@@ -19,15 +19,13 @@ type Target struct {
 // ResyncRequest asks for its Files' alignment by Method, MethodReference or
 // Audio, for the owner status.Job.Owner names.
 type ResyncRequest struct {
-	Key    *status.JobKey
 	Files  []Target
 	Owner  int64
 	Method timing.Method
 }
 
 // Resync starts one Sync job over 1 to MaxBatch files (more is
-// ErrBatchTooLarge), or returns a keyed resend's job. Each file is read with
-// Current at its turn, aligned in the batch class as Propose's job aligns
+// ErrBatchTooLarge). Each file is read with Current at its turn, aligned in the batch class as Propose's job aligns
 // it, and applied with Retime only when Verified; a file that changed, is
 // refused or does not verify is skipped, and the job's cause is the first
 // skip's. It ends Succeeded when every file applied, Partial when some did,
@@ -42,11 +40,8 @@ func (a *Aligner) Resync(ctx context.Context, req ResyncRequest) (status.Job, er
 	if err := validMethod(req.Method); err != nil {
 		return status.Job{}, err
 	}
-	if job, ok, err := a.keyed(ctx, req.Owner, req.Key); err != nil || ok {
-		return job, err
-	}
-	job, st, replayed, err := a.begin(ctx, status.Job{Kind: status.Sync, Owner: req.Owner, Key: req.Key, Total: len(req.Files)}, nil)
-	if err != nil || replayed {
+	job, st, _, err := a.begin(ctx, status.Job{Kind: status.Sync, Owner: req.Owner, Total: len(req.Files)}, nil)
+	if err != nil {
 		return job, err
 	}
 	files := slices.Clone(req.Files)
