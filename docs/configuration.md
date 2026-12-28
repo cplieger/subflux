@@ -21,10 +21,11 @@ save settings/scan <<<'{"value": {"change_interval_ms": 60000, "whole_interval_m
 
 Passwords and keys go into `secrets`, beside `value`. Read them into a variable first, as [step 5 of the setup](setup.md#5-add-sonarr-or-radarr) does, so they do not stay in the history of your shell. No call ever shows one again. The answer says `usable`, `not_set`, or `again` when you have to type it once more. A secret you leave out of a save stays, and `"clear": ["api_key"]` removes one.
 
-Two more calls help with all sections at once:
+Three more calls help with everything at once:
 
 - `api "$url/settings/changes"` lists who changed which field and when, without the values.
-- `api "$url/settings/export" > settings.json` writes the sections to a file, without a secret, a media source or a media server. `api --json @settings.json "$url/settings/import"` takes that file in, all of it or nothing.
+- `api "$url/settings/export" > settings.json` writes everything you have set up to a file, without a password or a key. How people sign in and how subflux is reached is not in it.
+- `api --json @settings.json "$url/settings/import"` takes such a file in, all of it or nothing. The sections of the file replace those of today. A media source or a media server that is there already stays as it is, and a new one waits for its key.
 
 After an update, a stored value that the new version no longer takes raises the `config` condition. subflux uses the defaults for that section until you save it again. Without valid languages or search settings it searches nothing.
 

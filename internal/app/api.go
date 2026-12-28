@@ -43,6 +43,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Caller: settingsCaller,
 		Library:  func() (*sqlitestore.DB, error) { return store.DB(), nil },
 		Accounts: func() (*sqlitestore.DB, error) { return p.stores.accounts, nil },
+		Sources:  store.TakeSources(sourceKinds), MediaServers: store.TakeMediaServers(serverKinds),
 	})
 	if err != nil {
 		return nil, err

@@ -24,6 +24,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/settings"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -45,6 +46,8 @@ type Config struct {
 	// Library and Accounts are the two open files.
 	Library, Accounts func() (*sqlitestore.DB, error)
 	Caller            func(ctx context.Context) Caller
+	// Sources and MediaServers take those of an exported file in.
+	Sources, MediaServers storesettings.TakeRows
 }
 
 // The codes of the calls.
@@ -72,6 +75,10 @@ func (c *Config) library() settingsapi.Set {
 		Name: "settings", Settings: of.All, File: c.Library,
 		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings),
 		Who: c.who, May: func(ctx context.Context, right string) bool { return c.Caller(ctx).May(right) },
+		Tables: []settingsapi.Table{
+			{Name: statedb.SourcesTable, Take: c.Sources, ReadRight: access.RightConnections, SaveRight: access.RightConnections},
+			{Name: statedb.MediaServersTable, Take: c.MediaServers, ReadRight: access.RightConnections, SaveRight: access.RightConnections},
+		},
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[language.Settings, settingsapi.NoSecrets]{Section: of.Languages, Title: "Languages"},
 			&settingsapi.Section[search.Config, settingsapi.NoSecrets]{Section: of.Search, Title: "Search", Rule: c.unwanted, Codes: []errcode.Code{codeUnwanted}},

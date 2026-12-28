@@ -266,8 +266,8 @@ func TestResetReach(t *testing.T) {
 // TestStartRefusals: a start that cannot go on says what a person can do.
 func TestStartRefusals(t *testing.T) {
 	t.Run("another subflux runs on the files", func(t *testing.T) {
-		shorten(t, &keysWait, 50*time.Millisecond)
 		b := boot(t, nil, nil)
+		shorten(t, &keysWait, 50*time.Millisecond)
 		if err := Run(t.Context(), Config{Paths: b.paths, HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: io.Discard}); !errors.Is(err, errRunning) {
 			t.Errorf("a second start = %v, want %v", err, errRunning)
 		}

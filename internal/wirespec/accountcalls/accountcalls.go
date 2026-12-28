@@ -72,6 +72,9 @@ func settingsRows() (*httpwire.Adapter, error) {
 	closed := func() (*sqlitestore.DB, error) { return nil, errors.New("these calls are described and not served") }
 	return settingscalls.New(&settingscalls.Config{
 		Settings: sections, SignIn: signIn, Library: closed, Accounts: closed,
-		Caller: func(context.Context) settingscalls.Caller { return settingscalls.Caller{} },
+		Caller:  func(context.Context) settingscalls.Caller { return settingscalls.Caller{} },
+		Sources: none, MediaServers: none,
 	})
 }
+
+func none(context.Context, *sqlitestore.Tx, []map[string]any) error { return nil }

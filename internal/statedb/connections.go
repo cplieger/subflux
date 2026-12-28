@@ -212,6 +212,18 @@ func room(ctx context.Context, tx *sqlitestore.Tx, table, id string, limit int64
 
 // AddSource stores a checked source with its key.
 func (s *Store) AddSource(ctx context.Context, tx *sqlitestore.Tx, c *mediasource.Config) (SourceRow, error) {
+	if c.APIKey.IsZero() {
+		return SourceRow{}, errNoKey()
+	}
+	return s.addSource(ctx, tx, c)
+}
+
+func errNoKey() error {
+	return errcode.FieldErrors{{Path: "api_key", Code: errcode.FieldRequired}}
+}
+
+// addSource is AddSource also for one without a key, which waits for it.
+func (s *Store) addSource(ctx context.Context, tx *sqlitestore.Tx, c *mediasource.Config) (SourceRow, error) {
 	if err := room(ctx, tx, sourcesTable, string(c.ID), mediasource.MaxSources); err != nil {
 		return SourceRow{}, err
 	}
@@ -239,6 +251,13 @@ func (s *Store) AddSource(ctx context.Context, tx *sqlitestore.Tx, c *mediasourc
 
 // AddMediaServer stores a checked media server with its key.
 func (s *Store) AddMediaServer(ctx context.Context, tx *sqlitestore.Tx, c *mediaserver.Config) (ServerRow, error) {
+	if c.APIKey.IsZero() {
+		return ServerRow{}, errNoKey()
+	}
+	return s.addServer(ctx, tx, c)
+}
+
+func (s *Store) addServer(ctx context.Context, tx *sqlitestore.Tx, c *mediaserver.Config) (ServerRow, error) {
 	if err := room(ctx, tx, serversTable, c.ID, mediaserver.MaxServers); err != nil {
 		return ServerRow{}, err
 	}
@@ -260,12 +279,13 @@ func (s *Store) AddMediaServer(ctx context.Context, tx *sqlitestore.Tx, c *media
 	return r, err
 }
 
-func (s *Store) seal(table, id string, number int64, key masked.Secret, ms []mediasource.PathMapping) (sealed, paths string, err error) {
-	if key.IsZero() {
-		return "", "", errcode.FieldErrors{{Path: "api_key", Code: errcode.FieldRequired}}
+func (s *Store) seal(table, id string, number int64, key masked.Secret, ms []mediasource.PathMapping) (sealed sql.NullString, paths string, err error) {
+	if !key.IsZero() {
+		sealed.Valid = true
+		sealed.String, err = settings.Seal(s.config.Keys, table, id, number, key)
 	}
-	if sealed, err = settings.Seal(s.config.Keys, table, id, number, key); err != nil {
-		return "", "", err
+	if err != nil {
+		return sealed, "", err
 	}
 	paths, err = pathsText(ms)
 	return sealed, paths, err

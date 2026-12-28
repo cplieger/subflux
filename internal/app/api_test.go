@@ -165,6 +165,58 @@ func TestSetupAtHome(t *testing.T) {
 	}
 }
 
+// TestSettingsMove: what a person has set up goes to another machine in a file, the
+// sources and media servers too, and only the keys have to be given again.
+func TestSettingsMove(t *testing.T) {
+	const paths = `"path_mappings":[{"from":"/tv","to":"/media/tv"}]`
+	from := sourcesBoot(t, nil)
+	owner(t, from)
+	key := apiKey(t, from, access.RightSettings, access.RightConnections)
+	saveSection(t, from, "/api/settings/scan", key, `{"change_interval_ms":60000,"whole_interval_ms":86400000}`)
+	for path, body := range map[string]string{
+		"/api/sources":       `{"id":"shows","type":"sonarr","url":"http://127.0.0.1:9","api_key":"0123456789abcdef0123456789abcdef","enabled":true,"exclude_tags":["mine"],` + paths + `}`,
+		"/api/media-servers": `{"id":"player","type":"jellyfin","url":"http://127.0.0.1:9","api_key":"0123456789abcdef0123456789abcdef","enabled":false,` + paths + `}`,
+	} {
+		if status, doc := sendAPI(t, from, http.MethodPost, path, key, body, "Idempotency-Key", `"`+rand.Text()+`"`); status != http.StatusCreated {
+			t.Fatalf("POST %s = %d %v", path, status, doc)
+		}
+	}
+	_, file := askAPI(t, from, "/api/settings/export", key)
+	text, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(text), "0123456789abcdef") {
+		t.Error("the file holds a key")
+	}
+
+	to := sourcesBoot(t, nil)
+	owner(t, to)
+	key = apiKey(t, to, access.RightSettings, access.RightConnections)
+	for range 2 { // the second time everything is there
+		if status, doc := sendAPI(t, to, http.MethodPost, "/api/settings/import", key, string(text)); status != http.StatusOK {
+			t.Fatalf("import = %d %v", status, doc)
+		}
+	}
+	for path, want := range map[string]string{
+		"/api/sources/shows":        "map[from:/tv to:/media/tv]] true [mine]",
+		"/api/media-servers/player": "map[from:/tv to:/media/tv]] false <nil>",
+	} {
+		_, got := askAPI(t, to, path, key)
+		if got["url"] != "http://127.0.0.1:9" || got["api_key"] != "again" || fmt.Sprint(got["path_mappings"], got["enabled"], got["exclude_tags"]) != "["+want {
+			t.Errorf("%s = %v, want it as it was, waiting for its key", path, got)
+		}
+	}
+	if _, scan := askAPI(t, to, "/api/settings/scan", key); fmt.Sprint(scan["value"]) != "map[change_interval_ms:60000 whole_interval_ms:8.64e+07]" {
+		t.Errorf("the timetable = %v", scan["value"])
+	}
+	wrong := strings.Replace(string(text), `"kind":"sonarr"`, `"kind":"lidarr"`, 1)
+	wrong = strings.Replace(wrong, `"id":"shows"`, `"id":"other"`, 1)
+	if status, doc := sendAPI(t, to, http.MethodPost, "/api/settings/import", key, wrong); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "sources[0].type") {
+		t.Errorf("a source of no known type = %d %v, want it named by its place", status, doc)
+	}
+}
+
 // TestKeyFileGone: a new key for a store that is there already is said in the log,
 // since every stored password has to be given again.
 func TestKeyFileGone(t *testing.T) {
