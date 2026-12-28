@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -23,21 +24,30 @@ type Stream struct {
 	HearingImpaired bool
 }
 
-// Probe lists video's streams through ffprobe.
-func (r Runner) Probe(ctx context.Context, video *os.File) ([]Stream, error) {
+// Contents is what a probed video holds. Length is 0 when it does not say.
+type Contents struct {
+	Streams []Stream
+	Length  time.Duration
+}
+
+// Probe reads what video holds through ffprobe.
+func (r Runner) Probe(ctx context.Context, video *os.File) (Contents, error) {
 	c, err := start(ctx, "stream probe", r.ffprobe(), probeTimeout, video,
-		"-v", "error", "-show_streams", "-print_format", "json", videoArg)
+		"-v", "error", "-show_streams", "-show_format", "-print_format", "json", videoArg)
 	if err != nil {
-		return nil, err
+		return Contents{}, err
 	}
 	out, err := c.readAll(maxProbeBytes)
 	if err != nil {
-		return nil, err
+		return Contents{}, err
 	}
 	return parseProbeOutput(out)
 }
 
 type probeOutput struct {
+	Format struct {
+		Duration string `json:"duration"` // seconds
+	} `json:"format"`
 	Streams []probeStream `json:"streams"`
 }
 
@@ -50,15 +60,16 @@ type probeStream struct {
 	Index       int               `json:"index"`
 }
 
-// parseProbeOutput reads ffprobe's -show_streams JSON; a frame rate that is
-// not a finite positive number, or a cover picture's, reads as 0.
-func parseProbeOutput(data []byte) ([]Stream, error) {
+// parseProbeOutput reads ffprobe's -show_streams and -show_format JSON; a
+// length or a frame rate that is not a finite positive number, or a cover
+// picture's rate, reads as 0.
+func parseProbeOutput(data []byte) (Contents, error) {
 	if len(data) > maxProbeBytes {
-		return nil, errtext.Errorf("ffprobe's output is %d bytes, over %d: %w", len(data), maxProbeBytes, ErrOutputCap)
+		return Contents{}, errtext.Errorf("ffprobe's output is %d bytes, over %d: %w", len(data), maxProbeBytes, ErrOutputCap)
 	}
 	var out probeOutput
 	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, errtext.Errorf("could not read ffprobe's output: %w", err)
+		return Contents{}, errtext.Errorf("could not read ffprobe's output: %w", err)
 	}
 	streams := make([]Stream, 0, len(out.Streams))
 	for _, s := range out.Streams {
@@ -76,7 +87,20 @@ func parseProbeOutput(data []byte) ([]Stream, error) {
 		}
 		streams = append(streams, st)
 	}
-	return streams, nil
+	seconds := min(positive(out.Format.Duration), maxLength.Seconds())
+	return Contents{Streams: streams, Length: time.Duration(seconds * float64(time.Second)).Round(time.Millisecond)}, nil
+}
+
+// maxLength bounds what a video says of its length.
+const maxLength = 1000 * time.Hour
+
+// positive reads a finite positive number, 0 for any other text.
+func positive(s string) float64 {
+	n, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n <= 0 {
+		return 0
+	}
+	return n
 }
 
 // tag reads a stream tag, which Matroska muxers write in either case.

@@ -50,7 +50,7 @@ func TestLooks(t *testing.T) {
 		}
 	}
 	want("new", "0 exact, 0 close, 1 lacking, 1 unknown, 0 locked")
-	p := VideoProbe{Tracks: english, Stamp: stamp, FPS: 23.976}
+	p := VideoProbe{Tracks: english, Stamp: stamp, FPS: 23.976, Length: 44*time.Minute + 5*time.Millisecond}
 	if err := l.PutEmbedded(t.Context(), id, p); err != nil {
 		t.Fatal(err)
 	}
