@@ -186,9 +186,11 @@ func (s *Store) report(ctx context.Context, src media.SourceID, number int64, ro
 		if len(ask) == 0 {
 			break
 		}
+		wait, cancel := context.WithTimeout(ctx, lookWait)
 		for _, path := range ask {
-			there[path] = s.there(path)
+			there[path] = s.there(wait, path)
 		}
+		cancel()
 	}
 	if err == nil && changed {
 		s.wake()
