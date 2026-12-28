@@ -49,7 +49,7 @@ func TestRestore(t *testing.T) {
 	l.exec("update connection_numbers set last = ?", last)
 	films := l.row("films")
 	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := l.DeleteSource(ctx, tx, "films", films.Tag)
+		_, err := l.DeleteSource(ctx, tx, "films", Seen{Tag: films.Tag})
 		return err
 	})
 	l.must(l.EndDeliver(ctx, l.video(a), "a.en.srt", true))

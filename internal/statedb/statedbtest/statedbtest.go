@@ -76,7 +76,7 @@ func RemoveSource(t testing.TB, s *statedb.Store, id media.SourceID) {
 			continue
 		}
 		if err := s.Change(t.Context(), "remove a source of a test", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := s.DeleteSource(ctx, tx, id, all[i].Tag)
+			_, err := s.DeleteSource(ctx, tx, id, statedb.Seen{Tag: all[i].Tag})
 			return err
 		}); err != nil {
 			t.Fatal(err)

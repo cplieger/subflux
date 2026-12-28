@@ -10,6 +10,8 @@ create table sources(
   api_key     text,                         -- sealed; null: it has to be given again
   key_number  integer not null,             -- the number the key was sealed under
   tag         text not null,                -- new with every save
+  tag_from    text not null default '',     -- the tag its newest save started from
+  attempt     text not null default '',     -- what tells that save from every other
   number      integer not null,             -- new with every change after which it is read anew
   proof       text,                         -- the install's own id, when it tells one
   pending     integer not null default 0,   -- the connection changed and nobody knows yet whose it is
@@ -26,7 +28,9 @@ create table media_servers(
   paths       text not null check(json_valid(paths)),
   api_key     text,
   key_number  integer not null,
-  tag         text not null
+  tag         text not null,
+  tag_from    text not null default '',
+  attempt     text not null default ''
 ) strict, without rowid;
 
 -- One counter for both, which never gives a number twice.

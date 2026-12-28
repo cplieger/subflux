@@ -46,7 +46,15 @@ const ChangedConnections = "connections"
 type Stored struct {
 	Tag string
 	Key settings.SecretState
+	// from is the tag its newest save started from, and attempt what tells that
+	// save from every other.
+	from, attempt string
 }
+
+// Seen is what whoever saves or deletes a source or a media server has seen of
+// it. The same Attempt with the same Tag is the same save, sent again after its
+// answer was lost: it changes nothing. An empty one is never known again.
+type Seen struct{ Tag, Attempt string }
 
 // SourceRow is a media source as it is stored.
 type SourceRow struct {
@@ -98,6 +106,7 @@ func (s *Store) MediaServers(ctx context.Context) (out []ServerRow, err error) {
 // connection is what the two tables have in common.
 type connection struct {
 	id, kind, url, tag string
+	from, attempt      string
 	paths              []byte
 	key                sql.NullString
 	keyNumber          int64
@@ -108,7 +117,7 @@ func (c *connection) open(s *Store, table string) (st Stored, key masked.Secret,
 	if err = json.Unmarshal(c.paths, &paths); err != nil {
 		return st, key, nil, corrupt("the paths of a source or media server", err)
 	}
-	st = Stored{Tag: c.tag, Key: settings.Again}
+	st = Stored{Tag: c.tag, Key: settings.Again, from: c.from, attempt: c.attempt}
 	if key, err = settings.OpenSealed(s.config.Keys, table, c.id, c.keyNumber, c.key.String); err == nil {
 		st.Key = settings.Usable
 	} else if !errors.Is(err, settings.ErrDoesNotOpen) {
@@ -124,7 +133,7 @@ func (s *Store) sourceRows(ctx context.Context, tx *sqlitestore.Tx, id media.Sou
 		var r SourceRow
 		var tags sql.NullString
 		var whole sql.NullInt64
-		if err := rs.Scan(&c.id, &c.kind, &c.url, &c.enabled, &c.paths, &c.key, &c.keyNumber, &c.tag, &r.PublicURL, &tags, &r.Number, &r.Pending, &whole); err != nil {
+		if err := rs.Scan(&c.id, &c.kind, &c.url, &c.enabled, &c.paths, &c.key, &c.keyNumber, &c.tag, &c.from, &c.attempt, &r.PublicURL, &tags, &r.Number, &r.Pending, &whole); err != nil {
 			return r, err
 		}
 		if tags.Valid {
@@ -139,7 +148,7 @@ func (s *Store) sourceRows(ctx context.Context, tx *sqlitestore.Tx, id media.Sou
 		var err error
 		r.Stored, r.APIKey, r.PathMappings, err = c.open(s, sourcesTable)
 		return r, err
-	}, `select id, kind, url, enabled, paths, api_key, key_number, tag, public_url, exclude_tags, number, pending, read_whole
+	}, `select id, kind, url, enabled, paths, api_key, key_number, tag, tag_from, attempt, public_url, exclude_tags, number, pending, read_whole
 		from sources where ?1 in ('', id) order by id`, string(id))
 }
 
@@ -147,38 +156,42 @@ func (s *Store) serverRows(ctx context.Context, tx *sqlitestore.Tx, id string) (
 	return sqlitestore.All(ctx, tx, func(rs *sql.Rows) (ServerRow, error) {
 		var c connection
 		var r ServerRow
-		if err := rs.Scan(&c.id, &c.kind, &c.url, &c.enabled, &c.paths, &c.key, &c.keyNumber, &c.tag); err != nil {
+		if err := rs.Scan(&c.id, &c.kind, &c.url, &c.enabled, &c.paths, &c.key, &c.keyNumber, &c.tag, &c.from, &c.attempt); err != nil {
 			return r, err
 		}
 		r.ID, r.Type, r.URL, r.Enabled = c.id, c.kind, c.url, c.enabled
 		var err error
 		r.Stored, r.APIKey, r.PathMappings, err = c.open(s, serversTable)
 		return r, err
-	}, "select id, kind, url, enabled, paths, api_key, key_number, tag from media_servers where ?1 in ('', id) order by id", id)
+	}, "select id, kind, url, enabled, paths, api_key, key_number, tag, tag_from, attempt from media_servers where ?1 in ('', id) order by id", id)
 }
 
-// seen is the row id names, under the tag the caller has seen.
-func seen[T any](rows []T, err error, tag string, stored func(*T) *Stored) (T, error) {
-	var zero T
+// seen is the row an id names, as by has seen it. repeated says that by's save
+// was here already.
+func seen[T any](rows []T, err error, by Seen, stored func(*T) *Stored) (row T, repeated bool, _ error) {
 	switch {
 	case err != nil:
-		return zero, err
+		return row, false, err
 	case len(rows) == 0:
-		return zero, ErrNoConnection
-	case stored(&rows[0]).Tag != tag:
-		return rows[0], ErrStaleConnection
+		return row, false, ErrNoConnection
 	}
-	return rows[0], nil
+	switch st := stored(&rows[0]); {
+	case st.Tag == by.Tag:
+		return rows[0], false, nil
+	case by.Attempt != "" && st.attempt == by.Attempt && st.from == by.Tag:
+		return rows[0], true, nil
+	}
+	return rows[0], false, ErrStaleConnection
 }
 
-func (s *Store) source(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID, tag string) (SourceRow, error) {
+func (s *Store) source(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID, by Seen) (r SourceRow, repeated bool, err error) {
 	rows, err := s.sourceRows(ctx, tx, id)
-	return seen(rows, err, tag, func(r *SourceRow) *Stored { return &r.Stored })
+	return seen(rows, err, by, func(r *SourceRow) *Stored { return &r.Stored })
 }
 
-func (s *Store) server(ctx context.Context, tx *sqlitestore.Tx, id, tag string) (ServerRow, error) {
+func (s *Store) server(ctx context.Context, tx *sqlitestore.Tx, id string, by Seen) (r ServerRow, repeated bool, err error) {
 	rows, err := s.serverRows(ctx, tx, id)
-	return seen(rows, err, tag, func(r *ServerRow) *Stored { return &r.Stored })
+	return seen(rows, err, by, func(r *ServerRow) *Stored { return &r.Stored })
 }
 
 func nextNumber(ctx context.Context, tx *sqlitestore.Tx) (int64, error) {
@@ -222,7 +235,8 @@ func (s *Store) AddSource(ctx context.Context, tx *sqlitestore.Tx, c *mediasourc
 		values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(c.ID), c.Type, c.URL, c.PublicURL, c.Enabled, paths, tags, key, n, tag, n); err != nil {
 		return SourceRow{}, err
 	}
-	return s.source(ctx, tx, c.ID, tag)
+	r, _, err := s.source(ctx, tx, c.ID, Seen{Tag: tag})
+	return r, err
 }
 
 // AddMediaServer stores a checked media server with its key.
@@ -243,7 +257,8 @@ func (s *Store) AddMediaServer(ctx context.Context, tx *sqlitestore.Tx, c *media
 		c.ID, c.Type, c.URL, c.Enabled, paths, key, n, tag); err != nil {
 		return ServerRow{}, err
 	}
-	return s.server(ctx, tx, c.ID, tag)
+	r, _, err := s.server(ctx, tx, c.ID, Seen{Tag: tag})
+	return r, err
 }
 
 func (s *Store) seal(table, id string, number int64, key masked.Secret, ms []mediasource.PathMapping) (sealed, paths string, err error) {
@@ -274,14 +289,14 @@ func tagsText(tags []string) (sql.NullString, error) {
 }
 
 // SaveSource stores c, checked, in the place of the source of its id, which
-// keeps its key when c has none. tag is the one the caller has seen.
+// keeps its key when c has none.
 //
 // Under another address or key it may be another install: while nobody knows,
 // nothing is written for its titles, and where it never told which one it is,
 // it counts as another. Other paths or tags ask for a whole read.
-func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, tag string, c *mediasource.Config) (SourceRow, error) {
-	was, err := s.source(ctx, tx, c.ID, tag)
-	if err != nil {
+func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *mediasource.Config) (SourceRow, error) {
+	was, repeated, err := s.source(ctx, tx, c.ID, by)
+	if err != nil || repeated {
 		return was, err
 	}
 	next := *c
@@ -294,7 +309,7 @@ func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, tag string, 
 	case next.URL != was.URL && !slices.Equal(next.PathMappings, was.PathMappings):
 		return was, errcode.FieldErrors{{Path: "path_mappings", Code: FieldAddressFirst}}
 	default:
-		err = s.putSource(ctx, tx, &was, &next, edit)
+		err = s.putSource(ctx, tx, by, &was, &next, edit)
 	}
 	if err != nil {
 		return was, err
@@ -306,7 +321,7 @@ func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, tag string, 
 	return rows[0], nil
 }
 
-func (s *Store) putSource(ctx context.Context, tx *sqlitestore.Tx, was *SourceRow, next *mediasource.Config, edit mediasource.Edit) error {
+func (s *Store) putSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, was *SourceRow, next *mediasource.Config, edit mediasource.Edit) error {
 	id, number := string(next.ID), was.Number
 	if edit > mediasource.EditLink || next.Enabled != was.Enabled {
 		n, err := nextNumber(ctx, tx)
@@ -319,8 +334,8 @@ func (s *Store) putSource(ctx context.Context, tx *sqlitestore.Tx, was *SourceRo
 	tags, terr := tagsText(next.ExcludeTags)
 	err := errors.Join(perr, terr)
 	if err == nil {
-		err = exec(ctx, tx, "update sources set url = ?, public_url = ?, enabled = ?, paths = ?, exclude_tags = ?, tag = ?, number = ? where id = ?",
-			next.URL, next.PublicURL, next.Enabled, paths, tags, rand.Text(), number, id)
+		err = exec(ctx, tx, "update sources set url = ?, public_url = ?, enabled = ?, paths = ?, exclude_tags = ?, tag = ?, tag_from = ?, attempt = ?, number = ? where id = ?",
+			next.URL, next.PublicURL, next.Enabled, paths, tags, rand.Text(), by.Tag, by.Attempt, number, id)
 	}
 	newKey := !next.APIKey.Equal(was.APIKey)
 	if err == nil && newKey {
@@ -358,9 +373,9 @@ func (s *Store) putKey(ctx context.Context, tx *sqlitestore.Tx, table, id string
 
 // SaveMediaServer stores c, checked, in the place of the media server of its
 // id, which keeps its key when c has none.
-func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, tag string, c *mediaserver.Config) (ServerRow, error) {
-	was, err := s.server(ctx, tx, c.ID, tag)
-	if err != nil {
+func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *mediaserver.Config) (ServerRow, error) {
+	was, repeated, err := s.server(ctx, tx, c.ID, by)
+	if err != nil || repeated {
 		return was, err
 	}
 	if c.Type != was.Type {
@@ -371,7 +386,7 @@ func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, tag str
 		return was, err
 	}
 	next := rand.Text()
-	if err := exec(ctx, tx, "update media_servers set url = ?, enabled = ?, paths = ?, tag = ? where id = ?", c.URL, c.Enabled, paths, next, c.ID); err != nil {
+	if err := exec(ctx, tx, "update media_servers set url = ?, enabled = ?, paths = ?, tag = ?, tag_from = ?, attempt = ? where id = ?", c.URL, c.Enabled, paths, next, by.Tag, by.Attempt, c.ID); err != nil {
 		return was, err
 	}
 	if !c.APIKey.IsZero() && !c.APIKey.Equal(was.APIKey) {
@@ -383,14 +398,15 @@ func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, tag str
 			return was, err
 		}
 	}
-	return s.server(ctx, tx, c.ID, next)
+	r, _, err := s.server(ctx, tx, c.ID, Seen{Tag: next})
+	return r, err
 }
 
 // DeleteSource deletes the source with its titles and answers how many of them
 // no other source has. Their files stay, and so does what people made for them.
 // A Recount has to follow.
-func (s *Store) DeleteSource(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID, tag string) (only int, err error) {
-	if _, err = s.source(ctx, tx, id, tag); err != nil {
+func (s *Store) DeleteSource(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID, by Seen) (only int, err error) {
+	if _, _, err = s.source(ctx, tx, id, by); err != nil {
 		return 0, err
 	}
 	if only, err = onlyHere(ctx, tx, id); err != nil {
@@ -407,8 +423,8 @@ func onlyHere(ctx context.Context, tx *sqlitestore.Tx, id media.SourceID) (int, 
 }
 
 // DeleteMediaServer deletes it.
-func (s *Store) DeleteMediaServer(ctx context.Context, tx *sqlitestore.Tx, id, tag string) error {
-	if _, err := s.server(ctx, tx, id, tag); err != nil {
+func (s *Store) DeleteMediaServer(ctx context.Context, tx *sqlitestore.Tx, id string, by Seen) error {
+	if _, _, err := s.server(ctx, tx, id, by); err != nil {
 		return err
 	}
 	return exec(ctx, tx, "delete from media_servers where id = ?", id)

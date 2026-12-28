@@ -54,7 +54,7 @@ func (l library) edit(id string, do func(*mediasource.Config)) error {
 	c.APIKey = masked.Secret{}
 	do(&c)
 	return l.Change(l.t.Context(), "save a source", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := l.SaveSource(ctx, tx, r.Tag, &c)
+		_, err := l.SaveSource(ctx, tx, Seen{Tag: r.Tag}, &c)
 		return err
 	})
 }
@@ -96,7 +96,7 @@ func TestSourceRefusals(t *testing.T) {
 	r := l.row("tv")
 	save := func(tag string, c mediasource.Config) error {
 		return l.Change(ctx, "save", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := l.SaveSource(ctx, tx, tag, &c)
+			_, err := l.SaveSource(ctx, tx, Seen{Tag: tag}, &c)
 			return err
 		})
 	}
@@ -272,7 +272,7 @@ func TestDeleteSource(t *testing.T) {
 	r := l.row("sonarr")
 	var only int
 	l.change(func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		only, err = l.DeleteSource(ctx, tx, "sonarr", r.Tag)
+		only, err = l.DeleteSource(ctx, tx, "sonarr", Seen{Tag: r.Tag})
 		return err
 	})
 	if only != 1 {
@@ -316,7 +316,7 @@ func TestSwitchedOffKeepsAndWaits(t *testing.T) {
 
 func TestMediaServers(t *testing.T) {
 	ctx := t.Context()
-	l := newLibrary(t)
+	l := writing(t)
 	plex := mediaserver.Config{ID: "plex", Type: "plex", URL: "http://plex", APIKey: masked.NewSecret("token"), Enabled: true}
 	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
 		_, err := l.AddMediaServer(ctx, tx, &plex)
@@ -335,7 +335,7 @@ func TestMediaServers(t *testing.T) {
 	next.APIKey, next.URL, next.PathMappings = masked.Secret{}, "http://plex:32400", []mediasource.PathMapping{{From: "/srv", To: "/tv"}}
 	save := func(tag string) error {
 		return l.Change(ctx, "save", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := l.SaveMediaServer(ctx, tx, tag, &next)
+			_, err := l.SaveMediaServer(ctx, tx, Seen{Tag: tag}, &next)
 			return err
 		})
 	}
@@ -352,9 +352,43 @@ func TestMediaServers(t *testing.T) {
 		t.Errorf("the new key: %+v", got)
 	}
 	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return l.DeleteMediaServer(ctx, tx, "plex", one().Tag)
+		return l.DeleteMediaServer(ctx, tx, "plex", Seen{Tag: one().Tag})
 	})
 	if all, err := l.MediaServers(ctx); err != nil || len(all) > 0 {
 		t.Errorf("after the deletion: %+v, %v", all, err)
+	}
+}
+
+// TestSavedOnceWhenSentAgain: a save whose answer was lost is known when it comes
+// again, and changes nothing; another one under the old tag is refused.
+func TestSavedOnceWhenSentAgain(t *testing.T) {
+	l := newLibrary(t, "tv")
+	first := l.row("tv")
+	save := func(by Seen, address string) error {
+		c := first.Config
+		c.PublicURL = address
+		return l.Change(t.Context(), "save a source", func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := l.SaveSource(ctx, tx, by, &c)
+			return err
+		})
+	}
+	by := Seen{Tag: first.Tag, Attempt: "one"}
+	if err := save(by, "https://tv.example"); err != nil {
+		t.Fatal(err)
+	}
+	saved := l.row("tv")
+	if err := save(by, "https://tv.example"); err != nil || l.row("tv").Tag != saved.Tag {
+		t.Errorf("sent again: %v, with a new tag: %v; want no refusal and no change", err, l.row("tv").Tag != saved.Tag)
+	}
+	for what, other := range map[string]Seen{"another save": {first.Tag, "two"}, "one that cannot be known": {first.Tag, ""}, "one from another state": {"earlier", "one"}} {
+		if err := save(other, ""); !errors.Is(err, ErrStaleConnection) {
+			t.Errorf("%s under the old tag = %v, want ErrStaleConnection", what, err)
+		}
+	}
+	if err := save(Seen{saved.Tag, "three"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(by, "https://tv.example"); !errors.Is(err, ErrStaleConnection) {
+		t.Errorf("sent again after another save = %v, want ErrStaleConnection", err)
 	}
 }

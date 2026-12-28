@@ -20,7 +20,7 @@ func (r *rig) rekey(t *testing.T) {
 	if err := r.db.Change(t.Context(), "rekey", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		c := r.row(t)
 		c.APIKey = masked.NewSecret("another key")
-		_, err := r.db.SaveSource(ctx, tx, c.Tag, &c.Config)
+		_, err := r.db.SaveSource(ctx, tx, statedb.Seen{Tag: c.Tag}, &c.Config)
 		return err
 	}); err != nil {
 		t.Fatal(err)
