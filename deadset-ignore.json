@@ -287,13 +287,13 @@
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SortTitle",
       "path": "internal/wirespec/lists.go",
-      "reason": "A member of wirespec.RootSort, an exported closed enum: a package holding a RootSort names any of its values, so the set is exported whole."
+      "reason": "Retained until AP-1i (internal/wirespec#*): a member of wirespec.RootSort, an exported closed enum: a package holding a RootSort names any of its values, so the set is exported whole."
     },
     {
       "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SyncAudio",
       "path": "internal/wirespec/wire.go",
-      "reason": "A member of wirespec.SyncMethod, an exported closed enum: a package holding a SyncMethod names any of its values, so the set is exported whole."
+      "reason": "Retained until AP-1i (internal/wirespec#*): a member of wirespec.SyncMethod, an exported closed enum: a package holding a SyncMethod names any of its values, so the set is exported whole."
     }
   ]
 }
