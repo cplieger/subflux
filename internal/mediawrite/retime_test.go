@@ -85,16 +85,16 @@ func TestStaleExpectationChangesNothing(t *testing.T) {
 		stale func(*testing.T, *library, statedb.FileRecord)
 		name  string
 	}{
-		{name: "a delete and a new delivery", stale: func(t *testing.T, l *library, rec statedb.FileRecord) {
+		{name: "a delete and the same delivery again", stale: func(t *testing.T, l *library, rec statedb.FileRecord) {
 			if err := l.w.Delete(t.Context(), mediawrite.RefOf(rec), expectOf(rec)); err != nil {
 				t.Fatal(err)
 			}
-			again, err := l.w.Deliver(t.Context(), delivery(t, l.inst, "delivered anew"))
+			again, err := l.w.Deliver(t.Context(), delivery(t, l.inst, "original"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if again.Name != rec.Name || again.Generation != rec.Generation {
-				t.Fatalf("premise: the new delivery is %q at %d, want %q at the old generation %d", again.Name, again.Generation, rec.Name, rec.Generation)
+			if again.Name != rec.Name || again.Identity.SHA256 != rec.Identity.SHA256 {
+				t.Fatalf("premise: the new delivery is %q, want %q with the same bytes", again.Name, rec.Name)
 			}
 		}},
 		{name: "a re-download", stale: func(t *testing.T, l *library, rec statedb.FileRecord) {

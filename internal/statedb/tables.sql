@@ -162,7 +162,7 @@ create table subtitles(
   sum       blob not null,
   size      integer not null,
   modified  integer not null,
-  turn      integer not null default 1,
+  turn      integer not null,               -- the number of the write that made it
   video_size integer not null default 0,    -- the version of the video it was made for
   video_modified integer not null default 0,
   video_file text not null default '',

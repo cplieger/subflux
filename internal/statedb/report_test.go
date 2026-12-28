@@ -101,7 +101,7 @@ func (l library) made(name string, e int, path string) {
 	l.exec("insert into history_episodes select ?, 1, ?, max(id) from history", name, e)
 	l.exec("insert into waits values(?, 1, ?, ?, 'en', 1, 0)", name, e, mark)
 	if path != "" {
-		l.exec("insert into subtitles(folder, name, video, language, flags, target, variant, sum, size, modified, choice, timing, saved_at, release) values(?, ?, ?, 'en', 0, 'en', 0, x'', 0, 0, '{}', x'', 0, ?)",
+		l.exec("insert into subtitles(folder, name, video, language, flags, target, variant, sum, size, modified, choice, timing, saved_at, turn, release) values(?, ?, ?, 'en', 0, 'en', 0, x'', 0, 0, '{}', x'', 0, 1, ?)",
 			filepath.Dir(path), stemOf(path)+".en.srt", path, mark)
 	}
 }
@@ -371,7 +371,7 @@ func TestReportOfANewInstall(t *testing.T) {
 	one := mediasource.Item{Native: "1", Variant: "f1", VideoPath: "/m/a.mkv"}
 	l.report("radarr", film("1", 603), one)
 	l.exec("insert into locks values('tmdb-603', -1, -1, 'mine', 0, 0, '')")
-	l.exec("insert into subtitles(folder, name, video, language, flags, target, variant, sum, size, modified, choice, timing, saved_at, release) values('/m', 'a.en.srt', '/m/a.mkv', 'en', 0, 'en', 0, x'', 0, 0, '{}', x'', 0, 'mine')")
+	l.exec("insert into subtitles(folder, name, video, language, flags, target, variant, sum, size, modified, choice, timing, saved_at, turn, release) values('/m', 'a.en.srt', '/m/a.mkv', 'en', 0, 'en', 0, x'', 0, 0, '{}', x'', 0, 1, 'mine')")
 	one.VideoPath = "/m/z.mkv"
 	l.report("radarr", film("1", 700), one)
 	l.want(map[string]string{"lock mine": "tmdb-603 -1x-1", "ours mine": "/m/a.en.srt of /m/a.mkv", "entry 1": "tmdb-700 -1x-1 /m/z.mkv"})
