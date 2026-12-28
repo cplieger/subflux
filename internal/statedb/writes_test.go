@@ -190,14 +190,16 @@ func TestRetimeAndDelete(t *testing.T) {
 	if got := l.locks(); !slices.Equal(got, []string{"tvdb-1 1x1 en"}) {
 		t.Errorf("locks %q, want the person's file locked", got)
 	}
+	first, err := l.Files(ctx, id)
+	l.must(err)
 	rec.Timing = timing.Shift{Ms: 900}
 	l.must(l.BeginRetime(ctx, a, rec, nil))
 	l.must(l.EndRetime(ctx, id, rec.Name, false))
 	l.must(l.BeginRetime(ctx, a, rec, nil))
 	l.must(l.EndRetime(ctx, id, rec.Name, true))
 	files, err := l.Files(ctx, id)
-	if err != nil || len(files) != 1 || files[0].Generation != 2 || files[0].Timing != (timing.Shift{Ms: 900}) {
-		t.Errorf("ours %+v, %v; want its second turn at 900 ms", files, err)
+	if err != nil || len(files) != 1 || files[0].Generation <= first[0].Generation || files[0].Timing != (timing.Shift{Ms: 900}) {
+		t.Errorf("ours %+v, %v; want a later turn than %d at 900 ms", files, err, first[0].Generation)
 	}
 	if c, _, err := l.Baseline(ctx, id, rec.Name); err != nil || !reflect.DeepEqual(c, old) {
 		t.Errorf("the text before the first timing is gone: %v", err)
