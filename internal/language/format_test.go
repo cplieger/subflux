@@ -17,7 +17,7 @@ import (
 // bump that respells one, a fold rule, a language entering or leaving
 // MultiScript. The store compares tags by their text, so each needs a step in
 // statedb that respells what is stored.
-const formatVersion = 3
+const formatVersion = 4
 
 // formatRecord is what formatVersion pins over corpus: the sorted language
 // subtags of corpus's tags for which multi holds, then each corpus entry with
