@@ -56,6 +56,9 @@ func (w *Writer) remove(ctx context.Context, t *target, s *staged) error {
 		return w.abandon(ctx, s, "", errtext.Errorf("%w: the subtitle changed before its removal", ErrExpectation))
 	}
 	if err := w.fs.Remove(t.l.dir, t.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if denied(err) { // the file is there, and its caller hears no; nothing removes it later
+			return w.abandon(ctx, s, "", w.writeErr(ctx, t.b, err))
+		}
 		return w.leave(s, w.writeErr(ctx, t.b, err))
 	}
 	w.fs.Step("removed")

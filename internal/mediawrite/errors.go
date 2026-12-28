@@ -31,8 +31,7 @@ var (
 	// ErrVideoGone is a video that is not where its source says.
 	ErrVideoGone = errtext.New("the video is no longer where its source says")
 	// ErrDenied is a folder or a file in it whose rights, or a read-only
-	// mount, keep subflux out. A removal it stops may still happen: its intent
-	// is tried again.
+	// mount, keep subflux out; nothing changed.
 	ErrDenied = errtext.New("the media folder does not let subflux in")
 	// ErrOrderUnavailable is a write to an instance under a preserved root,
 	// refused before its intent; nothing changed.

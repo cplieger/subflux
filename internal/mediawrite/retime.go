@@ -139,6 +139,9 @@ func (w *Writer) replace(ctx context.Context, t *target, s *staged, stage string
 		return w.abandon(ctx, s, stage, errtext.Errorf("%w: the subtitle changed before its retime", ErrExpectation))
 	}
 	if err := w.fs.Rename(t.l.dir, stage, t.name); err != nil {
+		if denied(err) { // the file is as it was, and its caller hears no; nothing retimes it later
+			return w.abandon(ctx, s, stage, w.writeErr(ctx, t.b, err))
+		}
 		return w.leave(s, w.writeErr(ctx, t.b, err))
 	}
 	w.fs.Step("published")

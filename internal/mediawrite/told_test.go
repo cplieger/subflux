@@ -57,4 +57,41 @@ func TestVideoFolderSaysWhy(t *testing.T) {
 	}
 }
 
+// TestRefusedWriteIsOver: a removal and a retime the folder refuses leave the file
+// as it is and nothing to finish later.
+func TestRefusedWriteIsOver(t *testing.T) {
+	root := t.TempDir()
+	video := filepath.Join(root, "S01E03.mkv")
+	writeFile(t, video, "video")
+	writeFile(t, filepath.Join(root, "S01E03.en.srt"), srtOf("en"))
+	store := openStore(t)
+	inst := seed(t, store, video)[0]
+	refused := &os.PathError{Op: "unlinkat", Path: "MARKER", Err: syscall.EACCES}
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(root)}, func(f *mediawrite.Faults) {
+		remove := f.Remove
+		f.Remove = func(dir *os.Root, name string) error {
+			if name == "S01E03.en.srt" {
+				return refused
+			}
+			return remove(dir, name)
+		}
+		f.Rename = func(*os.Root, string, string) error { return refused }
+	})
+	run(t, w)
+	ref, err := mediawrite.DecodeRef(inst, "S01E03.en.srt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := mediawrite.Expectation{SHA256: sha256.Sum256([]byte(srtOf("en")))}
+	for call, err := range map[string]error{"Delete": w.Delete(t.Context(), ref, seen), "Retime": second(w.Retime(t.Context(), ref, seen, timing.Shift{Ms: 1000}, nil))} {
+		if !errors.Is(err, mediawrite.ErrDenied) {
+			t.Errorf("%s = %v, want %v", call, err, mediawrite.ErrDenied)
+		}
+	}
+	inv, err := w.List(t.Context(), inst, mediawrite.ListOptions{UnmanagedExpect: true})
+	if err != nil || len(inv.Writing) != 0 || len(inv.Files) != 1 || inv.Files[0].Expect != seen {
+		t.Errorf("afterwards: %+v, %v; want the file as it was and no write under way", inv, err)
+	}
+}
+
 func second[T any](_ T, err error) error { return err }
