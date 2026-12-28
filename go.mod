@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/cplieger/access v1.0.0-dev.32
 	github.com/cplieger/animap/mapread v0.7.0-dev.1
-	github.com/cplieger/arrapi/v4 v4.0.0-dev.94
+	github.com/cplieger/arrapi/v4 v4.0.0-dev.95
 	github.com/cplieger/bolttable v1.3.0-dev.3
 	github.com/cplieger/go/apptest v1.0.0-dev.28
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.24
@@ -49,7 +49,7 @@ require (
 	github.com/cplieger/go/jsonx v1.2.0-dev.10 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.3 // indirect
 	github.com/cplieger/go/sealed/v2 v2.0.0-dev.20 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.46 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.49 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.6 // indirect
 	github.com/cplieger/go/xmlx v1.2.0-dev.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
