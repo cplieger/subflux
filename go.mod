@@ -33,7 +33,7 @@ require (
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.63
 	github.com/cplieger/releasename v1.0.0-dev.2
-	github.com/nwaples/rardecode/v2 v2.4.6
+	github.com/nwaples/rardecode/v2 v2.4.7
 	github.com/ulikunitz/xz v0.5.18
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/sync v0.25.0
