@@ -281,11 +281,15 @@ func (s *server) testServer(ctx context.Context, c httpwire.Call[none, none, wir
 			return unusableKey(), nil
 		}
 	}
-	if cfg.ID == "" {
+	unnamed := cfg.ID == ""
+	if unnamed {
 		cfg.ID = "new"
 	}
 	if wrong := wrongToTest(cfg.Check(s.ServerKinds), cfg.APIKey); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
+	}
+	if unnamed {
+		cfg.ID = cfg.Type // what the answer calls it
 	}
 	s.testing(ctx, cfg.Type, cfg.URL)
 	folders, err := mediaserver.PingServer(ctx, s.ServerKinds, s.Outbound, *cfg, s.Roots, mediaserver.OSDir)

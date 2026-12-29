@@ -26,6 +26,7 @@ import (
 // records each video it was asked for.
 type library struct {
 	refresh func(path string, n int) error
+	folders error // what it answers for its folders
 	asked   []string
 	down    bool
 	mu      sync.Mutex
@@ -36,6 +37,9 @@ func (l *library) Folders(context.Context) ([]mediaserver.Folder, error) {
 	defer l.mu.Unlock()
 	if l.down {
 		return nil, errGone
+	}
+	if l.folders != nil {
+		return nil, l.folders
 	}
 	return []mediaserver.Folder{{Path: "/tv", Library: "1"}}, nil
 }
@@ -86,7 +90,10 @@ func (s *servers) warnsOf(id string) (n int) {
 	return n
 }
 
-const firstVideo = "/tv/sonarr-a/100/E01.mkv"
+const (
+	firstVideo  = "/tv/sonarr-a/100/E01.mkv"
+	secondVideo = "/tv/sonarr-a/100/E02.mkv"
+)
 
 var (
 	errGone = mediaserver.Classified(mediaserver.CauseDeadline, 0, false, nil)
@@ -164,16 +171,20 @@ func (s *servers) wrong(id string) string {
 // was saved, retimed or deleted, once for what comes together.
 func TestServersHearOfEachVideo(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		plex, jellyfin := &library{}, &library{}
+		slow := func(string, int) error { time.Sleep(3 * time.Second); return nil }
+		plex, jellyfin := &library{refresh: slow}, &library{refresh: slow}
 		s := newServers(t, map[string]*library{"plex": plex, "jellyfin": jellyfin})
-		rec := s.deliver(s.ep(srcA, 100, 1))
+		s.deliver(s.ep(srcA, 100, 2))
+		after(debounce)
+		rec := s.deliver(s.ep(srcA, 100, 1)) // while the servers are busy with the second
+		after(time.Second)
 		s.retime(rec)
 		after(settle)
 		s.remove(rec)
 		after(settle)
 		for name, l := range map[string]*library{"plex": plex, "jellyfin": jellyfin} {
-			if got, want := l.got(), []string{firstVideo, firstVideo}; !slices.Equal(got, want) {
-				t.Errorf("%s was asked for %q, want %q: a save with its retiming, then the removal", name, got, want)
+			if got, want := l.got(), []string{secondVideo, firstVideo, firstVideo}; !slices.Equal(got, want) {
+				t.Errorf("%s was asked for %q, want %q: a save, another with its retiming, then the removal", name, got, want)
 			}
 		}
 	})
@@ -221,12 +232,48 @@ func TestServerFailingOneVideo(t *testing.T) {
 		s.deliver(s.ep(srcA, 100, 1))
 		s.deliver(s.ep(srcA, 100, 2))
 		after(24 * time.Hour)
-		got := plex.got()
-		if n := len(got); n != 7 || got[2] == firstVideo && got[1] == firstVideo {
-			t.Errorf("plex was asked for %q, want the failing video 6 times and the other one before its second", got)
+		want := []string{firstVideo, secondVideo, firstVideo, firstVideo, firstVideo, firstVideo, firstVideo}
+		if got := plex.got(); !slices.Equal(got, want) {
+			t.Errorf("plex was asked for %q, want %q", got, want)
 		}
 		if got := s.wrong("plex"); got != status.StateRefreshFailed {
 			t.Errorf("plex's condition says %q, want %q", got, status.StateRefreshFailed)
+		}
+	})
+}
+
+// TestServerInTroubleLosesNothing: a server that answers with an error for everything
+// gives up on no video, however long that lasts.
+func TestServerInTroubleLosesNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plex := &library{folders: errBusy}
+		s := newServers(t, map[string]*library{"plex": plex})
+		s.deliver(s.ep(srcA, 100, 1))
+		after(24 * time.Hour)
+		plex.mu.Lock()
+		plex.folders = nil
+		plex.mu.Unlock()
+		after(time.Hour)
+		if got := plex.got(); !slices.Equal(got, []string{firstVideo}) {
+			t.Errorf("plex was asked for %q once it was well, want the video that waited", got)
+		}
+	})
+}
+
+// TestKeyChangedDuringACall: what an old key was refused is asked again with the new one.
+func TestKeyChangedDuringACall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		held := make(chan struct{})
+		plex := &library{refresh: func(string, int) error { <-held; return errNo }}
+		s := newServers(t, map[string]*library{"plex": plex})
+		s.deliver(s.ep(srcA, 100, 1))
+		after(settle)
+		mended := &library{}
+		go func() { time.Sleep(time.Second); close(held) }()
+		s.put(map[string]*library{"plex": mended})
+		after(time.Hour)
+		if got := mended.got(); !slices.Equal(got, []string{firstVideo}) {
+			t.Errorf("plex was asked for %q with the new key, want the video refused under the old one", got)
 		}
 	})
 }

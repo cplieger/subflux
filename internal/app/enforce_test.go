@@ -198,17 +198,30 @@ func TestMediaServersFollowSaves(t *testing.T) {
 }
 
 // TestMediaServerHearsOfASubtitle: the running program asks a media server to look
-// again once a subtitle beside a video changed, and not before.
+// again at the video beside which a subtitle changed, by the server's own path, and
+// asks it for nothing before.
 func TestMediaServerHearsOfASubtitle(t *testing.T) {
 	var asked atomic.Int32
-	player := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	heard := make(chan string, 9)
+	player := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
-		w.WriteHeader(http.StatusNotImplemented)
+		w.Header().Set("Server", "Kestrel")
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		switch r.URL.Path {
+		case "/Library/VirtualFolders":
+			_, _ = io.WriteString(w, `[{"Name":"TV","Locations":["/srv/tv"],"CollectionType":"tvshows","ItemId":"00000000000000000000000000000101"}]`)
+		case "/Library/Media/Updated":
+			body, _ := io.ReadAll(r.Body)
+			w.WriteHeader(http.StatusNoContent)
+			heard <- string(body)
+		default:
+			_, _ = io.WriteString(w, `{"Items":[],"TotalRecordCount":0,"StartIndex":0}`)
+		}
 	}))
 	defer player.Close()
 	const video = "/tv/Show/E01.mkv"
 	b := boot(t, func(s *stores) {
-		addServer(t, s, mediaserver.Config{ID: "player", Type: "jellyfin", URL: player.URL})
+		addServer(t, s, mediaserver.Config{ID: "player", Type: "jellyfin", URL: player.URL, PathMappings: []mediasource.PathMapping{{From: "/srv/tv", To: "/tv"}}})
 		statedbtest.AddSources(t, s.library, "shows")
 	}, nil)
 	read := b.Store.BeginRead("shows", statedb.Scope{})
@@ -231,13 +244,14 @@ func TestMediaServerHearsOfASubtitle(t *testing.T) {
 	if err := errors.Join(b.Store.BeginDelete(t.Context(), video, row.Inst, "E01.en.srt", [32]byte{1}), b.Store.EndDelete(t.Context(), row.Inst, "E01.en.srt", true)); err != nil {
 		t.Fatal(err)
 	}
-	heard := func() bool { return asked.Load() > 0 }
-	for range 2 { // it waits 5 s for more of them first
-		if eventually(heard) {
-			return
+	select {
+	case body := <-heard:
+		if want := `{"Updates":[{"Path":"/srv/tv/Show/E01.mkv","UpdateType":"Modified"}]}`; body != want {
+			t.Errorf("the media server was asked for %s, want %s", body, want)
 		}
+	case <-time.After(3 * waitBudget):
+		t.Error("the media server heard of no change")
 	}
-	t.Error("the media server heard of no change")
 }
 
 // The search starts anew under other settings only, and says which site lacks its
