@@ -443,6 +443,34 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 	}
 }
 
+// TestHasDatabases: only what is surely not there counts as absent, or a new database
+// would take its place.
+func TestHasDatabases(t *testing.T) {
+	for name, c := range map[string]struct {
+		files []string
+		want  bool
+	}{
+		"no folder":               {nil, false},
+		"a lock alone":            {[]string{"live/lock"}, false},
+		"a database":              {[]string{"live/subflux.db"}, true},
+		"its newest saves alone":  {[]string{"live/accounts.db-wal"}, true},
+		"a folder it cannot read": {[]string{"live"}, true}, // a file in its place, which root cannot read as a folder either
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, f := range c.files {
+				at := filepath.Join(dir, f)
+				if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, nil, 0o600)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := hasDatabases(&Paths{Store: filepath.Join(dir, "live")}); got != c.want {
+				t.Errorf("hasDatabases = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 // freeAddr is a loopback address nobody listens on.
 func freeAddr(t *testing.T) string {
 	t.Helper()

@@ -3,8 +3,11 @@ package app
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
-	"path/filepath"
+	"os"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access/accessdb"
@@ -31,14 +34,18 @@ type stores struct {
 	leftBehind bool
 }
 
-// hasDatabases reports whether a database is in the folder of them.
+// hasDatabases reports whether a database, or what goes with one, is in the folder of
+// them, or may be: a folder that cannot be read counts as one with a database.
 func hasDatabases(paths *Paths) bool {
-	found, _ := filepath.Glob(filepath.Join(paths.Store, "*.db"))
-	return len(found) > 0
+	files, err := os.ReadDir(paths.Store)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	return slices.ContainsFunc(files, func(f fs.DirEntry) bool { return strings.Contains(f.Name(), ".db") })
 }
 
-// openStores opens all of it or nothing, and makes what is not there, but for the
-// databases when some were there before.
+// openStores opens all of it or nothing, and makes what is not there, but no database
+// when some were there before.
 func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, before bool) (_ *stores, rerr error) {
 	s := &stores{}
 	defer func() {
@@ -48,6 +55,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	}()
 	var err error
 	var made bool
+	found := hasDatabases(paths)
 	if s.keys, made, err = openKeys(ctx, paths.Keys); err != nil {
 		return nil, err
 	}
@@ -64,7 +72,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	s.leftBehind = used || c.Replaced()
-	if made && before {
+	if made && found {
 		slog.Warn("the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {

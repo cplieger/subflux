@@ -39,7 +39,7 @@ const outageGrace = time.Second
 // same files is told so at once.
 func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 	before := hasDatabases(&cfg.Paths) // whoever takes them away while it waits gets no new ones
-	s, err := openStores(ctx, &cfg.Paths, p.providers.Entries, before)
+	s, err := openStores(ctx, &cfg.Paths, p.providers.Entries, false)
 	switch {
 	case err == nil:
 		return s, nil
