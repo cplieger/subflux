@@ -166,9 +166,11 @@ func TestPoster(t *testing.T) {
 	}
 	_, err = r.db.ConfirmScope(t.Context(), sonarr, 0, "another install")
 	r.must(err)
+	r.source.Fail("Poster", nil)
 	if doubtful := get(at); doubtful.Code != http.StatusServiceUnavailable {
 		t.Errorf("while nobody knows the number in another install: %d, want no picture", doubtful.Code)
 	}
+	r.source.Fail("Poster", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("it is asked")})
 	r.report(sonarr, show, episode(1, r.media+"/1.mkv"))
 	if other := get(at); other.Code != http.StatusServiceUnavailable {
 		t.Errorf("under the same number in another install: %d, want that one asked and not the old copy", other.Code)
