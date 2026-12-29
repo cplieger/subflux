@@ -115,7 +115,7 @@ func newServers(t *testing.T, libs map[string]*library) *servers {
 		t.Fatal(err)
 	}
 	s := &servers{rig: newRig(t, srcA), alerts: alerts}
-	s.list(srcA, show{native: "73", tvdb: 100, episodes: []int{1, 2}})
+	s.list(srcA, show{native: "73", tvdb: 100, episodes: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}})
 	s.put(libs)
 	told := mediarefresh.NewServers(s.db, slog.New(slog.NewTextHandler(s.logs, nil)), func() mediarefresh.MediaServers { return s.now.Load() })
 	ctx, cancel := context.WithCancel(t.Context())
@@ -242,6 +242,25 @@ func TestServerFailingOneVideo(t *testing.T) {
 	})
 }
 
+// TestServerFailingEveryVideo: the condition does not wait the longer, the more videos
+// a server fails for.
+func TestServerFailingEveryVideo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plex := &library{refresh: func(string, int) error { return errBusy }}
+		s := newServers(t, map[string]*library{"plex": plex})
+		for n := range 10 {
+			s.deliver(s.ep(srcA, 100, n+1))
+		}
+		after(20 * time.Minute)
+		if got := len(plex.got()); got != 60 {
+			t.Errorf("plex was asked %d times within 20 minutes, want 6 times for each of 10 videos", got)
+		}
+		if got := s.wrong("plex"); got != status.StateRefreshFailed {
+			t.Errorf("plex's condition says %q, want %q", got, status.StateRefreshFailed)
+		}
+	})
+}
+
 // TestServerInTroubleLosesNothing: a server that answers with an error for everything
 // gives up on no video, however long that lasts.
 func TestServerInTroubleLosesNothing(t *testing.T) {
@@ -326,8 +345,10 @@ func TestServerHasNoneOfTheVideos(t *testing.T) {
 		s.deliver(s.ep(srcA, 100, 1))
 		s.deliver(s.ep(srcA, 100, 2))
 		after(settle)
-		if got := s.logs.warns(); len(got) != 1 {
-			t.Errorf("WARN lines %q, want one for both videos", got)
+		s.logs.mu.Lock()
+		defer s.logs.mu.Unlock()
+		if got := s.logs.buf.String(); strings.Count(got, "has none of the videos") != 1 || !strings.Contains(got, "videos=2") {
+			t.Errorf("the log says %s, want one line for both videos", got)
 		}
 	})
 }

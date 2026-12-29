@@ -611,6 +611,11 @@ func (s *Store) Instance(ctx context.Context, id InstanceID) (i Instance, found 
 type SourceTitle struct {
 	Native mediasource.NativeRef
 	Source media.SourceID
+	// Install tells the source's install from every other that stood behind it.
+	Install string
+	// Doubtful says that the number may be another install's, which has another
+	// title under it.
+	Doubtful bool
 }
 
 // SourceTitles are the titles with root's number, by source.
@@ -618,9 +623,10 @@ func (s *Store) SourceTitles(ctx context.Context, root media.RootKey) (out []Sou
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
 		out, rerr = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (SourceTitle, error) {
 			var t SourceTitle
-			e := rs.Scan(&t.Source, &t.Native.Kind, &t.Native.ID)
+			e := rs.Scan(&t.Source, &t.Native.Kind, &t.Native.ID, &t.Install, &t.Doubtful)
 			return t, e
-		}, "select source, kind, native from titles where name = ? order by source, id", root.String())
+		}, `select t.source, t.kind, t.native, coalesce(s.proof, s.number), t.other_install or s.pending
+			from titles t join sources s on s.id = t.source where t.name = ? order by t.source, t.id`, root.String())
 		return rerr
 	})
 	return out, err
