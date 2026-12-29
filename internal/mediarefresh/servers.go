@@ -124,13 +124,15 @@ func (s *Servers) next(id string) (video, bool) {
 	return q[0], true
 }
 
-// again puts v back, behind the others of id.
-func (s *Servers) again(id string, v video) {
+// again puts v back, behind the others of id, and reports whether the next one has
+// failed less often, so that nothing has to be waited for.
+func (s *Servers) again(id string, v video) (fresher bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !queued(s.queues[id], v.path) {
 		s.queues[id] = append(s.queues[id], v)
 	}
+	return s.queues[id][0].tries < v.tries
 }
 
 // serve asks id for each of its videos.
@@ -165,7 +167,7 @@ func (s *Servers) serve(ctx context.Context, id string) {
 		wait.reset()
 	}
 	if told == 0 && missing > 0 {
-		log.Warn("the media server has none of the videos that got subtitles; test it, or set its path mappings", "videos", missing)
+		log.Info("the media server has none of the videos that got subtitles yet; if it should, test it or set its path mappings", "videos", missing)
 	}
 }
 
@@ -181,7 +183,9 @@ func (s *Servers) retry(ctx context.Context, log *slog.Logger, set MediaServers,
 		wait.reset()
 		return true
 	}
-	s.again(id, v)
+	if s.again(id, v) {
+		return true
+	}
 	d := wait.next()
 	log.Warn("the media server did not look at a video again; retrying", "in", d)
 	return httpclient.SleepCtx(ctx, d) == nil

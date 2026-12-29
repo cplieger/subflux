@@ -4,15 +4,20 @@ package posters
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/cplieger/go/httpserver/v3/imagecache"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/arr"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/wirecodes"
 )
 
@@ -37,32 +42,32 @@ func Open(dir string, sources func() *mediasource.Set) (*Posters, error) {
 		if wrong := ref.Kind.UnmarshalText([]byte(k.File)); wrong != nil {
 			return img, false, wrong
 		}
-		body, contentType, found, err := sources().Poster(ctx, media.SourceID(k.Space), ref)
+		source, _, _ := strings.Cut(k.Space, "@")
+		body, contentType, found, err := sources().Poster(ctx, media.SourceID(source), ref)
 		if err != nil || !found {
 			return img, false, err
 		}
 		data, err := io.ReadAll(body) // the source bounds it
 		return imagecache.Image{Type: contentType, Data: data}, true, errors.Join(err, body.Close())
 	}
-	cache, err := imagecache.New(imagecache.Options{Root: root, Fetch: fetch, Errors: wirecodes.Refuse()})
+	cache, err := imagecache.New(imagecache.Options{Root: root, Fetch: fetch, Errors: wirecodes.Refuse(), MaxImage: arr.MaxPosterBytes})
 	if err != nil {
 		return nil, errtext.Errorf("could not read the folder of the posters: %w", errors.Join(err, root.Close()))
 	}
 	return &Posters{cache: cache, dir: root}, nil
 }
 
-// Serve answers the picture source has of ref.
-func (p *Posters) Serve(w http.ResponseWriter, r *http.Request, source media.SourceID, ref mediasource.NativeRef) error {
-	kind, err := ref.Kind.MarshalText()
+// Serve answers the picture the source of t has of it. Each install has pictures of
+// its own, since another one has other titles under the same numbers.
+func (p *Posters) Serve(w http.ResponseWriter, r *http.Request, t *statedb.SourceTitle) error {
+	kind, err := t.Native.Kind.MarshalText()
 	if err != nil {
 		return err
 	}
-	p.cache.Serve(w, r, imagecache.Key{Space: string(source), ID: string(ref.ID), File: string(kind)})
+	install := sha256.Sum256([]byte(t.Install)) // it can be of any length
+	p.cache.Serve(w, r, imagecache.Key{Space: string(t.Source) + "@" + hex.EncodeToString(install[:8]), ID: string(t.Native.ID), File: string(kind)})
 	return nil
 }
-
-// Forget drops the pictures of source, whose numbers mean other titles now.
-func (p *Posters) Forget(source media.SourceID) error { return p.cache.ForgetSpace(string(source)) }
 
 // Close ends the calls to the sources, until ctx ends at the latest.
 func (p *Posters) Close(ctx context.Context) error {

@@ -143,6 +143,8 @@ func TestPoster(t *testing.T) {
 	r := newRig(t)
 	show := series("7", "Ex", 1)
 	r.library.Put(sourcetest.LibRoot{Root: show})
+	_, err := r.db.ConfirmScope(t.Context(), sonarr, 0, "an install")
+	r.must(err)
 	r.report(sonarr, show, episode(1, r.media+"/1.mkv"))
 	r.report(sonarr, series("8", "No picture", 2), episode(1, r.media+"/2.mkv"))
 	get := func(target string, header ...string) *httptest.ResponseRecorder {
@@ -162,11 +164,19 @@ func TestPoster(t *testing.T) {
 	if again := get(at, "If-None-Match", first.Header().Get("ETag")); again.Code != http.StatusNotModified || again.Body.Len() != 0 {
 		t.Errorf("an unchanged picture: %d with %d bytes, want 304 with none", again.Code, again.Body.Len())
 	}
-	r.must(r.posters.Forget(sonarr))
-	if gone := get(at); gone.Code != http.StatusServiceUnavailable {
-		t.Errorf("after another install took the source's place: %d, want no old picture", gone.Code)
+	_, err = r.db.ConfirmScope(t.Context(), sonarr, 0, "another install")
+	r.must(err)
+	r.source.Fail("Poster", nil)
+	if doubtful := get(at); doubtful.Code != http.StatusServiceUnavailable {
+		t.Errorf("while nobody knows the number in another install: %d, want no picture", doubtful.Code)
+	}
+	r.source.Fail("Poster", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("it is asked")})
+	r.report(sonarr, show, episode(1, r.media+"/1.mkv"))
+	if other := get(at); other.Code != http.StatusServiceUnavailable {
+		t.Errorf("under the same number in another install: %d, want that one asked and not the old copy", other.Code)
 	}
 	r.source.Fail("Poster", nil)
+	r.report(sonarr, series("8", "No picture", 2), episode(1, r.media+"/2.mkv"))
 	for target, want := range map[string]string{"/api/library/roots/tvdb-2/poster": "image_not_found", "/api/library/roots/tvdb-9/poster": "root_unknown"} {
 		rec := get(target)
 		if e, err := httpwire.DecodeEnvelope(rec.Body.Bytes()); err != nil || rec.Code != http.StatusNotFound || string(e.Code) != want {

@@ -50,7 +50,7 @@ func newWork(p *process, st *status.Store, h *accounts.Hasher, deps mediasource.
 	if orders == nil {
 		orders = catalogues(tvdb, deps, store)
 	}
-	w.sources, err = newMediaSources(&mediaSources{posters: w.posters, catalogues: orders, store: store, log: log, live: w.live, alerts: st, deps: deps}, first)
+	w.sources, err = newMediaSources(&mediaSources{catalogues: orders, store: store, log: log, live: w.live, alerts: st, deps: deps}, first)
 	if err != nil {
 		return nil, err
 	}

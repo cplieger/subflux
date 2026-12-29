@@ -20,7 +20,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/radarr"
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
 	"github.com/cplieger/subflux/internal/mediawrite"
-	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/seriesorder"
 	"github.com/cplieger/subflux/internal/skyhook"
@@ -181,7 +180,6 @@ type mediaSources struct {
 	scan       *scan.Scanner
 	log        *slog.Logger
 	live       *liveSources
-	posters    *posters.Posters
 	alerts     *status.Store
 	deps       mediasource.Deps
 	// rows, token and schedule are the ones in force.
@@ -218,17 +216,7 @@ func (m *mediaSources) build(rows []statedb.SourceRow) (*mediasource.Set, error)
 // drops its order memos and restarts its refresh sink.
 func (m *mediaSources) moved(_ context.Context, id media.SourceID) {
 	m.forget([]media.SourceID{id})
-	m.forgetPosters([]media.SourceID{id})
 	m.live.rescope(id)
-}
-
-// forgetPosters drops the pictures kept under the numbers of ids.
-func (m *mediaSources) forgetPosters(ids []media.SourceID) {
-	for _, id := range ids {
-		if err := m.posters.Forget(id); err != nil {
-			m.log.Warn("the old posters of a source stay on the disk until the next start", "source", id, "error", errtext.Line(err), "error_type", errtext.Type(err))
-		}
-	}
 }
 
 func (m *mediaSources) forget(ids []media.SourceID) {
@@ -307,7 +295,6 @@ func (m *mediaSources) apply(ctx context.Context, next *stored) error {
 		m.forget(e.anew)
 		set.Inherit(prev, e.anew)
 		m.live.publish(set, e.anew)
-		m.forgetPosters(e.anew) // after publish, or the old source fills them again
 		return nil
 	})
 	if m.live.load() != set {

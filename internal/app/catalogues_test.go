@@ -145,7 +145,7 @@ func (r *tokenRig) start(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: r.db, Logger: log}), mediawrite.Deps{Store: r.db, Alerts: r.jobs, Policy: r.db.Policy, Logger: log})
 	var err error
-	if r.m, err = newMediaSources(&mediaSources{posters: testPosters(t), catalogues: r.catalogues, store: r.db, log: log, live: live, alerts: r.jobs, deps: mediasource.Deps{Logger: log}}, r.now(t)); err != nil {
+	if r.m, err = newMediaSources(&mediaSources{catalogues: r.catalogues, store: r.db, log: log, live: live, alerts: r.jobs, deps: mediasource.Deps{Logger: log}}, r.now(t)); err != nil {
 		t.Fatal(err)
 	}
 	r.reg = measure.NewRegistry("subflux")

@@ -356,7 +356,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 		t.Run(c.dir, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				srv := arrtest.Load(t, c.dir)
-				cover := c.prefix + "/mediacover/" + itoa(c.id) + "/poster.jpg"
+				cover := c.prefix + "/mediacover/" + itoa(c.id) + "/poster-500.jpg"
 				srv.Handle(cover, func(w http.ResponseWriter, _ *http.Request) {
 					w.Header().Set("X-Application-Version", srv.Version())
 					w.Header().Set("Content-Type", "image/jpeg")
@@ -366,7 +366,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want, err := client.MediaCoverURL(t.Context(), c.id, "poster.jpg")
+				want, err := client.MediaCoverURL(t.Context(), c.id, "poster-500.jpg")
 				if err != nil || want != base+cover {
 					t.Fatalf("MediaCoverURL = %q %v, want %q", want, err, base+cover)
 				}
@@ -391,7 +391,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 }
 
 func TestPosterAnswers(t *testing.T) {
-	arrtest.Posters(t, sonarr.Kind, v5Dir, base, "/api/v5/mediacover/"+itoa(firefly)+"/poster.jpg", ref(firefly))
+	arrtest.Posters(t, sonarr.Kind, v5Dir, base, "/api/v5/mediacover/"+itoa(firefly)+"/poster-500.jpg", ref(firefly))
 }
 
 func TestHeaderlessAnswerIsAskedAgain(t *testing.T) {
