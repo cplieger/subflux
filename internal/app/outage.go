@@ -30,11 +30,16 @@ import (
 // for a disk that comes late or gets room.
 var outageRetry = 30 * time.Second
 
+// outageGrace bounds the wait for clients once the databases open: they only read
+// why nothing works.
+const outageGrace = time.Second
+
 // openOrWait opens the databases. While they do not open, the ports answer with why,
 // and it tries again; it answers none when ctx ends first. A second subflux on the
 // same files is told so at once.
 func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
-	s, err := openStores(ctx, &cfg.Paths, p.providers.Entries)
+	before := hasDatabases(&cfg.Paths) // whoever takes them away while it waits gets no new ones
+	s, err := openStores(ctx, &cfg.Paths, p.providers.Entries, before)
 	switch {
 	case err == nil:
 		return s, nil
@@ -44,8 +49,11 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 		slog.Error("could not open what subflux keeps", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return nil, err
 	}
-	var o outage
-	if wrong := o.say(err); wrong != nil {
+	o, wrong := newOutage()
+	if wrong == nil {
+		wrong = o.say(err)
+	}
+	if wrong != nil {
 		return nil, wrong
 	}
 	served, stop := context.WithCancel(ctx)
@@ -54,22 +62,42 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err = o.wait(ctx, cfg, p, ports.ended)
+	s, err = o.wait(ctx, cfg, p, before, ports.ended)
 	stop()
 	<-ports.ended
-	if err = errors.Join(err, ports.err); s != nil && (err != nil || ctx.Err() != nil) {
-		return nil, errors.Join(err, s.close())
+	switch {
+	case s == nil:
+		return nil, errors.Join(err, ports.err)
+	case ctx.Err() != nil:
+		return nil, errors.Join(ports.err, s.close())
+	case ports.err != nil: // such as a client that was too slow; the ports are closed
+		slog.Warn("the ports that said why did not end well", "error", errtext.Line(ports.err), "error_type", errtext.Type(ports.err))
 	}
-	return s, err
+	return s, nil
 }
 
 // outage is what the ports answer while the databases do not open.
 type outage struct {
-	page atomic.Pointer[http.Handler]
-	why  string
+	page   atomic.Pointer[http.Handler]
+	answer httpserver.ErrorResponder
+	why    string
 }
 
-const outageTitle = "subflux cannot open its database"
+const (
+	outageTitle = "subflux cannot open its database"
+	repair      = "stop the container; docker compose run --rm subflux store help lists the commands"
+)
+
+func newOutage() (*outage, error) {
+	words, err := httpwire.NewCatalog(map[errcode.Code]httpwire.Spec{httpwire.CodeAccountsUnavailable: {
+		Status: http.StatusServiceUnavailable, NoEffect: true, PreLookup: true, RetryAfter: 5 * time.Second,
+		Remediation: "Wait: subflux tries again by itself. If it goes on, " + repair + ".",
+	}})
+	if err != nil {
+		return nil, err
+	}
+	return &outage{answer: httpwire.ListenerResponder(words)}, nil
+}
 
 // say puts err as the reason, and logs it when it is a new one.
 func (o *outage) say(err error) error {
@@ -77,21 +105,12 @@ func (o *outage) say(err error) error {
 	if why == o.why {
 		return nil
 	}
-	const repair = "stop the container; docker compose run --rm subflux store help lists the commands"
 	slog.Error("could not open what subflux keeps; it tries again by itself, and to repair it, "+repair, "error", why, "error_type", errtext.Type(err), "retry_in", outageRetry)
-	words, err := httpwire.NewCatalog(map[errcode.Code]httpwire.Spec{httpwire.CodeAccountsUnavailable: {
-		Status: http.StatusServiceUnavailable, NoEffect: true, PreLookup: true, RetryAfter: 5 * time.Second,
-		Remediation: "Wait: subflux tries again by itself. If it goes on, " + repair + ".",
-	}})
-	if err != nil {
-		return err
-	}
-	answer := httpwire.ListenerResponder(words)
 	page, err := httpserver.OutagePage(httpserver.OutageConfig{
 		Title: outageTitle, App: "subflux", APIPrefix: wirespec.Prefix,
 		Notice: "The reason: " + why + ". subflux tries again by itself. To repair it, " + repair + ".",
 		Errors: func(w http.ResponseWriter, r *http.Request, _ int, _ errcode.Code, _ string) {
-			answer(w, r, http.StatusServiceUnavailable, httpwire.CodeAccountsUnavailable, outageTitle+": "+why)
+			o.answer(w, r, http.StatusServiceUnavailable, httpwire.CodeAccountsUnavailable, outageTitle+": "+why)
 		},
 	})
 	if err != nil {
@@ -104,7 +123,7 @@ func (o *outage) say(err error) error {
 
 // wait tries the databases again until they open, and answers none when the ports
 // ended first.
-func (o *outage) wait(ctx context.Context, cfg *Config, p *process, ended <-chan struct{}) (*stores, error) {
+func (o *outage) wait(ctx context.Context, cfg *Config, p *process, before bool, ended <-chan struct{}) (*stores, error) {
 	again := time.NewTicker(outageRetry)
 	defer again.Stop()
 	for {
@@ -113,7 +132,7 @@ func (o *outage) wait(ctx context.Context, cfg *Config, p *process, ended <-chan
 			return nil, nil
 		case <-again.C:
 		}
-		s, err := openStores(ctx, &cfg.Paths, p.providers.Entries)
+		s, err := openStores(ctx, &cfg.Paths, p.providers.Entries, before)
 		if err == nil {
 			return s, nil
 		}
@@ -167,8 +186,9 @@ func (o *outage) serve(ctx context.Context, cfg *Config, p *process) (*outagePor
 	out := &outagePorts{ended: make(chan struct{})}
 	go func() {
 		defer close(out.ended)
-		out.err = end(httpserver.RunWithOps(ctx, ports.ops, httpserver.Served{Server: server(gate), Listener: ports.https},
-			httpserver.Served{Server: server(hosts().Middleware(wirecodes.Refuse())), Listener: ports.plain}))
+		grace := []httpserver.RunOption{httpserver.WithShutdownGrace(outageGrace)}
+		out.err = end(httpserver.RunWithOps(ctx, ports.ops, httpserver.Served{Server: server(gate), Listener: ports.https, Options: grace},
+			httpserver.Served{Server: server(hosts().Middleware(wirecodes.Refuse())), Listener: ports.plain, Options: grace}))
 	}()
 	return out, nil
 }

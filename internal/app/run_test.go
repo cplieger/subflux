@@ -135,7 +135,7 @@ func boot(t *testing.T, before func(*stores), mutate func(*Config)) *booted {
 // openAll opens the stores at paths with every site subflux knows.
 func openAll(t *testing.T, paths Paths) *stores {
 	t.Helper()
-	s, err := openStores(t.Context(), &paths, providers.New().Entries)
+	s, err := openStores(t.Context(), &paths, providers.New().Entries, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,6 +401,27 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 			if n := strings.Count(logs.String(), `"msg":"could not open what subflux keeps`); n != 2 {
 				t.Errorf("%d ERROR lines, want one for each reason:\n%s", n, logs.String())
 			}
+
+			away := paths.Store + ".away"
+			if err := os.Rename(paths.Store, away); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(20 * outageRetry)
+			if status, body := send(http.MethodGet, "https://"+name+"/api/auth/state", httpsAddr); status != http.StatusServiceUnavailable {
+				t.Errorf("with the whole folder taken away: %d %s, want no new database and no first setup", status, body)
+			}
+			if err := errors.Join(os.RemoveAll(paths.Store), os.Rename(away, paths.Store)); err != nil {
+				t.Fatal(err)
+			}
+			slow, err := net.Dial("tcp", plainAddr) // a client that never sends what it promises
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer slow.Close()
+			if _, err := io.WriteString(slow, "POST / HTTP/1.1\r\nHost: "+name+"\r\nContent-Length: 100\r\n\r\n"); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(50 * time.Millisecond)
 
 			damage(whole)
 			select {

@@ -40,13 +40,13 @@ A version older than the one that wrote the database refuses to open it, and cha
 
 ## When a database cannot be opened
 
-While a database cannot be opened, nobody can sign in and nothing is searched. The page and every API call answer with the reason, the healthcheck fails, and `docker logs subflux` shows `could not open what subflux keeps` with the same reason. subflux tries again every 30 seconds and goes on by itself once the database opens. `another program has the database open` is the one reason that ends the container instead.
+While a database cannot be opened, nobody can sign in and nothing is searched. The page and every API call answer with the reason, the healthcheck fails, and `docker logs subflux` shows `could not open what subflux keeps` with the same reason. subflux tries again every 30 seconds and goes on by itself once the database opens. Two things end the container instead: `another program has the database open`, and TLS certificates that cannot be opened or written, such as on a disk that is full. The log names each.
 
 `could not open the accounts` means `accounts.db`, and `could not open the state store` means `subflux.db`. The reasons and what to do:
 
 - `another program has the database open`: a second subflux runs on the same folder. Stop it and start the container again.
 - `the database lies on a network share, where it cannot work: move its folder to a local disk`: mount a folder of the host's own disk at `/config`.
-- `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Put back the ones that do, or bring a [backup](#backups) back.
+- `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Stop the container and put back the ones that do, or bring a [backup](#backups) back.
 - `another build of subflux wrote the database`: an update before version 1.0 can need a new database, and says so in its release notes. [Start over](#start-over-with-an-empty-library), or set `image:` in your `compose.yaml` back to the version you had.
 - `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version.
 - `the disk has no room for a copy of the database`: an update needs free space of about the size of the database. Make room and start again.

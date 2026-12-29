@@ -31,8 +31,15 @@ type stores struct {
 	leftBehind bool
 }
 
-// openStores opens all of it or nothing, and makes what is not there.
-func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *stores, rerr error) {
+// hasDatabases reports whether a database is in the folder of them.
+func hasDatabases(paths *Paths) bool {
+	found, _ := filepath.Glob(filepath.Join(paths.Store, "*.db"))
+	return len(found) > 0
+}
+
+// openStores opens all of it or nothing, and makes what is not there, but for the
+// databases when some were there before.
+func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, before bool) (_ *stores, rerr error) {
 	s := &stores{}
 	defer func() {
 		if rerr != nil {
@@ -40,7 +47,6 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 		}
 	}()
 	var err error
-	kept, _ := filepath.Glob(filepath.Join(paths.Store, "*.db"))
 	var made bool
 	if s.keys, made, err = openKeys(ctx, paths.Keys); err != nil {
 		return nil, err
@@ -49,6 +55,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 	if err != nil {
 		return nil, err
 	}
+	c.Kept = before
 	if s.library, err = statedb.Open(ctx, c); err != nil {
 		return nil, err
 	}
@@ -57,7 +64,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 		return nil, err
 	}
 	s.leftBehind = used || c.Replaced()
-	if made && len(kept) > 0 {
+	if made && before {
 		slog.Warn("the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
