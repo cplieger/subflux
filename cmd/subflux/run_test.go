@@ -79,7 +79,7 @@ func TestHealthHelper(t *testing.T) {
 		t.Skip("run as TestHealthProbe's child")
 	}
 	paths = app.Paths{
-		Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"), Socket: filepath.Join(dir, "admin.sock"),
+		Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"), Posters: filepath.Join(dir, "posters"), Socket: filepath.Join(dir, "admin.sock"),
 		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
 	os.Args = []string{"subflux", "health"}

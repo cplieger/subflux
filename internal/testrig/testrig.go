@@ -56,8 +56,8 @@ func Start(tb testing.TB, o Options) *Rig {
 	r := &Rig{
 		Paths: app.Paths{
 			Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"),
-			Socket: filepath.Join(sock, "admin.sock"),
-			TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
+			Socket:  filepath.Join(sock, "admin.sock"),
+			Posters: filepath.Join(dir, "posters"), TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 		},
 		Client: &http.Client{Timeout: readyBudget},
 		done:   make(chan error, 1),
