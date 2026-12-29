@@ -25,8 +25,8 @@ type MediaServers interface {
 var _ MediaServers = (*mediaserver.Set)(nil)
 
 // Servers asks every media server to look again at each video whose subtitles
-// changed, which neither Plex nor Jellyfin notices by itself. Each server has a queue
-// of its own: one that is down holds up no other, and gets its videos once it answers.
+// changed, which none notices by itself. Each server has a queue of its own: one that
+// is down holds up no other, and gets its videos once it answers.
 type Servers struct {
 	log  *slog.Logger
 	set  func() MediaServers
@@ -39,7 +39,7 @@ type Servers struct {
 	mu     sync.Mutex
 }
 
-// video is one a server has to look at, and how often it answered that it did not.
+// video is one a server has to look at, and how often it failed for this one alone.
 type video struct {
 	path  string
 	tries int
@@ -64,13 +64,16 @@ func (s *Servers) Run(ctx context.Context) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for {
-		for _, id := range s.share() {
-			wg.Go(func() { s.serve(ctx, id) })
-		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-s.wake:
+		}
+		if httpclient.SleepCtx(ctx, debounce) != nil {
+			return nil
+		}
+		for _, id := range s.share() {
+			wg.Go(func() { s.serve(ctx, id) })
 		}
 	}
 }
@@ -134,7 +137,7 @@ func (s *Servers) again(id string, v video) {
 func (s *Servers) serve(ctx context.Context, id string) {
 	log, wait := s.log.With("media_server", id), backoff{}
 	var told, missing int
-	for ok := httpclient.SleepCtx(ctx, debounce) == nil; ok; {
+	for {
 		v, more := s.next(id)
 		if !more {
 			break
@@ -144,6 +147,9 @@ func (s *Servers) serve(ctx context.Context, id string) {
 		switch {
 		case ctx.Err() != nil:
 			return
+		case err != nil && s.set() != set: // the settings changed, and err may be about those before
+			s.again(id, v)
+			continue
 		case err == nil:
 			told++
 		case errors.Is(err, mediaserver.ErrNotHeld):
@@ -151,18 +157,9 @@ func (s *Servers) serve(ctx context.Context, id string) {
 		case !httpclient.IsTransient(err):
 			log.Warn("the media server did not look at a video again", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		default:
-			if s.answers(ctx, set, id, err) {
-				v.tries++
+			if !s.retry(ctx, log.With("error", errtext.Line(err), "error_type", errtext.Type(err)), set, id, v, err, &wait) {
+				return
 			}
-			if v.tries == maxAttempts {
-				set.Skipped(id, err)
-				log.Warn("the media server failed to look at a video again on every attempt; the video is skipped", "attempts", v.tries, "error", errtext.Line(err), "error_type", errtext.Type(err))
-				break
-			}
-			s.again(id, v)
-			d := wait.next()
-			log.Warn("the media server did not look at a video again; retrying", "in", d, "error", errtext.Line(err), "error_type", errtext.Type(err))
-			ok = httpclient.SleepCtx(ctx, d) == nil
 			continue
 		}
 		wait.reset()
@@ -172,12 +169,29 @@ func (s *Servers) serve(ctx context.Context, id string) {
 	}
 }
 
-// answers reports whether id is up after err, which kept it from looking at a video.
-func (*Servers) answers(ctx context.Context, set MediaServers, id string, err error) bool {
-	if e, ok := errors.AsType[*mediaserver.ServerError](err); ok && (e.Answered || e.Cause == mediaserver.CauseRootsUnknown) {
-		return e.Answered
+// retry puts v back after err, which can pass, or gives it up, and waits before the
+// next one; false once ctx ends.
+func (s *Servers) retry(ctx context.Context, log *slog.Logger, set MediaServers, id string, v video, err error, wait *backoff) bool {
+	if works(ctx, set, id, err) {
+		v.tries++
 	}
-	err = within(ctx, rescanTimeout, func(c context.Context) error { return set.Ping(c, id) })
-	e, ok := errors.AsType[*mediaserver.ServerError](err)
-	return err == nil || ok && e.Answered
+	if v.tries == maxAttempts {
+		set.Skipped(id, err)
+		log.Warn("the media server failed to look at a video again on every attempt; the video is skipped", "attempts", v.tries)
+		wait.reset()
+		return true
+	}
+	s.again(id, v)
+	d := wait.next()
+	log.Warn("the media server did not look at a video again; retrying", "in", d)
+	return httpclient.SleepCtx(ctx, d) == nil
+}
+
+// works reports whether id answers for its folders after err, so that err is about
+// the video alone.
+func works(ctx context.Context, set MediaServers, id string, err error) bool {
+	if e, ok := errors.AsType[*mediaserver.ServerError](err); ok && e.Cause == mediaserver.CauseRootsUnknown {
+		return false
+	}
+	return within(ctx, rescanTimeout, func(c context.Context) error { return set.Ping(c, id) }) == nil
 }

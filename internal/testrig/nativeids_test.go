@@ -104,6 +104,7 @@ var stringConversions = map[string]string{
 	"internal/mediasource/arr/tags.go ID":                 "parses the id as the integer the arr app's own API takes",
 	"internal/mediasource/sourcetest/fake.go Fake.Poster": "the fake source's poster body, which tests read back",
 	"internal/mediasource/sourcetest/contract.go fill":    "fixture titles and paths the fake library serves",
+	"internal/posters/posters.go Posters.Serve":           "a part of the name a picture is kept under",
 	"internal/scan/start.go rootScope":                    "a refetch job's dedup scope, the key its request named",
 	"internal/statedb/report.go idText":                   "a column of the store",
 }

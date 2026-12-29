@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +28,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/number"
+	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
@@ -143,7 +146,7 @@ func newIdleSourcesRig(t *testing.T, wrap func(*sourcetest.Fake) mediasource.Ada
 	t.Helper()
 	r := &sourcesRig{lib: &sourcetest.Library{}, db: statedbtest.Open(t), sched: rigSchedule}
 	r.lib.SetFolders([]string{"/media"})
-	r.fake = sourcetest.NewFake(r.lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true}}, Folders: true})
+	r.fake = sourcetest.NewFake(r.lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {Changes: true, Posters: true}}, Folders: true})
 	var ad mediasource.Adapter = r.fake
 	if wrap != nil {
 		ad = wrap(r.fake)
@@ -622,6 +625,50 @@ func TestAnotherInstallForgetsOrderMemos(t *testing.T) {
 		defer f.mu.Unlock()
 		if !slices.Equal(f.got, []media.SourceID{"b", "a"}) {
 			t.Errorf("Forget called with %v, want b at its key edit then a at what its scan found", f.got)
+		}
+	})
+}
+
+// TestAnotherInstallHasItsOwnPosters: no picture of the install before is served once
+// a source is or may be another one.
+func TestAnotherInstallHasItsOwnPosters(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := runningRig(t, nil)
+		r.lib.Put(sourcetest.LibRoot{Root: mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Movie}, Title: "Film"}})
+		dir := t.TempDir()
+		var err error
+		if r.m.posters, err = posters.Open(dir, r.m.live.load); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = r.m.posters.Close(context.Background()) })
+		files := func() int {
+			t.Helper()
+			all, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return len(all)
+		}
+		kept := func(id media.SourceID) int {
+			t.Helper()
+			rec := httptest.NewRecorder()
+			if err := r.m.posters.Serve(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody), id, mediasource.NativeRef{ID: "7", Kind: media.Movie}); err != nil || rec.Code != http.StatusOK {
+				t.Fatalf("the picture of %s = %d %s, %v", id, rec.Code, rec.Body, err)
+			}
+			return files()
+		}
+		kept("a")
+		if n := kept("b"); n != 2 {
+			t.Fatalf("%d pictures are kept, want one of each source", n)
+		}
+		r.save(t, "b", newKey)
+		r.apply(t)
+		if n := files(); n != 1 {
+			t.Errorf("%d pictures are kept after b got another key, want only a's", n)
+		}
+		r.m.moved(t.Context(), "a")
+		if n := files(); n != 0 {
+			t.Errorf("%d pictures are kept after a turned out to be another install, want none", n)
 		}
 	})
 }
