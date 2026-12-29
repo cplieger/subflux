@@ -34,8 +34,8 @@ func Open(dir string, sources func() *mediasource.Set) (*Posters, error) {
 	}
 	fetch := func(ctx context.Context, k imagecache.Key) (img imagecache.Image, found bool, err error) {
 		ref := mediasource.NativeRef{ID: mediasource.NativeID(k.ID)}
-		if err = ref.Kind.UnmarshalText([]byte(k.File)); err != nil {
-			return img, false, err
+		if wrong := ref.Kind.UnmarshalText([]byte(k.File)); wrong != nil {
+			return img, false, wrong
 		}
 		body, contentType, found, err := sources().Poster(ctx, media.SourceID(k.Space), ref)
 		if err != nil || !found {
