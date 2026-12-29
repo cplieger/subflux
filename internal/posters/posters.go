@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/httpserver/v3/imagecache"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -30,11 +31,13 @@ type Posters struct {
 // Open keeps them in dir, which it makes when it is not there, and asks the sources
 // of now for those it does not have.
 func Open(dir string, sources func() *mediasource.Set) (*Posters, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, errtext.Errorf("could not make the folder of the posters: %w", err)
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
+	root, _, err := filesafe.OpenPrivateDir(dir)
+	switch {
+	case errors.Is(err, filesafe.ErrSymlinkTarget):
+		return nil, errtext.New("the folder of the posters is a link: put a folder in its place")
+	case errors.Is(err, filesafe.ErrNotOwned):
+		return nil, errtext.New("the folder of the posters belongs to another user than the one subflux runs as")
+	case err != nil:
 		return nil, errtext.Errorf("could not open the folder of the posters: %w", err)
 	}
 	fetch := func(ctx context.Context, k imagecache.Key) (img imagecache.Image, found bool, err error) {
