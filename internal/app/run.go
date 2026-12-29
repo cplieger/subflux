@@ -286,6 +286,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "settings", run: enforcer.run},
 		{name: "media sources", run: w.scan},
 		{name: "media refresh", run: w.refresher.Run},
+		{name: "media servers", run: w.told.Run},
 		{name: "subtitle timing", run: w.aligner.Run},
 		{name: "interrupted timing", run: w.resume},
 		{name: "backups", run: backups.Run},

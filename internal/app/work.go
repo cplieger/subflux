@@ -21,6 +21,7 @@ import (
 // work is what reads the library, searches, times and writes subtitles.
 type work struct {
 	refresher *mediarefresh.Refresher
+	told      *mediarefresh.Servers
 	live      *liveSources
 	aligner   *syncsched.Aligner
 	funnel    *providercalls.Funnel
@@ -49,6 +50,12 @@ func newWork(p *process, st *status.Store, h *accounts.Hasher, deps mediasource.
 		return nil, err
 	}
 	w.servers = &mediaServers{alerts: st, live: w.live, deps: deps}
+	w.told = mediarefresh.NewServers(store, log, func() mediarefresh.MediaServers {
+		if set := w.servers.set.Load(); set != nil {
+			return set
+		}
+		return nil
+	})
 	w.engine = &engines{sites: p.providers.Entries, deps: search.Deps{
 		Store: store, Funnel: w.funnel, Writer: w.live.writer, Prober: prober, Aligner: w.aligner, Evidence: tvdb, Status: st, Logger: log,
 	}}

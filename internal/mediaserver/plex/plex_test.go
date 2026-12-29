@@ -372,7 +372,7 @@ func TestRefreshNoItem(t *testing.T) {
 	}
 	wantLog(t, f, sectionsLine, searchLine(t, "counted-zero"))
 	if text, raised := alert(st); raised {
-		t.Errorf("alert %q raised for a video the server doesn't hold", text)
+		t.Errorf("alert %q raised for a video the server does not hold", text)
 	}
 }
 

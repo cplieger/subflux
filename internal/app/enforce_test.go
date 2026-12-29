@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -26,6 +28,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
@@ -190,6 +193,46 @@ func TestMediaServersFollowSaves(t *testing.T) {
 	enforce(t, e)
 	if got := e.servers.set.Load().Servers(); len(got) != 0 {
 		t.Errorf("turned off, %v is still asked", got)
+	}
+}
+
+// TestMediaServerHearsOfASubtitle: the running program asks a media server to look
+// again once a subtitle beside a video changed, and not before.
+func TestMediaServerHearsOfASubtitle(t *testing.T) {
+	var asked atomic.Int32
+	player := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.WriteHeader(http.StatusNotImplemented)
+	}))
+	defer player.Close()
+	const video = "/tv/Show/E01.mkv"
+	b := boot(t, func(s *stores) {
+		addServer(t, s, mediaserver.Config{ID: "player", Type: "jellyfin", URL: player.URL})
+		statedbtest.AddSources(t, s.library, "shows")
+	}, nil)
+	read := b.Store.BeginRead("shows", statedb.Scope{})
+	root := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Episode}, Title: "Show", External: media.ExternalIDs{TVDB: 70}, Scheme: media.TVDB}
+	at := media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}
+	if _, err := read.Report(t.Context(), &root, []mediasource.Item{{Native: "71", Title: "Pilot", VideoPath: video, ReleaseName: "E01.mkv", Numbering: at}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := read.End(t.Context(), statedb.End{Whole: true}); err != nil {
+		t.Fatal(err)
+	}
+	key, _ := media.Choose(media.Episode, root.External, at)
+	row, _, err := statedbtest.ItemRow(t.Context(), b.Store, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := asked.Load(); n != 0 {
+		t.Fatalf("the media server got %d requests before any subtitle", n)
+	}
+	if err := errors.Join(b.Store.BeginDelete(t.Context(), video, row.Inst, "E01.en.srt", [32]byte{1}), b.Store.EndDelete(t.Context(), row.Inst, "E01.en.srt", true)); err != nil {
+		t.Fatal(err)
+	}
+	heard := func() bool { return asked.Load() > 0 }
+	if !eventually(heard) && !eventually(heard) { // it waits 5 s for more of them first
+		t.Error("the media server heard of no change")
 	}
 }
 

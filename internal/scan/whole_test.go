@@ -597,7 +597,7 @@ func (r *rig) systemScans(id media.SourceID, since time.Time) []status.Job {
 	return out
 }
 
-func TestPassNowRunsWholePassPerSource(t *testing.T) {
+func TestRewalkRunsWholePassPerSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, movieCaps, daily)
 		r.put(1, 1)
@@ -612,27 +612,27 @@ func TestPassNowRunsWholePassPerSource(t *testing.T) {
 		b.took("Items")
 
 		idle := time.Now()
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src, other})
 		synctest.Wait()
 		for id, ad := range map[media.SourceID]*adapter{src: a, other: b} {
 			if n := len(ad.took("Items")); n != 1 {
-				t.Errorf("%s walked %d times after PassNow, want 1", id, n)
+				t.Errorf("%s walked %d times after Rewalk, want 1", id, n)
 			}
 			js := r.systemScans(id, idle)
 			if len(js) != 1 || js[0].Outcome != status.Succeeded {
-				t.Errorf("%s's SystemOwner Scan jobs since PassNow are %+v, want one Succeeded", id, js)
+				t.Errorf("%s's SystemOwner Scan jobs since Rewalk are %+v, want one Succeeded", id, js)
 			}
 		}
 
 		release := make(chan struct{})
 		walking := gated(b, release)
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src, other})
 		synctest.Wait()
 		<-walking
 		advance(time.Second)
 		called := time.Now()
-		r.scanner.PassNow()
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src, other})
+		r.scanner.Rewalk([]media.SourceID{src, other})
 		synctest.Wait()
 		close(release)
 		synctest.Wait()
@@ -641,7 +641,7 @@ func TestPassNowRunsWholePassPerSource(t *testing.T) {
 		}
 		advance(2 * daily.Change)
 		if n := len(b.took("Items")); n != 0 {
-			t.Errorf("other walked %d more times after the pass PassNow asked for", n)
+			t.Errorf("other walked %d more times after the pass Rewalk asked for", n)
 		}
 		if js := r.systemScans(other, called); len(js) != 1 {
 			t.Errorf("other's SystemOwner Scan jobs started after the calls are %+v, want one", js)

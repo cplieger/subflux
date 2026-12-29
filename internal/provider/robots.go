@@ -210,9 +210,8 @@ func unreserved(c byte) bool {
 // provider and host, so a fresh adapter keeps a host's hold and its
 // credential's fresh verdict. The zero value is ready.
 type Robots struct {
-	hosts  map[robotsSite]*robotsHost
-	listed []ProviderID
-	mu     sync.Mutex
+	hosts map[robotsSite]*robotsHost
+	mu    sync.Mutex
 }
 
 type robotsSite struct {

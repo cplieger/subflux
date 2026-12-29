@@ -29,7 +29,7 @@ type admission struct {
 	// whole holds the unstarted whole requests, one slot however many.
 	whole []queued
 	mu    sync.Mutex
-	// passNow makes the scheduled whole pass due at once (PassNow).
+	// passNow makes the scheduled whole pass due at once (Rewalk).
 	passNow bool
 	// closed is set once the loop has ended; Start then queues nothing.
 	closed bool
@@ -84,7 +84,7 @@ func (q *admission) insertLocked(j queued, root *mediasource.NativeRef) {
 	q.roots[*root] = append(q.roots[*root], j)
 }
 
-// pendingWhole reports whether a queued request or PassNow makes a whole
+// pendingWhole reports whether a queued request or Rewalk makes a whole
 // pass due.
 func (q *admission) pendingWhole() bool {
 	q.mu.Lock()
@@ -125,7 +125,7 @@ func (q *admission) pendingRoots() bool {
 	return len(q.roots) > 0
 }
 
-// startWhole takes every queued whole request and PassNow's mark into r and
+// startWhole takes every queued whole request and Rewalk's mark into r and
 // makes r the pass in flight; it answers the requesters' jobs.
 func (q *admission) startWhole(r *running) []status.JobID {
 	q.mu.Lock()

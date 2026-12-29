@@ -197,9 +197,6 @@ var Codes = slices.Concat(health.Codes{
 	},
 }, httpserver.ConditionCodes())
 
-// Values lists every code, in Codes' order.
-func (ConditionCode) Values() []string { return Codes.Names() }
-
 type condKey struct {
 	code ConditionCode
 	id   string
@@ -251,18 +248,18 @@ func (s *Store) Configure(subject Subject, ids []string) {
 		slog.Error("conditions of an unknown subject were configured", "subject", string(subject))
 		return
 	}
-	ids = slices.Sorted(slices.Values(ids))
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.configured[subject] = slices.Compact(ids)
-	cleared := false
+	changed := !slices.Equal(s.configured[subject], ids)
+	s.configured[subject] = ids
 	for k := range s.conds {
 		if codeOf(k.code).Subject == string(subject) && !slices.Contains(ids, k.id) {
 			delete(s.conds, k)
-			cleared = true
+			changed = true
 		}
 	}
-	if cleared {
+	if changed {
 		s.bump()
 	}
 }

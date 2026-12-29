@@ -21,8 +21,6 @@ type Store struct {
 	// configured is absent.
 	configured map[Subject][]string
 	providers  map[string]ProviderState
-	// liveProviders is RetainProviders' last set, nil before its first call.
-	liveProviders map[string]bool
 	// gen is closed and replaced by each mutation, so every observer that
 	// read it before the mutation wakes.
 	gen  chan struct{}
@@ -48,6 +46,8 @@ func newStore() *Store {
 // Changed returns the current generation's channel, which the next mutation
 // closes after bumping the sequence number. An observer re-reads Changed
 // before each Snapshot, so every observer sees every change.
+//
+//deadset:ignore DS1102 -- syncsched's tests wait on it for a job's next state
 func (s *Store) Changed() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()

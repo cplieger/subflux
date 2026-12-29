@@ -1,0 +1,183 @@
+package mediarefresh
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"sync"
+
+	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediaserver"
+)
+
+// MediaServers is mediarefresh's subset of *mediaserver.Set. A failed Refresh is on
+// the Set's own account a condition of the server.
+type MediaServers interface {
+	Servers() []string
+	Refresh(ctx context.Context, server, videoPath string) error
+	Ping(ctx context.Context, server string) error
+	Skipped(server string, err error)
+}
+
+var _ MediaServers = (*mediaserver.Set)(nil)
+
+// Servers asks every media server to look again at each video whose subtitles
+// changed, which neither Plex nor Jellyfin notices by itself. Each server has a queue
+// of its own: one that is down holds up no other, and gets its videos once it answers.
+type Servers struct {
+	log  *slog.Logger
+	set  func() MediaServers
+	stop func() // ends the store's calls
+	wake chan struct{}
+	// queues are the videos each server still has to look at; a server is in it
+	// while it has a worker.
+	queues map[string][]video
+	news   []string // not in the queues yet
+	mu     sync.Mutex
+}
+
+// video is one a server has to look at, and how often it answered that it did not.
+type video struct {
+	path  string
+	tries int
+}
+
+// NewServers hears of every write from now until Run returns. set answers the
+// servers of now, nil while there are none to know. Run it once.
+func NewServers(store feed, log *slog.Logger, set func() MediaServers) *Servers {
+	s := &Servers{log: log, set: set, wake: make(chan struct{}, 1), queues: map[string][]video{}}
+	s.stop = store.OnWritten(func(_ []media.RootKey, videos []string) {
+		s.mu.Lock()
+		s.news = append(s.news, videos...)
+		s.mu.Unlock()
+		signal(s.wake)
+	})
+	return s
+}
+
+// Run asks until ctx ends, and returns nil.
+func (s *Servers) Run(ctx context.Context) error {
+	defer s.stop()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for {
+		for _, id := range s.share() {
+			wg.Go(func() { s.serve(ctx, id) })
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-s.wake:
+		}
+	}
+}
+
+// share queues the new videos for every server, and answers the servers that need
+// a worker for them.
+func (s *Servers) share() (idle []string) {
+	set := s.set()
+	if set == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range set.Servers() {
+		q, busy := s.queues[id]
+		for _, path := range s.news {
+			if !queued(q, path) {
+				q = append(q, video{path: path})
+			}
+		}
+		if len(q) > 0 {
+			s.queues[id] = q
+		}
+		if len(q) > 0 && !busy {
+			idle = append(idle, id)
+		}
+	}
+	s.news = nil
+	return idle
+}
+
+func queued(q []video, path string) bool {
+	return slices.ContainsFunc(q, func(v video) bool { return v.path == path })
+}
+
+// next takes the next video for the server id, none once it has them all or there
+// is no such server any more; its worker then ends.
+func (s *Servers) next(id string) (video, bool) {
+	set := s.set()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	q := s.queues[id]
+	if len(q) == 0 || set == nil || !slices.Contains(set.Servers(), id) {
+		delete(s.queues, id)
+		return video{}, false
+	}
+	s.queues[id] = q[1:]
+	return q[0], true
+}
+
+// again puts v back, behind the others of id.
+func (s *Servers) again(id string, v video) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !queued(s.queues[id], v.path) {
+		s.queues[id] = append(s.queues[id], v)
+	}
+}
+
+// serve asks id for each of its videos.
+func (s *Servers) serve(ctx context.Context, id string) {
+	log, wait := s.log.With("media_server", id), backoff{}
+	var told, missing int
+	for ok := httpclient.SleepCtx(ctx, debounce) == nil; ok; {
+		v, more := s.next(id)
+		if !more {
+			break
+		}
+		set := s.set()
+		err := within(ctx, rescanTimeout, func(c context.Context) error { return set.Refresh(c, id, v.path) })
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err == nil:
+			told++
+		case errors.Is(err, mediaserver.ErrNotHeld):
+			missing++
+		case !httpclient.IsTransient(err):
+			log.Warn("the media server did not look at a video again", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		default:
+			if s.answers(ctx, set, id, err) {
+				v.tries++
+			}
+			if v.tries == maxAttempts {
+				set.Skipped(id, err)
+				log.Warn("the media server failed to look at a video again on every attempt; the video is skipped", "attempts", v.tries, "error", errtext.Line(err), "error_type", errtext.Type(err))
+				break
+			}
+			s.again(id, v)
+			d := wait.next()
+			log.Warn("the media server did not look at a video again; retrying", "in", d, "error", errtext.Line(err), "error_type", errtext.Type(err))
+			ok = httpclient.SleepCtx(ctx, d) == nil
+			continue
+		}
+		wait.reset()
+	}
+	if told == 0 && missing > 0 {
+		log.Warn("the media server has none of the videos that got subtitles; test it, or set its path mappings", "videos", missing)
+	}
+}
+
+// answers reports whether id is up after err, which kept it from looking at a video.
+func (*Servers) answers(ctx context.Context, set MediaServers, id string, err error) bool {
+	if e, ok := errors.AsType[*mediaserver.ServerError](err); ok && (e.Answered || e.Cause == mediaserver.CauseRootsUnknown) {
+		return e.Answered
+	}
+	err = within(ctx, rescanTimeout, func(c context.Context) error { return set.Ping(c, id) })
+	e, ok := errors.AsType[*mediaserver.ServerError](err)
+	return err == nil || ok && e.Answered
+}

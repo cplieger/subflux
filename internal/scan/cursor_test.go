@@ -78,10 +78,10 @@ func TestUnfinishedKindFailsWalkAndKeepsCursor(t *testing.T) {
 		r.ad.FailKind(media.Movie, unreachable("film page 2 failed"))
 		r.ad.took("Items")
 		r.ad.took("Probe")
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src})
 		synctest.Wait()
 		if n := len(r.ad.took("Items")); n != 1 {
-			t.Fatalf("%d walks after PassNow, want 1", n)
+			t.Fatalf("%d walks after Rewalk, want 1", n)
 		}
 		if n := len(r.ad.took("Probe")); n != 2 {
 			t.Errorf("%d probes for the pass, want the tick's and one after the unfinished kind", n)
@@ -123,7 +123,7 @@ func TestUnfinishedKindChangeReadByNextPoll(t *testing.T) {
 		advance(30 * time.Second)
 		r.lib.Put(showRoot(3))
 		r.ad.FailKind(media.Episode, unreachable("series list failed"))
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src})
 		synctest.Wait()
 		r.ad.FailKind(media.Episode, nil)
 		r.ad.took("Root")
@@ -255,10 +255,10 @@ func TestChangesOffWalkRestartOn(t *testing.T) {
 		if a, ok := r.alert(sourceAlert); ok {
 			t.Errorf("Changes turning off raised %+v", a)
 		}
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src})
 		synctest.Wait()
 		if n := len(r.ad.took("Items")); n != 1 {
-			t.Fatalf("%d walks after PassNow, want 1", n)
+			t.Fatalf("%d walks after Rewalk, want 1", n)
 		}
 		if c := r.stored(t); !sameBytes(c, held) {
 			t.Errorf("stored %x after a walk without Changes, want the held %x", c, held)
@@ -335,7 +335,7 @@ func TestWalkRetiresOnlyServedKinds(t *testing.T) {
 			t.Fatalf("listed %v after the boot walk, want the show and the film", got)
 		}
 		r.reprobe("", movieCaps)
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src})
 		synctest.Wait()
 		if got := r.listed(t); !slices.Equal(got, []string{"Movie 1", "Show 1"}) {
 			t.Errorf("listed %v after a films-only walk, want the show kept", got)

@@ -292,10 +292,10 @@ func (s *server) testServer(ctx context.Context, c httpwire.Call[none, none, wir
 	if failed, ok := errors.AsType[*mediaserver.ServerError](err); ok {
 		return wirespec.TestDoc{Reason: serverReason(failed), Message: errtext.Line(failed)}, nil
 	}
-	if err == nil && !folders.Known {
-		return wirespec.TestDoc{OK: true, Message: "it answers; whether it has your folders shows once a media source has been read"}, nil
+	if err != nil {
+		return doc, err
 	}
-	return wirespec.TestDoc{OK: err == nil}, err
+	return wirespec.TestDoc{OK: true, Message: folders.Text()}, nil
 }
 
 func serverReason(e *mediaserver.ServerError) wirespec.TestReason {

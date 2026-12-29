@@ -21,7 +21,7 @@ type loop struct {
 	s     *Scanner
 	q     *admission
 	hints *hints
-	// poke asks for a due whole pass now (a request, PassNow); rearm
+	// poke asks for a due whole pass now (a request, Rewalk); rearm
 	// recomputes the next wake (SetSchedule); rekey drops the whole-pass
 	// and tick backoffs (Reload of a rekeyed edit); probed says the
 	// source's snapshot changed.

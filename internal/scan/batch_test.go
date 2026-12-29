@@ -615,7 +615,7 @@ func TestRetiredPreservedRootIsNamedNoMore(t *testing.T) {
 		advance(30 * time.Second)
 		r.wantHeld(t, "after the whole pass", "Show 1")
 		r.lib.Remove(dvdShow(1).Root.Native)
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src})
 		advance(time.Second)
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 2"}) {
 			t.Errorf("listed %v, want the second show alone", got)

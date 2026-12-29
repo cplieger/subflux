@@ -33,6 +33,9 @@ func (s *Store) Snapshot() (snap Snapshot, seq uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	providers := slices.SortedFunc(maps.Values(s.providers), func(a, b ProviderState) int { return cmp.Compare(a.ID, b.ID) })
+	if on, known := s.configured[SubjectProvider]; known {
+		providers = slices.DeleteFunc(providers, func(p ProviderState) bool { return !slices.Contains(on, p.ID) })
+	}
 	jobs := s.liveJobs(func(*Job) bool { return true })
 	unfinished := 0
 	for i := range jobs {

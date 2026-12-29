@@ -1,7 +1,7 @@
-// Package mediarefresh tells the sources that can rescan that a root's
-// subtitle files changed: one sink per configured source hears of
-// every write from statedb and rescans the roots it owns, so a write never
-// waits on a source and an outage delays a rescan without losing it.
+// Package mediarefresh tells the sources and the media servers that subtitle
+// files changed. It hears of every write from statedb: one sink per source
+// rescans the roots it owns, and [Servers] asks each media server to look at the
+// video. A write never waits for one, and an outage delays it without losing it.
 package mediarefresh
 
 import (
@@ -17,7 +17,7 @@ import (
 
 // feed is mediarefresh's subset of *statedb.Store.
 type feed interface {
-	OnWritten(do func([]media.RootKey)) (stop func())
+	OnWritten(do func(roots []media.RootKey, videos []string)) (stop func())
 	RootTargets(ctx context.Context, root media.RootKey) ([]statedb.RootTarget, error)
 }
 
@@ -66,7 +66,7 @@ func New(d Deps) *Refresher {
 	return r
 }
 
-func (r *Refresher) written(roots []media.RootKey) {
+func (r *Refresher) written(roots []media.RootKey, _ []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, s := range r.sinks {

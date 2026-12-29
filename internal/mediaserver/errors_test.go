@@ -69,22 +69,22 @@ func TestServerErrorText(t *testing.T) {
 		{
 			name: "uncertain",
 			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []int{3, 4}}),
-			want: "living-room has library folders subflux can't match to its own (numbers 3 and 4 among its video library folders); set path_mappings for this server",
+			want: "living-room has library folders subflux cannot match to its own (numbers 3 and 4 among its video library folders); set path_mappings for this server",
 		},
 		{
 			name: "uncertain with an empty root",
 			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []int{2}, Local: []string{"/b"}}),
-			want: "living-room has library folders subflux can't match to its own (number 2 among its video library folders); set path_mappings for this server; " +
+			want: "living-room has library folders subflux cannot match to its own (number 2 among its video library folders); set path_mappings for this server; " +
 				"subflux's folder /b holds no folders; if it is a mount that is offline, it clears once the mount is back",
 		},
 		{
 			name: "uncertain with empty roots",
 			err:  srv(mediaserver.ServerError{Cause: mediaserver.CauseUncertain, Folders: []int{2}, Local: []string{"/b", "/c"}}),
-			want: "living-room has library folders subflux can't match to its own (number 2 among its video library folders); set path_mappings for this server; " +
+			want: "living-room has library folders subflux cannot match to its own (number 2 among its video library folders); set path_mappings for this server; " +
 				"subflux's folders /b and /c hold no folders; if one is a mount that is offline, it clears once the mount is back",
 		},
-		{name: "roots unknown", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseRootsUnknown}), want: "subflux doesn't know its own folders yet"},
-		{name: "root unreadable", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseRootsUnknown, Local: []string{"/b"}}), want: "subflux can't read its folder /b"},
+		{name: "roots unknown", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseRootsUnknown}), want: "subflux does not know its own folders yet"},
+		{name: "root unreadable", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseRootsUnknown, Local: []string{"/b"}}), want: "subflux cannot read its folder /b"},
 		{name: "config", err: classified(mediaserver.CauseConfig, 0), want: "subflux refused the request before sending it"},
 		{name: "deadline", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseDeadline}), want: "the server did not answer in time"},
 		{name: "closed", err: srv(mediaserver.ServerError{Cause: mediaserver.CauseClosed}), want: "the server set was replaced; retrying"},
