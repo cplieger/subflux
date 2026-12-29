@@ -340,13 +340,15 @@ func TestStartRefusals(t *testing.T) {
 		}
 		all := openAll(t, b.paths)
 		err := all.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := tx.ExecContext(ctx, "update access_users set enabled = 0")
+			_, err := tx.ExecContext(ctx, "update access_users set owner = 0")
 			return err
 		})
 		if err := errors.Join(err, all.close()); err != nil {
 			t.Fatal(err)
 		}
-		if err := Run(t.Context(), Config{Paths: b.paths, HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: io.Discard}); !errors.Is(err, errNobodyManages) {
+		ctx, cancel := context.WithTimeout(t.Context(), waitBudget)
+		defer cancel()
+		if err := Run(ctx, Config{Paths: b.paths, HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: io.Discard}); !errors.Is(err, errNobodyManages) {
 			t.Errorf("a start with no owner = %v, want %v", err, errNobodyManages)
 		}
 	})
