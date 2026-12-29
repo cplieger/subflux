@@ -29,7 +29,7 @@ require (
 	github.com/cplieger/go/textsafe v1.2.0-dev.4
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.96
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
-	github.com/cplieger/jellyapi v1.0.0-dev.51
+	github.com/cplieger/jellyapi v1.0.0-dev.53
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.63
 	github.com/cplieger/releasename v1.0.0-dev.2
