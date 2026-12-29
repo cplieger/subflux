@@ -383,6 +383,7 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 				{http.MethodGet, "https://" + name + "/", httpsAddr, why},
 				{http.MethodGet, "https://" + name + "/", httpsAddr, "docker compose run --rm subflux store help"},
 				{http.MethodGet, "http://" + name + "/library", plainAddr, why},
+				{http.MethodGet, "http://" + plainAddr + "/", plainAddr, why},
 				{http.MethodGet, "https://" + name + "/api/status", httpsAddr, `"accounts_unavailable"`},
 				{http.MethodGet, "https://" + name + "/api/status", httpsAddr, "docker compose run --rm subflux store help"},
 				{http.MethodPost, "https://" + name + "/api/auth/setup", httpsAddr, `"accounts_unavailable"`},

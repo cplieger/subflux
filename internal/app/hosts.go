@@ -59,7 +59,7 @@ func (h *hostList) apply(r *accounts.Reach) error {
 }
 
 func (h *hostList) put(hosts []string) {
-	policy, _ := httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, hosts)
+	policy, _ := httpserver.ParseHostSetting(wirecodes.AllowedHostsSetting, hosts, httpserver.WithDirectHosts(true))
 	h.hosts = hosts
 	h.ops.Store(policy)
 }
