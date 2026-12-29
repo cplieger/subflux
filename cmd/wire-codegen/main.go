@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
@@ -47,14 +48,40 @@ func generate(ctx context.Context, root string) error {
 		return err
 	}
 	defer stop()
-	// access's calls are served, and stand in the document once its types can.
-	calls.Adapters = slices.DeleteFunc(calls.Adapters, func(u httpwire.AdapterUse) bool { return u.Admits })
-	table, err := httpwire.Derive(calls, func(httpwire.Access) []errcode.Code { return nil })
+	all, err := derive(calls)
 	if err != nil {
 		return err
 	}
-	r := wiregen.Registry{
-		Table:   table,
+	calls.Adapters = slices.DeleteFunc(calls.Adapters, func(u httpwire.AdapterUse) bool { return u.Admits })
+	own, err := derive(calls)
+	if err != nil {
+		return err
+	}
+	spare, err := os.MkdirTemp("", "wire-codegen")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(spare) }()
+	r := registry()
+	r.Table = all
+	r.TSNames[wiregen.TypeRef[accesshttp.Readiness]()] = "SingleSignOnReadiness"
+	err = r.Generate(ctx, wiregen.WithOpenAPIFiles(root+"/internal/wirespec/openapi.gen.json", root+"/docs/openapi.json"),
+		wiregen.WithReferenceFiles(root+"/internal/wirespec/reference.gen.html", spare+"/all.md"), wiregen.WithRequireJSONTags(true))
+	if err != nil {
+		return err
+	}
+	// GitHub shows a Markdown page over 512 KB as plain text, so its page has subflux's own calls.
+	delete(r.TSNames, wiregen.TypeRef[accesshttp.Readiness]())
+	r.Table, r.OpenAPI.Description = own, "The calls for signing in, for people and for API keys begin with /api/auth. They are in docs/openapi.json, and on the page that subflux itself serves at /api/reference."
+	return r.Generate(ctx, wiregen.WithOpenAPIFiles(spare+"/own.json"), wiregen.WithReferenceFiles(spare+"/own.html", root+"/docs/api-reference.gen.md"), wiregen.WithRequireJSONTags(true))
+}
+
+func derive(t *httpwire.Table) (*httpwire.Table, error) {
+	return httpwire.Derive(t, func(httpwire.Access) []errcode.Code { return nil })
+}
+
+func registry() wiregen.Registry {
+	return wiregen.Registry{
 		OpenAPI: wiregen.OpenAPIInfo{Title: "subflux"},
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
@@ -102,8 +129,6 @@ func generate(ctx context.Context, root string) error {
 		},
 		Unions: []wiregen.Union{timingUnion()},
 	}
-	return r.Generate(ctx, wiregen.WithOpenAPIFiles(root+"/internal/wirespec/openapi.gen.json", root+"/docs/openapi.json"),
-		wiregen.WithReferenceFiles(root+"/internal/wirespec/reference.gen.html", root+"/docs/api-reference.gen.md"), wiregen.WithRequireJSONTags(true))
 }
 
 // timingUnion is wirespec.TimingWire, whose every kind sends all its members.
