@@ -89,6 +89,13 @@ func TestGenerate(t *testing.T) {
 		}
 	}
 
+	if _, ok := ops["auth.login.password"]; !ok {
+		t.Error("the document lacks the calls for signing in")
+	}
+	if n := len(files["docs/api-reference.gen.md"]); n > 512<<10 {
+		t.Errorf("the page for GitHub has %d bytes; over 512 KB it is shown as plain text", n)
+	}
+
 	for _, ep := range table(t).Endpoints {
 		t.Run(ep.Name, func(t *testing.T) {
 			op, ok := ops[ep.Name]

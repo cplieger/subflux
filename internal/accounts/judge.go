@@ -86,7 +86,7 @@ func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, nex
 		return 0, nil
 	}
 	accts := accessdb.In(tx)
-	r := s.rules(next)
+	r := s.rules(next, nil) // then judges its issuer, and nobody waits for a login service inside a save
 	r.MethodUsable = func(_ context.Context, _ account.Tx, u *access.User, m access.Method) bool {
 		return then.usable(u, m, was)
 	}
@@ -101,41 +101,6 @@ func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, nex
 	if err != nil {
 		return 0, err
 	}
-	return s.stranded(ctx, accts, was, then)
-}
-
-// stranded counts the people who can sign in as things were and not as they will
-// be.
-func (s *Service) stranded(ctx context.Context, tx account.Tx, was, then ways) (n int, err error) {
-	users, err := tx.ListUsers(ctx)
-	if err != nil {
-		return 0, err
-	}
-	for i := range users {
-		if !users[i].Enabled {
-			continue
-		}
-		before, err := s.signsIn(ctx, tx, users[i].ID, was)
-		if err != nil {
-			return 0, err
-		}
-		if !before {
-			continue
-		}
-		after, err := s.signsIn(ctx, tx, users[i].ID, then)
-		if err != nil {
-			return 0, err
-		}
-		if !after {
-			n++
-		}
-	}
-	return n, nil
-}
-
-func (s *Service) signsIn(ctx context.Context, tx account.Tx, id int64, w ways) (bool, error) {
-	r := s.rules(s.values.Load())
-	r.MethodUsable = nil
-	m, err := s.account.UsableMethods(ctx, tx, id, account.MethodState{RPID: w.relyingID, OIDCIssuer: w.issuer, Rules: r})
-	return m.HasPassword || m.PasskeyCount > 0 || m.OIDCEnabled, err
+	takes, err := s.account.RulesImpact(ctx, accts, r)
+	return takes.LockedOut, err
 }

@@ -38,7 +38,7 @@ func Table(ctx context.Context) (t *httpwire.Table, stop func(), err error) {
 	}
 	svc, err := account.New(ctx, account.Config{
 		Store: accesstest.Direct(accesstest.NewMemStore()), Policy: account.RightsPolicy{}, Rights: accounts.Rights(), Authenticator: authn, Hasher: hasher, Limiter: limiter,
-		Rules: func() account.Rules { return account.Rules{} }, FailureKey: make([]byte, 32),
+		Rules: func(context.Context, account.Tx) (account.Rules, error) { return account.Rules{}, nil }, FailureKey: make([]byte, 32),
 	})
 	if err != nil {
 		return nil, nil, err

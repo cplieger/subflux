@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -164,7 +165,7 @@ func TestStart(t *testing.T) {
 	if u := r.owner(); !u.Owner || !u.Enabled {
 		t.Errorf("the first person: %+v, want an owner", u)
 	}
-	rules := r.rules(r.values.Load())
+	rules := r.rules(r.values.Load(), nil)
 	if _, all := rules.SessionCaps(t.Context(), account.Client{}, access.MethodOIDC); all != 24*time.Hour {
 		t.Errorf("a sign-in by the login service lasts %v in all, want 24 h", all)
 	}
@@ -290,6 +291,35 @@ func TestApplyTakesWhatItIsGiven(t *testing.T) {
 	r.must(r.Apply(t.Context(), &was))
 	if got := r.values.Load().Reach.Address; got != home {
 		t.Errorf("in force is %q, want %q", got, home)
+	}
+}
+
+// TestRulesInsideASave: a write goes by the settings it finds in its own transaction, and
+// asks no login service while everybody else waits for it.
+func TestRulesInsideASave(t *testing.T) {
+	r := newRig(t)
+	r.owner()
+	r.setReach(Reach{Address: home})
+	r.http = &http.Client{Transport: roundTrip(func(q *http.Request) (*http.Response, error) {
+		t.Errorf("a save asks %s", q.URL)
+		return nil, errors.New("nobody is there")
+	})}
+	const later = "https://later.example"
+	r.must(r.db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if err := put(ctx, tx, r.deps.Settings.Reach, Reach{Address: later}, nil); err != nil {
+			return err
+		}
+		if err := put(ctx, tx, r.deps.Settings.SingleSignOn, SingleSignOn{Enabled: true, Issuer: "https://login.example", ClientID: "subflux", ProviderName: "Authelia"}, map[string]settings.SecretChange{clientSecret: settings.Replace(masked.NewSecret("test-key"))}); err != nil {
+			return err
+		}
+		inside, err := r.inForce(ctx, accessdb.In(tx))
+		if err != nil || inside.HTTPSOrigin != later {
+			t.Errorf("inside the save the address is %q, %v; want %q", inside.HTTPSOrigin, err, later)
+		}
+		return nil
+	}))
+	if outside, err := r.inForce(t.Context(), nil); err != nil || outside.HTTPSOrigin != home {
+		t.Errorf("before the save is put in force the address is %q, %v; want %q", outside.HTTPSOrigin, err, home)
 	}
 }
 

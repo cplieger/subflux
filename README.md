@@ -137,7 +137,7 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 - [HTTPS and reverse proxies](docs/https.md) covers the certificate, and reaching subflux by a name of your own.
 - [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the condition codes each rule pages for.
 - [Database maintenance](docs/database-maintenance.md) covers the files subflux keeps, their backups, and what to do when one cannot be opened.
-- [API reference](docs/api-reference.gen.md) lists every call, for anyone writing a script.
+- [API reference](docs/api-reference.gen.md) lists the calls, for anyone writing a script. Those for signing in, people and API keys are in [`docs/openapi.json`](docs/openapi.json).
 
 ## Credits
 

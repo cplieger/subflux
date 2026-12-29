@@ -2,6 +2,7 @@
 
 Version\: `1.0`
 
+- [Overview](#overview)
 - [Shared concepts](#shared-concepts)
   - [The error envelope](#the-error-envelope)
   - [The wire version](#the-wire-version)
@@ -343,6 +344,10 @@ Version\: `1.0`
   - [Shape `Wanted`](#shape-wanted)
   - [Shape `WantedInput`](#shape-wantedinput)
   - [Shape `WhyNot`](#shape-whynot)
+
+## Overview
+
+The calls for signing in, for people and for API keys begin with /api/auth. They are in docs/openapi.json, and on the page that subflux itself serves at /api/reference.
 
 ## Shared concepts
 

@@ -208,10 +208,8 @@ func (s *Service) compose(ctx context.Context) error {
 	s.account, err = newAccount(detached, account.Config{
 		Store: s.store, Policy: account.RightsPolicy{}, Rights: Rights(),
 		Authenticator: s.authn, Hasher: h, Limiter: s.limiter,
-		Passkeys:   webauthn.Method(func() *webauthn.RelyingParty { return s.passkeys.get(s.values.Load()) }),
-		OIDC:       oidc.Method(func() *oidc.Provider { return s.provider(detached) }),
 		TOTP:       account.TOTPConfig{Sealer: codes, Issuer: appName},
-		Rules:      func() account.Rules { return s.rules(s.values.Load()) },
+		Rules:      s.inForce,
 		Breach:     s.deps.Breach,
 		Logger:     s.deps.Logger,
 		FailureKey: failures,
@@ -263,15 +261,36 @@ func (s *Service) use(ctx context.Context) error {
 	if s.provider(ctx) == nil {
 		return nil
 	}
-	if err := s.account.MigrateSSO(ctx, account.SSOForLinked); err != nil {
+	_, chosen, err := s.account.SSO(ctx)
+	if err == nil && !chosen {
+		err = s.account.ApplySSO(ctx, account.OutOfBand(appName), account.SSOForLinked)
+	}
+	if err != nil {
 		return errtext.Errorf("could not set how single sign-on is used: %w", accessError(err))
 	}
 	return nil
 }
 
-// rules is access's policy under v.
-func (s *Service) rules(v *Values) account.Rules {
+// inForce is access's policy under the settings of now, and inside a write under
+// those tx has, which a save can have changed since.
+func (s *Service) inForce(ctx context.Context, tx account.Tx) (account.Rules, error) {
+	v := s.values.Load()
+	t, inside := accessdb.SQL(tx)
+	if !inside {
+		return s.rules(v, s.provider(context.WithoutCancel(ctx))), nil
+	}
+	now, err := s.deps.Settings.Read(ctx, t)
+	if err != nil {
+		return account.Rules{}, errtext.Errorf("could not read the sign-in settings: %w", err)
+	}
+	return s.rules(&now, s.sso.ready(&now)), nil
+}
+
+// rules is access's policy under v, whose login service is p, nil while it is off or
+// does not answer.
+func (s *Service) rules(v *Values, p *oidc.Provider) account.Rules {
 	r := account.Rules{
+		Passkeys: webauthn.Method(s.passkeys.get(v)), OIDC: oidc.Method(p),
 		SetupTokenRequired: account.Locality{Forwarder: s.deps.Forwarder, Copy: s.deps.Copy}.TokenRequired,
 		SessionCaps: func(_ context.Context, _ account.Client, m access.Method) (idle, absolute time.Duration) {
 			if m == access.MethodOIDC {

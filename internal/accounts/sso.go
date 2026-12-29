@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
@@ -23,20 +24,38 @@ const providerRetry = 30 * time.Second
 // works without a restart.
 type providers struct {
 	failedAt time.Time
-	provider *oidc.Provider
+	// built is the one in use, nil for none; read without mu, it holds up no save.
+	built atomic.Pointer[builtProvider]
 	// flows outlives every provider, so a rebuild keeps sign-ins under way.
-	flows         *access.Sealer
-	client        *http.Client
-	logger        *slog.Logger
-	now           func() time.Time
-	built, failed providerKey
-	mu            sync.Mutex
+	flows  *access.Sealer
+	client *http.Client
+	logger *slog.Logger
+	now    func() time.Time
+	failed providerKey
+	mu     sync.Mutex
+}
+
+type builtProvider struct {
+	*oidc.Provider
+	key providerKey
 }
 
 type providerKey struct {
 	secret                           [32]byte
 	issuer, clientID, redirect, name string
 	groups                           bool
+}
+
+func keyOf(v *Values) providerKey {
+	return providerKey{issuer: v.SSO.Issuer, clientID: v.SSO.ClientID, secret: v.secret.Key(), redirect: v.redirect(), name: v.SSO.ProviderName, groups: len(v.SSO.AllowedGroups) > 0}
+}
+
+// ready is v's provider if it is built, and asks no login service.
+func (p *providers) ready(v *Values) *oidc.Provider {
+	if b := p.built.Load(); b != nil && v.singleSignOn() && b.key == keyOf(v) {
+		return b.Provider
+	}
+	return nil
 }
 
 // get is v's provider, nil while single sign-on is off or its service does not
@@ -46,11 +65,11 @@ func (p *providers) get(ctx context.Context, v *Values) *oidc.Provider {
 	if !v.singleSignOn() {
 		return nil
 	}
-	k := providerKey{issuer: v.SSO.Issuer, clientID: v.SSO.ClientID, secret: v.secret.Key(), redirect: v.redirect(), name: v.SSO.ProviderName, groups: len(v.SSO.AllowedGroups) > 0}
+	k := keyOf(v)
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.provider != nil && p.built == k {
-		return p.provider
+	if b := p.ready(v); b != nil {
+		return b
 	}
 	if !p.failedAt.IsZero() && p.failed == k && p.now().Sub(p.failedAt) < providerRetry {
 		return nil
@@ -67,11 +86,13 @@ func (p *providers) get(ctx context.Context, v *Values) *oidc.Provider {
 	case err != nil && ctx.Err() != nil:
 		return nil
 	case err != nil:
-		p.provider, p.failedAt, p.failed = nil, p.now(), k
+		p.built.Store(nil)
+		p.failedAt, p.failed = p.now(), k
 		p.logger.Warn("the login service is unavailable; single sign-on is off until it answers", "setting", "single_sign_on.issuer",
 			"retry_after", providerRetry, "error", errtext.Line(accessError(err)), "error_type", errtext.Type(accessError(err)))
 		return nil
 	}
-	p.provider, p.built, p.failedAt = built, k, time.Time{}
+	p.built.Store(&builtProvider{built, k})
+	p.failedAt = time.Time{}
 	return built
 }

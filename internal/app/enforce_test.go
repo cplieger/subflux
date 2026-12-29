@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/access"
-	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/sqlitestore"
@@ -335,11 +333,17 @@ func TestStartRefusals(t *testing.T) {
 	})
 	t.Run("nobody may manage users", func(t *testing.T) {
 		b := boot(t, nil, nil)
-		if _, err := b.Accounts.Account().CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: "somebody@home", Rights: []string{access.RightView}}); err != nil {
-			t.Fatal(err)
-		}
+		owner(t, b)
 		b.cancel()
 		if err := b.wait(t); err != nil {
+			t.Fatal(err)
+		}
+		all := openAll(t, b.paths)
+		err := all.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, "update access_users set enabled = 0")
+			return err
+		})
+		if err := errors.Join(err, all.close()); err != nil {
 			t.Fatal(err)
 		}
 		if err := Run(t.Context(), Config{Paths: b.paths, HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: io.Discard}); !errors.Is(err, errNobodyManages) {
