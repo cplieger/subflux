@@ -120,8 +120,8 @@ func (o *outage) wait(ctx context.Context, cfg *Config, p *process, ended <-chan
 		if ctx.Err() != nil {
 			continue // the ports end too
 		}
-		if err = o.say(err); err != nil {
-			return nil, err
+		if wrong := o.say(err); wrong != nil {
+			return nil, wrong
 		}
 	}
 }
