@@ -45,39 +45,22 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 		return nil, err
 	}
 	var o outage
+	if wrong := o.say(err); wrong != nil {
+		return nil, wrong
+	}
 	served, stop := context.WithCancel(ctx)
 	defer stop()
-	if err = o.say(err); err != nil {
-		return nil, err
-	}
-	done, err := o.serve(served, cfg, p)
+	ports, err := o.serve(served, cfg, p)
 	if err != nil {
 		return nil, err
 	}
-	again := time.NewTicker(outageRetry)
-	defer again.Stop()
-	for {
-		select {
-		case err = <-done:
-			return nil, err
-		case <-again.C:
-		}
-		s, err = openStores(ctx, &cfg.Paths, p.providers.Entries)
-		if err != nil && ctx.Err() == nil {
-			err = o.say(err)
-		}
-		if err == nil && s == nil {
-			continue
-		}
-		stop()
-		if err = errors.Join(err, <-done); err != nil || ctx.Err() != nil {
-			if s != nil {
-				err = errors.Join(err, s.close())
-			}
-			return nil, err
-		}
-		return s, nil
+	s, err = o.wait(ctx, cfg, p, ports.ended)
+	stop()
+	<-ports.ended
+	if err = errors.Join(err, ports.err); s != nil && (err != nil || ctx.Err() != nil) {
+		return nil, errors.Join(err, s.close())
 	}
+	return s, err
 }
 
 // outage is what the ports answer while the databases do not open.
@@ -119,11 +102,42 @@ func (o *outage) say(err error) error {
 	return nil
 }
 
+// wait tries the databases again until they open, and answers none when the ports
+// ended first.
+func (o *outage) wait(ctx context.Context, cfg *Config, p *process, ended <-chan struct{}) (*stores, error) {
+	again := time.NewTicker(outageRetry)
+	defer again.Stop()
+	for {
+		select {
+		case <-ended:
+			return nil, nil
+		case <-again.C:
+		}
+		s, err := openStores(ctx, &cfg.Paths, p.providers.Entries)
+		if err == nil {
+			return s, nil
+		}
+		if ctx.Err() != nil {
+			continue // the ports end too
+		}
+		if err = o.say(err); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// outagePorts are the ports that say why; err is why they ended, there once ended is
+// closed.
+type outagePorts struct {
+	ended chan struct{}
+	err   error
+}
+
 // serve serves the ports until ctx ends: everything answers 503 with why, under the
 // names subflux had before, and /metrics has the condition. The HTTP port answers
 // too in place of sending people to the HTTPS port, since nobody knows which of them
 // come through a proxy.
-func (o *outage) serve(ctx context.Context, cfg *Config, p *process) (<-chan error, error) {
+func (o *outage) serve(ctx context.Context, cfg *Config, p *process) (*outagePorts, error) {
 	reach := accounts.Reach{Names: lastNames(cfg.Paths.TLSDir)}
 	certs, err := openCerts(ctx, &cfg.Paths, &reach)
 	if err != nil {
@@ -150,12 +164,13 @@ func (o *outage) serve(ctx context.Context, cfg *Config, p *process) (<-chan err
 	server := func(gate httpserver.Middleware) *http.Server {
 		return productServer(handler(m, gate, proxies.live, clientaddr.NewDetector(), page))
 	}
-	done := make(chan error, 1)
+	out := &outagePorts{ended: make(chan struct{})}
 	go func() {
-		done <- end(httpserver.RunWithOps(ctx, ports.ops, httpserver.Served{Server: server(gate), Listener: ports.https},
+		defer close(out.ended)
+		out.err = end(httpserver.RunWithOps(ctx, ports.ops, httpserver.Served{Server: server(gate), Listener: ports.https},
 			httpserver.Served{Server: server(hosts().Middleware(wirecodes.Refuse())), Listener: ports.plain}))
 	}()
-	return done, nil
+	return out, nil
 }
 
 // lastNames are the names and addresses in the serving certificate in dir, under
