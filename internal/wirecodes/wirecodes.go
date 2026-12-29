@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpserver/v3/imagecache"
 	"github.com/cplieger/go/httpwire"
 )
 
@@ -115,7 +116,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 // mustCatalog panics on a refusal: its input is constant, so a refusal is a
 // build bug every test run reports.
 func mustCatalog() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(codes, httpwire.PlainSpecs(httpserver.HostRefusalSpecs(AllowedHostsSetting)), accesswire.Specs(), accesswire.RouteSpecs())
+	c, err := httpwire.NewCatalog(codes, httpwire.PlainSpecs(httpserver.HostRefusalSpecs(AllowedHostsSetting)), httpwire.PlainSpecs(imagecache.CodeSpecs()), accesswire.Specs(), accesswire.RouteSpecs())
 	if err != nil {
 		panic(err)
 	}

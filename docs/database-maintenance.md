@@ -9,7 +9,7 @@ This page covers the two databases subflux keeps, their backups, what an update 
 | `/config/sqlite-live/subflux.db` | your library as the media sources list it, the locks, the download history, the subtitles subflux manages with the text each had before subflux timed it, the jobs, and all settings but those of the sign-in |
 | `/config/sqlite-live/accounts.db` | the people who sign in, their sessions and API keys, how subflux is reached, and the security log |
 
-Both have more files beside them while subflux runs, such as `subflux.db-wal`, which holds the newest saves. They belong together, so never move, copy or delete one alone.
+Both databases have more files beside them while subflux runs, such as `subflux.db-wal`, which holds the newest saves. They belong together, so never move, copy or delete one alone.
 
 **Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Save the [backups](#backups) subflux makes instead.
 

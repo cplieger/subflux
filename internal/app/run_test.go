@@ -31,7 +31,9 @@ import (
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/obs"
+	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
@@ -196,9 +198,20 @@ func testPaths(t *testing.T, dir string) Paths {
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	return Paths{
 		Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"),
-		Socket: filepath.Join(sock, "admin.sock"),
-		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
+		Socket:  filepath.Join(sock, "admin.sock"),
+		Posters: filepath.Join(dir, "posters"), TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
+}
+
+// testPosters is an empty folder of pictures.
+func testPosters(t *testing.T) *posters.Posters {
+	t.Helper()
+	p, err := posters.Open(filepath.Join(t.TempDir(), "posters"), func() *mediasource.Set { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close(context.WithoutCancel(t.Context())) })
+	return p
 }
 
 func eventually(cond func() bool) bool {

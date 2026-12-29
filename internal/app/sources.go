@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/radarr"
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/seriesorder"
 	"github.com/cplieger/subflux/internal/skyhook"
@@ -180,6 +181,7 @@ type mediaSources struct {
 	scan       *scan.Scanner
 	log        *slog.Logger
 	live       *liveSources
+	posters    *posters.Posters
 	alerts     *status.Store
 	deps       mediasource.Deps
 	// rows, token and schedule are the ones in force.
@@ -219,7 +221,13 @@ func (m *mediaSources) moved(_ context.Context, id media.SourceID) {
 	m.live.rescope(id)
 }
 
+// forget drops what is remembered under the numbers of ids.
 func (m *mediaSources) forget(ids []media.SourceID) {
+	for _, id := range ids {
+		if err := m.posters.Forget(id); err != nil {
+			m.log.Warn("the old posters of a source stay on the disk until the next start", "source", id, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		}
+	}
 	for _, c := range *m.orders.Load() {
 		if f, ok := c.(forgetter); ok {
 			for _, id := range ids {

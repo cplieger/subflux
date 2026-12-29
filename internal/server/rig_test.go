@@ -34,6 +34,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/scan"
@@ -82,6 +83,7 @@ type rig struct {
 	start   func() *httpwire.API // serves the same data anew, as after a restart
 	active  *server.Active       // nil until something works on the library
 	working *mediasource.Set     // the sources that are read
+	posters *posters.Posters
 	stored  server.Stored        // what a person has set up, but the lists of sources and media servers
 	danger  *clientaddr.Exposure // nil when none was seen
 	media   string               // the folder the videos lie in
@@ -133,6 +135,9 @@ func newRig(t *testing.T, roots ...string) *rig {
 		}
 	}
 	r.working = r.sources()
+	r.posters, err = posters.Open(filepath.Join(t.TempDir(), "posters"), func() *mediasource.Set { return r.working })
+	r.must(err)
+	t.Cleanup(func() { _ = r.posters.Close(context.Background()) })
 	r.active = &server.Active{
 		Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
 	}
@@ -145,7 +150,7 @@ func newRig(t *testing.T, roots ...string) *rig {
 	logger, logs := capture.New()
 	r.logs = logs
 	r.start = func() *httpwire.API {
-		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: logger, Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: logger, Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Posters: r.posters, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
 			if r.active == nil {
 				return server.Active{}, false
 			}

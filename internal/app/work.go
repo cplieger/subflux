@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/status"
@@ -22,6 +23,7 @@ import (
 type work struct {
 	refresher *mediarefresh.Refresher
 	told      *mediarefresh.Servers
+	posters   *posters.Posters
 	live      *liveSources
 	aligner   *syncsched.Aligner
 	funnel    *providercalls.Funnel
@@ -37,15 +39,18 @@ func newWork(p *process, st *status.Store, h *accounts.Hasher, deps mediasource.
 	store, log := p.stores.library, slog.Default()
 	w := &work{refresher: mediarefresh.New(mediarefresh.Deps{Store: store, Logger: log}), funnel: providercalls.NewFunnel(store, h, st, p.proxy)}
 	w.live = newLiveSources(w.refresher, mediawrite.Deps{Store: store, Alerts: st, Policy: store.Policy, Logger: log})
+	var err error
+	if w.posters, err = posters.Open(p.posters, w.live.load); err != nil {
+		return nil, err
+	}
 	prober := embedded.New(store)
 	w.aligner = syncsched.New(syncsched.Deps{Store: store, Writer: w.live.writer, Prober: prober, Status: st, Policy: store.Policy, Logger: log})
 	tvdb := newTVDB(deps, store)
-	var err error
 	orders := p.orders
 	if orders == nil {
 		orders = catalogues(tvdb, deps, store)
 	}
-	w.sources, err = newMediaSources(&mediaSources{catalogues: orders, store: store, log: log, live: w.live, alerts: st, deps: deps}, first)
+	w.sources, err = newMediaSources(&mediaSources{posters: w.posters, catalogues: orders, store: store, log: log, live: w.live, alerts: st, deps: deps}, first)
 	if err != nil {
 		return nil, err
 	}
@@ -73,6 +78,14 @@ func (w *work) collectors() []measure.Metric {
 func (w *work) scan(ctx context.Context) error {
 	defer func() { w.live.load().Close() }()
 	return w.sources.scan.Run(ctx)
+}
+
+// keepPosters closes them once ctx ends.
+func (w *work) keepPosters(ctx context.Context) error {
+	<-ctx.Done()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
+	defer cancel()
+	return w.posters.Close(ctx)
 }
 
 // resumeEvery is how often a sync of many files that was cut off is gone on

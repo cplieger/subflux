@@ -1,0 +1,70 @@
+// Package posters keeps the pictures the media sources have of their series and
+// films, so that a page of the library asks no source for them.
+package posters
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+
+	"github.com/cplieger/go/httpserver/v3/imagecache"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/wirecodes"
+)
+
+// Posters are the pictures kept in one folder.
+type Posters struct {
+	cache *imagecache.Cache
+	dir   *os.Root
+}
+
+// Open keeps them in dir, which it makes when it is not there, and asks the sources
+// of now for those it does not have.
+func Open(dir string, sources func() *mediasource.Set) (*Posters, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, errtext.Errorf("could not make the folder of the posters: %w", err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, errtext.Errorf("could not open the folder of the posters: %w", err)
+	}
+	fetch := func(ctx context.Context, k imagecache.Key) (img imagecache.Image, found bool, err error) {
+		ref := mediasource.NativeRef{ID: mediasource.NativeID(k.ID)}
+		if err = ref.Kind.UnmarshalText([]byte(k.File)); err != nil {
+			return img, false, err
+		}
+		body, contentType, found, err := sources().Poster(ctx, media.SourceID(k.Space), ref)
+		if err != nil || !found {
+			return img, false, err
+		}
+		data, err := io.ReadAll(body) // the source bounds it
+		return imagecache.Image{Type: contentType, Data: data}, true, errors.Join(err, body.Close())
+	}
+	cache, err := imagecache.New(imagecache.Options{Root: root, Fetch: fetch, Errors: wirecodes.Refuse()})
+	if err != nil {
+		return nil, errtext.Errorf("could not read the folder of the posters: %w", errors.Join(err, root.Close()))
+	}
+	return &Posters{cache: cache, dir: root}, nil
+}
+
+// Serve answers the picture source has of ref.
+func (p *Posters) Serve(w http.ResponseWriter, r *http.Request, source media.SourceID, ref mediasource.NativeRef) error {
+	kind, err := ref.Kind.MarshalText()
+	if err != nil {
+		return err
+	}
+	p.cache.Serve(w, r, imagecache.Key{Space: string(source), ID: string(ref.ID), File: string(kind)})
+	return nil
+}
+
+// Forget drops the pictures of source, whose numbers mean other titles now.
+func (p *Posters) Forget(source media.SourceID) error { return p.cache.ForgetSpace(string(source)) }
+
+// Close ends the calls to the sources, until ctx ends at the latest.
+func (p *Posters) Close(ctx context.Context) error {
+	return errors.Join(p.cache.Shutdown(ctx), p.dir.Close())
+}

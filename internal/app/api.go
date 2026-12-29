@@ -50,7 +50,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 	}
 	api, err := httpwire.New(wirespec.Table(calls, settingsRows), server.Bindings(server.Deps{
 		Store: store, Status: st, Writer: w.live.writer, Sync: w.aligner, Scan: w.sources.scan, Logger: slog.Default(), Caller: caller,
-		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load,
+		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load, Posters: w.posters,
 		Metadata: p.stores.settings.Metadata, TryToken: func(ctx context.Context, token masked.Secret) error { return tmdb(w.sources.deps, token).Test(ctx) },
 		Sites: p.stores.settings.Sites, Funnel: w.funnel, Who: func(ctx context.Context) string { return settingsCaller(ctx).Name },
 		Active:   func() (server.Active, bool) { return e.active(w) },

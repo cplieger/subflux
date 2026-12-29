@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -50,7 +51,7 @@ func newEnforcer(t *testing.T) (*enforcer, *countedResets) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &process{stores: all, providers: providers.New()}
+	p := &process{posters: filepath.Join(t.TempDir(), "posters"), stores: all, providers: providers.New()}
 	accts, err := newAccounts(t.Context(), p, obs.New(), noProxies)
 	if err != nil {
 		t.Fatal(err)
@@ -231,9 +232,12 @@ func TestMediaServerHearsOfASubtitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	heard := func() bool { return asked.Load() > 0 }
-	if !eventually(heard) && !eventually(heard) { // it waits 5 s for more of them first
-		t.Error("the media server heard of no change")
+	for range 2 { // it waits 5 s for more of them first
+		if eventually(heard) {
+			return
+		}
 	}
+	t.Error("the media server heard of no change")
 }
 
 // The search starts anew under other settings only, and says which site lacks its

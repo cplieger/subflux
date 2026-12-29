@@ -53,6 +53,8 @@ type Paths struct {
 	// Keys is the key file that seals every stored password and key, with
 	// Keys + ".lock" beside it.
 	Keys string
+	// Posters is the folder of the pictures of the titles, which can be deleted.
+	Posters string
 	// Socket is the admin socket the local commands call, in a directory
 	// of its own.
 	Socket string
@@ -63,7 +65,7 @@ type Paths struct {
 
 // DefaultPaths are the container layout.
 var DefaultPaths = Paths{
-	Store: "/config/sqlite-live", Backups: "/config/backups", Keys: "/config/keys/key",
+	Store: "/config/sqlite-live", Backups: "/config/backups", Keys: "/config/keys/key", Posters: "/config/posters",
 	Socket: adminsock.Path, TLSDir: "/config/tls", TrustBundle: "/config/tls-public/bundle.pem",
 }
 
@@ -164,7 +166,7 @@ func Run(ctx context.Context, cfg Config) error {
 		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return err
 	}
-	p := &process{health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths)}
+	p := &process{health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths), posters: cfg.Paths.Posters}
 	if p.stores, err = openStores(ctx, &cfg.Paths, p.providers.Entries); err != nil {
 		return err
 	}
@@ -189,6 +191,8 @@ type process struct {
 	orders    func(masked.Secret) []mediasource.OrderCatalogue
 	// copied says that an older subflux has left a copy of what it kept.
 	copied bool
+	// posters is the folder of the titles' pictures.
+	posters string
 }
 
 // newMetrics builds the registry serve serves, read as its condition
@@ -255,7 +259,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		rerr = stopOnError(rerr, func() error {
 			enforcer.end(ctx)
 			w.live.load().Close()
-			return accts.Run(canceled(ctx))
+			return errors.Join(w.keepPosters(canceled(ctx)), accts.Run(canceled(ctx)))
 		})
 	}()
 	if err = enforcer.enforce(ctx); err != nil {
@@ -287,6 +291,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "media sources", run: w.scan},
 		{name: "media refresh", run: w.refresher.Run},
 		{name: "media servers", run: w.told.Run},
+		{name: "posters", run: w.keepPosters},
 		{name: "subtitle timing", run: w.aligner.Run},
 		{name: "interrupted timing", run: w.resume},
 		{name: "backups", run: backups.Run},

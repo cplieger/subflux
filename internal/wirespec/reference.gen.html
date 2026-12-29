@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="67c2e937883323ae">
+<meta name="document-digest" content="1505ffd28a7f7b07">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -77,6 +77,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#conceptIdempotency">Idempotency keys</a></li>
 <li><a href="#conceptIfMatch">Tags and If-Match</a></li>
 <li><a href="#conceptResend">Sending a write again</a></li>
+<li><a href="#conceptConditional">Conditional reads</a></li>
 <li><a href="#conceptTransport">Caching, waits and HTTP versions</a></li>
 <li><a href="#conceptClientAnswers">How the TypeScript client reads an answer</a></li>
 </ul>
@@ -137,6 +138,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><a href="#opLibraryItemGet"><code>GET /api/library/items/{key}</code> library.item.get</a></li>
 <li><a href="#opLibraryItems"><code>GET /api/library/roots/{root}/items</code> library.items</a></li>
+<li><a href="#opLibraryPoster"><code>GET /api/library/roots/{root}/poster</code> library.poster</a></li>
 <li><a href="#opLibraryRescan"><code>POST /api/library/roots/{root}/rescan</code> library.rescan</a></li>
 <li><a href="#opLibraryRootGet"><code>GET /api/library/roots/{root}</code> library.root.get</a></li>
 <li><a href="#opLibraryRoots"><code>GET /api/library/roots</code> library.roots</a></li>
@@ -528,6 +530,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li>Anything else ends the write too, such as a redirect or a web page that a proxy sent. The client follows no redirect.</li>
 </ul>
 <p>A write that ended without a success, or whose time is over, did nothing only if every sending got a refusal with <code>no_effect</code> other than <code>idempotency_in_flight</code>. The client then shows the last one. In every other case the write may have run: the client says so, and reads what is there now. The same holds for a write of <code>never</code> after its one sending.</p>
+<h3 id="conceptConditional">Conditional reads</h3>
+<p>A <code>Conditional</code> row is a GET whose 200 carries an <code>ETag</code>, a required header of its 200 in the document. A request whose <code>If-None-Match</code> matches the current entity-tag is answered <code>304 Not Modified</code> with no body (<a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110</a> sections 13.1.2 and 15.4.5). The match is the weak comparison over every field line, and <code>*</code> matches only as the whole field. A 304 carries the <code>ETag</code>, <code>Cache-Control</code>, <code>Vary</code> and <code>Expires</code> its 200 would carry.</p>
 <h3 id="conceptTransport">Caching, waits and HTTP versions</h3>
 <p>Every answer carries <code>Cache-Control: no-store</code>, refusals, replays and bodiless answers included, whatever a handler set; a stream its producer writes carries <code>Cache-Control: no-store, no-transform</code>, so no compliant proxy transforms its events; one may still buffer them.</p>
 <p>A refusal that carries a wait carries <code>Retry-After</code> in whole seconds, rounded up; the envelope&#39;s <code>retry_after_ms</code> gives the wait in milliseconds, rounded up. Every 429 has one. A <code>Retry-After</code> set in front of the server&#39;s writer, such as by a listener-wide rate limiter, can come with no <code>retry_after_ms</code>. The server&#39;s guide, <a href="https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#answers-and-errors">Answers and errors</a>, says when a refusal carries a wait.</p>
@@ -1796,6 +1800,52 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opLibraryPoster"><code>GET /api/library/roots/{root}/poster</code> library.poster</h3>
+<p>A root&#39;s poster</p>
+<p>The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of library.poster</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>If-None-Match</code></td><td>header</td><td>no</td><td>string</td><td>pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.poster</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>bytes of <code>image/gif</code> or bytes of <code>image/jpeg</code> or bytes of <code>image/png</code> or bytes of <code>image/webp</code>; header <code>ETag</code></td></tr>
+<tr><td>304 Not Modified</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.poster</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>image_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>image_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opLibraryRescan"><code>POST /api/library/roots/{root}/rescan</code> library.rescan</h3>
@@ -5416,6 +5466,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>idempotency_store_full</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry after earlier requests on this account finish.</td></tr>
 <tr><td><code>if_match_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send If-Match as the quoted tag a read of the row returned.</td></tr>
 <tr><td><code>if_match_required</code></td><td>428</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the row, then resend with If-Match set to the tag the read returned.</td></tr>
+<tr><td><code>image_not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Show the item without its image; the upstream has none.</td></tr>
+<tr><td><code>image_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td><code>instance_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item document for its current instance id.</td></tr>
 <tr><td><code>internal_error</code></td><td>500</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>
 <tr><td><code>internal_not_run</code></td><td>500</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.</td></tr>

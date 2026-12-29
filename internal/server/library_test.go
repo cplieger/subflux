@@ -1,17 +1,22 @@
 package server_test
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -128,6 +133,44 @@ func TestUnknownTitle(t *testing.T) {
 	for row, target := range map[string]string{"library.root.get": "/api/library/roots/tvdb-9", "library.items": "/api/library/roots/tvdb-9/items"} {
 		if status, e := r.call(row, http.MethodGet, target, "", nil); status != http.StatusNotFound || e.Code != "root_unknown" {
 			t.Errorf("%s = %d %s, want 404 root_unknown", target, status, e.Code)
+		}
+	}
+}
+
+// TestPoster: a picture comes from the source once and from subflux's own copy after
+// that, and is another one when another install stands behind the source.
+func TestPoster(t *testing.T) {
+	r := newRig(t)
+	show := series("7", "Ex", 1)
+	r.library.Put(sourcetest.LibRoot{Root: show})
+	r.report(sonarr, show, episode(1, r.media+"/1.mkv"))
+	r.report(sonarr, series("8", "No picture", 2), episode(1, r.media+"/2.mkv"))
+	get := func(target string, header ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := func() *http.Request { return request(t, http.MethodGet, target, "", header...) }
+		rec := httptest.NewRecorder()
+		r.api.ServeHTTP(rec, req())
+		httpwiretest.Contract(t, r.api, []httpwiretest.Case{{Row: "library.poster", Request: req()}})
+		return rec
+	}
+	const at = "/api/library/roots/tvdb-1/poster"
+	first := get(at)
+	if first.Code != http.StatusOK || first.Header().Get("Content-Type") != "image/jpeg" || !strings.HasSuffix(first.Body.String(), "poster:7") {
+		t.Fatalf("the picture: %d %s %q", first.Code, first.Header().Get("Content-Type"), first.Body)
+	}
+	r.source.Fail("Poster", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("nobody may ask the source again")})
+	if again := get(at, "If-None-Match", first.Header().Get("ETag")); again.Code != http.StatusNotModified || again.Body.Len() != 0 {
+		t.Errorf("an unchanged picture: %d with %d bytes, want 304 with none", again.Code, again.Body.Len())
+	}
+	r.must(r.posters.Forget(sonarr))
+	if gone := get(at); gone.Code != http.StatusServiceUnavailable {
+		t.Errorf("after another install took the source's place: %d, want no old picture", gone.Code)
+	}
+	r.source.Fail("Poster", nil)
+	for target, want := range map[string]string{"/api/library/roots/tvdb-2/poster": "image_not_found", "/api/library/roots/tvdb-9/poster": "root_unknown"} {
+		rec := get(target)
+		if e, err := httpwire.DecodeEnvelope(rec.Body.Bytes()); err != nil || rec.Code != http.StatusNotFound || string(e.Code) != want {
+			t.Errorf("%s = %d %s, want 404 %s", target, rec.Code, rec.Body, want)
 		}
 	}
 }
