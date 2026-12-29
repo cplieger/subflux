@@ -298,7 +298,7 @@ func logsName(t *testing.T, logs []byte, dir string) bool {
 // subflux up anew, and subflux goes on by itself once the file is whole.
 func TestDatabaseDoesNotOpen(t *testing.T) {
 	const name = "subs.example.org"
-	for _, file := range []string{"subflux.db", "accounts.db"} {
+	for file, which := range map[string]string{"subflux.db": "could not open the state store", "accounts.db": "could not open the accounts"} {
 		t.Run(file, func(t *testing.T) {
 			shorten(t, &httpsAddr, freeAddr(t))
 			shorten(t, &plainAddr, freeAddr(t))
@@ -378,7 +378,7 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 				return resp.StatusCode, string(body)
 			}
 			opsAt := opsAddr()
-			const why = "the database is damaged"
+			why := which + ": the database is damaged"
 			for _, c := range []struct{ method, url, addr, want string }{
 				{http.MethodGet, "https://" + name + "/", httpsAddr, why},
 				{http.MethodGet, "https://" + name + "/", httpsAddr, "docker compose run --rm subflux store help"},
@@ -405,7 +405,7 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 			}
 			if !eventually(func() bool {
 				_, body := send(http.MethodGet, "https://"+name+"/", httpsAddr)
-				return !strings.Contains(body, why) && strings.Contains(body, "file is missing")
+				return !strings.Contains(body, why) && strings.Contains(body, which+": the database&#39;s file is missing")
 			}) {
 				_, body := send(http.MethodGet, "https://"+name+"/", httpsAddr)
 				t.Errorf("with the file missing the page says %s", body)
