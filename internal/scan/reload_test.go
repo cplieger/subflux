@@ -238,7 +238,7 @@ func TestReloadPreparesAfterLoopsStop(t *testing.T) {
 			returned.Store(true)
 			return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
 		})
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src})
 		synctest.Wait()
 		walkStarted(t, started)
 		inFlight := true

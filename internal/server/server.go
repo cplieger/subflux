@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/scan"
@@ -53,6 +54,8 @@ type Deps struct {
 	Roots mediaserver.RootsFunc
 	// Sources are the sources that are read.
 	Sources func() *mediasource.Set
+	// Posters are the pictures the sources have of their titles.
+	Posters *posters.Posters
 	// Active is what works on the library, false until there are languages and a
 	// source that can be read.
 	Active func() (Active, bool)

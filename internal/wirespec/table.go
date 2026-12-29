@@ -159,6 +159,12 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "One library root", Description: "A series or movie by key, as library.roots lists it.",
 		},
 		{
+			Name: "library.poster", Method: http.MethodGet, Path: "/library/roots/{root}/poster", Access: Right(access.RightView), Kind: httpwire.Raw, Conditional: true,
+			ContentTypes: []string{"image/jpeg", "image/png", "image/gif", "image/webp"},
+			Params:       reflect.TypeFor[RootParams](), Codes: []errcode.Code{rootUnknown, "image_not_found", "image_unavailable"}, Owners: storeOwners(),
+			Summary: "A root's poster", Description: "The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.",
+		},
+		{
 			Name: "library.items", Method: http.MethodGet, Path: "/library/roots/{root}/items", Access: Right(access.RightView), List: true,
 			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[ItemRowDoc]](),
 			Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),

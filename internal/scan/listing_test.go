@@ -37,7 +37,7 @@ func TestOffsetPagingRetiresNoLiveRoot(t *testing.T) {
 			advance(30 * time.Second)
 			r.deleteOnce()
 			r.ad.took("Root")
-			r.scanner.PassNow()
+			r.scanner.Rewalk([]media.SourceID{src})
 			synctest.Wait()
 			if got := r.listed(t); !slices.Equal(got, all) {
 				t.Errorf("listed %v after the shifted walk, want %v", got, all)
@@ -48,7 +48,7 @@ func TestOffsetPagingRetiresNoLiveRoot(t *testing.T) {
 			if _, ok := r.alert(sourceAlert); ok {
 				t.Error("a confirmed walk raised a source alert")
 			}
-			r.scanner.PassNow()
+			r.scanner.Rewalk([]media.SourceID{src})
 			synctest.Wait()
 			if got := r.listed(t); !slices.Equal(got, live) {
 				t.Errorf("listed %v after the next walk, want %v", got, live)
@@ -67,7 +67,7 @@ func TestOffsetPagingRetiresNoLiveRoot(t *testing.T) {
 			advance(30 * time.Second)
 			r.deleteOnce()
 			r.ad.took("Root")
-			r.scanner.PassNow()
+			r.scanner.Rewalk([]media.SourceID{src})
 			synctest.Wait()
 			if got := r.listed(t); !slices.Equal(got, all) {
 				t.Errorf("listed %v after an unfinished walk, want %v", got, all)
@@ -89,7 +89,7 @@ func TestOffsetPagingRetiresNoLiveRoot(t *testing.T) {
 			advance(30 * time.Second)
 			r.deleteOnce()
 			r.ad.FailRoot(movieRef(3), unreachable("movie 3 read failed"))
-			r.scanner.PassNow()
+			r.scanner.Rewalk([]media.SourceID{src})
 			synctest.Wait()
 			if got := r.listed(t); !slices.Equal(got, all) {
 				t.Errorf("listed %v after the walk, want %v", got, all)
@@ -124,7 +124,7 @@ func TestPageFailingMidWalkRetiresNothing(t *testing.T) {
 		r.ad.Page(2, func() {
 			once.Do(func() { r.ad.FailKind(media.Movie, &mediasource.SourceError{Cause: mediasource.Unreachable}) })
 		})
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src})
 		synctest.Wait()
 		want := []string{"Movie 1", "Movie 2", "Movie 3", "Movie 4", "Movie 5"}
 		if got := r.listed(t); !slices.Equal(got, want) {

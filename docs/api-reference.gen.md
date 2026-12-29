@@ -12,6 +12,7 @@ Version\: `1.0`
   - [Idempotency keys](#idempotency-keys)
   - [Tags and If-Match](#tags-and-if-match)
   - [Sending a write again](#sending-a-write-again)
+  - [Conditional reads](#conditional-reads)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `candidates`](#area-candidates)
@@ -48,6 +49,7 @@ Version\: `1.0`
 - [Area `library`](#area-library)
   - [`GET /api/library/items/{key}` library.item.get](#get-apilibraryitemskey-libraryitemget)
   - [`GET /api/library/roots/{root}/items` library.items](#get-apilibraryrootsrootitems-libraryitems)
+  - [`GET /api/library/roots/{root}/poster` library.poster](#get-apilibraryrootsrootposter-libraryposter)
   - [`POST /api/library/roots/{root}/rescan` library.rescan](#post-apilibraryrootsrootrescan-libraryrescan)
   - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget)
   - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots)
@@ -446,6 +448,10 @@ What came back says what the client does next with a write of `key` or `tag`\:
 - Anything else ends the write too, such as a redirect or a web page that a proxy sent. The client follows no redirect.
 
 A write that ended without a success, or whose time is over, did nothing only if every sending got a refusal with `no_effect` other than `idempotency_in_flight`. The client then shows the last one. In every other case the write may have run\: the client says so, and reads what is there now. The same holds for a write of `never` after its one sending.
+
+### Conditional reads
+
+A `Conditional` row is a GET whose 200 carries an `ETag`, a required header of its 200 in the document. A request whose `If-None-Match` matches the current entity-tag is answered `304 Not Modified` with no body ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) sections 13.1.2 and 15.4.5). The match is the weak comparison over every field line, and `*` matches only as the whole field. A 304 carries the `ETag`, `Cache-Control`, `Vary` and `Expires` its 200 would carry.
 
 ### Caching, waits and HTTP versions
 
@@ -1551,6 +1557,44 @@ Errors of library.items
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `GET /api/library/roots/{root}/poster` library.poster
+
+A root's poster
+
+The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of library.poster
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | path | yes | string | | |
+| `If-None-Match` | header | no | string | pattern `"^[\\x20-\\x7E]*$"` | |
+
+Answers of library.poster
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | bytes of `image/gif` or bytes of `image/jpeg` or bytes of `image/png` or bytes of `image/webp`; header `ETag` |
+| 304 Not Modified | no body |
+
+Errors of library.poster
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`image_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 426 Upgrade Required | [`http11_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`image_unavailable`](#errors) |
 
 ### `POST /api/library/roots/{root}/rescan` library.rescan
 
@@ -4659,6 +4703,8 @@ Every error code
 | `idempotency_store_full` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Retry after earlier requests on this account finish. |
 | `if_match_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Send If-Match as the quoted tag a read of the row returned. |
 | `if_match_required` | 428 | yes | yes | | [the error envelope](#the-error-envelope) | Read the row, then resend with If-Match set to the tag the read returned. |
+| `image_not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Show the item without its image; the upstream has none. |
+| `image_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `instance_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Read the item document for its current instance id. |
 | `internal_error` | 500 | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | `internal_not_run` | 500 | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |

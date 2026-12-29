@@ -103,7 +103,7 @@ func (r *rig) setReach(v Reach) (stranded int, against found) {
 		}
 		return put(ctx, tx, r.deps.Settings.Reach, v, nil)
 	}))
-	r.must(r.Refresh(r.t.Context()))
+	r.must(r.refresh(r.t.Context()))
 	return stranded, against
 }
 
@@ -115,7 +115,7 @@ func (r *rig) setSingleSignOn(v SingleSignOn, secret string) (against found) {
 		}
 		return put(ctx, tx, r.deps.Settings.SingleSignOn, v, map[string]settings.SecretChange{clientSecret: settings.Replace(masked.NewSecret(secret))})
 	}))
-	r.must(r.Refresh(r.t.Context()))
+	r.must(r.refresh(r.t.Context()))
 	return against
 }
 
@@ -283,12 +283,12 @@ func TestApplyTakesWhatItIsGiven(t *testing.T) {
 	r := newRig(t)
 	r.owner()
 	r.setReach(Reach{Address: home})
-	was := r.Values()
+	was := *r.values.Load()
 	r.must(r.db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return put(ctx, tx, r.deps.Settings.Reach, Reach{Address: "https://later.example"}, nil)
 	}))
 	r.must(r.Apply(t.Context(), &was))
-	if got := r.Values().Reach.Address; got != home {
+	if got := r.values.Load().Reach.Address; got != home {
 		t.Errorf("in force is %q, want %q", got, home)
 	}
 }
@@ -324,7 +324,7 @@ func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 	}
 	// What an owner has chosen since stays.
 	r.must(r.account.ApplySSO(t.Context(), account.OutOfBand("test"), account.SSOAlongside))
-	r.must(r.Refresh(t.Context()))
+	r.must(r.refresh(t.Context()))
 	if mode, _, err := r.account.SSO(t.Context()); err != nil || mode != account.SSOAlongside {
 		t.Errorf("how it is used after an owner's choice: %v, %v", mode, err)
 	}

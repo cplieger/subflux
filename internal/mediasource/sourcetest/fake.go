@@ -489,8 +489,8 @@ func (f *Fake) Rescan(ctx context.Context, _ mediasource.NativeRef) error {
 	return f.failed(ctx, "Rescan")
 }
 
-// Poster answers "poster:<id>" as image/jpeg for a listed root, false for
-// any other.
+// Poster answers a JPEG's first bytes and "poster:<id>" for a listed root, false
+// for any other.
 func (f *Fake) Poster(ctx context.Context, ref mediasource.NativeRef) (body io.ReadCloser, contentType string, found bool, err error) {
 	if failed := f.failed(ctx, "Poster"); failed != nil {
 		return nil, "", false, failed
@@ -498,5 +498,5 @@ func (f *Fake) Poster(ctx context.Context, ref mediasource.NativeRef) (body io.R
 	if _, ok := f.find(ref); !ok {
 		return nil, "", false, nil
 	}
-	return io.NopCloser(strings.NewReader("poster:" + string(ref.ID))), "image/jpeg", true, nil
+	return io.NopCloser(strings.NewReader("\xff\xd8\xffposter:" + string(ref.ID))), "image/jpeg", true, nil
 }

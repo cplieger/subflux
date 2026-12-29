@@ -72,7 +72,7 @@ func runCase(t *testing.T, h Harness, i int) {
 		t.Fatalf("the harness serves %d videos, want %d", len(lib.Videos), c.videos)
 	}
 	if c.distinct && slices.Equal(lib.Videos[0].Labels, lib.Videos[1].Labels) {
-		t.Fatalf("both videos carry the labels %+v, so the case can't tell them apart", lib.Videos[0].Labels)
+		t.Fatalf("both videos carry the labels %+v, so the case cannot tell them apart", lib.Videos[0].Labels)
 	}
 	if c.name == Miss && lib.Videos[0].Miss == nil {
 		t.Fatal("the miss case's video is held")

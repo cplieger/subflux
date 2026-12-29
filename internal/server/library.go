@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"net/http"
+	"slices"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -14,6 +16,7 @@ func (s *server) library() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("library.roots", s.roots),
 		httpwire.Bind("library.root.get", s.root),
+		httpwire.BindProducer("library.poster", s.poster),
 		httpwire.Bind("library.items", s.items),
 		httpwire.Bind("library.item.get", s.item),
 		httpwire.Bind("library.unidentified", s.unidentified),
@@ -56,6 +59,20 @@ func (s *server) root(ctx context.Context, c httpwire.Call[wirespec.RootParams, 
 		return wirespec.RootDoc{}, errRootUnknown()
 	}
 	return rootDoc(&row), nil
+}
+
+// poster answers the picture of the first source with this root that is read now.
+func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.RootParams, none, none, none]) error {
+	titles, err := s.Store.SourceTitles(r.Context(), c.Params.Root)
+	switch {
+	case err != nil:
+		return err
+	case len(titles) == 0:
+		return refuse(w, r, errRootUnknown())
+	}
+	read := s.Sources().Sources()
+	i := max(slices.IndexFunc(titles, func(t statedb.SourceTitle) bool { return slices.Contains(read, t.Source) }), 0)
+	return s.Posters.Serve(w, r, titles[i].Source, titles[i].Native)
 }
 
 func errRootUnknown() error { return refused("root_unknown", "no source has this title") }

@@ -123,7 +123,7 @@ func New(ctx context.Context, d Deps) (*Service, error) {
 	if err := s.compose(ctx); err != nil {
 		return nil, err
 	}
-	if err := s.Refresh(ctx); err != nil {
+	if err := s.refresh(ctx); err != nil {
 		return nil, errors.Join(err, s.shutdown(context.WithoutCancel(ctx)))
 	}
 	return s, nil
@@ -243,17 +243,17 @@ func (s *Service) read(ctx context.Context) error {
 	return nil
 }
 
-// Refresh puts the stored settings in force: at the start and after each save.
+// refresh puts the stored settings in force: at the start and after each save.
 // With single sign-on on for the first time, whoever is linked comes by it alone
 // from then on, but for an owner; what an owner has chosen since stays.
-func (s *Service) Refresh(ctx context.Context) error {
+func (s *Service) refresh(ctx context.Context) error {
 	if err := s.read(ctx); err != nil {
 		return err
 	}
 	return s.use(ctx)
 }
 
-// Apply is Refresh for settings that are read already.
+// Apply is refresh for settings that are read already.
 func (s *Service) Apply(ctx context.Context, v *Values) error {
 	s.values.Store(v)
 	return s.use(ctx)
@@ -268,9 +268,6 @@ func (s *Service) use(ctx context.Context) error {
 	}
 	return nil
 }
-
-// Values are the settings in force.
-func (s *Service) Values() Values { return *s.values.Load() }
 
 // rules is access's policy under v.
 func (s *Service) rules(v *Values) account.Rules {
@@ -341,9 +338,6 @@ func (s *Service) Account() *account.Service { return s.account }
 
 // Audit takes access's audit events; it never blocks.
 func (s *Service) Audit(r *http.Request, e access.AuditEvent) { s.audit.enqueue(r, e) }
-
-// Authenticator resolves a request to its principal.
-func (s *Service) Authenticator() *access.Authenticator { return s.authn }
 
 // Hasher is the provider funnel's hasher, sharing the account service's hash
 // budget.

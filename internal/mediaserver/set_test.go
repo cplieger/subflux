@@ -308,10 +308,10 @@ func TestNewSetProgrammingFaults(t *testing.T) {
 	})
 	t.Run("an uncomparable dir", func(t *testing.T) {
 		if _, err := mediaserver.NewSet(k, nil, mediasource.Deps{}, e.st, e.roots.read, sliceDir{}, nil); err == nil {
-			t.Error("NewSet succeeded over a directory reader that can't key the reads in flight")
+			t.Error("NewSet succeeded over a directory reader that cannot key the reads in flight")
 		}
 		if _, err := mediaserver.PingServer(t.Context(), k, mediasource.Deps{}, cfg("plex", "http://a"), e.roots.read, sliceDir{}); err == nil {
-			t.Error("PingServer succeeded over a directory reader that can't key the reads in flight")
+			t.Error("PingServer succeeded over a directory reader that cannot key the reads in flight")
 		}
 	})
 }
@@ -622,7 +622,7 @@ func TestBlockedDirReadBounded(t *testing.T) {
 			t.Helper()
 			start := time.Now()
 			got, err := s.Labels(t.Context(), video)
-			if err != nil || len(got) != 1 || got[0].Err != "media server plex: labels failed: subflux can't read its folder /m" {
+			if err != nil || len(got) != 1 || got[0].Err != "media server plex: labels failed: subflux cannot read its folder /m" {
 				t.Errorf("Labels = %+v %v, want the unreadable folder", got, err)
 			}
 			if took := time.Since(start); took != 5*time.Second {

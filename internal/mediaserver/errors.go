@@ -140,9 +140,9 @@ func (e *ServerError) reason() errtext.Said {
 		return e.uncertain()
 	case CauseRootsUnknown:
 		if len(e.Local) > 0 {
-			return errtext.Say("subflux can't read its folder %s", errtext.Own(e.Local[0]))
+			return errtext.Say("subflux cannot read its folder %s", errtext.Own(e.Local[0]))
 		}
-		return errtext.Say("subflux doesn't know its own folders yet")
+		return errtext.Say("subflux does not know its own folders yet")
 	case CauseNotFound:
 		if e.Name == "" {
 			return errtext.Say("found no item at this path")
@@ -171,7 +171,7 @@ func (e *ServerError) ambiguous() errtext.Said {
 // uncertain words server folders no pair accounts for, adding the roots
 // that held no folder, since an offline mount reads as an empty folder.
 func (e *ServerError) uncertain() errtext.Said {
-	said := errtext.Say("%s has library folders subflux can't match to its own (%s); set path_mappings for this server",
+	said := errtext.Say("%s has library folders subflux cannot match to its own (%s); set path_mappings for this server",
 		errtext.Own(e.Server), errtext.Own(listed(e.Folders)))
 	switch {
 	case len(e.Local) == 1:

@@ -174,7 +174,7 @@ func (r *sourcesRig) boot(t *testing.T) *mediaSources {
 	t.Helper()
 	log, logs := capture.New()
 	live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: r.db, Logger: log}), mediawrite.Deps{Store: r.db, Alerts: r.jobs, Policy: r.db.Policy, Logger: log})
-	m, err := newMediaSources(&mediaSources{catalogues: tvdbOnly, store: r.db, log: log, live: live, alerts: r.jobs, deps: mediasource.Deps{Logger: log}}, r.now(t))
+	m, err := newMediaSources(&mediaSources{posters: testPosters(t), catalogues: tvdbOnly, store: r.db, log: log, live: live, alerts: r.jobs, deps: mediasource.Deps{Logger: log}}, r.now(t))
 	if err != nil {
 		t.Fatal(err)
 	}

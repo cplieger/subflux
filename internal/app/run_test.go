@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -31,7 +32,9 @@ import (
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/obs"
+	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
@@ -196,9 +199,20 @@ func testPaths(t *testing.T, dir string) Paths {
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	return Paths{
 		Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"),
-		Socket: filepath.Join(sock, "admin.sock"),
-		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
+		Socket:  filepath.Join(sock, "admin.sock"),
+		Posters: filepath.Join(dir, "posters"), TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
+}
+
+// testPosters is an empty folder of pictures.
+func testPosters(t *testing.T) *posters.Posters {
+	t.Helper()
+	p, err := posters.Open(filepath.Join(t.TempDir(), "posters"), func() *mediasource.Set { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close(context.WithoutCancel(t.Context())) })
+	return p
 }
 
 func eventually(cond func() bool) bool {
@@ -279,104 +293,143 @@ func logsName(t *testing.T, logs []byte, dir string) bool {
 	return false
 }
 
-// TestDatabaseDoesNotOpen: while either database is damaged the ports say so, to a
-// person and to a program, with no path and no way to set subflux up anew, and
-// subflux goes on by itself once the file is whole again.
+// TestDatabaseDoesNotOpen: while either database does not open the ports say why, to a
+// person and to a program, under the names from before and with no path, nobody can set
+// subflux up anew, and subflux goes on by itself once the file is whole.
 func TestDatabaseDoesNotOpen(t *testing.T) {
-	for _, name := range []string{"subflux.db", "accounts.db"} {
-		t.Run(name, func(t *testing.T) {
-			prev := slog.Default()
-			t.Cleanup(func() { slog.SetDefault(prev) })
+	const name = "subs.example.org"
+	for _, file := range []string{"subflux.db", "accounts.db"} {
+		t.Run(file, func(t *testing.T) {
 			shorten(t, &httpsAddr, freeAddr(t))
 			shorten(t, &plainAddr, freeAddr(t))
-			shorten(t, &outageRetry, time.Hour)
-			dir := t.TempDir()
-			paths := testPaths(t, dir)
-			if err := openAll(t, paths).close(); err != nil {
+			shorten(t, &outageRetry, 10*time.Millisecond)
+			before := boot(t, named(t, name), nil)
+			before.cancel()
+			if err := before.wait(t); err != nil {
 				t.Fatal(err)
 			}
-			file := filepath.Join(paths.Store, name)
-			whole, err := os.ReadFile(file)
+			paths := before.paths
+			at := filepath.Join(paths.Store, file)
+			whole, err := os.ReadFile(at)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(file, bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
+			damage := func(data []byte) {
+				t.Helper()
+				if err := os.WriteFile(at, data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			damage(bytes.Repeat([]byte("no database "), 1000))
+
+			var logs syncBuffer
+			ops, serves, done := make(chan string, 2), make(chan *Running, 1), make(chan error, 1)
+			ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+			go func() {
+				done <- Run(ctx, Config{Paths: paths, LogOutput: &logs, OpsAddr: "127.0.0.1:0", Ops: func(a net.Addr) { ops <- a.String() }, Running: func(r *Running) { serves <- r }})
+			}()
+			t.Cleanup(func() {
+				cancel()
+				if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+					t.Errorf("Run = %v at its end", err)
+				}
+				if logsName(t, []byte(logs.String()), paths.Store) {
+					t.Errorf("a log line names the folder:\n%s", logs.String())
+				}
+			})
+			opsAddr := func() string {
+				t.Helper()
+				select {
+				case a := <-ops:
+					return a
+				case err := <-done:
+					done <- err
+					t.Fatalf("Run = %v before its ports were open", err)
+				case <-time.After(waitBudget):
+					t.Fatal("no port was opened")
+				}
+				return ""
+			}
+			root, err := os.ReadFile(paths.TrustBundle)
+			if err != nil {
 				t.Fatal(err)
 			}
-			var logs syncBuffer
-			run := func(cfg Config) (stop func()) {
-				ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
-				done := make(chan error, 1)
-				cfg.Paths, cfg.LogOutput = paths, &logs
-				go func() { done <- Run(ctx, cfg) }()
-				return func() {
-					t.Helper()
-					cancel()
-					if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
-						t.Errorf("Run = %v at its end", err)
-					}
-				}
-			}
-			ops := make(chan net.Addr, 2)
-			ln := loopbackListener(t)
-			stop := run(Config{HTTPS: ln, Plain: loopbackListener(t), OpsAddr: "127.0.0.1:0", Ops: func(a net.Addr) { ops <- a }})
-			opsAt := "http://" + (<-ops).String()
-			client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec // the test's own server
-			const named = "run docker compose run --rm subflux store help"
-			for url, want := range map[string]string{
-				"https://" + ln.Addr().String() + "/":               "the database is damaged",
-				"https://" + ln.Addr().String() + "/api/status":     `"accounts_unavailable"`,
-				"https://" + ln.Addr().String() + "/api/auth/state": `"accounts_unavailable"`,
-				"https://" + ln.Addr().String() + "/title":          named,
-				opsAt + "/healthz":                                  "",
-			} {
-				req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
-				if want == named {
-					req.Host = "subs.example.org"
-				}
-				resp, err := client.Do(req)
+			trusted := x509.NewCertPool()
+			trusted.AppendCertsFromPEM(root)
+			send := func(method, url, addr string) (int, string) {
+				t.Helper()
+				client := &http.Client{Transport: &http.Transport{
+					TLSClientConfig: &tls.Config{RootCAs: trusted},
+					DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+						return (&net.Dialer{}).DialContext(ctx, network, addr)
+					},
+					DisableKeepAlives: true,
+				}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+				req, err := http.NewRequestWithContext(t.Context(), method, url, http.NoBody)
 				if err != nil {
 					t.Fatal(err)
 				}
+				resp, err := client.Do(req)
+				if err != nil {
+					t.Fatalf("%s %s: %v", method, url, err)
+				}
+				defer resp.Body.Close()
 				body, _ := io.ReadAll(resp.Body)
-				_ = resp.Body.Close()
-				if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(body), want) || strings.Contains(string(body), dir) {
-					t.Errorf("GET %s = %d %s, want 503 with %q and no path", url, resp.StatusCode, body, want)
+				return resp.StatusCode, string(body)
+			}
+			opsAt := opsAddr()
+			const why = "the database is damaged"
+			for _, c := range []struct{ method, url, addr, want string }{
+				{http.MethodGet, "https://" + name + "/", httpsAddr, why},
+				{http.MethodGet, "https://" + name + "/", httpsAddr, "docker compose run --rm subflux store help"},
+				{http.MethodGet, "http://" + name + "/library", plainAddr, why},
+				{http.MethodGet, "https://" + name + "/api/status", httpsAddr, `"accounts_unavailable"`},
+				{http.MethodGet, "https://" + name + "/api/status", httpsAddr, "docker compose run --rm subflux store help"},
+				{http.MethodPost, "https://" + name + "/api/auth/setup", httpsAddr, `"accounts_unavailable"`},
+				{http.MethodGet, "http://" + name + "/healthz", opsAt, ""},
+			} {
+				if status, body := send(c.method, c.url, c.addr); status != http.StatusServiceUnavailable || !strings.Contains(body, c.want) || strings.Contains(body, paths.Store) {
+					t.Errorf("%s %s = %d %s, want 503 with %q and no path", c.method, c.url, status, body, c.want)
 				}
 			}
-			resp, err := client.Get(opsAt + "/metrics")
-			if err != nil {
-				t.Fatal(err)
+			if status, body := send(http.MethodGet, "http://other.example.org/", plainAddr); status != http.StatusForbidden {
+				t.Errorf("under a name nobody saved: %d %s, want 403", status, body)
 			}
-			body, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			if !strings.Contains(string(body), `subflux_condition{code="store",id=""} 1`) {
-				t.Errorf("/metrics = %d without the condition store:\n%s", resp.StatusCode, body)
-			}
-			stop()
-			if n := strings.Count(logs.String(), `"msg":"could not open what subflux keeps`); n != 1 {
-				t.Errorf("%d ERROR lines for it, want 1:\n%s", n, logs.String())
-			}
-			if logsName(t, []byte(logs.String()), dir) {
-				t.Errorf("a log line names the folder:\n%s", logs.String())
+			const condition = `subflux_condition{code="store",id=""} 1`
+			if _, body := send(http.MethodGet, "http://"+name+"/metrics", opsAt); !strings.Contains(body, condition) {
+				t.Errorf("/metrics lacks %s:\n%s", condition, body)
 			}
 
-			shorten(t, &outageRetry, 20*time.Millisecond)
-			serves := make(chan *Running, 1)
-			stop = run(Config{Running: func(r *Running) { serves <- r }, Ops: func(a net.Addr) { ops <- a }, OpsAddr: "127.0.0.1:0"})
-			<-ops
-			if err := os.WriteFile(file, whole, 0o600); err != nil {
+			if err := os.Remove(at); err != nil {
 				t.Fatal(err)
 			}
+			if !eventually(func() bool {
+				_, body := send(http.MethodGet, "https://"+name+"/", httpsAddr)
+				return !strings.Contains(body, why) && strings.Contains(body, "file is missing")
+			}) {
+				_, body := send(http.MethodGet, "https://"+name+"/", httpsAddr)
+				t.Errorf("with the file missing the page says %s", body)
+			}
+			if n := strings.Count(logs.String(), `"msg":"could not open what subflux keeps`); n != 2 {
+				t.Errorf("%d ERROR lines, want one for each reason:\n%s", n, logs.String())
+			}
+
+			damage(whole)
 			select {
 			case r := <-serves:
 				if !eventually(r.Health.Healthy) {
 					t.Error("it is not healthy after the repair")
 				}
 			case <-time.After(waitBudget):
-				t.Error("it did not go on once the file was whole")
+				t.Fatal("it did not go on once the file was whole")
 			}
-			stop()
+			opsAt = opsAddr()
+			if status, body := send(http.MethodGet, "https://"+name+"/api/auth/state", httpsAddr); status != http.StatusOK {
+				t.Errorf("after the repair: %d %s", status, body)
+			}
+			if _, body := send(http.MethodGet, "http://"+name+"/metrics", opsAt); strings.Contains(body, condition) {
+				t.Error("/metrics still has the condition after the repair")
+			}
 		})
 	}
 }

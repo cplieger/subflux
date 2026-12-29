@@ -214,7 +214,7 @@ func TestResolveUncertain(t *testing.T) {
 		}
 		wantKind(t, r, "/media/Movies/Film/Film.mkv", lookupUncertain)
 	})
-	t.Run("nested folder subflux can't read", func(t *testing.T) {
+	t.Run("nested folder subflux cannot read", func(t *testing.T) {
 		d := &dirFake{statErrs: map[string]error{"/media/Movies/Kids": fs.ErrPermission}}
 		r := resolve([]string{"/media/Movies"}, nil, folders("/data/Movies", "/data/Movies/Kids"), d, nil)
 		if r.decided() || r.unreadable != "/media/Movies" {

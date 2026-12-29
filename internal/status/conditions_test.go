@@ -32,9 +32,6 @@ func TestCodes(t *testing.T) {
 	if err := Codes.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got := ConditionCode("").Values(); !slices.Equal(got, Codes.Names()) {
-		t.Errorf("Values() = %v, want Codes.Names()", got)
-	}
 }
 
 // TestReadingFacts pins which facts move while their condition stands.

@@ -74,7 +74,6 @@ var (
 	skipReasonNames = []string{"none", "hash", "same_release", "forced", "disabled"}
 	methodNames     = []string{"none", "reference", "audio"}
 	verdictNames    = []string{"", "trusted", "verified", "unverified"}
-	formatNames     = []string{"", "srt", "ass", "ssa"}
 )
 
 // MarshalText answers the action's snake_case name and refuses the zero Action.
@@ -128,13 +127,3 @@ func (v *Verdict) UnmarshalText(b []byte) error {
 
 // Values lists the words MarshalText writes.
 func (Verdict) Values() []string { return enumtext.Values(verdictNames) }
-
-// MarshalText answers srt, ass or ssa and refuses the zero Format.
-func (f Format) MarshalText() ([]byte, error) {
-	return enumtext.Marshal(formatNames, "subtitle format", f)
-}
-
-// UnmarshalText reads a name MarshalText writes and leaves f on error.
-func (f *Format) UnmarshalText(b []byte) error {
-	return enumtext.Unmarshal(formatNames, "subtitle format", b, f)
-}

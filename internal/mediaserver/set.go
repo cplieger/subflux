@@ -311,7 +311,7 @@ func (c *call) folders(report bool) (*resolution, error) {
 		return nil, c.fail("folder read", err)
 	}
 	if res.dropped > 0 {
-		c.s.log.Warn("the media server reports library folders subflux can't use, which it skips", "media_server", c.id, "folders", res.dropped)
+		c.s.log.Warn("the media server reports library folders subflux cannot use, which it skips", "media_server", c.id, "folders", res.dropped)
 	}
 	if len(res.folders) == 0 {
 		err := &ServerError{Server: c.id, Op: "folder read", Cause: CauseNoFolder, Answered: true}

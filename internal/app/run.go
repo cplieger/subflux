@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/slogx"
@@ -40,7 +41,6 @@ import (
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/wirecodes"
 )
 
 // Paths are the files the process reads and writes.
@@ -53,6 +53,8 @@ type Paths struct {
 	// Keys is the key file that seals every stored password and key, with
 	// Keys + ".lock" beside it.
 	Keys string
+	// Posters is the folder of the pictures of the titles, which can be deleted.
+	Posters string
 	// Socket is the admin socket the local commands call, in a directory
 	// of its own.
 	Socket string
@@ -63,7 +65,7 @@ type Paths struct {
 
 // DefaultPaths are the container layout.
 var DefaultPaths = Paths{
-	Store: "/config/sqlite-live", Backups: "/config/backups", Keys: "/config/keys/key",
+	Store: "/config/sqlite-live", Backups: "/config/backups", Keys: "/config/keys/key", Posters: "/config/posters",
 	Socket: adminsock.Path, TLSDir: "/config/tls", TrustBundle: "/config/tls-public/bundle.pem",
 }
 
@@ -164,7 +166,7 @@ func Run(ctx context.Context, cfg Config) error {
 		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return err
 	}
-	p := &process{health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths)}
+	p := &process{health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths), posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
@@ -189,6 +191,8 @@ type process struct {
 	orders    func(masked.Secret) []mediasource.OrderCatalogue
 	// copied says that an older subflux has left a copy of what it kept.
 	copied bool
+	// posters is the folder of the titles' pictures.
+	posters string
 }
 
 // newMetrics builds the registry serve serves, read as its condition
@@ -255,7 +259,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		rerr = stopOnError(rerr, func() error {
 			enforcer.end(ctx)
 			w.live.load().Close()
-			return accts.Run(canceled(ctx))
+			return errors.Join(w.keepPosters(canceled(ctx)), accts.Run(canceled(ctx)))
 		})
 	}()
 	if err = enforcer.enforce(ctx); err != nil {
@@ -273,7 +277,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	https, plain, err := productServers(m, gateConfig(certs, proxies.set, credentialNames(api), wirecodes.Refuse()), proxies, det, productMux(api, cfg.Routes), cfg)
+	https, plain, err := productServers(m, certs, proxies, det, api, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +290,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "settings", run: enforcer.run},
 		{name: "media sources", run: w.scan},
 		{name: "media refresh", run: w.refresher.Run},
+		{name: "media servers", run: w.told.Run},
+		{name: "posters", run: w.keepPosters},
 		{name: "subtitle timing", run: w.aligner.Run},
 		{name: "interrupted timing", run: w.resume},
 		{name: "backups", run: backups.Run},
@@ -336,14 +342,15 @@ const (
 // server name a proxy on another machine sends.
 const tlsFixedName = "subflux.internal"
 
-// productServers are the HTTPS and the HTTP port's servers over product, each
-// behind its gate of gc; the HTTP port's redirects to the
+// productServers are the HTTPS and the HTTP port's servers over the page
+// and cfg's routes, each behind its gate; the HTTP port's redirects to the
 // HTTPS port's number.
-func productServers(m *obs.Metrics, gc httpserver.GateConfig, proxies *proxySet, det *clientaddr.Detector, product http.Handler, cfg *Config) (https, plain *http.Server, err error) {
+func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, det *clientaddr.Detector, api *httpwire.API, cfg *Config) (https, plain *http.Server, err error) {
 	port, err := listenPort(cfg.HTTPS, httpsAddr)
 	if err != nil {
 		return nil, nil, err
 	}
+	gc := gateConfig(certs, proxies.set, credentialNames(api))
 	httpsGate, err := httpserver.HTTPSGate(gc)
 	if err != nil {
 		return nil, nil, err
@@ -352,7 +359,8 @@ func productServers(m *obs.Metrics, gc httpserver.GateConfig, proxies *proxySet,
 	if err != nil {
 		return nil, nil, err
 	}
-	return productServer(handler(m, httpsGate, proxies.live, det, product)), productServer(handler(m, httpGate, proxies.live, det, product)), nil
+	mux := productMux(api, cfg.Routes)
+	return productServer(handler(m, httpsGate, proxies.live, det, mux)), productServer(handler(m, httpGate, proxies.live, det, mux)), nil
 }
 
 // productServer is one product port's server over h.

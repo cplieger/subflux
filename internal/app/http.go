@@ -68,14 +68,14 @@ const hstsMaxAge = 365 * 24 * time.Hour
 // authority list certs holds, the trusted set, what the API takes for a
 // credential, the security headers and HSTS, every refusal
 // answered through the catalog.
-func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies, names func() httpserver.CredentialNames, errs httpserver.ErrorResponder) httpserver.GateConfig {
+func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies, names func() httpserver.CredentialNames) httpserver.GateConfig {
 	return httpserver.GateConfig{
 		Certs:           certs,
 		Trusted:         trusted,
 		CredentialNames: names,
 		Security:        []httpserver.SecurityOption{httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")},
 		HSTS:            httpserver.HSTS{MaxAge: hstsMaxAge},
-		Errors:          errs,
+		Errors:          wirecodes.Refuse(),
 		Logger:          slog.Default(),
 	}
 }

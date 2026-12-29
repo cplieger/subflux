@@ -457,6 +457,10 @@ func undelivered(tries []Download) []Download {
 	return tries
 }
 
+// changedVideos is the kind of change of a video whose subtitles changed: its path,
+// then the names it goes by.
+const changedVideos = "written"
+
 // landed brings up to date what hangs on the subtitles of the video at path, if
 // the library still has it.
 func (s *Store) landed(ctx context.Context, tx *sqlitestore.Tx, path string) error {
@@ -469,10 +473,8 @@ func (s *Store) landed(ctx context.Context, tx *sqlitestore.Tx, path string) err
 	if err != nil {
 		return err
 	}
-	if len(names) > 0 {
-		if _, err := tx.Changed(ctx, "written", names...); err != nil {
-			return err
-		}
+	if _, err := tx.Changed(ctx, changedVideos, append([]string{path}, names...)...); err != nil {
+		return err
 	}
 	return s.settle(ctx, tx, inst)
 }
