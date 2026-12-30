@@ -181,7 +181,7 @@ func TestCustomMethodPathEndsInVerb(t *testing.T) {
 // TestRights: what a call asks for beside seeing.
 func TestRights(t *testing.T) {
 	want := map[string]string{
-		"instances.preview": accounts.RightWatch, "files.delete": accounts.RightDeleteSubtitles, "sources.scan": access.RightSettings, "settings.metadata.test": access.RightSettings,
+		"instances.preview": accounts.RightWatch, "files.delete": accounts.RightDeleteSubtitles, "files.never_again": accounts.RightDeleteSubtitles, "library.take_again": accounts.RightGetSubtitles, "sources.scan": access.RightSettings, "settings.metadata.test": access.RightSettings,
 		"library.set_languages": access.RightSettings, "library.reset_languages": access.RightSettings,
 		"sources.root_folders": access.RightConnections, "reach.exposure": access.RightConnections,
 	}
