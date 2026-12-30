@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 func want(tags ...string) []language.Wanted {
@@ -104,5 +105,48 @@ func TestTitleLanguagesFollow(t *testing.T) {
 	l.report("sonarr", series("x", 7), ep("1", 1, a))
 	if episode, _ := l.wanted(key(t, "tvdb-7", 1).Root(), key(t, "tvdb-7", 1)); !slices.Equal(episode, []string{"fr"}) {
 		t.Errorf("back in its source it wants %q, want its own", episode)
+	}
+}
+
+// TestTitleLanguagesOfANewInstall: behind the address stands a new install, whose number
+// for one film is another film. What was chosen for the first waits for it.
+func TestTitleLanguagesOfANewInstall(t *testing.T) {
+	l := newLibrary(t, "radarr")
+	l.recount(policyOf(t, "en"))
+	first := mediasource.Item{Native: "1", Variant: "f1", VideoPath: "/m/a.mkv"}
+	l.report("radarr", film("1", 603), first)
+	l.must(l.SetTitleLanguages(t.Context(), key(t, "tmdb-603", 0).Root(), want("fr")))
+	l.report("radarr", film("1", 700), mediasource.Item{Native: "1", Variant: "f1", VideoPath: "/m/z.mkv"})
+	l.report("radarr", film("2", 603), first)
+	for name, want := range map[string]string{"tmdb-603": "fr", "tmdb-700": "en"} {
+		k := key(t, name, 0)
+		if episode, _ := l.wanted(k.Root(), k); !slices.Equal(episode, []string{want}) {
+			t.Errorf("%s wants %q, want %s", name, episode, want)
+		}
+	}
+}
+
+// TestTitleLanguagesMeetOlderOnes: a title whose number is corrected keeps its languages
+// where a title that is long gone had left some, but not where another one stands.
+func TestTitleLanguagesMeetOlderOnes(t *testing.T) {
+	ctx := t.Context()
+	for _, c := range []struct {
+		name string
+		gone bool
+		want string
+	}{{"nobody goes by that number", true, "fr"}, {"another source has the title", false, "de"}} {
+		l := newLibrary(t, "sonarr", "anime")
+		l.recount(policyOf(t, "en"))
+		l.report("anime", series("z", 2), ep("9", 1, b))
+		l.must(l.SetTitleLanguages(ctx, key(t, "tvdb-2", 1).Root(), want("de")))
+		if c.gone {
+			l.exec("delete from titles where native = 'z'")
+		}
+		l.report("sonarr", series("x", 1), ep("1", 1, a))
+		l.must(l.SetTitleLanguages(ctx, key(t, "tvdb-1", 1).Root(), want("fr")))
+		l.report("sonarr", series("x", 2), ep("1", 1, a))
+		if episode, _ := l.wanted(key(t, "tvdb-2", 1).Root(), key(t, "tvdb-2", 1)); !slices.Equal(episode, []string{c.want}) {
+			t.Errorf("%s: it wants %q, want %s", c.name, episode, c.want)
+		}
 	}
 }

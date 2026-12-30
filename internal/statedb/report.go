@@ -355,6 +355,11 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	if err := r.write(ctx, t, digest); err != nil {
 		return false, err
 	}
+	if slices.ContainsFunc(of, func(i int) bool { return i >= 0 }) { // a file shows that it is the same title
+		if err := r.renameLanguages(ctx, r.last, t.Name); err != nil {
+			return false, err
+		}
+	}
 	_, err := r.tx.Changed(ctx, changedLibrary, cmp.Or(t.Name, r.last))
 	return true, err
 }
@@ -643,7 +648,7 @@ func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error
 			return err
 		}
 	}
-	return r.renameLanguages(ctx, r.last, t.Name)
+	return nil
 }
 
 // dropVideo deletes the video at path once no entry names it.

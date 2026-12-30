@@ -64,7 +64,7 @@ func (s *server) setLanguages(ctx context.Context, c httpwire.Call[wirespec.Root
 	if wrong := language.CheckOwn("languages", c.Body.Languages); len(wrong) > 0 {
 		return wirespec.RootDoc{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: refusedFields, Fields: wrong}
 	}
-	if err := s.titleLanguages(ctx, c.Params.Root, append([]language.Wanted{}, c.Body.Languages...)); err != nil {
+	if err := s.titleLanguages(ctx, c.Params.Root, c.Body.Languages); err != nil {
 		return wirespec.RootDoc{}, err
 	}
 	return s.rootOf(ctx, c.Params.Root)

@@ -176,6 +176,11 @@ func TestTitleWithLanguagesOfItsOwn(t *testing.T) {
 	}
 	check("none", answer{WantedBy: wirespec.WantedByTitle, Own: []string{}, Other: en})
 
+	for _, nothing := range []string{`{}`, `{"languages":null}`} {
+		if status, e := save(nothing); status != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody {
+			t.Errorf("%s = %d %+v, want invalid_body", nothing, status, e)
+		}
+	}
 	twice := `{"tag":"fr","variants":["standard"],"hi_counts":true}`
 	if status, e := save(`{"languages":[` + twice + `,` + twice + `]}`); status != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || len(e.Fields) != 1 || e.Fields[0].Path != "languages[1].tag" {
 		t.Errorf("one language twice = %d %+v, want invalid_body at languages[1].tag", status, e)
