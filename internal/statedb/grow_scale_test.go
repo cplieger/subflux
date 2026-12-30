@@ -1,0 +1,103 @@
+//go:build statedb_scale && !race
+
+// These tests compare times, so they build only with the statedb_scale tag, which
+// CI's tags pass reads from .go-test-tags, and never under the race detector.
+
+package statedb
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/cplieger/subflux/internal/mediasource"
+)
+
+// title is one series of a pass: its place in the list, its number and where its
+// files are.
+type title struct {
+	n, number, episodes int
+	files               string
+}
+
+func (l library) pass(src string, titles []title) time.Duration {
+	l.t.Helper()
+	start := time.Now()
+	for _, t := range titles {
+		items := make([]mediasource.Item, 0, t.episodes)
+		for e := 1; e <= t.episodes; e++ {
+			items = append(items, ep(fmt.Sprintf("%d-%d%s", t.n, e, t.files), e, fmt.Sprintf("/tv/%d/%d%s.mkv", t.n, e, t.files)))
+		}
+		number := uint64(0)
+		if t.number > 0 {
+			number = uint64(t.number)
+		}
+		l.report(src, series(fmt.Sprintf("s%d", t.n), number), items...)
+	}
+	return time.Since(start)
+}
+
+// TestCostGrowsWithTheLibrary: a pass over eight times as much takes about eight
+// times as long and never near the sixty-four of a cost that grows with the square,
+// also when every title of it has changed. A fixed cost can hide a growth, so a pass
+// of this test proves none.
+func TestCostGrowsWithTheLibrary(t *testing.T) {
+	const noise = 4
+	many := func(n int) (all []title) {
+		for i := range n {
+			all = append(all, title{n: i, number: 1000 + i, episodes: 10})
+		}
+		return all
+	}
+	long := func(n int) []title { return []title{{number: 1000, episodes: 10 * n}} }
+	each := func(change func(*title)) func([]title) []title {
+		return func(all []title) []title {
+			out := append([]title(nil), all...)
+			for i := range out {
+				change(&out[i])
+			}
+			return out
+		}
+	}
+	for _, c := range []struct {
+		name    string
+		library func(n int) []title
+		then    func([]title) []title
+		sources []string
+	}{
+		{"nothing is new", many, each(func(*title) {}), []string{"sonarr"}},
+		{"every number is lost", many, each(func(t *title) { t.number = 0 }), []string{"sonarr"}},
+		{"every number is another", many, each(func(t *title) { t.number += 100_000 }), []string{"sonarr"}},
+		{"every file is another", many, each(func(t *title) { t.files = "b" }), []string{"sonarr"}},
+		{"every file is another, which a second source has too", many, each(func(t *title) { t.files = "b" }), []string{"sonarr", "anime"}},
+		{"one long series gets other files", long, each(func(t *title) { t.files = "b" }), []string{"sonarr"}},
+		{"one long series gets another number", long, each(func(t *title) { t.number++ }), []string{"sonarr"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			best := func(n int) time.Duration {
+				var b time.Duration
+				for i := range 3 {
+					l := newLibrary(t, c.sources...)
+					l.rulesOf(policyOf(t, "en", "fr"))
+					first := c.library(n)
+					for _, src := range c.sources {
+						l.pass(src, first)
+					}
+					for _, s := range first {
+						l.made(fmt.Sprintf("tvdb-%d", s.number), 1, "")
+					}
+					if took := l.pass("sonarr", c.then(first)); i == 0 || took < b {
+						b = took
+					}
+				}
+				return b
+			}
+			const base = 25
+			small, large := best(base), best(8*base)
+			t.Logf("%v, then %v", small, large)
+			if ratio := float64(large) / float64(small); ratio > 8*noise {
+				t.Errorf("eight times as much takes %.0f times as long: %v, then %v", ratio, small, large)
+			}
+		})
+	}
+}
