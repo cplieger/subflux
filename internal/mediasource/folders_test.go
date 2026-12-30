@@ -642,7 +642,7 @@ func TestFoldersHoldingSecretKeepLast(t *testing.T) {
 			if strings.Contains(line, key) {
 				t.Errorf("log line %q carries the secret", line)
 			}
-			warned = warned || r.Level == slog.LevelWarn && strings.Contains(r.Message, "credential")
+			warned = warned || r.Level == slog.LevelWarn && r.Message == "source.folders.refused"
 		}
 		if !warned {
 			t.Errorf("WARNs %q, want one naming the refused credential", rec.Messages())

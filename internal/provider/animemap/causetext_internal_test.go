@@ -93,7 +93,7 @@ func TestDroppedConnectionNamed(t *testing.T) {
 			t.Fatalf("Index = %v, want no index", x)
 		}
 		line := logs.String()
-		if !strings.Contains(line, "level=WARN") || !strings.Contains(line, `err="`+want+`"`) {
+		if !strings.Contains(line, "level=WARN") || !strings.Contains(line, `error="`+want+`"`) {
 			t.Errorf("logs %q, want a WARN naming %q", line, want)
 		}
 		if strings.Contains(line, "://") || strings.Contains(line, marker) {

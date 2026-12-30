@@ -39,7 +39,7 @@ func newAdapter(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adap
 	if deps.Logger != nil {
 		log = deps.Logger
 	}
-	log = log.With("source", cfg.ID)
+	log = log.With("source_id", cfg.ID)
 	if deps.Logger != nil {
 		opts = append(opts, arrsonarr.WithLogger(log))
 	}

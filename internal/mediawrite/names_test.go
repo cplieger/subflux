@@ -87,7 +87,7 @@ func TestUnavailableRootLogsItsCause(t *testing.T) {
 		switch a.Key {
 		case "error":
 			cause = a.Value.String()
-		case "root":
+		case "root_id":
 			root = a.Value.String()
 		}
 		return true

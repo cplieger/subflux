@@ -137,7 +137,7 @@ func (s *Servers) again(id string, v video) (fresher bool) {
 
 // serve asks id for each of its videos.
 func (s *Servers) serve(ctx context.Context, id string) {
-	log, wait := s.log.With("media_server", id), backoff{}
+	log, wait := s.log.With("media_server_id", id), backoff{}
 	var told, missing int
 	for {
 		v, more := s.next(id)

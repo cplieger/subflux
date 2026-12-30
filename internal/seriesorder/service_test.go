@@ -362,7 +362,7 @@ func (r *rig) warns(msg string) int { return strings.Count(r.logs.String(), msg)
 func (r *rig) warnsOf(tvdb int) []string {
 	var out []string
 	for line := range strings.Lines(r.logs.String()) {
-		if strings.Contains(line, fmt.Sprintf(" series=%d ", tvdb)) {
+		if strings.Contains(line, fmt.Sprintf(" series_id=%d ", tvdb)) {
 			out = append(out, line)
 		}
 	}

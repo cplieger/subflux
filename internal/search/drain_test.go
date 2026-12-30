@@ -353,7 +353,7 @@ func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
 			if rows := r.due(); s.count() != 3 || len(rows) != 0 {
 				t.Errorf("%d runs, work %+v; want the row acknowledged at the third", s.count(), rows)
 			}
-			if r.atLevel(slog.LevelError, acked) != 1 || !r.logs.AttrContains(acked, "instance", fmt.Sprint(inst)) {
+			if r.atLevel(slog.LevelError, acked) != 1 || !r.logs.AttrContains(acked, "instance_id", fmt.Sprint(inst)) {
 				t.Errorf("logs %v, want one ERROR naming the instance", r.logs.Records())
 			}
 		})

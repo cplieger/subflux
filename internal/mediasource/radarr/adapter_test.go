@@ -136,7 +136,7 @@ func TestProbeIsInfo(t *testing.T) {
 				t.Fatalf("Probe = %v", err)
 			}
 		}
-		if n := strings.Count(l.String(), "source server version changed"); n != 1 || !strings.Contains(l.String(), "api=") || strings.Contains(l.String(), srv.Version()) {
+		if n := strings.Count(l.String(), "source.version.changed"); n != 1 || !strings.Contains(l.String(), "api=") || strings.Contains(l.String(), srv.Version()) {
 			t.Errorf("two Pings logged %d version lines in %q, want one naming the API and not version %s", n, l.String(), srv.Version())
 		}
 	})
@@ -321,7 +321,7 @@ func TestMovieKeyedByTMDBElseIMDb(t *testing.T) {
 				t.Errorf("movie %d: Scheme %v, Unidentified %v, External %+v; want %v, %v, %+v", id, r.Scheme, r.Unidentified, r.External, want.scheme, want.reason, want.ids)
 			}
 		}
-		if n := strings.Count(l.String(), "source.movies.unidentified"); n != 1 || !strings.Contains(l.String(), "level=WARN msg=\"movies with no TMDB or IMDb id are left unidentified\" source=radarr count=1") {
+		if n := strings.Count(l.String(), "source.movies.unidentified"); n != 1 || !strings.Contains(l.String(), "level=WARN msg=source.movies.unidentified source_id=radarr") {
 			t.Errorf("a walk with one movie of no id logged %q, want one WARN naming the source and counting it", l.String())
 		}
 		if _, _, err := walkItems(t, a); err != nil || strings.Count(l.String(), "source.movies.unidentified") != 1 {

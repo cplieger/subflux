@@ -672,7 +672,7 @@ func TestUnopenedVideoLogsTheInstance(t *testing.T) {
 		if got, err := search.PickFor(t.Context(), r.engine(), statedb.Work{Inst: inst, Gen: 1, Cause: statedb.Item}); err != nil || got != nil || p.calls() != 0 {
 			t.Fatalf("PickFor of a missing video = %+v, %v, %d provider calls; want nothing planned", got, err, p.calls())
 		}
-		if !r.logs.HasAttr("video cannot be opened", "instance", strconv.FormatUint(uint64(inst), 10)) {
+		if !r.logs.HasAttr("search.video.unopened", "instance_id", strconv.FormatUint(uint64(inst), 10)) {
 			t.Errorf("logs %q, want the unopened video logged by instance %d", r.logs.Messages(), inst)
 		}
 		for _, rec := range r.logs.Records() {

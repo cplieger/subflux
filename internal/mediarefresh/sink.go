@@ -234,7 +234,7 @@ func (s *sink) step(ctx context.Context, b *batch) bool {
 	}
 	targets, err := s.store.RootTargets(ctx, b.keys[0])
 	if err != nil {
-		return s.backOff(ctx, "refresh.targets.unread", "", err)
+		return s.backOff(ctx, "refresh.targets.unread", "the paths of the folder to read again", err)
 	}
 	s.retry.reset()
 	b.resolve(s.id, targets)

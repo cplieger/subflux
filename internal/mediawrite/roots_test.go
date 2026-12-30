@@ -665,7 +665,7 @@ func TestWriteProbeLogsNameTheRoot(t *testing.T) {
 		}
 	})
 	run(t, w)
-	if !rec.HasAttr("probe ran", "root", mediawrite.RootID(b)) {
+	if !rec.HasAttr("probe ran", "root_id", mediawrite.RootID(b)) {
 		t.Errorf("logs %q, want the probe's lines naming root %s", logText(rec), mediawrite.RootID(b))
 	}
 	if !rec.HasAttr("probe ran", "origin", "sonarr path mapping 1") {

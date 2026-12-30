@@ -464,7 +464,7 @@ func TestFetchFailureLogsNoLink(t *testing.T) {
 			t.Fatal(err)
 		}
 		const logged = "search.fetch.failed"
-		if !r.logs.AttrContains(logged, "err", "The server's name leads to no address") || r.logs.AttrContains(logged, "err", token) {
+		if !r.logs.AttrContains(logged, "error", "The server's name leads to no address") || r.logs.AttrContains(logged, "error", token) {
 			t.Errorf("logs %v, want the failure logged without the link's token", r.logs.Records())
 		}
 	})

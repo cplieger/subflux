@@ -207,7 +207,7 @@ func TestAnimapRefusedTagNotRefetched(t *testing.T) {
 				if n := r.gh.count("/animap.json"); n != docs {
 					t.Errorf("the refused tag downloaded %d more times", n-docs)
 				}
-				if n := rec.CountLevel(slog.LevelWarn, "anime map refresh failed"); n != 1 {
+				if n := rec.CountLevel(slog.LevelWarn, "anime_map.refresh.failed"); n != 1 {
 					t.Errorf("%d WARN lines for one refused tag; want 1", n)
 				}
 				r.gh.publish("v2026.11.03", release{body: encode(t, docB)})
@@ -293,7 +293,7 @@ func TestAnimapRefreshClassifies(t *testing.T) {
 				if usedB(r, mark) {
 					t.Error("the held index was not kept")
 				}
-				const msg = "anime map refresh failed"
+				const msg = "anime_map.refresh.failed"
 				class := map[bool]string{true: "permanent", false: "transient"}[tt.permanent]
 				if !rec.HasAttr(msg, "class", class) || !rec.HasAttr(msg, "held", "v2026.11.01") || rec.CountLevel(slog.LevelWarn, msg) != 1 {
 					t.Errorf("log %q; want one WARN of class %s naming the held tag", rec.Messages(), class)
@@ -446,7 +446,7 @@ func TestAnimapStaleAlert(t *testing.T) {
 			if last := l.last(); !last.refreshed.Equal(start) {
 				t.Errorf("refreshed %v; want the good refresh at %v", last.refreshed, start)
 			}
-			if n := rec.CountLevel(slog.LevelWarn, "anime map refresh failed"); n != 1 {
+			if n := rec.CountLevel(slog.LevelWarn, "anime_map.refresh.failed"); n != 1 {
 				t.Errorf("%d WARN lines for one streak; want 1", n)
 			}
 		})

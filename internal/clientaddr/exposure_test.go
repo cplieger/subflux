@@ -160,7 +160,7 @@ func TestExposureDetector(t *testing.T) {
 			if got := rec.CountLevel(slog.LevelWarn, peerWarn); got != 2 {
 				t.Errorf("peer WARNs for two peers = %d, want 2", got)
 			}
-			if !rec.HasAttr(peerWarn, "peer", "192.168.1.5") || !rec.HasAttr(peerWarn, "peer", "192.168.1.6") {
+			if !rec.HasAttr(peerWarn, "peer_ip", "192.168.1.5") || !rec.HasAttr(peerWarn, "peer_ip", "192.168.1.6") {
 				t.Errorf("peer WARNs %v do not name both peers", rec.Records())
 			}
 			if _, ok := d.State(time.Now()); ok {

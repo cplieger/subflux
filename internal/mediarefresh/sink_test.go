@@ -151,7 +151,7 @@ func TestRootTargetsFailureKeepsRoots(t *testing.T) {
 			recs[sh.tvdb] = r.deliver(r.ep(srcA, sh.tvdb, 1))
 		}
 		after(settle)
-		if got := r.src(srcA).refs(); len(got) != 0 || warnsWith(r.logs, "targets of root") != 1 {
+		if got := r.src(srcA).refs(); len(got) != 0 || warnsWith(r.logs, "refresh.targets.unread") != 1 {
 			t.Fatalf("after the failed read: rescans %v, WARNs %q; want none and one naming the read", got, r.logs.warns())
 		}
 		after(time.Hour)
@@ -324,7 +324,7 @@ func TestUnauthorizedAdvances(t *testing.T) {
 		if got := len(r.src(srcA).sent(firstShow.ref())); got != 1 || r.src(srcA).pinged() != 0 {
 			t.Errorf("%d rescans and %d pings over an hour, want one rescan and no ping", got, r.src(srcA).pinged())
 		}
-		if n := warnsWith(r.logs, "rescan failed", "refused subflux's credentials"); n != 1 {
+		if n := warnsWith(r.logs, "refresh.rescan.failed", "refused subflux's credentials"); n != 1 {
 			t.Errorf("%d WARNs name the failed rescan, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
 		}
 		r.retime(rec)
@@ -350,7 +350,7 @@ func TestFailedRescanRaisesNothing(t *testing.T) {
 		r.deliver(r.ep(srcA, 100, 1))
 		r.deliver(r.ep(srcA, 101, 1))
 		after(settle)
-		if n := warnsWith(r.logs, "rescan failed", "source=sonarr-a"); n != 1 {
+		if n := warnsWith(r.logs, "refresh.rescan.failed", "source_id=sonarr-a"); n != 1 {
 			t.Errorf("%d WARNs name the failed rescan's source, want 1", n)
 		}
 		if got := r.src(srcA).succeeded(other.ref()); got != 1 {

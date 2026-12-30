@@ -700,7 +700,7 @@ func TestAudit(t *testing.T) {
 	dropped := &droppedCount{}
 	a := newAuditSink(dropped, logger)
 	for range auditQueue + 3 {
-		a.enqueue(nil, access.AuditEvent{Kind: "login", Username: "ada\nlevel=ERROR", UnknownName: true})
+		a.enqueue(nil, access.AuditEvent{Kind: "login.failure", Username: "ada\nlevel=ERROR", UnknownName: true})
 	}
 	if dropped.n != 3 {
 		t.Errorf("%d counted, want 3", dropped.n)
@@ -710,7 +710,7 @@ func TestAudit(t *testing.T) {
 	a.run(ended)
 	events, name, unknown := 0, "", false
 	for _, line := range rec.Records() {
-		if line.Message != "auth." {
+		if line.Message != "auth.login.failure" {
 			continue
 		}
 		events++

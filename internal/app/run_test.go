@@ -399,7 +399,7 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 				_, body := send(http.MethodGet, "https://"+name+"/", httpsAddr)
 				t.Errorf("with the file missing the page says %s", body)
 			}
-			if n := strings.Count(logs.String(), `"msg":"could not open what subflux keeps`); n != 2 {
+			if n := strings.Count(logs.String(), `"msg":"store.file.open_failed`); n != 2 {
 				t.Errorf("%d ERROR lines, want one for each reason:\n%s", n, logs.String())
 			}
 

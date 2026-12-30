@@ -259,7 +259,7 @@ func TestJoinSwapAfterFailedRefreshUnavailable(t *testing.T) {
 	q.Episodes = swapPlaces(q.Episodes, i, i+1)
 	r.sky.fail(firefly, errSkyHookDown)
 	err := r.unread(t, q)
-	if !strings.Contains(err.Error(), "order.titles.unanswered") || !strings.Contains(err.Error(), errSkyHookDown.Error()) {
+	if !strings.Contains(err.Error(), "did not answer") || !strings.Contains(err.Error(), errSkyHookDown.Error()) {
 		t.Errorf("error %q, want SkyHook's failure named", err)
 	}
 	if after, _ := r.store.stored(t, q); !after.Bound.Catalogue.Fetched.Equal(before.Bound.Catalogue.Fetched) {
@@ -285,7 +285,7 @@ func TestJoinAgeOnlyFailureKeepsStored(t *testing.T) {
 		if len(warns) != 1 {
 			t.Fatalf("failure WARNs over one streak %q, want 1", warns)
 		}
-		wantErr := `err="TVDB's episode list did not answer: ` + errSkyHookDown.Error() + `; it is asked again at the next pass"`
+		wantErr := `error="TVDB's episode list did not answer: ` + errSkyHookDown.Error() + `; it is asked again at the next pass"`
 		if w := warns[0]; !strings.Contains(w, wantErr) {
 			t.Errorf("WARN %q, want %s", w, wantErr)
 		}
@@ -441,7 +441,7 @@ func TestHungSkyHookBarred(t *testing.T) {
 		if len(warns) != 1 {
 			t.Fatalf("WARNs of the barred root %q, want 1", warns)
 		}
-		if w := warns[0]; strings.Contains(w, "next pass") || strings.Contains(w, "did not answer for a series") || !strings.Contains(w, `err="`+hungReason) {
+		if w := warns[0]; strings.Contains(w, "next pass") || strings.Contains(w, "did not answer for a series") || !strings.Contains(w, `error="`+hungReason) {
 			t.Errorf("WARN %q, want no claim SkyHook was asked and the 10-minute retry in err", w)
 		}
 		time.Sleep(10 * time.Minute)

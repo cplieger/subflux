@@ -142,7 +142,7 @@ func TestLogNamesSource(t *testing.T) {
 		if _, err := a.Probe(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if got := l.String(); !oneLine(got, "level=INFO", "source server version changed", "source=sonarr", "api=v5") || strings.Contains(got, srv.Version()) {
+		if got := l.String(); !oneLine(got, "level=INFO", "source.version.changed", "source_id=sonarr", "api=v5") || strings.Contains(got, srv.Version()) {
 			t.Errorf("the probe logged %q, want one INFO naming the source and its API generation, not its version", got)
 		}
 	})
