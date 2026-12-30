@@ -11,12 +11,16 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
+
+var english, _ = language.Parse("en")
 
 const everyList = "/api/lists/now?kind=library&kind=history&kind=setup&kind=status&kind=backups"
 
@@ -59,6 +63,15 @@ func TestPagesHear(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, wirespec.ListHistory},
+		{"the search says why it took nothing", func() {
+			row, _, err := statedbtest.ItemRow(t.Context(), b.Store, key)
+			if err == nil {
+				err = b.Store.NoteRefusal(t.Context(), row.Inst, english, language.Standard, "different_cut")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}, wirespec.ListLibrary},
 		{"something needs a look", func() { b.Status.Report(status.CodeAdminSocket, "", true, nil) }, wirespec.ListStatus},
 		{"a language is chosen", func() {
 			saveSection(t, b, "/api/settings/languages", "", `{"default":[{"tag":"en","variants":["standard"],"hi_counts":true}],"rules":[],"close_varieties":false}`)
