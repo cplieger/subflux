@@ -96,13 +96,6 @@ type Service struct {
 	deps  Deps
 }
 
-// The constructors of the two long-lived goroutine owners, seams for the test
-// that captures their contexts.
-var (
-	newLimiter = ratelimit.New
-	newAccount = account.New
-)
-
 // New reads the settings and builds the hash budget, authenticator, limiter and
 // account service. Their goroutines run on context.WithoutCancel(ctx), so only
 // Run's shutdown stops them.
@@ -200,10 +193,10 @@ func (s *Service) compose(ctx context.Context) error {
 	detached := context.WithoutCancel(ctx)
 	limits := ratelimit.DefaultConfig()
 	limits.Devices, limits.Logger = devices, s.deps.Logger
-	if s.limiter, err = newLimiter(detached, limits); err != nil {
+	if s.limiter, err = ratelimit.New(detached, limits); err != nil {
 		return err
 	}
-	s.account, err = newAccount(detached, account.Config{
+	s.account, err = account.New(detached, account.Config{
 		Store: s.store, Policy: account.RightsPolicy{}, Rights: Rights(),
 		Authenticator: s.authn, Hasher: h, Limiter: s.limiter,
 		TOTP:       account.TOTPConfig{Sealer: codes, Issuer: appName},

@@ -229,8 +229,7 @@ func TestEveryAnswerCarriesHeaders(t *testing.T) {
 }
 
 // TestProxiedClientOneAddress pins the access log's and a handler's read of a
-// proxied client; accounts' TestClientIsTheMiddlewares pins the limiter key
-// and the session's LastIP.
+// proxied client; accounts' TestClientIsTheMiddlewares pins the sign-in's.
 func TestProxiedClientOneAddress(t *testing.T) {
 	logger, rec := capture.New()
 	capture.SwapDefault(t, logger)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -9,14 +10,18 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 )
@@ -295,6 +300,9 @@ func TestSecurityCalls(t *testing.T) {
 	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/single_sign_on", "", bare, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "secrets.client_secret") {
 		t.Errorf("single sign-on without its secret = %d %v, want the secret asked for", status, doc)
 	}
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/security/reach/check", "", `{"value":{"address":"https://subflux.example","names":["subflux.example"],"trusted_proxies":["`+ownAddress(t)+`"]}}`); status != http.StatusOK || !strings.Contains(fmt.Sprint(doc["warnings"]), "proxy_is_gateway") {
+		t.Errorf("an address of the host as a proxy = %d %v, want a warning", status, doc)
+	}
 	if status, doc := sendAPI(t, b, http.MethodPost, "/api/auth/sso/apply", "", `{"mode":"alongside"}`); status/100 != 2 {
 		t.Errorf("both ways to sign in, chosen as the guide says = %d %v", status, doc)
 	}
@@ -368,5 +376,109 @@ func TestAPI(t *testing.T) {
 		return len(items) > 0
 	}) {
 		t.Error("the library stays empty")
+	}
+}
+
+// TestWrongPasswordsOfOneClient: whoever tries passwords through the proxy is stopped, and
+// the others behind the same proxy are not.
+func TestWrongPasswordsOfOneClient(t *testing.T) {
+	b := boot(t, behindProxy(t), nil)
+	try := func(client string) int {
+		return plainAsk{
+			method: http.MethodPost, path: "/api/auth/login/password", host: "nas.lan", from: proxyPeer, body: []byte(`{"username":"ada@example.com","password":"wrong and made up"}`),
+			header: http.Header{
+				"X-Forwarded-Proto": {"https"}, "X-Forwarded-For": {client}, "Content-Type": {"application/json"}, "Wire-Version": {"1.0"}, "Sec-Fetch-Site": {"same-origin"},
+			},
+		}.send(t, b).code
+	}
+	var codes []int
+	for len(codes) < 40 && !slices.Contains(codes, http.StatusTooManyRequests) {
+		codes = append(codes, try("203.0.113.9"))
+	}
+	if codes[0] != http.StatusUnauthorized || !slices.Contains(codes, http.StatusTooManyRequests) {
+		t.Fatalf("one client's tries = %v, want refusals and then a stop", codes)
+	}
+	if code := try("203.0.113.10"); code != http.StatusUnauthorized {
+		t.Errorf("another client of the proxy = %d, want its own first try", code)
+	}
+}
+
+// TestAStrangerThroughThePublishedPort: a request that this host hands on under an
+// address of its own is nobody at home, so the first setup asks for the code.
+func TestAStrangerThroughThePublishedPort(t *testing.T) {
+	b := boot(t, nil, nil)
+	for peer, want := range map[string]bool{"127.0.0.1": false, "192.168.7.20": false, ownAddress(t): true, "203.0.113.9": true} {
+		st, err := b.Accounts.Account().State(t.Context(), account.Client{Host: "192.168.7.2:8374", Peer: netip.MustParseAddr(peer), Direct: true, Secure: true})
+		if err != nil || st.SetupTokenRequired != want {
+			t.Errorf("from %s the code is asked for: %v, %v; want %v", peer, st.SetupTokenRequired, err, want)
+		}
+	}
+}
+
+// TestFirstStartSaysWhatToDo: until somebody has an account the log says how to get one.
+func TestFirstStartSaysWhatToDo(t *testing.T) {
+	paths := testPaths(t, t.TempDir())
+	for _, want := range []bool{true, false} {
+		logs := &syncBuffer{}
+		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
+		if said := strings.Contains(logs.String(), "subflux admin setup-token"); said != want {
+			t.Errorf("the log names the command: %v, want %v", said, want)
+		}
+		if want {
+			owner(t, b)
+		}
+		b.cancel()
+		if err := b.wait(t); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestAStoredSectionThisVersionNoLongerTakes: what needs it is paused, and the log and a
+// condition say so, until the section is saved again.
+func TestAStoredSectionThisVersionNoLongerTakes(t *testing.T) {
+	logs := &syncBuffer{}
+	b := boot(t, func(s *stores) {
+		if err := s.library.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, "insert into settings_sections(name, body, tag, was, mark, who, at) values('scan', '{\"change_interval_ms\": 1, \"whole_interval_ms\": 1}', 'a', '', '', 'ada', 1)")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}, func(c *Config) { c.LogOutput = logs })
+	owner(t, b)
+	key := apiKey(t, b, access.RightView, access.RightSettings)
+	raised := func() bool {
+		_, doc := askAPI(t, b, "/api/status", key)
+		return strings.Contains(fmt.Sprint(doc["conditions"]), "code:config")
+	}
+	if !raised() || !strings.Contains(logs.String(), `"sections":"scan"`) {
+		t.Errorf("the condition is raised: %v; the log names the section: %v", raised(), strings.Contains(logs.String(), `"sections":"scan"`))
+	}
+	saveSection(t, b, "/api/settings/scan", key, `{"change_interval_ms": 30000, "whole_interval_ms": 86400000}`)
+	if !eventually(func() bool { return !raised() }) {
+		t.Error("the condition stays after a save")
+	}
+}
+
+// TestTokenThatCannotBeSent: a token copied with something else in it is refused at the
+// save and at the check before it.
+func TestTokenThatCannotBeSent(t *testing.T) {
+	b := boot(t, nil, nil)
+	owner(t, b)
+	key := apiKey(t, b, access.RightSettings)
+	save := func(method, path, token string) (int, string) {
+		_, was := askAPI(t, b, "/api/settings/metadata", key)
+		tag, _ := was["tag"].(string)
+		status, doc := sendAPI(t, b, method, path, key, `{"value":{},"secrets":{"tmdb_token":"`+token+`"}}`, "If-Match", `"`+tag+`"`)
+		return status, fmt.Sprint(doc["fields"])
+	}
+	for _, token := range []string{"made-up token", `made-up\ntoken`, strings.Repeat("a", 2049)} {
+		if status, fields := save(http.MethodPut, "/api/settings/metadata", token); status != http.StatusBadRequest || !strings.Contains(fields, "secrets.tmdb_token") {
+			t.Errorf("%.20q = %d %s, want it refused at the token", token, status, fields)
+		}
+	}
+	if status, fields := save(http.MethodPut, "/api/settings/metadata", "eyJ.made-up_token.0123456789=="); status != http.StatusOK {
+		t.Errorf("a whole one = %d %s", status, fields)
 	}
 }

@@ -265,6 +265,9 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err = enforcer.enforce(ctx); err != nil {
 		slog.Error("the settings are not all in force at the start", "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
+	if !accts.SetUp(ctx) {
+		slog.Warn("nobody has an account yet, so subflux waits for its first one; `subflux admin setup-token` prints the code for it, and docs/setup.md has the steps")
+	}
 	err = m.Register(w.collectors()...)
 	if err != nil {
 		return nil, err

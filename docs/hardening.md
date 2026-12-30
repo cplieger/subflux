@@ -79,7 +79,7 @@ You have 10 minutes for the changes, and then you sign in again. `rm -r "$signin
 
 Each name also goes into the certificate that port 8374 serves, so it needs letters, digits, hyphens and dots alone. A new certificate is made at once, with no restart.
 
-A save that would drop the name you are using at that moment is refused with `name_in_use`. One that would stop trusting the proxy you came through is refused with `proxy_in_use`. One that would lock the owner out is refused with `owner_locked_out`. If a wrong value keeps everybody out all the same, `docker exec subflux /subflux reach reset` empties `names` and `trusted_proxies`, and the IP address always works.
+A save that would drop the name you are using at that moment is refused with `name_in_use`. One that would stop trusting the proxy you came through is refused with `proxy_in_use`. An owner always has a password, and it works at the IP address too, so no save here can lock an owner out. If a wrong value keeps everybody out all the same, `docker exec subflux /subflux reach reset` empties `names` and `trusted_proxies`, and the IP address always works.
 
 ## When somebody cannot sign in
 
@@ -104,7 +104,7 @@ END
 
 Passkeys work once `address` is set, and only there. A passkey belongs to a host name, so subflux offers none at an IP address.
 
-**When you change the host of `address`, every passkey stops working,** because each one stays bound to the old name. subflux warns with `people_stranded` when somebody would then have no way to sign in, and refuses the save when that is the owner. Give those people a password first.
+**When you change the host of `address`, every passkey stops working,** because each one stays bound to the old name. subflux warns with `people_stranded` when somebody would then have no way to sign in. Give those people a password first.
 
 ## Single sign-on
 

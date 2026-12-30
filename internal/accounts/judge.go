@@ -12,10 +12,6 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// CodeOwnerLockedOut refuses a setting that would leave an owner without the way
-// in that works when everything else fails.
-const CodeOwnerLockedOut errcode.Code = "owner_locked_out"
-
 // Findings is where a judge refuses a value.
 type Findings interface {
 	Refuse(path string, code errcode.Code, restsOn ...string)
@@ -70,11 +66,7 @@ func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, nex
 	accts := accessdb.In(tx)
 	err = s.account.CheckRules(ctx, accts, *next)
 	if refused, ok := errors.AsType[*account.RulesError](err); ok {
-		switch refused.Field {
-		case "MethodUsable":
-			f.Refuse(path, CodeOwnerLockedOut, path)
-			return 0, nil
-		case "OIDC":
+		if refused.Field == "OIDC" {
 			f.Refuse(path, CodeSingleSignOnInUse, path)
 			return 0, nil
 		}

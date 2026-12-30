@@ -142,22 +142,28 @@ type Values struct {
 	SignIn SignIn
 }
 
-// Read reads all sections through q.
+// Read reads all sections through q. One whose stored values this version no
+// longer takes counts as never saved.
 func (c *Settings) Read(ctx context.Context, q sqlitestore.Queryer) (v Values, err error) {
-	signIn, err := c.SignIn.Get(ctx, q)
-	if err != nil {
+	if v.SignIn, err = valid(ctx, q, c.SignIn); err != nil {
 		return v, err
 	}
-	sso, err := c.SingleSignOn.Get(ctx, q)
-	if err != nil {
+	if v.SSO, err = valid(ctx, q, c.SingleSignOn); err != nil {
 		return v, err
 	}
-	reach, err := c.Reach.Get(ctx, q)
-	if err != nil {
+	if v.Reach, err = valid(ctx, q, c.Reach); err != nil {
 		return v, err
 	}
-	secret, _, err := c.SingleSignOn.Secret(ctx, q, clientSecret)
-	return Values{SignIn: signIn.Value, SSO: sso.Value, Reach: reach.Value, secret: secret}, err
+	v.secret, _, err = c.SingleSignOn.Secret(ctx, q, clientSecret)
+	return v, err
+}
+
+func valid[T any](ctx context.Context, q sqlitestore.Queryer, s *settings.Section[T]) (T, error) {
+	st, err := s.Get(ctx, q)
+	if err == nil && len(st.Invalid) > 0 {
+		return s.Default(), nil
+	}
+	return st.Value, err
 }
 
 // Secrets are the values no log line may show.

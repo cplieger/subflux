@@ -103,7 +103,7 @@ func (c *Config) library() settingsapi.Set {
 			&settingsapi.Section[timing.CleanOptions, settingsapi.NoSecrets]{Section: of.PostProcessing, Title: "Clean-up of subtitles"},
 			&settingsapi.Section[embedded.Config, settingsapi.NoSecrets]{Section: of.Embedded, Title: "Subtitles inside a video"},
 			&settingsapi.Section[mediasource.ScheduleSettings, settingsapi.NoSecrets]{Section: of.Scan, Title: "Timetable"},
-			&settingsapi.Section[tmdbcatalogue.Metadata, wirespec.TokenSecret]{Section: of.Metadata, Title: "Episode lists"},
+			&settingsapi.Section[tmdbcatalogue.Metadata, wirespec.TokenSecret]{Section: of.Metadata, Title: "Episode lists", Rule: c.token},
 			&settingsapi.Section[backup.Config, settingsapi.NoSecrets]{Section: of.Backup, Title: "Backup"},
 			&settingsapi.Section[settings.Log, settingsapi.NoSecrets]{Section: of.Log, Title: "Log"},
 		},
@@ -145,6 +145,15 @@ func (c *Config) unwanted(ctx context.Context, q sqlitestore.Queryer, f *setting
 	return nil
 }
 
+// token refuses a text that is no token, such as one copied with a line break.
+func (c *Config) token(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *tmdbcatalogue.Metadata, _ tmdbcatalogue.Metadata) error {
+	token, state, err := c.Settings.Metadata.Secret(ctx, q, tmdbcatalogue.SecretToken)
+	if err == nil && state == storesettings.Usable && !tmdbcatalogue.Sendable(token) {
+		f.RefuseSecret(tmdbcatalogue.SecretToken, errcode.FieldMalformed)
+	}
+	return err
+}
+
 func (c *Config) security() settingsapi.Set {
 	of := c.SignIn
 	person := httpwire.Access{Class: httpwire.Session, Scope: access.RightUsers, PersonOnly: true, Schemes: []string{accesswire.SchemeSession}}
@@ -159,11 +168,11 @@ func (c *Config) security() settingsapi.Set {
 			},
 			&settingsapi.Section[accounts.SingleSignOn, wirespec.ClientSecret]{
 				Section: of.SingleSignOn, Title: "Single sign-on", Rule: c.singleSignOn,
-				Codes: append(slices.Clone(still), accounts.CodeOwnerLockedOut, accounts.CodeSingleSignOnInUse, accounts.CodeAddressMissing), Warns: []errcode.Code{codeStranded},
+				Codes: append(slices.Clone(still), accounts.CodeSingleSignOnInUse, accounts.CodeAddressMissing), Warns: []errcode.Code{codeStranded},
 			},
 			&settingsapi.Section[accounts.Reach, settingsapi.NoSecrets]{
 				Section: of.Reach, Title: "How subflux is reached", Rule: c.reach,
-				Codes: append(slices.Clone(still), codeNameInUse, codeProxyInUse, accounts.CodeOwnerLockedOut), Warns: []errcode.Code{codeStranded, codeProxyRelays},
+				Codes: append(slices.Clone(still), codeNameInUse, codeProxyInUse), Warns: []errcode.Code{codeStranded, codeProxyRelays},
 			},
 		},
 	}
