@@ -58,7 +58,6 @@ func TestAlertRules(t *testing.T) {
 			"host_list_refused":                        "never raised: a save and a start check every name",
 			"host_setting_refused":                     "never raised: a save and a start check every name",
 			"trusted_proxies_refused":                  "never raised: a save and a start check every entry",
-			"trusted_proxies_unverifiable":             "never raised: each entry is one address",
 		},
 		Released: map[string]string{
 			"SubfluxTargetDown":                 "",
