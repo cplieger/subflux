@@ -4,8 +4,8 @@ github.com/VictoriaMetrics/metricsql v0.87.6 h1:ntNG1DIPuodX4K/PA/fHHOW3ZyfIQBi/
 github.com/VictoriaMetrics/metricsql v0.87.6/go.mod h1:d4EisFO6ONP/HIGDYTAtwrejJBBeKGQYiRl095bS4QQ=
 github.com/cplieger/access v1.0.0-dev.32 h1:159cD952mPlFyBZjyJODLxqB/jw2Ju6OO6SB/wkFeD4=
 github.com/cplieger/access v1.0.0-dev.32/go.mod h1:aC/8PfJasyDIvkG/jgtK4d4MRxmxvvsJ16ZZfyFqSuw=
-github.com/cplieger/animap/mapread v0.7.0-dev.1 h1:dG4mIszXTOzgsFPzZ7oP/wgWOGujIws03N0fKkyrrpw=
-github.com/cplieger/animap/mapread v0.7.0-dev.1/go.mod h1:YUtISUrAfFMJtlWqHX8oRDtFl1hT8uxudb680qhpwgA=
+github.com/cplieger/animap/mapread v0.7.0-dev.3 h1:o7lkQ2dT5ZkFTSI/gBXKoVSQBtb6MxWx9Umocp/OyWc=
+github.com/cplieger/animap/mapread v0.7.0-dev.3/go.mod h1:oVB7+2cu1lN0K9M5nGc8N5BILbDjT0li7kqDIlgU2rg=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.96 h1:dDoDG6vnbruHQ+/H/cZ5n59gcoBNg7GLBdq3DKVEniI=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.96/go.mod h1:VckgCbL8i38e/R+Hujew0QL5i4obN0oARjNRJ+A/9MU=
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
@@ -22,14 +22,12 @@ github.com/cplieger/go/filesafe v1.3.0-dev.24 h1:qiLaMtOEIRH8B8nMfAdP8a728VY8QZj
 github.com/cplieger/go/filesafe v1.3.0-dev.24/go.mod h1:mBUmKnS8ppoHjE3nfEz2GW7AGfbzG0j9dombWfLbaZU=
 github.com/cplieger/go/health/v2 v2.1.0-dev.19 h1:lLBPjt0HDiuk9teDiGZl4Pk025lavITCiiyc+PLJri4=
 github.com/cplieger/go/health/v2 v2.1.0-dev.19/go.mod h1:+bLmDExfVXiVWZgu4uoNivKxvOCyUnSuBlNeYXJdQPA=
-github.com/cplieger/go/httpclient/v2 v2.0.0-dev.44 h1:E8aLRJYjWo59ZoZTI+pfzcWVWeBkojxfAR/oAZpeMOo=
-github.com/cplieger/go/httpclient/v2 v2.0.0-dev.44/go.mod h1:F9gAoDxrGKqYIv3YXarKkguQdpe4PHqwgOQNzaNbGhk=
+github.com/cplieger/go/httpclient/v2 v2.0.0-dev.45 h1:zhDx0YOPNSp9dbkSessPepr4ntsYqLxvBcRSxi5O0Mk=
+github.com/cplieger/go/httpclient/v2 v2.0.0-dev.45/go.mod h1:NKbAwipXZpi/jYws7f140cb+p3LTvdwth3zbGMhr2+w=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.88 h1:30G7jD74GUYaJF6Ha9aZxOu7hV5B1gYEqNpJQ4j/+2E=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.88/go.mod h1:kTWgileeQvSr/AYalS4UjwfzSh33p9Fnh5B+bvQ31BY=
 github.com/cplieger/go/httpwire v1.0.0-dev.111 h1:HUfkOEZiSnTX9om6gSF/XcpebyfwLuCegtn1puCrFWw=
 github.com/cplieger/go/httpwire v1.0.0-dev.111/go.mod h1:hcDPlLFRM+vklcv/DdrS67m5C3+mWwr0bjYNeoVQ/+g=
-github.com/cplieger/go/jsonx v1.2.0-dev.10 h1:3mLJ1h7/MGUew6jfXtIIy0oohsqmNljXmKdDLeL8Ghs=
-github.com/cplieger/go/jsonx v1.2.0-dev.10/go.mod h1:5+WTZAvX44GBtyJNydDCw28Jh7D8DzBBlVMgIeuYty4=
 github.com/cplieger/go/jsonx/v2 v2.0.0-dev.3 h1:W71ozSWSZijcjswAU49dWrY55FPBIOJNtiYnBPaBdn4=
 github.com/cplieger/go/jsonx/v2 v2.0.0-dev.3/go.mod h1:n1s8YSEI8PI4imucD6C67iizXrGt7F0cVOffUtVTG/Q=
 github.com/cplieger/go/keyenc v1.4.0-dev.4 h1:Wytfw/RLXEnLo5VZhiY2G7NVgeP4My58a4/54SCFzrA=
