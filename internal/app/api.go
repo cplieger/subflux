@@ -40,7 +40,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 	}
 	store := p.stores.library
 	settingsRows, err := settingscalls.New(&settingscalls.Config{
-		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Caller: settingsCaller,
+		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Who: who,
 		Library:  func() (*sqlitestore.DB, error) { return store.DB(), nil },
 		Accounts: func() (*sqlitestore.DB, error) { return p.stores.accounts, nil },
 		Sources:  store.TakeSources(sourceKinds), MediaServers: store.TakeMediaServers(serverKinds),
@@ -52,7 +52,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 		Store: store, Status: st, Writer: w.live.writer, Sync: w.aligner, Scan: w.sources.scan, Logger: slog.Default(), Caller: caller,
 		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load, Posters: w.posters,
 		Metadata: p.stores.settings.Metadata, TryToken: func(ctx context.Context, token masked.Secret) error { return tmdb(w.sources.deps, token).Test(ctx) },
-		Sites: p.stores.settings.Sites, Funnel: w.funnel, Who: func(ctx context.Context) string { return settingsCaller(ctx).Name },
+		Sites: p.stores.settings.Sites, Funnel: w.funnel, Who: who,
 		Active:   func() (server.Active, bool) { return e.active(w) },
 		Stored:   e.stored,
 		Exposure: func() (clientaddr.Exposure, bool) { return det.State(time.Now()) },
@@ -77,13 +77,13 @@ func caller(ctx context.Context) status.Caller {
 	return status.Caller{Owner: status.OwnerOf(p.User.ID, false), Admin: p.May(access.RightUsers)}
 }
 
-// settingsCaller is who sent the request ctx belongs to, for the settings.
-func settingsCaller(ctx context.Context) settingscalls.Caller {
+// who is the name of whoever sent the request ctx belongs to.
+func who(ctx context.Context) string {
 	p, ok := accesswire.Principal(ctx)
 	if !ok {
-		return settingscalls.Caller{May: func(string) bool { return false }}
+		return ""
 	}
-	return settingscalls.Caller{Name: p.User.Username, Owner: p.User.Owner, May: p.May}
+	return p.User.Username
 }
 
 // active is what works on the library, false until there are languages and a

@@ -109,6 +109,9 @@ func sendAPI(t *testing.T, b *booted, method, path, key, body string, header ...
 		t.Fatal(err)
 	}
 	var doc map[string]any
+	if resp.StatusCode == http.StatusNoContent {
+		return resp.StatusCode, doc
+	}
 	if err := json.Unmarshal(answer, &doc); err != nil {
 		t.Fatalf("%s %s = %d %q: %v", method, path, resp.StatusCode, answer, err)
 	}
@@ -294,6 +297,9 @@ func TestSecurityCalls(t *testing.T) {
 	bare := strings.Replace(sso, `,"secrets":{"client_secret":"a-secret"}`, "", 1)
 	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/single_sign_on", "", bare, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "secrets.client_secret") {
 		t.Errorf("single sign-on without its secret = %d %v, want the secret asked for", status, doc)
+	}
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/auth/sso/apply", "", `{"mode":"alongside"}`); status/100 != 2 {
+		t.Errorf("both ways to sign in, chosen as the guide says = %d %v", status, doc)
 	}
 	_, changes := askAPI(t, b, "/api/security/changes", "")
 	if items, _ := changes["items"].([]any); len(items) != 2 || !strings.Contains(fmt.Sprint(items[0]), "somebody@home") {

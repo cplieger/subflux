@@ -180,8 +180,8 @@ func TestRunSendsSignInThroughTheProxySetAtStart(t *testing.T) {
 	if _, err := b.Accounts.Account().OIDCStart(account.Client{}, httptest.NewRecorder(), r, "/"); err == nil {
 		t.Error("a sign-in began at a login service nobody runs")
 	}
-	if got := rig.Proxied(); !slices.Contains(got, "idp.example:443") {
-		t.Errorf("proxy asked for %q, want OIDC discovery of idp.example:443 through it", got)
+	if !eventually(func() bool { return slices.Contains(rig.Proxied(), "idp.example:443") }) {
+		t.Errorf("proxy asked for %q, want OIDC discovery of idp.example:443 through it", rig.Proxied())
 	}
 }
 

@@ -16,9 +16,6 @@ import (
 // in that works when everything else fails.
 const CodeOwnerLockedOut errcode.Code = "owner_locked_out"
 
-// CodeProxyNetwork refuses a network as a trusted proxy.
-const CodeProxyNetwork errcode.Code = "proxy_is_network"
-
 // Findings is where a judge refuses a value.
 type Findings interface {
 	Refuse(path string, code errcode.Code, restsOn ...string)
@@ -38,7 +35,8 @@ func (s *Service) JudgeReach(ctx context.Context, tx *sqlitestore.Tx, f Findings
 		f.Refuse(fieldAddress, errcode.FieldRequired, fieldAddress)
 		return 0, nil
 	}
-	return s.judge(ctx, tx, f, &v, fieldAddress)
+	r := s.rules(&v, nil)
+	return s.judge(ctx, tx, f, &r, fieldAddress)
 }
 
 // JudgeSingleSignOn is JudgeReach for the login service.
@@ -47,53 +45,37 @@ func (s *Service) JudgeSingleSignOn(ctx context.Context, tx *sqlitestore.Tx, f F
 	if err != nil {
 		return 0, err
 	}
+	ends := v.SSO.Enabled && !next.Enabled
 	v.SSO = next
 	if next.Enabled && v.Reach.Address == "" {
 		f.Refuse(fieldEnabled, CodeAddressMissing, fieldEnabled)
 		return 0, nil
 	}
-	return s.judge(ctx, tx, f, &v, fieldEnabled)
+	r := s.rules(&v, nil)
+	if ends {
+		r.OIDC = account.OIDCMethod{}
+	}
+	return s.judge(ctx, tx, f, &r, fieldEnabled)
 }
 
 // CodeAddressMissing refuses single sign-on while subflux has no address for the
 // login service to send people back to.
 const CodeAddressMissing errcode.Code = "address_missing"
 
-// ways is by what people can sign in under a set of values.
-type ways struct{ relyingID, issuer string }
+// CodeSingleSignOnInUse refuses to switch single sign-on off while the people linked
+// to it sign in by it alone.
+const CodeSingleSignOnInUse errcode.Code = "single_sign_on_in_use"
 
-func waysOf(v *Values) ways {
-	w := ways{relyingID: relyingID(v.Reach.Address)}
-	if v.SSO.Enabled && v.Reach.Address != "" {
-		w.issuer = v.SSO.Issuer
-	}
-	return w
-}
-
-func (w ways) usable(u *access.User, m access.Method, now ways) bool {
-	switch m {
-	case access.MethodPasskey:
-		return w.relyingID != "" && w.relyingID == now.relyingID
-	case access.MethodOIDC:
-		return w.issuer != "" && u.OIDC.Issuer == w.issuer
-	}
-	return true
-}
-
-func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, next *Values, path string) (stranded int, err error) {
-	was, then := waysOf(s.values.Load()), waysOf(next)
-	if was == then {
-		return 0, nil
-	}
+func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, next *account.Rules, path string) (stranded int, err error) {
 	accts := accessdb.In(tx)
-	r := s.rules(next, nil) // then judges its issuer, and nobody waits for a login service inside a save
-	r.MethodUsable = func(_ context.Context, _ account.Tx, u *access.User, m access.Method) bool {
-		return then.usable(u, m, was)
-	}
-	err = s.account.CheckRules(ctx, accts, r)
+	err = s.account.CheckRules(ctx, accts, *next)
 	if refused, ok := errors.AsType[*account.RulesError](err); ok {
-		if refused.Field == "MethodUsable" {
+		switch refused.Field {
+		case "MethodUsable":
 			f.Refuse(path, CodeOwnerLockedOut, path)
+			return 0, nil
+		case "OIDC":
+			f.Refuse(path, CodeSingleSignOnInUse, path)
 			return 0, nil
 		}
 		return 0, errtext.Errorf("the rules of the sign-in are refused at %s: %w", errtext.Own(refused.Field), accessError(err))
@@ -101,6 +83,12 @@ func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, nex
 	if err != nil {
 		return 0, err
 	}
-	takes, err := s.account.RulesImpact(ctx, accts, r)
+	takes, err := s.account.RulesImpact(ctx, accts, *next)
 	return takes.LockedOut, err
+}
+
+// RequireOwner asks again, inside a save, whether p is an owner who has just signed
+// in: that can have ended while the save waited for its turn.
+func (s *Service) RequireOwner(ctx context.Context, tx *sqlitestore.Tx, p access.Principal) error {
+	return s.account.RequireOwnerIn(ctx, accessdb.In(tx), p)
 }

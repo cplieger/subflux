@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
@@ -91,6 +92,9 @@ func TestGenerate(t *testing.T) {
 
 	if _, ok := ops["auth.login.password"]; !ok {
 		t.Error("the document lacks the calls for signing in")
+	}
+	if page := string(files["docs/api-reference.gen.md"]); strings.Contains(page, "/api/auth/login/password") || !strings.Contains(page, "/api/reference") {
+		t.Error("the page for GitHub has the calls of the sign-in, or does not say where they are")
 	}
 	if n := len(files["docs/api-reference.gen.md"]); n > 512<<10 {
 		t.Errorf("the page for GitHub has %d bytes; over 512 KB it is shown as plain text", n)

@@ -55,8 +55,8 @@ func own(tbl *httpwire.Table) []httpwire.Endpoint {
 	})
 }
 
-// TestSecurityInPerson: no key reads or changes how people sign in, and a change
-// asks for a sign-in a moment ago.
+// TestSecurityInPerson: no key reads or changes how people sign in. Whoever manages
+// users reads it, and an owner alone changes it, after a sign-in a moment ago.
 func TestSecurityInPerson(t *testing.T) {
 	n := 0
 	for _, ep := range derived(t).Endpoints {
@@ -64,8 +64,12 @@ func TestSecurityInPerson(t *testing.T) {
 			continue
 		}
 		n++
-		if a := ep.Access; !a.PersonOnly || a.Scope != access.RightUsers || !slices.Equal(a.Schemes, []string{accesswire.SchemeSession}) {
-			t.Errorf("%s is for %+v, want a person who manages users", ep.Name, a)
+		right := access.RightOwner
+		if ep.Method == http.MethodGet {
+			right = access.RightUsers
+		}
+		if a := ep.Access; !a.PersonOnly || a.Scope != right || !slices.Equal(a.Schemes, []string{accesswire.SchemeSession}) {
+			t.Errorf("%s is for %+v, want a person with the right %s", ep.Name, a, right)
 		}
 		if changes := ep.Method == http.MethodPut || ep.Name == "security.import"; changes && ep.Access.RecentAuth != httpwire.RecentFullSignIn {
 			t.Errorf("%s asks for no recent sign-in", ep.Name)

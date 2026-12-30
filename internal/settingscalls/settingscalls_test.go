@@ -5,23 +5,50 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sealed/v2"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
 )
 
-// TestOnlyAnOwner: whoever is no owner changes nothing of how people sign in, whatever
-// else is wrong with what they send.
+// noOwner finds an owner no more; its other methods are nil and panic.
+type noOwner struct {
+	Judge
+	err error
+}
+
+func (n noOwner) RequireOwner(context.Context, *sqlitestore.Tx, access.Principal) error { return n.err }
+
+// TestOnlyAnOwner: each save of how people sign in asks again who sends it, before it
+// looks at anything else.
 func TestOnlyAnOwner(t *testing.T) {
-	c := &Config{Caller: func(context.Context) Caller { return Caller{Name: "ada"} }}
-	f := &settingsapi.Findings{}
-	for name, err := range map[string]error{
-		"single sign-on without its secret": c.singleSignOn(t.Context(), nil, f, nil, accounts.SingleSignOn{Enabled: true}),
-		"single sign-on":                    c.singleSignOn(t.Context(), nil, f, nil, accounts.SingleSignOn{}),
-		"how subflux is reached":            c.reach(t.Context(), nil, f, nil, accounts.Reach{}),
+	signIn, err := accounts.NewSettings(sealed.NewEphemeral())
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := errors.New("the disk is gone")
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"no owner any more": {&account.RightError{Right: access.RightOwner}, string(access.CodeRightRequired)},
+		"signed out":        {access.ErrRecentAuthRequired, string(access.CodeRecentAuthRequired)},
+		"no answer":         {broken, ""},
 	} {
-		if e, ok := errors.AsType[*httpwire.Error](err); !ok || e.Code != codeOwnerRequired {
-			t.Errorf("%s: %v, want %s", name, err, codeOwnerRequired)
+		cfg := &Config{SignIn: signIn, Judge: noOwner{err: c.err}}
+		tx, f := &sqlitestore.Tx{}, &settingsapi.Findings{}
+		for section, err := range map[string]error{
+			"how long":      cfg.signIn(t.Context(), tx, f, nil, accounts.SignIn{}),
+			"login service": cfg.singleSignOn(t.Context(), tx, f, nil, accounts.SingleSignOn{Enabled: true}),
+			"address":       cfg.reach(t.Context(), tx, f, nil, accounts.Reach{}),
+		} {
+			e, coded := errors.AsType[*httpwire.Error](err)
+			if coded && string(e.Code) != c.want || !coded && (c.want != "" || !errors.Is(err, broken)) {
+				t.Errorf("%s, %s: %v, want %q", name, section, err, c.want)
+			}
 		}
 	}
 }
