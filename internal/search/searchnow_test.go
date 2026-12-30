@@ -134,8 +134,8 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				_, err := e.Candidates(ctx, owner+5, inst, mustTag("en"))
 				return err
 			}},
-			{name: "Candidates under a preserved root", run: func() error {
-				r.preserve(show, ep1)
+			{name: "Candidates of an episode that waits for its order", run: func() error {
+				r.preserve(show, renumbered(ep1))
 				_, err := e.Candidates(ctx, owner, inst, mustTag("en"))
 				return err
 			}},

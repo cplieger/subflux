@@ -117,11 +117,6 @@ func (r *rootScan) root() (mediasource.Root, error) {
 		Scheme: media.Scheme(r.scheme), Unidentified: mediasource.Reason(r.reason), External: ids(r.tvdb, r.tmdb, r.imdb), //nolint:gosec // G115: written from their types
 		Language: tagOf(f.Language), Link: f.Link, AltTitles: f.Titles, Order: f.Order,
 	}
-	if f.Preserved != 0 {
-		root.Outcome = mediasource.Outcome{Preserved: true, Cause: &mediasource.SourceError{
-			Cause: mediasource.Cause(f.Preserved), Err: &mediasource.OrderUnavailableError{Err: mediasource.ErrOrderUnavailable},
-		}}
-	}
 	return root, nil
 }
 
@@ -129,7 +124,7 @@ func ids(tvdb, tmdb, imdb int64) media.ExternalIDs {
 	return media.ExternalIDs{TVDB: uint64(tvdb), TMDB: uint64(tmdb), IMDb: uint64(imdb)} //nolint:gosec // G115: stored by whole
 }
 
-const itemColumns = `e.native, e.file, e.season, e.episode, e.own_season, e.own_episode, e.absolute, e.own_id, e.reason, e.name, e.aired, e.original, e.spoken, e.excluded,
+const itemColumns = `e.native, e.file, e.season, e.episode, e.own_season, e.own_episode, e.absolute, e.own_id, e.reason, e.name, e.aired, e.original, e.spoken, e.excluded, e.waits,
 	e.facts, coalesce(v.id, 0), coalesce(v.path, '')`
 
 type itemScan struct {
@@ -140,12 +135,12 @@ type itemScan struct {
 	absolute, reason              int
 	ownID                         int64
 	video                         InstanceID
-	excluded                      bool
+	excluded, waits               bool
 }
 
 func (i *itemScan) to() []any {
 	return []any{
-		&i.native, &i.file, &i.season, &i.episode, &i.ownSeason, &i.ownEpisode, &i.absolute, &i.ownID, &i.reason, &i.name, &i.aired, &i.original, &i.spoken, &i.excluded,
+		&i.native, &i.file, &i.season, &i.episode, &i.ownSeason, &i.ownEpisode, &i.absolute, &i.ownID, &i.reason, &i.name, &i.aired, &i.original, &i.spoken, &i.excluded, &i.waits,
 		&i.facts, &i.video, &i.path,
 	}
 }
@@ -158,7 +153,7 @@ func (i *itemScan) item(root *mediasource.Root) (mediasource.Item, error) {
 	it := mediasource.Item{
 		Native: mediasource.NativeID(i.native), Variant: mediasource.NativeID(i.file), Title: i.name, AirDate: i.aired, VideoPath: i.path, ReleaseName: f.Release,
 		OriginalLang: tagOf(i.original), AudioLangs: tagsOf(i.spoken), Tags: f.Tags, External: f.External, SchemeEpisodeID: uint64(i.ownID), //nolint:gosec // G115: stored by whole
-		Absolute: i.absolute, Unidentified: mediasource.Reason(i.reason), Excluded: i.excluded, //nolint:gosec // G115: written from a Reason
+		Absolute: i.absolute, Unidentified: mediasource.Reason(i.reason), Excluded: i.excluded, Waits: i.waits, //nolint:gosec // G115: written from a Reason
 	}
 	if root.Native.Kind == media.Episode {
 		it.Unplaced = i.ownSeason == noPlace

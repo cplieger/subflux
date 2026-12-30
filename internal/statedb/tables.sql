@@ -94,6 +94,7 @@ create table entries(
   original    text not null default '',     -- the language it was made in
   spoken      text not null default '',     -- its sound tracks
   excluded    integer not null default 0,
+  waits       integer not null default 0,   -- 1: the source shows it otherwise than when it was placed, and nobody can read the title's order now
   video       integer references videos(id),
   facts       text not null check(json_valid(facts)),
   unique(title, native, file)

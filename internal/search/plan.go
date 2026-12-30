@@ -293,8 +293,10 @@ func (r *run) planned() error {
 }
 
 // unplaced reports whether the stored file may no longer be its items'
-// keys': under a preserved root, or items naming two roots.
-func (r *run) unplaced() bool { return r.root.Outcome.Preserved || r.mixed }
+// keys': an item that waits for its series' order, or items naming two roots.
+func (r *run) unplaced() bool {
+	return r.mixed || slices.ContainsFunc(r.items, func(it runItem) bool { return it.item.Waits })
+}
 
 // heldBack reports whether an automatic run plans nothing for the instance:
 // while an item is excluded, or by is set, for a directory that refuses writes

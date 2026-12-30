@@ -183,6 +183,9 @@ type Item struct {
 	Unplaced bool
 	// Excluded is set by the Set alone, from the source's exclude tags.
 	Excluded bool
+	// Waits is set by the store alone, on an item read back: the source shows it
+	// otherwise than when it was placed, and nobody can read its root's order now.
+	Waits bool
 }
 
 // Change names a root whose items may have changed, a deletion included.

@@ -227,6 +227,42 @@ func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64
 	return changed, ask, err
 }
 
+// hold marks which of the stored entries wait.
+func (r *reporting) hold(ctx context.Context, root *mediasource.Root, t *titleRow) (changed bool, err error) {
+	type shown struct {
+		native, file, path         string
+		ownSeason, ownEpisode, own int64
+	}
+	now := map[shown]bool{}
+	if r.facts.Order == t.Facts.Order {
+		for i := range t.Entries {
+			e := &t.Entries[i]
+			now[shown{e.Native, e.File, e.Path, int64(e.OwnSeason), int64(e.OwnEpisode), e.OwnID}] = true
+		}
+	}
+	type entry struct {
+		shown
+		id            int64
+		placed, waits bool
+	}
+	stored, err := sqlitestore.All(ctx, r.tx, func(rs *sql.Rows) (e entry, err error) {
+		return e, rs.Scan(&e.id, &e.native, &e.file, &e.path, &e.ownSeason, &e.ownEpisode, &e.own, &e.placed, &e.waits)
+	}, `select e.id, e.native, e.file, coalesce(v.path, ''), e.own_season, e.own_episode, e.own_id, e.season >= 0, e.waits
+		from entries e left join videos v on v.id = e.video where e.title = ?`, r.id)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range stored {
+		if waits := root.Outcome.Preserved && !(e.placed && now[e.shown]); waits != e.waits {
+			changed = true
+			if err := exec(ctx, r.tx, "update entries set waits = ? where id = ?", waits, e.id); err != nil {
+				return false, err
+			}
+		}
+	}
+	return changed, nil
+}
+
 // enqueue puts the title's videos in line; cause 0 asks for nothing.
 func (r *reporting) enqueue(ctx context.Context, cause WorkCause) error {
 	if cause == 0 {
@@ -635,13 +671,14 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 		on conflict (title, native, file) do update set season = excluded.season, episode = excluded.episode,
 		last_season = excluded.last_season, last_episode = excluded.last_episode, own_season = excluded.own_season,
 		own_episode = excluded.own_episode, absolute = excluded.absolute, own_id = excluded.own_id, reason = excluded.reason, name = excluded.name,
-		aired = excluded.aired, original = excluded.original, spoken = excluded.spoken, excluded = excluded.excluded, video = excluded.video, facts = excluded.facts`,
+		aired = excluded.aired, original = excluded.original, spoken = excluded.spoken, excluded = excluded.excluded, waits = 0, video = excluded.video, facts = excluded.facts`,
 		r.id, e.Native, e.File, e.Season, e.Episode, e.LastSeason, e.LastEpisode, e.OwnSeason, e.OwnEpisode, e.Absolute, e.OwnID, e.Reason, e.Name, e.Aired, e.Original, e.Spoken, e.Excluded, e.Path, string(facts))
 }
 
 // preserve keeps what is stored of a title whose order cannot be read now, with
-// the reason; only what a tag leaves out needs no order and follows the report.
-// The digest goes, so the next whole report is stored.
+// the reason. An entry the source still shows as it did stands where it stood, and
+// every other one waits. What a tag leaves out needs no order and follows the
+// report. The digest goes, so the next whole report is stored.
 func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *titleRow) (bool, error) {
 	if err := r.load(ctx, t); err != nil || r.id == 0 {
 		return false, err
@@ -661,7 +698,11 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 	if err := exec(ctx, r.tx, "update titles set facts = ?, digest = x'', excluded = ? where id = ?", string(facts), t.Excluded, r.id); err != nil {
 		return false, err
 	}
-	changed := before != r.facts.Preserved
+	changed, herr := r.hold(ctx, root, t)
+	if herr != nil {
+		return false, herr
+	}
+	changed = changed || before != r.facts.Preserved
 	for i := range t.Entries {
 		e := &t.Entries[i]
 		res, err := r.tx.ExecContext(ctx, "update entries set excluded = ? where title = ? and native = ? and excluded <> ?", e.Excluded, r.id, e.Native, e.Excluded)

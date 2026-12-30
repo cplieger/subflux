@@ -1,6 +1,6 @@
 beside: no rows
 connection_numbers: only, last
-entries: id, title, native, file, season, episode, last_season, last_episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, video, facts
+entries: id, title, native, file, season, episode, last_season, last_episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, waits, video, facts
 history: id, at, site, candidate, release, target, variant, state, refusal, by_hand, path, facts
 history_episodes: name, season, episode, try
 jobs: id, owner, done, ended, rev, job

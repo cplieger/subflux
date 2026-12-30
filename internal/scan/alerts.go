@@ -20,7 +20,8 @@ var errNoVerdict = errtext.New("the scan tick reached no verdict")
 // conditions: the failure of the tick's verdict, else of the latest failed
 // whole pass or walk of the walk-only kinds none has completed since, else
 // of the retry set's latest root; a setting the last probed tick found
-// unserved; and the store's conflicts and preserved roots. A tick ending on
+// unserved; and the store's conflicts and preserved roots, of which those with an
+// order nobody can read now have a condition of their own. A tick ending on
 // a storage error or a cancel keeps the last verdict's failure.
 func (l *loop) reconcileSource(ctx context.Context, tickErr error) {
 	if se, ok := errors.AsType[*mediasource.SourceError](tickErr); ok || tickErr == nil {
@@ -31,7 +32,15 @@ func (l *loop) reconcileSource(ctx context.Context, tickErr error) {
 	}
 	l.refreshStored(ctx)
 	l.noteHeld()
-	conds := l.heldConditions()
+	var conds, waiting []condition
+	for _, c := range l.heldConditions() {
+		if c.kind == condOrder {
+			waiting = append(waiting, c)
+		} else {
+			conds = append(conds, c)
+		}
+	}
+	l.s.status.Report(status.CodeSeriesOrder, string(l.src), len(waiting) > 0, orderFacts(waiting))
 	var failure condition
 	if cause := cmp.Or(l.tickErr, l.wholeSourceErr, l.gapErr, l.latestRetryErr()); cause != nil {
 		failure = sourceCondition(cause)
