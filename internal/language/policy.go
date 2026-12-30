@@ -142,18 +142,15 @@ func unionTargets(p *policy) []Target {
 			}
 		}
 	}
-	for _, t := range p.defaults {
-		add(t)
-	}
+	lists := [][]Target{p.defaults}
 	for _, r := range p.tagged {
-		for _, t := range r.targets {
-			add(t)
-		}
+		lists = append(lists, r.targets)
 	}
 	for _, r := range p.rules {
-		for _, t := range r.targets {
-			add(t)
-		}
+		lists = append(lists, r.targets)
+	}
+	for _, t := range slices.Concat(lists...) {
+		add(t)
 	}
 	for i := range out {
 		slices.Sort(out[i].Variants)

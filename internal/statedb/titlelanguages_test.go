@@ -140,8 +140,16 @@ func TestTagLanguages(t *testing.T) {
 	l.report("sonarr", x, ep("1", 1, a))
 	check("the tag taken away", nil, "en")
 	y := series("y", 1)
+	l.report("anime", y, ep("9", 1, b))
+	work, err := l.NextWork(ctx, 100)
+	l.must(errors.Join(err, l.AckWork(ctx, work)))
 	y.Labels = []string{"kids"}
-	l.report("anime", y, ep("9", 1, a))
+	if _, err := l.Store.report(ctx, "anime", 0, &y, []mediasource.Item{ep("9", 1, b)}, Import); err != nil {
+		t.Fatal(err)
+	}
+	if work, err := l.NextWork(ctx, 100); err != nil || len(work) != 2 {
+		t.Errorf("to be searched after a new tag are %+v, %v; want the copy of each source", work, err)
+	}
 	check("tagged in another source", y.Labels, "fr")
 
 	x.Labels, x.Outcome = []string{"kids", "new"}, mediasource.Outcome{Preserved: true}
