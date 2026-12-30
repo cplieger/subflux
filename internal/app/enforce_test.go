@@ -15,9 +15,12 @@ import (
 
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/slogx"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/embedded"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -302,6 +305,60 @@ func TestSearchFollowsSaves(t *testing.T) {
 	enforce(t, e)
 	if got := reason(); got != "" {
 		t.Errorf("with its key it still says %q", got)
+	}
+	var refused health.Facts
+	refused.SetText(status.FactReason, status.ReasonRefused)
+	e.alerts.Report(status.CodeProvider, "subdl", true, refused)
+	if got := reason(); got != status.ReasonRefused {
+		t.Fatalf("a site that refused its key says %q", got)
+	}
+	put(t, e.stores.library.DB(), site, func(s *provider.Site) { s.Enabled = false })
+	enforce(t, e)
+	if f, raised := conditionFacts(e.alerts, status.CodeProvider, "subdl"); raised {
+		t.Errorf("switched off, the site still asks for somebody: %v", f)
+	}
+}
+
+// TestIgnoredFormatsFollowSaves: a subtitle inside a video whose format is ignored is no
+// subtitle, and counts from the save on that ignores it no more.
+func TestIgnoredFormatsFollowSaves(t *testing.T) {
+	ctx := t.Context()
+	e, _ := newEnforcer(t)
+	lib := e.stores.library
+	en, _ := language.Parse("en")
+	put(t, lib.DB(), e.stores.settings.Languages, func(l *language.Settings) {
+		l.Default = []language.Wanted{{Tag: en, Variants: []language.Variant{language.Standard}, HICounts: true}}
+	})
+	statedbtest.AddSources(t, lib, "shows")
+	root := mediasource.Root{Native: mediasource.NativeRef{ID: "7", Kind: media.Episode}, Title: "Show", External: media.ExternalIDs{TVDB: 70}, Scheme: media.TVDB}
+	at := media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 1}
+	if _, err := lib.BeginRead("shows", statedb.Scope{}).Report(ctx, &root, []mediasource.Item{{Native: "71", VideoPath: "/tv/Show/E01.mkv", Numbering: at}}); err != nil {
+		t.Fatal(err)
+	}
+	k, _ := media.Choose(media.Episode, root.External, at)
+	row, _, err := statedbtest.ItemRow(ctx, lib, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(lib.PutEmbedded(ctx, row.Inst, statedb.VideoProbe{Stamp: statedb.VideoStamp{Size: 1, MtimeNs: 1}, Tracks: []statedb.EmbeddedTrack{{Codec: "pgs", Tag: en}}}), lib.PutExternal(ctx, row.Inst, nil)); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing waits, so that no search looks for a video that is on no disk.
+	waiting, err := lib.NextWork(ctx, 10)
+	if err := errors.Join(err, lib.AckWork(ctx, waiting)); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		what    string
+		ignored []string
+		missing int
+	}{{"pictures ignored", []string{"pgs", "vobsub"}, 1}, {"nothing ignored", []string{}, 0}, {"pictures ignored again", []string{"pgs"}, 1}} {
+		put(t, lib.DB(), e.stores.settings.Embedded, func(v *embedded.Config) { v.IgnoreCodecs = c.ignored })
+		enforce(t, e)
+		title, _, err := lib.Root(ctx, k.Root())
+		if err != nil || len(title.Counts) != 1 || title.Counts[0].Missing != c.missing || title.Counts[0].Exact != 1-c.missing {
+			t.Errorf("%s: counted %+v, %v; want %d missing", c.what, title.Counts, err, c.missing)
+		}
 	}
 }
 
