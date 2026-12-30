@@ -240,7 +240,7 @@ func (r *reporting) hold(ctx context.Context, t *titleRow) (changed bool, err er
 		ownSeason, ownEpisode, own int64
 	}
 	now := map[shown]bool{}
-	if r.facts.Order == t.Facts.Order {
+	if t.Name == r.name && r.facts.Order == t.Facts.Order {
 		for i := range t.Entries {
 			e := &t.Entries[i]
 			now[shown{e.Native, e.File, e.Path, int64(e.OwnSeason), int64(e.OwnEpisode), e.OwnID}] = true

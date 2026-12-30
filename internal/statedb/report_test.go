@@ -407,6 +407,12 @@ func TestReport(t *testing.T) {
 		waiting(l, "another order", "1", "2")
 
 		l = start(t)
+		p = series("x", 7)
+		p.Outcome = mediasource.Outcome{Preserved: true}
+		l.report("sonarr", p, ep("1", 1, a), ep("2", 2, b))
+		waiting(l, "another public number", "1", "2")
+
+		l = start(t)
 		p = x
 		p.Outcome = mediasource.Outcome{Excluded: true}
 		l.report("sonarr", p, ep("1", 1, a), ep("2", 3, b))
