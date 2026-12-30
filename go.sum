@@ -32,8 +32,8 @@ github.com/cplieger/go/ownersock v1.1.0-dev.22 h1:4+PGx8bwPYYcSlvpIipo8PAcz6iHaF
 github.com/cplieger/go/ownersock v1.1.0-dev.22/go.mod h1:rNAdEMpBw3v/a5vWGbmZ07tDcbqYIag2CUGtgmaXJqA=
 github.com/cplieger/go/proxyrule v1.0.0-dev.4 h1:mhhQ31OTDZ/XhY/z+pepKWC8QNLAUsvLiO3VBbFcNPw=
 github.com/cplieger/go/proxyrule v1.0.0-dev.4/go.mod h1:6kvFtOfgxOIicJN5KVXHPhiNZkIGzOVCkYhJaFJkPAc=
-github.com/cplieger/go/sqlitestore v1.0.0-dev.15 h1:HEVuamLtsnoMfCBobFw7dDZxHZg214IowMnWSwm5owA=
-github.com/cplieger/go/sqlitestore v1.0.0-dev.15/go.mod h1:/nklmPxTxwS9rG1Q2FEgNsAQCTHh1Okg4crDHsYpuu8=
+github.com/cplieger/go/sqlitestore v1.0.0-dev.14 h1:Pzcyka5rswpt65dffCLFSFK01+qz/UtorXITYf47QIY=
+github.com/cplieger/go/sqlitestore v1.0.0-dev.14/go.mod h1:/nklmPxTxwS9rG1Q2FEgNsAQCTHh1Okg4crDHsYpuu8=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.52 h1:BfVcUo2Ih1uaQ3OMtLr2OIpjK/NT1MR1U6m416CzsY4=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.52/go.mod h1:N633lTbttI4MfrmKc5k866abLOAvtGAGaYQK9iBt/pc=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.27 h1:JMM3l102ckVKrdcvwaVDwbkWU7xaEV+6eN9wMbXMrlo=
