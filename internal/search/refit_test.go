@@ -111,6 +111,7 @@ func TestReplacedVideo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.timing = timing.Config{Sync: true}
 				r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("no better")))
 				inst := r.seedHeld(textTrack, c.held, time.Now().Add(-30*day))
 				r.aligner = &c.fitter

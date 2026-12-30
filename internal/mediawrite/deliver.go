@@ -154,7 +154,7 @@ func (d *Delivery) attempts(items []media.Key, at time.Time) []statedb.Download 
 	rows := make([]statedb.Download, 0, 1+len(d.Rejected))
 	rows = append(rows, statedb.Download{
 		At: at, Target: d.Target, Variant: d.Variant, Items: items, Provenance: d.Provenance,
-		Attempt: d.Attempt, Inst: d.Inst, Run: d.Run, Candidate: d.Candidate, Delivered: true,
+		Attempt: d.Attempt, Inst: d.Inst, Run: d.Run, Candidate: d.Candidate, VideoSize: d.Video.Size, Delivered: true,
 	})
 	return append(rows, d.Rejected...)
 }
