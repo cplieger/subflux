@@ -387,8 +387,13 @@ func TestReport(t *testing.T) {
 			l := start(t)
 			l.report("sonarr", p, c.now...)
 			waiting(l, c.name, c.want...)
-			if l.report("sonarr", p, c.now...) {
-				t.Errorf("%s: the same report again is a change", c.name)
+			work, err := l.NextWork(t.Context(), 100)
+			l.must(errors.Join(err, l.AckWork(t.Context(), work)))
+			if changed, err := l.Store.report(t.Context(), "sonarr", 0, &p, c.now, Import); err != nil || changed {
+				t.Errorf("%s: the same report again is a change: %v, %v", c.name, changed, err)
+			}
+			if again, err := l.NextWork(t.Context(), 100); err != nil || len(again) != 0 {
+				t.Errorf("%s: the same report again has %+v searched, %v", c.name, again, err)
 			}
 			l.report("sonarr", p, ep("1", 1, a), ep("2", 2, b))
 			waiting(l, c.name+", then back")
@@ -400,6 +405,29 @@ func TestReport(t *testing.T) {
 		p.Order = mediasource.Order{ID: "dvd"}
 		l.report("sonarr", p, ep("1", 1, a), ep("2", 2, b))
 		waiting(l, "another order", "1", "2")
+
+		l = start(t)
+		p = x
+		p.Outcome = mediasource.Outcome{Excluded: true}
+		l.report("sonarr", p, ep("1", 1, a), ep("2", 3, b))
+		waiting(l, "renumbered in a series a tag leaves out", "2")
+
+		l = start(t)
+		nowhere := ep("2", 2, b)
+		nowhere.Numbering, nowhere.Unidentified = media.Numbering{}, mediasource.ReasonNotInCatalogue
+		l.report("sonarr", x, ep("1", 1, a), nowhere)
+		p.Outcome = mediasource.Outcome{Preserved: true}
+		l.report("sonarr", p, ep("1", 1, a), nowhere)
+		waiting(l, "one nobody could place before either")
+
+		l = start(t, "tv")
+		p = series("y", 1)
+		l.report("tv", p, ep("9", 1, a))
+		p.Outcome = mediasource.Outcome{Preserved: true}
+		l.report("tv", p, ep("9", 2, a))
+		if it, _, _, err := l.Item(t.Context(), l.video(a), key(t, "tvdb-1", 1)); err != nil || !it.Waits {
+			t.Errorf("another source renumbered the file, but it does not wait: %v", err)
+		}
 	})
 	t.Run("an order that cannot be read keeps the record", func(t *testing.T) {
 		l := start(t)

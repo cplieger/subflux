@@ -62,10 +62,9 @@ func TestExcludedItemMarked(t *testing.T) {
 // TestRootHasItsLabels: a title has the labels of its tags, spelled the way they are
 // compared, whether or not anything is excluded, from a whole pass and by itself.
 func TestRootHasItsLabels(t *testing.T) {
-	r := series("1")
-	r.Labels = []string{"made up by the adapter"}
 	var l lib
-	l.add(r, tagged("11", "7", "8", "9"), tagged("12", "8", "10"), tagged("13"))
+	l.add(series("1"), tagged("11", "7", "8", "9"), tagged("12", "8", "10"), tagged("13"))
+	l[0].root.Labels = []string{"made up by the adapter"}
 	s := &script{
 		caps: allCaps, items: l.walk, tags: tagsOf(map[mediasource.TagRef]string{"7": " Kids ", "8": "4K", "9": strings.Repeat("a", 65), "11": "of another title"}),
 		root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
@@ -80,7 +79,7 @@ func TestRootHasItsLabels(t *testing.T) {
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: a whole pass gives %q, %v; want %q", name, got, err, want)
 		}
-		if one, _, _, err := set.Root(t.Context(), "src", r.Native); err != nil || !slices.Equal(one.Labels, want) {
+		if one, _, _, err := set.Root(t.Context(), "src", series("1")); err != nil || !slices.Equal(one.Labels, want) {
 			t.Errorf("%s: the title by itself has %q, %v; want %q", name, one.Labels, err, want)
 		}
 	}

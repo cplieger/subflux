@@ -139,7 +139,14 @@ func (c *Config) unwanted(ctx context.Context, q sqlitestore.Queryer, f *setting
 	}
 	wanted := language.NewPolicy(&st.Value)
 	for tag := range now.TargetMinFit {
-		if !slices.ContainsFunc(wanted.Targets(), func(t language.Target) bool { return t.Tag == tag }) {
+		if slices.ContainsFunc(wanted.Targets(), func(t language.Target) bool { return t.Tag == tag }) {
+			continue
+		}
+		own, err := statedb.OwnLanguage(ctx, q, tag)
+		if err != nil {
+			return err
+		}
+		if !own {
 			at := "min_fit_by_target[" + tag.String() + "]"
 			f.Refuse(at, codeUnwanted, at)
 		}

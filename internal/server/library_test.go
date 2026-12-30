@@ -176,6 +176,11 @@ func TestTitleWithLanguagesOfItsOwn(t *testing.T) {
 	}
 	check("none", answer{WantedBy: language.WantedByTitle, Own: []string{}, Other: en})
 
+	for _, nothing := range []string{`{}`, `{"languages":null}`} {
+		if status, e := save(nothing); status != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody {
+			t.Errorf("%s = %d %+v, want invalid_body", nothing, status, e)
+		}
+	}
 	twice := `{"tag":"fr","variants":["standard"],"hi_counts":true}`
 	if status, e := save(`{"languages":[` + twice + `,` + twice + `]}`); status != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || len(e.Fields) != 1 || e.Fields[0].Path != "languages[1].tag" {
 		t.Errorf("one language twice = %d %+v, want invalid_body at languages[1].tag", status, e)
@@ -192,8 +197,7 @@ func TestTitleWithATag(t *testing.T) {
 	rules := language.Settings{Default: []language.Wanted{}, Tagged: []language.TagRule{{
 		Label: "Kids", Targets: []language.Wanted{{Tag: english(t), Variants: []language.Variant{language.HI}, HICounts: true}},
 	}}}
-	_, err := r.db.Activate(t.Context(), language.NewPolicy(&rules), nil)
-	r.must(err)
+	r.must(r.db.Activate(t.Context(), statedb.Activation{Languages: language.NewPolicy(&rules)}))
 	x := series("7", "Ex", 1)
 	x.Labels = []string{"4k", "kids"}
 	r.report(sonarr, x, episode(1, "/tv/ex/1.mkv"))

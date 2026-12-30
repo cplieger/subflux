@@ -79,14 +79,22 @@ func askedOf(ctx context.Context, tx *sqlitestore.Tx, name string) (a asked, err
 	return a, err
 }
 
+// OwnLanguage reports whether a person wants tag for some title alone.
+func OwnLanguage(ctx context.Context, q sqlitestore.Queryer, tag language.Tag) (bool, error) {
+	return exists(ctx, q, "select 1 from title_languages t, json_each(t.languages) w where w.value ->> 'tag' = ?", tag.String())
+}
+
 // renameLanguages has what a person wants for the title follow its public name from one to
-// another, and stay as well for another title that still goes by the old one.
+// another. It takes the place of what a title nobody lists any more has left there, and
+// stays as well for another title that still goes by the old name.
 func (r *reporting) renameLanguages(ctx context.Context, from, to string) error {
 	if from == "" || to == "" || from == to {
 		return nil
 	}
-	if err := exec(ctx, r.tx, "insert into title_languages (name, languages, since) select ?, languages, since from title_languages where name = ? on conflict do nothing", to, from); err != nil {
+	const others = "exists (select 1 from titles where name_last = ? and id <> ?)"
+	if err := exec(ctx, r.tx, `insert into title_languages (name, languages, since) select ?, languages, since from title_languages where name = ?
+		on conflict (name) do update set languages = excluded.languages, since = excluded.since where not `+others, to, from, to, r.id); err != nil {
 		return err
 	}
-	return exec(ctx, r.tx, "delete from title_languages where name = ?1 and not exists (select 1 from titles where name_last = ?1 and id <> ?2)", from, r.id)
+	return exec(ctx, r.tx, "delete from title_languages where name = ? and not "+others, from, from, r.id)
 }

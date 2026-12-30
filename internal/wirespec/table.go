@@ -152,7 +152,7 @@ func setupRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "readiness.get", Method: http.MethodGet, Path: "/readiness", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus}, Response: reflect.TypeFor[ReadinessDoc](),
-			Summary: "What is still missing", Description: "Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.",
+			Summary: "What is still missing", Description: "Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.",
 		},
 		{
 			Name: "reach.exposure", Method: http.MethodGet, Path: "/reach/exposure", Access: Right(access.RightConnections), Response: reflect.TypeFor[ExposureDoc](),
@@ -201,7 +201,7 @@ func libraryRows() []httpwire.Endpoint {
 			Params: reflect.TypeFor[ItemParams](), Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[ItemDoc](),
 			Codes:   []errcode.Code{"item_unknown", noInstance},
 			Owners:  slices.Concat(storeOwners(), writeOwners()),
-			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
+			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
 		},
 		{
 			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,

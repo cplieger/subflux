@@ -340,6 +340,8 @@ Version\: `1.0`
   - [Shape `SubtitleVariant`](#shape-subtitlevariant)
   - [Shape `SyncMethod`](#shape-syncmethod)
   - [Shape `SyncRequest`](#shape-syncrequest)
+  - [Shape `TagRule`](#shape-tagrule)
+  - [Shape `TagRuleInput`](#shape-tagruleinput)
   - [Shape `TargetDoc`](#shape-targetdoc)
   - [Shape `TestDoc`](#shape-testdoc)
   - [Shape `TestReason`](#shape-testreason)
@@ -1987,7 +1989,7 @@ The series and movies the sources report, their items and coverage.
 
 One item with its files
 
-The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.
+The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.
 
 Access\: an API key with scope `view`
 
@@ -2717,7 +2719,7 @@ What subflux still needs before it finds subtitles.
 
 What is still missing
 
-Says of each part of the setup, in the order they are needed, whether it is there and works\: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.
+Says of each part of the setup, in the order they are needed, whether it is there and works\: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.
 
 Access\: an API key with scope `view`
 
@@ -6483,6 +6485,7 @@ Members of LanguageSettings
 | `close_varieties` | boolean | yes | |
 | `default` | array of [`Wanted`](#shape-wanted) or null | yes | |
 | `rules` | array of [`Rule`](#shape-rule) or null | yes | |
+| `tagged` | array of [`TagRule`](#shape-tagrule) or null | yes | |
 
 ### Shape `LanguageSettingsInput`
 
@@ -6495,6 +6498,7 @@ Members of LanguageSettingsInput
 | `close_varieties` | boolean | yes | |
 | `default` | array of [`WantedInput`](#shape-wantedinput) or null | yes | |
 | `rules` | array of [`RuleInput`](#shape-ruleinput) or null | yes | |
+| `tagged` | array of [`TagRuleInput`](#shape-tagruleinput) or null | yes | |
 
 ### Shape `LanguagesDoc`
 
@@ -6961,6 +6965,7 @@ Members of RootDoc
 | `link` | string | no | |
 | `own_languages` | array of [`Wanted`](#shape-wanted) or null | yes | |
 | `source` | string | yes | |
+| `tag_labels` | array of string or null | yes | |
 | `title` | string | yes | |
 | `year` | integer | no | `0` to `9007199254740991` |
 
@@ -7642,6 +7647,28 @@ Members of SyncRequest
 | `method` | [`SyncMethod`](#shape-syncmethod) | yes | |
 | `version` | string | yes | `18` to `37` bytes |
 
+### Shape `TagRule`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of TagRule
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `label` | string | yes | |
+| `targets` | array of [`Wanted`](#shape-wanted) or null | yes | |
+
+### Shape `TagRuleInput`
+
+A member not listed here is refused.
+
+Members of TagRuleInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `label` | string | yes | |
+| `targets` | array of [`WantedInput`](#shape-wantedinput) or null | yes | |
+
 ### Shape `TargetDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8126,7 +8153,7 @@ Members of Wanted
 
 ### Shape `WantedBy`
 
-Type\: one of `"title"`, `"audio"`, `"default"`
+Type\: one of `"title"`, `"tag"`, `"audio"`, `"default"`
 
 ### Shape `WantedInput`
 

@@ -128,7 +128,10 @@ func ids(tvdb, tmdb, imdb int64) media.ExternalIDs {
 	return media.ExternalIDs{TVDB: uint64(tvdb), TMDB: uint64(tmdb), IMDb: uint64(imdb)} //nolint:gosec // G115: stored by whole
 }
 
-const itemColumns = `e.native, e.file, e.season, e.episode, e.own_season, e.own_episode, e.absolute, e.own_id, e.reason, e.name, e.aired, e.original, e.spoken, e.excluded, e.waits,
+// itemColumns are an entry as an item. It waits while any entry of its video does,
+// which is when a save of a subtitle for that video is refused.
+const itemColumns = `e.native, e.file, e.season, e.episode, e.own_season, e.own_episode, e.absolute, e.own_id, e.reason, e.name, e.aired, e.original, e.spoken, e.excluded,
+	exists(select 1 from entries w where w.video = e.video and w.waits = 1),
 	e.facts, coalesce(v.id, 0), coalesce(v.path, '')`
 
 type itemScan struct {

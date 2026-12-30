@@ -117,11 +117,11 @@ func who(ctx context.Context) string {
 	return p.User.Username
 }
 
-// active is what works on the library, false until there are languages and a
-// source that can be read.
+// active is what works on the library, false until there is a source that can be read.
+// Languages are no condition, since a single title can have some of its own.
 func (e *enforcer) active(w *work) (server.Active, bool) {
 	now, set, servers, engine := e.now.Load(), w.live.load(), w.servers.set.Load(), w.engine.live.Load()
-	if now == nil || len(now.library.Languages.Targets()) == 0 || len(set.Sources()) == 0 || servers == nil || engine == nil {
+	if now == nil || len(set.Sources()) == 0 || servers == nil || engine == nil {
 		return server.Active{}, false
 	}
 	return server.Active{Servers: servers, Search: engine, IgnoredCodecs: now.library.Embedded.IgnoreCodecs}, true

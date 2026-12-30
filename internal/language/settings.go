@@ -171,9 +171,13 @@ func TargetsOf(list []Wanted) []Target {
 	return out
 }
 
-// CheckOwn is what is wrong with list as the languages of one title, at path.
+// CheckOwn is what is wrong with list as the languages of one title, at path. An empty
+// list asks for no subtitle at all, so a nil one, which is JSON's null, is refused.
 func CheckOwn(path string, list []Wanted) errcode.FieldErrors {
 	var f ownFindings
+	if list == nil {
+		f.Refuse(path, errcode.FieldRequired)
+	}
 	checkWanted(&f, path, path, list, map[Tag]bool{})
 	return errcode.FieldErrors(f)
 }
