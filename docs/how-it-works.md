@@ -43,6 +43,8 @@ A subtitle you downloaded or uploaded by hand, one whose timing you set yourself
 
 Language rules are keyed on the audio track. You map each detected audio language to the subtitle languages you want. Japanese audio can get different subtitles than English audio, for example. Each target can ask for the `standard`, `forced` or `hi` variant. A hearing-impaired subtitle the video already has counts as having the language, unless the target says `hi_counts: false` or asks for `hi` itself. Each target can also have its own minimum fit in `search.min_fit_by_target`. A fallback list covers files whose audio matches no rule.
 
+One series or movie can have languages of its own, for example French as well for a children's series. They count alone: no rule and no fallback adds to them. `library.set_languages` sets them, an empty list asks for no subtitle at all, and `library.reset_languages` gives the title back to the rules. They stay with the title when its ID is corrected, and while no source lists it. `library.item.get` says in `wanted_by` what decided: `title`, `audio` for a rule, or `default`.
+
 A video needs no subtitle when every audio track in it is marked as having no speech, with the language code `zxx`. subflux does not count such a video as missing one, and searches for it only when you ask.
 
 ## Episode numbering

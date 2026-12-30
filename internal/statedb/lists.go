@@ -33,7 +33,10 @@ type CoverageCount struct {
 // RootRow is one title of the list, whatever number of sources lists it. Its
 // facts are those of the first of them.
 type RootRow struct {
-	Source     media.SourceID
+	Source media.SourceID
+	// Own are the languages a person wants for this title alone, nil while the rules
+	// decide.
+	Own        []language.Wanted
 	Counts     []CoverageCount
 	Root       mediasource.Root
 	Key        media.RootKey
@@ -327,12 +330,15 @@ func (s *Store) rootRow(ctx context.Context, tx *sqlitestore.Tx, name string) (r
 	if row.HasHistory, err = exists(ctx, tx, "select 1 from history_episodes e join history h on h.id = e.try where e.name = ? and h.state <> ?", name, stateLockEnded); err != nil {
 		return row, false, err
 	}
-	row.Counts, err = s.counts(ctx, tx, name)
+	if row.Own, err = ownLanguages(ctx, tx, name); err != nil {
+		return row, false, err
+	}
+	row.Counts, err = s.counts(ctx, tx, name, row.Own)
 	return row, err == nil, err
 }
 
-// counts are name's gaps in the order the rules list the pairs.
-func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string) ([]CoverageCount, error) {
+// counts are name's gaps in the order the pairs stand in own, then in the rules.
+func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string, own []language.Wanted) ([]CoverageCount, error) {
 	r := s.rules.Load()
 	if r == nil {
 		return nil, nil
@@ -345,9 +351,11 @@ func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string) ([]
 		return c, err
 	}, "select target, variant, counted, exact, close, lacking, unknown, locked from missing where name = ? and rules = ? order by target, variant", name, r.generation)
 	rank := map[pair]int{}
-	for _, t := range r.policy.Targets() {
+	for _, t := range append(language.TargetsOf(own), r.policy.Targets()...) {
 		for _, v := range t.Variants {
-			rank[pair{t.Tag, v}] = len(rank)
+			if p := (pair{t.Tag, v}); rank[p] == 0 {
+				rank[p] = len(rank) + 1
+			}
 		}
 	}
 	slices.SortStableFunc(out, func(a, b CoverageCount) int { return rank[pair{a.Target, a.Variant}] - rank[pair{b.Target, b.Variant}] })
@@ -442,6 +450,7 @@ func (s *Store) itemRows(ctx context.Context, tx *sqlitestore.Tx, name, where st
 // cover judges single files of one title.
 type cover struct {
 	rules *rules
+	own   []language.Wanted
 	have  map[InstanceID][]held
 	locks map[lock]bool
 }
@@ -458,7 +467,10 @@ func (s *Store) covering(ctx context.Context, tx *sqlitestore.Tx, name string) (
 	if c.have, err = holding(ctx, tx, name, fs, c.rules.codecs); err != nil {
 		return nil, err
 	}
-	c.locks, err = locksOf(ctx, tx, name)
+	if c.locks, err = locksOf(ctx, tx, name); err != nil {
+		return nil, err
+	}
+	c.own, err = ownLanguages(ctx, tx, name)
 	return c, err
 }
 
@@ -467,7 +479,7 @@ func (c *cover) of(ctx context.Context, tx *sqlitestore.Tx, at place, inst Insta
 		return nil, nil
 	}
 	var out []CoverageRow
-	for _, w := range c.rules.wishes(original, spoken) {
+	for _, w := range c.rules.wishes(c.own, original, spoken) {
 		row := CoverageRow{Target: w.tag, Variant: w.variant, Locked: c.locks[lock{at, w.pair()}]}
 		row.Coverage, _ = w.judge(c.rules.policy, c.have[inst])
 		if row.Coverage == Missing {

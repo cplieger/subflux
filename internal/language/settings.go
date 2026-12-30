@@ -119,19 +119,38 @@ func (t Tag) nameable() bool {
 
 // NewPolicy is s in force.
 func NewPolicy(s *Settings) Policy {
-	p := &policy{closeVarieties: s.CloseVarieties, defaults: targetsOf(s.Default)}
+	p := &policy{closeVarieties: s.CloseVarieties, defaults: TargetsOf(s.Default)}
 	for _, r := range s.Rules {
-		p.rules = append(p.rules, audioRule{audio: r.Audio, targets: targetsOf(r.Targets)})
+		p.rules = append(p.rules, audioRule{audio: r.Audio, targets: TargetsOf(r.Targets)})
 	}
 	p.targets = unionTargets(p)
 	p.digest = digestOf(p)
 	return Policy{p}
 }
 
-func targetsOf(list []Wanted) []Target {
+// TargetsOf is list as a policy has it.
+func TargetsOf(list []Wanted) []Target {
 	out := make([]Target, len(list))
 	for i, w := range list {
 		out[i] = Target{Tag: w.Tag, Variants: slices.Clone(w.Variants), NoHI: !w.HICounts}
 	}
 	return out
+}
+
+// CheckOwn is what is wrong with list as the languages of one title, at path.
+func CheckOwn(path string, list []Wanted) errcode.FieldErrors {
+	var f ownFindings
+	checkWanted(&f, path, path, list, map[Tag]bool{})
+	return errcode.FieldErrors(f)
+}
+
+// ownFindings are the findings against a value that has none before it to rest on.
+type ownFindings errcode.FieldErrors
+
+func (f *ownFindings) Refuse(path string, code errcode.Code, _ ...string) {
+	*f = append(*f, errcode.Field{Path: path, Code: code})
+}
+
+func (f *ownFindings) RefuseRange(path string, limits errcode.Range, _ ...string) {
+	*f = append(*f, errcode.Field{Path: path, Code: errcode.FieldRange, Range: &limits})
 }

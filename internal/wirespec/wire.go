@@ -233,7 +233,39 @@ type RootDoc struct {
 	Year       Count              `json:"year,omitempty"`
 	Kind       media.Kind         `json:"kind"`
 	HasHistory bool               `json:"has_history"`
+	// OwnLanguages are those a person wants for this title alone; null while the
+	// rules decide.
+	OwnLanguages []language.Wanted `json:"own_languages"`
 }
+
+// TitleLanguagesRequest is what one title wants in place of the rules.
+type TitleLanguagesRequest struct {
+	Languages []language.Wanted `json:"languages"`
+}
+
+// WantedBy is what decides which languages a video wants.
+type WantedBy uint8
+
+// The deciders, the first that applies: the title's own languages, a rule for a
+// spoken language, the default.
+const (
+	WantedByTitle WantedBy = iota + 1
+	WantedByAudio
+	WantedByDefault
+)
+
+var wantedByNames = []string{WantedByTitle: "title", WantedByAudio: "audio", WantedByDefault: "default"}
+
+// MarshalText is the decider's word.
+func (w WantedBy) MarshalText() ([]byte, error) { return enumtext.Marshal(wantedByNames, "decider", w) }
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (w *WantedBy) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(wantedByNames, "decider", b, w)
+}
+
+// Values lists the words MarshalText writes.
+func (WantedBy) Values() []string { return enumtext.Values(wantedByNames) }
 
 // CoverageCountDoc is statedb.CoverageCount with the target's English
 // name, as CoverageDoc carries it. Unknown counts those of Missing that no
@@ -398,6 +430,7 @@ type ItemDoc struct {
 	Writing      []string       `json:"writing"` // names whose last write has not ended; they are in no other list
 	Embedded     []TrackDoc     `json:"embedded"`
 	Item         ItemRowDoc     `json:"item"`
+	WantedBy     WantedBy       `json:"wanted_by"`           // what decides the languages in item.coverage
 	LengthMs     LengthMs       `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
 	// Unwritable: the writer last failed to create a file in the
 	// video's folder while its root accepted writes.

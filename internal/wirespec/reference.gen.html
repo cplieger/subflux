@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="8e48245f09a5338a">
+<meta name="document-digest" content="c9d93bfcfbbf1898">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -238,8 +238,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opLibraryItems"><code>GET /api/library/roots/{root}/items</code> library.items</a></li>
 <li><a href="#opLibraryPoster"><code>GET /api/library/roots/{root}/poster</code> library.poster</a></li>
 <li><a href="#opLibraryRescan"><code>POST /api/library/roots/{root}/rescan</code> library.rescan</a></li>
+<li><a href="#opLibraryResetLanguages"><code>POST /api/library/roots/{root}/reset-languages</code> library.reset_languages</a></li>
 <li><a href="#opLibraryRootGet"><code>GET /api/library/roots/{root}</code> library.root.get</a></li>
 <li><a href="#opLibraryRoots"><code>GET /api/library/roots</code> library.roots</a></li>
+<li><a href="#opLibrarySetLanguages"><code>POST /api/library/roots/{root}/set-languages</code> library.set_languages</a></li>
 <li><a href="#opLibraryUnidentified"><code>GET /api/library/unidentified</code> library.unidentified</a></li>
 </ul>
 </li>
@@ -637,6 +639,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTimingWireInputLinear">Shape <code>TimingWireInput.linear</code></a></li>
 <li><a href="#shapeTimingWireInputPiecewise">Shape <code>TimingWireInput.piecewise</code></a></li>
 <li><a href="#shapeTimingWireInputShift">Shape <code>TimingWireInput.shift</code></a></li>
+<li><a href="#shapeTitleLanguagesRequest">Shape <code>TitleLanguagesRequest</code></a></li>
 <li><a href="#shapeTokenRequest">Shape <code>TokenRequest</code></a></li>
 <li><a href="#shapeTokenResponse">Shape <code>TokenResponse</code></a></li>
 <li><a href="#shapeTokenSecret">Shape <code>TokenSecret</code></a></li>
@@ -665,6 +668,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewSiteSettings">Shape <code>View_SiteSettings</code></a></li>
 <li><a href="#shapeViewTimingSettings">Shape <code>View_TimingSettings</code></a></li>
 <li><a href="#shapeWanted">Shape <code>Wanted</code></a></li>
+<li><a href="#shapeWantedBy">Shape <code>WantedBy</code></a></li>
 <li><a href="#shapeWantedInput">Shape <code>WantedInput</code></a></li>
 <li><a href="#shapeWhyNot">Shape <code>WhyNot</code></a></li>
 </ul>
@@ -7619,6 +7623,52 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opLibraryResetLanguages"><code>POST /api/library/roots/{root}/reset-languages</code> library.reset_languages</h3>
+<p>Give a title back to the rules</p>
+<p>The rules in settings.languages decide again which subtitle languages the title wants. The subtitles that are there stay.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of library.reset_languages</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.reset_languages</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.reset_languages</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opLibraryRootGet"><code>GET /api/library/roots/{root}</code> library.root.get</h3>
 <p>One library root</p>
 <p>A series or movie by key, as library.roots lists it.</p>
@@ -7709,6 +7759,56 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opLibrarySetLanguages"><code>POST /api/library/roots/{root}/set-languages</code> library.set_languages</h3>
+<p>Give a title its own languages</p>
+<p>The series or movie wants these subtitle languages alone, whatever the rules in settings.languages say of it, and an empty list wants none. Its videos are searched for them at once. The choice stays with the title when its number changes, and while no source lists it. own_languages of the title shows it.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeTitleLanguagesRequest"><code>TitleLanguagesRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of library.set_languages</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.set_languages</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRootDoc"><code>RootDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.set_languages</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opLibraryUnidentified"><code>GET /api/library/unidentified</code> library.unidentified</h3>
@@ -12566,6 +12666,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>unread</code></td><td><a href="#shapeUnread"><code>Unread</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>unwritable</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>video_name</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>wanted_by</code></td><td><a href="#shapeWantedBy"><code>WantedBy</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>writing</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -13723,6 +13824,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>kind</code></td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>link</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>own_languages</code></td><td>array of <a href="#shapeWanted"><code>Wanted</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>year</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
@@ -14869,6 +14971,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>ms</code></td><td>integer</td><td>yes</td><td><code>-21600000</code> to <code>21600000</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeTitleLanguagesRequest">Shape <code>TitleLanguagesRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of TitleLanguagesRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>languages</code></td><td>array of <a href="#shapeWantedInput"><code>WantedInput</code></a> or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeTokenRequest">Shape <code>TokenRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -15275,6 +15388,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>variants</code></td><td>array of <a href="#shapeSubtitleVariant"><code>SubtitleVariant</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeWantedBy">Shape <code>WantedBy</code></h3>
+<p>Type: one of <code>&#34;title&#34;</code>, <code>&#34;audio&#34;</code>, <code>&#34;default&#34;</code></p>
 <h3 id="shapeWantedInput">Shape <code>WantedInput</code></h3>
 <p>A member not listed here is refused.</p>
 <table>

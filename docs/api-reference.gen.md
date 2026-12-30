@@ -65,8 +65,10 @@ Version\: `1.0`
   - [`GET /api/library/roots/{root}/items` library.items](#get-apilibraryrootsrootitems-libraryitems)
   - [`GET /api/library/roots/{root}/poster` library.poster](#get-apilibraryrootsrootposter-libraryposter)
   - [`POST /api/library/roots/{root}/rescan` library.rescan](#post-apilibraryrootsrootrescan-libraryrescan)
+  - [`POST /api/library/roots/{root}/reset-languages` library.reset\_languages](#post-apilibraryrootsrootreset-languages-libraryreset_languages)
   - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget)
   - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots)
+  - [`POST /api/library/roots/{root}/set-languages` library.set\_languages](#post-apilibraryrootsrootset-languages-libraryset_languages)
   - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified)
 - [Area `lists`](#area-lists)
   - [`GET /api/lists/live` lists.live](#get-apilistslive-listslive)
@@ -359,6 +361,7 @@ Version\: `1.0`
   - [Shape `TimingWireInput.linear`](#shape-timingwireinputlinear)
   - [Shape `TimingWireInput.piecewise`](#shape-timingwireinputpiecewise)
   - [Shape `TimingWireInput.shift`](#shape-timingwireinputshift)
+  - [Shape `TitleLanguagesRequest`](#shape-titlelanguagesrequest)
   - [Shape `TokenSecret`](#shape-tokensecret)
   - [Shape `TrackDoc`](#shape-trackdoc)
   - [Shape `UnidentifiedDoc`](#shape-unidentifieddoc)
@@ -381,6 +384,7 @@ Version\: `1.0`
   - [Shape `View_SiteSettings`](#shape-view_sitesettings)
   - [Shape `View_TimingSettings`](#shape-view_timingsettings)
   - [Shape `Wanted`](#shape-wanted)
+  - [Shape `WantedBy`](#shape-wantedby)
   - [Shape `WantedInput`](#shape-wantedinput)
   - [Shape `WhyNot`](#shape-whynot)
 
@@ -2138,6 +2142,44 @@ Errors of library.rescan
 | 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`source_reloading`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `POST /api/library/roots/{root}/reset-languages` library.reset\_languages
+
+Give a title back to the rules
+
+The rules in settings.languages decide again which subtitle languages the title wants. The subtitles that are there stay.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of library.reset\_languages
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | path | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of library.reset\_languages
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of library.reset\_languages
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ### `GET /api/library/roots/{root}` library.root.get
 
 One library root
@@ -2213,6 +2255,48 @@ Errors of library.roots
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `POST /api/library/roots/{root}/set-languages` library.set\_languages
+
+Give a title its own languages
+
+The series or movie wants these subtitle languages alone, whatever the rules in settings.languages say of it, and an empty list wants none. Its videos are searched for them at once. The choice stays with the title when its number changes, and while no source lists it. own\_languages of the title shows it.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`TitleLanguagesRequest`](#shape-titlelanguagesrequest)
+
+Parameters of library.set\_languages
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | path | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of library.set\_languages
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`RootDoc`](#shape-rootdoc) |
+
+Errors of library.set\_languages
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/library/unidentified` library.unidentified
 
@@ -6280,6 +6364,7 @@ Members of ItemDoc
 | `unread` | [`Unread`](#shape-unread) | no | |
 | `unwritable` | boolean | yes | |
 | `video_name` | string | no | |
+| `wanted_by` | [`WantedBy`](#shape-wantedby) | yes | |
 | `writing` | array of string or null | yes | |
 
 ### Shape `ItemRowDoc`
@@ -6874,6 +6959,7 @@ Members of RootDoc
 | `key` | string | yes | |
 | `kind` | [`MediaKind`](#shape-mediakind) | yes | |
 | `link` | string | no | |
+| `own_languages` | array of [`Wanted`](#shape-wanted) or null | yes | |
 | `source` | string | yes | |
 | `title` | string | yes | |
 | `year` | integer | no | `0` to `9007199254740991` |
@@ -7734,6 +7820,16 @@ Members of TimingWireInput.shift
 | `kind` | `"shift"` | yes | |
 | `ms` | integer | yes | `-21600000` to `21600000` |
 
+### Shape `TitleLanguagesRequest`
+
+A member not listed here is refused.
+
+Members of TitleLanguagesRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `languages` | array of [`WantedInput`](#shape-wantedinput) or null | yes | |
+
 ### Shape `TokenSecret`
 
 A member not listed here is refused.
@@ -8027,6 +8123,10 @@ Members of Wanted
 | `hi_counts` | boolean | yes | |
 | `tag` | string | yes | |
 | `variants` | array of [`SubtitleVariant`](#shape-subtitlevariant) or null | yes | |
+
+### Shape `WantedBy`
+
+Type\: one of `"title"`, `"audio"`, `"default"`
 
 ### Shape `WantedInput`
 

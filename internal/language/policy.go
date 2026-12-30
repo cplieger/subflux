@@ -54,12 +54,29 @@ func (p Policy) TargetsFor(original Tag, audio []Tag) []Target {
 	if p.p == nil {
 		return nil
 	}
-	for _, spoken := range append([]Tag{original}, audio...) {
-		if r, ok := p.p.ruleFor(spoken); ok {
-			return copyTargets(r.targets)
-		}
+	if r, ok := p.p.rule(original, audio); ok {
+		return copyTargets(r.targets)
 	}
 	return copyTargets(p.p.defaults)
+}
+
+// ByAudio reports whether a rule for a spoken language, and not the default, decides
+// what TargetsFor answers.
+func (p Policy) ByAudio(original Tag, audio []Tag) bool {
+	if p.p == nil {
+		return false
+	}
+	_, ok := p.p.rule(original, audio)
+	return ok
+}
+
+func (p *policy) rule(original Tag, audio []Tag) (audioRule, bool) {
+	for _, spoken := range append([]Tag{original}, audio...) {
+		if r, ok := p.ruleFor(spoken); ok {
+			return r, true
+		}
+	}
+	return audioRule{}, false
 }
 
 // ruleFor is the rule whose audio language is closest to spoken within

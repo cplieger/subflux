@@ -2,11 +2,14 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -17,6 +20,8 @@ func (s *server) library() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("library.roots", s.roots),
 		httpwire.Bind("library.root.get", s.root),
+		httpwire.Bind("library.set_languages", s.setLanguages),
+		httpwire.Bind("library.reset_languages", s.unsetLanguages),
 		httpwire.BindProducer("library.poster", s.poster),
 		httpwire.Bind("library.items", s.items),
 		httpwire.Bind("library.item.get", s.item),
@@ -52,7 +57,33 @@ func or[T any](p *T) (v T) {
 }
 
 func (s *server) root(ctx context.Context, c httpwire.Call[wirespec.RootParams, none, none, none]) (wirespec.RootDoc, error) {
-	row, found, err := s.Store.Root(ctx, c.Params.Root)
+	return s.rootOf(ctx, c.Params.Root)
+}
+
+func (s *server) setLanguages(ctx context.Context, c httpwire.Call[wirespec.RootParams, none, wirespec.TitleLanguagesRequest, none]) (wirespec.RootDoc, error) {
+	if wrong := language.CheckOwn("languages", c.Body.Languages); len(wrong) > 0 {
+		return wirespec.RootDoc{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: refusedFields, Fields: wrong}
+	}
+	if err := s.titleLanguages(ctx, c.Params.Root, append([]language.Wanted{}, c.Body.Languages...)); err != nil {
+		return wirespec.RootDoc{}, err
+	}
+	return s.rootOf(ctx, c.Params.Root)
+}
+
+func (s *server) unsetLanguages(ctx context.Context, c httpwire.Call[wirespec.RootParams, none, none, none]) (none, error) {
+	return none{}, s.titleLanguages(ctx, c.Params.Root, nil)
+}
+
+func (s *server) titleLanguages(ctx context.Context, root media.RootKey, list []language.Wanted) error {
+	err := s.Store.SetTitleLanguages(ctx, root, list)
+	if errors.Is(err, statedb.ErrNoTitle) {
+		return errRootUnknown()
+	}
+	return err
+}
+
+func (s *server) rootOf(ctx context.Context, root media.RootKey) (wirespec.RootDoc, error) {
+	row, found, err := s.Store.Root(ctx, root)
 	switch {
 	case err != nil:
 		return wirespec.RootDoc{}, err

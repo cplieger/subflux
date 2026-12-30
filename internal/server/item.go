@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/mediaserver"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -36,6 +37,7 @@ func (s *server) item(ctx context.Context, c httpwire.Call[wirespec.ItemParams, 
 		return doc, refused("item_unknown", "no source has this item")
 	}
 	doc.Root, doc.Item, doc.OriginalLang, doc.AudioLangs = rootDoc(&root), itemRowDoc(row), row.Item.OriginalLang, row.Item.AudioLangs
+	doc.WantedBy = s.wantedBy(&root, &row.Item)
 	if row.Inst == 0 {
 		return doc, nil
 	}
@@ -127,4 +129,14 @@ func labelsDoc(l *mediaserver.ServerLabels) wirespec.ServerLabelsDoc {
 	return wirespec.ServerLabelsDoc{Server: l.Server, Error: l.Err, NotHeld: l.NotHeld, Labels: each(l.Labels, func(b *mediaserver.Label) wirespec.LabelDoc {
 		return wirespec.LabelDoc{File: b.File, LanguageTag: b.LanguageTag, Display: b.Display, Flags: wirespec.FlagsDoc(b.Flags)}
 	})}
+}
+
+func (s *server) wantedBy(root *statedb.RootRow, it *mediasource.Item) wirespec.WantedBy {
+	switch {
+	case root.Own != nil:
+		return wirespec.WantedByTitle
+	case s.Store.Policy().ByAudio(it.OriginalLang, it.AudioLangs):
+		return wirespec.WantedByAudio
+	}
+	return wirespec.WantedByDefault
 }

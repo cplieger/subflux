@@ -63,6 +63,23 @@ END
 
 All lists together can name 32 languages. Write each one in its standard form: `en`, not `eng`. Chinese names its script, `zh-Hans` or `zh-Hant`, and Latin American Spanish is `es-419`.
 
+To ask for other languages for one series or movie alone, send them to that title. This asks for English and French for one series, whatever the rules say:
+
+```bash
+api --json @- "$url/library/roots/tvdb-81189/set-languages" <<'END'
+{"languages": [
+  {"tag": "en", "variants": ["standard"], "hi_counts": true},
+  {"tag": "fr", "variants": ["standard"], "hi_counts": true}
+]}
+END
+```
+
+This gives it back to the rules:
+
+```bash
+api -X POST "$url/library/roots/tvdb-81189/reset-languages"
+```
+
 Subtitle files that other tools have named still count. `movie.pb.srt` reads as `pt-BR`, and `movie.cht.srt` as `zh-Hant`.
 
 ## Sources

@@ -1,0 +1,108 @@
+package statedb
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
+)
+
+func want(tags ...string) []language.Wanted {
+	out := []language.Wanted{}
+	for _, t := range tags {
+		out = append(out, language.Wanted{Tag: tag(t), Variants: []language.Variant{language.Standard}, HICounts: true})
+	}
+	return out
+}
+
+// wanted are the languages root's first episode wants, and those its counts name.
+func (l library) wanted(root media.RootKey, k media.Key) (episode, counted []string) {
+	l.t.Helper()
+	rows, err := l.Copies(l.t.Context(), k)
+	l.must(err)
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	for _, c := range rows[0].Coverage {
+		episode = append(episode, c.Target.String())
+	}
+	row, _, err := l.Root(l.t.Context(), root)
+	l.must(err)
+	for _, c := range row.Counts {
+		counted = append(counted, c.Target.String())
+	}
+	return episode, counted
+}
+
+// TestTitleLanguages: what a person wants for one title counts there in place of the
+// rules, for a search, the counts and a lock, and nowhere else.
+func TestTitleLanguages(t *testing.T) {
+	ctx := t.Context()
+	l := newLibrary(t, "sonarr")
+	l.recount(policyOf(t, "en"))
+	l.report("sonarr", series("x", 1), ep("1", 1, a))
+	l.report("sonarr", series("y", 2), ep("2", 1, b))
+	kids, other := key(t, "tvdb-1", 1), key(t, "tvdb-2", 1)
+	for _, c := range []struct {
+		name string
+		own  []language.Wanted
+		want []string
+	}{
+		{"its own", want("fr", "de"), []string{"fr", "de"}},
+		{"none at all", want(), nil},
+		{"the rules again", nil, []string{"en"}},
+	} {
+		work, err := l.NextWork(ctx, 100)
+		l.must(errors.Join(err, l.AckWork(ctx, work), l.SetTitleLanguages(ctx, kids.Root(), c.own)))
+		if episode, counted := l.wanted(kids.Root(), kids); !slices.Equal(episode, c.want) || !slices.Equal(counted, c.want) {
+			t.Errorf("%s: the episode wants %q and the counts name %q, want %q", c.name, episode, counted, c.want)
+		}
+		if row, _, err := l.Root(ctx, kids.Root()); err != nil || !reflect.DeepEqual(row.Own, c.own) {
+			t.Errorf("%s: the title's own are %+v, %v; want %+v", c.name, row.Own, err, c.own)
+		}
+		if episode, _ := l.wanted(other.Root(), other); !slices.Equal(episode, []string{"en"}) {
+			t.Errorf("%s: another title wants %q", c.name, episode)
+		}
+		if work, err := l.NextWork(ctx, 100); err != nil || len(work) != 1 || work[0].Inst != l.video(a) || work[0].Cause != Scan {
+			t.Errorf("%s: to be searched are %+v, %v; want its one video", c.name, work, err)
+		}
+	}
+	l.must(l.SetTitleLanguages(ctx, kids.Root(), want("fr")))
+	l.must(l.PutExternal(ctx, l.video(a), []LocalFile{{Name: "x.fr.srt", Tag: tag("fr")}}))
+	if err := l.SetLock(ctx, l.video(a), tag("en"), language.Standard, true); !errors.Is(err, ErrNotLockable) {
+		t.Errorf("a lock on a language the title does not want: %v", err)
+	}
+	l.must(l.SetLock(ctx, l.video(a), tag("fr"), language.Standard, true))
+	if err := l.SetTitleLanguages(ctx, key(t, "tvdb-9", 1).Root(), want("fr")); !errors.Is(err, ErrNoTitle) {
+		t.Errorf("a title nobody lists: %v, want ErrNoTitle", err)
+	}
+}
+
+// TestTitleLanguagesFollow: the choice stays while no source lists the title, follows
+// its number, and stays also for another source that has the old one.
+func TestTitleLanguagesFollow(t *testing.T) {
+	ctx := t.Context()
+	l := newLibrary(t, "sonarr", "anime")
+	l.recount(policyOf(t, "en"))
+	l.report("sonarr", series("x", 1), ep("1", 1, a))
+	l.report("anime", series("z", 1), ep("9", 1, b))
+	l.must(l.SetTitleLanguages(ctx, key(t, "tvdb-1", 1).Root(), want("fr")))
+	l.report("sonarr", series("x", 7), ep("1", 1, a))
+	for _, name := range []string{"tvdb-7", "tvdb-1"} {
+		if episode, _ := l.wanted(key(t, name, 1).Root(), key(t, name, 1)); !slices.Equal(episode, []string{"fr"}) {
+			t.Errorf("%s wants %q after one source has another number for it, want its own", name, episode)
+		}
+	}
+	l.report("anime", series("z", 8), ep("9", 1, b))
+	if n := l.texts("select name from title_languages order by name"); !slices.Equal(n, []string{"tvdb-7", "tvdb-8"}) {
+		t.Errorf("kept for %q, want the two numbers of today", n)
+	}
+	l.exec("delete from titles where native = 'x'")
+	l.report("sonarr", series("x", 7), ep("1", 1, a))
+	if episode, _ := l.wanted(key(t, "tvdb-7", 1).Root(), key(t, "tvdb-7", 1)); !slices.Equal(episode, []string{"fr"}) {
+		t.Errorf("back in its source it wants %q, want its own", episode)
+	}
+}

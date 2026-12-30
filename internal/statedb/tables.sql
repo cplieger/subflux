@@ -180,6 +180,13 @@ create table locks(
   primary key(name, season, episode, target, variant)
 ) strict, without rowid;
 
+-- What a person wants for one title in place of the rules.
+create table title_languages(
+  name      text primary key not null,
+  languages text not null check(json_valid(languages)),  -- as the settings have a list; an empty one wants nothing
+  since     integer not null
+) strict, without rowid;
+
 create table subtitles(
   id        integer primary key autoincrement,
   folder    text not null,

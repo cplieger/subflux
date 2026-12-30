@@ -1,0 +1,80 @@
+package statedb
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
+)
+
+// ErrNoTitle: no source lists the title.
+var ErrNoTitle = errtext.New("no source lists this title")
+
+// SetTitleLanguages has the title root want list alone, whatever the rules say of it,
+// or gives it back to them for nil. Its videos are searched anew. It counts for the
+// title in every source that lists it, and stays while none does.
+func (s *Store) SetTitleLanguages(ctx context.Context, root media.RootKey, list []language.Wanted) error {
+	name := root.String()
+	err := s.save(ctx, "set the languages of a title", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		there, err := exists(ctx, tx, "select 1 from titles where name = ?", name)
+		if err == nil && !there {
+			err = ErrNoTitle
+		}
+		if err != nil {
+			return err
+		}
+		if list == nil {
+			err = exec(ctx, tx, "delete from title_languages where name = ?", name)
+		} else {
+			var text []byte
+			if text, err = json.Marshal(list); err != nil {
+				return errtext.Errorf("a title's languages do not encode: %w", err)
+			}
+			err = exec(ctx, tx, `insert into title_languages (name, languages, since) values (?, ?, ?)
+				on conflict (name) do update set languages = excluded.languages, since = excluded.since`, name, string(text), s.now().UnixMilli())
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Changed(ctx, changedLibrary, name); err != nil {
+			return err
+		}
+		if _, err = s.count(ctx, tx, name); err != nil {
+			return err
+		}
+		return exec(ctx, tx, `insert into queue (video, cause, place) select distinct e.video, ?, ? from titles t join entries e on e.title = t.id where t.name = ? and e.video is not null
+			on conflict (video) do update set not_before = 0, put_off = null, turn = turn + 1`, int(Scan), s.now().UnixMilli(), name)
+	})
+	if err == nil {
+		s.wake()
+	}
+	return err
+}
+
+// ownLanguages are what a person wants for the title name alone, nil for nothing of
+// its own.
+func ownLanguages(ctx context.Context, tx *sqlitestore.Tx, name string) (list []language.Wanted, err error) {
+	text, found, err := sqlitestore.One(ctx, tx, scanText, "select languages from title_languages where name = ?", name)
+	if err != nil || !found {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(text), &list); err != nil {
+		return nil, corrupt("a title's languages", err)
+	}
+	return list, nil
+}
+
+// renameLanguages has what a person wants for the title follow its public name from one to
+// another, and stay as well for another title that still goes by the old one.
+func (r *reporting) renameLanguages(ctx context.Context, from, to string) error {
+	if from == "" || to == "" || from == to {
+		return nil
+	}
+	if err := exec(ctx, r.tx, "insert into title_languages (name, languages, since) select ?, languages, since from title_languages where name = ? on conflict do nothing", to, from); err != nil {
+		return err
+	}
+	return exec(ctx, r.tx, "delete from title_languages where name = ?1 and not exists (select 1 from titles where name_last = ?1 and id <> ?2)", from, r.id)
+}

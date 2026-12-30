@@ -17,6 +17,7 @@ func rootDoc(r *statedb.RootRow) wirespec.RootDoc {
 	return wirespec.RootDoc{
 		Key: r.Key, Kind: r.Root.Native.Kind, Source: r.Source, Title: r.Root.Title, Year: wirespec.Count(r.Root.Year), Link: r.Root.Link,
 		AltTitles: r.Root.AltTitles, External: externalDoc(r.Root.External), Counts: each(r.Counts, countDoc), HasHistory: r.HasHistory,
+		OwnLanguages: r.Own,
 	}
 }
 

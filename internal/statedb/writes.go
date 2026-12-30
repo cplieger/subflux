@@ -676,7 +676,7 @@ func (s *Store) lockAdopted(ctx context.Context, tx *sqlitestore.Tx, p *plan) er
 func (s *Store) lockServed(ctx context.Context, tx *sqlitestore.Tx, r *rules, at []seat, file []held) error {
 	for i := range at {
 		f := &at[i]
-		for _, w := range r.wishes(tagOf(f.original), tagsOf(f.spoken)) {
+		for _, w := range r.wishes(f.own, tagOf(f.original), tagsOf(f.spoken)) {
 			if _, serves := w.judge(r.policy, file); !serves {
 				continue
 			}

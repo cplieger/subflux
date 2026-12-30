@@ -128,8 +128,72 @@ func TestListsTurnTheirPages(t *testing.T) {
 	}
 }
 
+// TestTitleWithLanguagesOfItsOwn: a person sets them for one series, sees that they
+// decide, and gives the series back to the rules.
+func TestTitleWithLanguagesOfItsOwn(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/ex/1.mkv"))
+	r.report(sonarr, series("8", "Why", 2), episode(1, "/tv/why/1.mkv"))
+	const at = "/api/library/roots/tvdb-1/"
+	type answer struct {
+		WantedBy wirespec.WantedBy
+		Own      []string // nil: the rules decide
+		Lacks    []string
+		Other    []string // what the other series lacks
+	}
+	lacks := func(root string) (tags []string) {
+		for _, c := range get[wirespec.RootDoc](r, "library.root.get", "/api/library/roots/"+root).Counts {
+			tags = append(tags, c.Target.String())
+		}
+		return tags
+	}
+	check := func(step string, want answer) {
+		t.Helper()
+		doc := get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01")
+		got := answer{WantedBy: doc.WantedBy, Lacks: lacks("tvdb-1"), Other: lacks("tvdb-2")}
+		if doc.Root.OwnLanguages != nil {
+			got.Own = []string{}
+			for _, w := range doc.Root.OwnLanguages {
+				got.Own = append(got.Own, w.Tag.String())
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, want %+v", step, got, want)
+		}
+	}
+	save := func(body string) (int, httpwire.Envelope) {
+		return r.call("library.set_languages", http.MethodPost, at+"set-languages", body, nil)
+	}
+	en := []string{"en"}
+	check("before", answer{WantedBy: wirespec.WantedByDefault, Lacks: en, Other: en})
+
+	if status, e := save(`{"languages":[{"tag":"fr","variants":["standard"],"hi_counts":true}]}`); status != http.StatusOK {
+		t.Fatalf("French = %d %+v", status, e)
+	}
+	check("French", answer{WantedBy: wirespec.WantedByTitle, Own: []string{"fr"}, Lacks: []string{"fr"}, Other: en})
+	if status, e := save(`{"languages":[]}`); status != http.StatusOK {
+		t.Fatalf("none = %d %+v", status, e)
+	}
+	check("none", answer{WantedBy: wirespec.WantedByTitle, Own: []string{}, Other: en})
+
+	twice := `{"tag":"fr","variants":["standard"],"hi_counts":true}`
+	if status, e := save(`{"languages":[` + twice + `,` + twice + `]}`); status != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || len(e.Fields) != 1 || e.Fields[0].Path != "languages[1].tag" {
+		t.Errorf("one language twice = %d %+v, want invalid_body at languages[1].tag", status, e)
+	}
+	if status, e := r.call("library.reset_languages", http.MethodPost, at+"reset-languages", "", nil); status != http.StatusNoContent {
+		t.Fatalf("back to the rules = %d %+v", status, e)
+	}
+	check("back", answer{WantedBy: wirespec.WantedByDefault, Lacks: en, Other: en})
+}
+
 func TestUnknownTitle(t *testing.T) {
 	r := newRig(t)
+	for row, body := range map[string]string{"library.set_languages": `{"languages":[]}`, "library.reset_languages": ""} {
+		target := "/api/library/roots/tvdb-9/" + strings.ReplaceAll(strings.TrimPrefix(row, "library."), "_", "-")
+		if status, e := r.call(row, http.MethodPost, target, body, nil); status != http.StatusNotFound || e.Code != "root_unknown" {
+			t.Errorf("%s = %d %s, want 404 root_unknown", target, status, e.Code)
+		}
+	}
 	for row, target := range map[string]string{"library.root.get": "/api/library/roots/tvdb-9", "library.items": "/api/library/roots/tvdb-9/items"} {
 		if status, e := r.call(row, http.MethodGet, target, "", nil); status != http.StatusNotFound || e.Code != "root_unknown" {
 			t.Errorf("%s = %d %s, want 404 root_unknown", target, status, e.Code)

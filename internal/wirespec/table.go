@@ -174,6 +174,17 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "One library root", Description: "A series or movie by key, as library.roots lists it.",
 		},
 		{
+			Name: "library.set_languages", Method: http.MethodPost, Path: "/library/roots/{root}/set-languages", Access: Right(access.RightSettings),
+			Params: reflect.TypeFor[RootParams](), Request: reflect.TypeFor[TitleLanguagesRequest](), Response: reflect.TypeFor[RootDoc](),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, rootUnknown}, Owners: storeOwners(),
+			Summary: "Give a title its own languages", Description: "The series or movie wants these subtitle languages alone, whatever the rules in settings.languages say of it, and an empty list wants none. Its videos are searched for them at once. The choice stays with the title when its number changes, and while no source lists it. own_languages of the title shows it.",
+		},
+		{
+			Name: "library.reset_languages", Method: http.MethodPost, Path: "/library/roots/{root}/reset-languages", Access: Right(access.RightSettings),
+			Params: reflect.TypeFor[RootParams](), Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
+			Summary: "Give a title back to the rules", Description: "The rules in settings.languages decide again which subtitle languages the title wants. The subtitles that are there stay.",
+		},
+		{
 			Name: "library.poster", Method: http.MethodGet, Path: "/library/roots/{root}/poster", Access: Right(access.RightView), Kind: httpwire.Raw, Conditional: true,
 			ContentTypes: []string{"image/jpeg", "image/png", "image/gif", "image/webp"},
 			Params:       reflect.TypeFor[RootParams](), Codes: []errcode.Code{rootUnknown, "image_not_found", "image_unavailable"}, Owners: storeOwners(),

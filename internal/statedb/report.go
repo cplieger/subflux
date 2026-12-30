@@ -580,7 +580,12 @@ func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error
 	if err != nil {
 		return err
 	}
-	r.id = id
+	was := r.last
+	if r.id = id; t.Name != "" {
+		if err := r.renameLanguages(ctx, was, t.Name); err != nil {
+			return err
+		}
+	}
 	listed := make(map[[2]string]bool, len(t.Entries))
 	for i := range t.Entries {
 		e := &t.Entries[i]
