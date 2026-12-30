@@ -41174,6 +41174,7 @@
                         "job_not_cancellable",
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "idempotency_in_flight",
@@ -41194,6 +41195,7 @@
               "job_not_cancellable",
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "idempotency_in_flight",
@@ -42805,6 +42807,7 @@
                       "enum": [
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -42822,6 +42825,7 @@
             "x-error-codes": [
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -43168,6 +43172,7 @@
                       "enum": [
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -43184,6 +43189,7 @@
             "x-error-codes": [
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -43490,6 +43496,7 @@
                       "enum": [
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -43506,6 +43513,7 @@
             "x-error-codes": [
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -43684,7 +43692,7 @@
     },
     "/api/instances/{instance}/files/{name}/correct-name": {
       "post": {
-        "description": "Some programs write a language in a way that Plex or Jellyfin reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.",
+        "description": "Some programs write a language in a way that Plex or Jellyfin reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken, or rename_unsafe on a share that cannot promise that. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.",
         "operationId": "files.correct_name",
         "parameters": [
           {
@@ -43881,6 +43889,7 @@
                       "enum": [
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -43898,6 +43907,7 @@
             "x-error-codes": [
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -44272,6 +44282,7 @@
                       "enum": [
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "not_lockable",
@@ -44291,6 +44302,7 @@
             "x-error-codes": [
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "not_lockable",
@@ -44676,6 +44688,7 @@
                       "enum": [
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -44693,6 +44706,7 @@
             "x-error-codes": [
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -45118,6 +45132,7 @@
                         "job_not_cancellable",
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "idempotency_in_flight",
@@ -45138,6 +45153,7 @@
               "job_not_cancellable",
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "idempotency_in_flight",
@@ -45624,6 +45640,7 @@
                       "enum": [
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -45641,6 +45658,7 @@
             "x-error-codes": [
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -46656,6 +46674,7 @@
                         "job_not_cancellable",
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -46674,6 +46693,7 @@
               "job_not_cancellable",
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -47993,6 +48013,7 @@
                       "enum": [
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -48010,6 +48031,7 @@
             "x-error-codes": [
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -49148,6 +49170,7 @@
                         "not_fetched",
                         "name_taken",
                         "name_fine",
+                        "rename_unsafe",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -49166,6 +49189,7 @@
               "not_fetched",
               "name_taken",
               "name_fine",
+              "rename_unsafe",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -79784,6 +79808,11 @@
       "pre_lookup": true,
       "remediation": "Wait for the Retry-After delay, then retry.",
       "status": 429
+    },
+    "rename_unsafe": {
+      "no_effect": true,
+      "remediation": "Rename the file yourself: this share cannot do it without the danger of replacing another file.",
+      "status": 409
     },
     "right_missing": {
       "adapter": "settingsapi",

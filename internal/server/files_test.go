@@ -318,7 +318,7 @@ func TestCorrectName(t *testing.T) {
 		t.Fatalf("with that name taken = %d %s, want 409 name_taken and both files as they were", status, code)
 	}
 	r.must(os.Remove(filepath.Join(r.media, "1.pt-BR.srt")))
-	told := make(chan []string, 1)
+	told := make(chan []string, 16)
 	defer r.db.OnWritten(func(_ []media.RootKey, videos []string) { told <- videos })()
 	doc, status, code := correct("1.pob.srt", bad.Version)
 	if status != http.StatusOK || doc.Ref.Name != "1.pt-BR.srt" || doc.BetterName != "" || doc.Tag.String() != "pt-BR" || r.read("1.pt-BR.srt") != line {

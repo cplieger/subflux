@@ -135,7 +135,7 @@ func TestWhatDecides(t *testing.T) {
 		by     WantedBy
 	}{
 		{"no tag", nil, "ko", []string{"en"}, WantedByDefault},
-		{"a tag nobody has a rule for", []string{"4k"}, "ja", []string{"de"}, WantedByAudio},
+		{"a tag nobody has a rule for", []string{"4k"}, "ja", []string{"de"}, wantedByAudio},
 		{"a tag before the spoken language", []string{"4k", "kids"}, "ja", []string{"fr"}, WantedByTag},
 		{"the first of two rules", []string{"anime", "kids"}, "ko", []string{"fr"}, WantedByTag},
 		{"a tag that asks for nothing", []string{"mute"}, "ja", nil, WantedByTag},

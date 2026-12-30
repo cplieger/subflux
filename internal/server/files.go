@@ -199,11 +199,13 @@ func (s *server) correctName(ctx context.Context, c httpwire.Call[wirespec.FileP
 	if err != nil {
 		return doc, err
 	}
-	if f, err = s.found(ctx, inst, wirespec.FileName(name)); err != nil { // reading the folder lets a record follow its file
+	if f, err = s.found(ctx, inst, wirespec.FileName(name)); err != nil {
 		return doc, err
 	}
-	if err := s.Store.Renamed(ctx, inst); err != nil {
-		return doc, err
+	if !f.Managed { // the record of a managed one has told it
+		if err := s.Store.Renamed(ctx, inst); err != nil {
+			return doc, err
+		}
 	}
 	ours, err := s.Store.Files(ctx, inst)
 	return known(&f, ours), err

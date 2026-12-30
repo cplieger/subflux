@@ -373,11 +373,6 @@ func (l *listing) read(w *Writer, opts ListOptions, e fs.DirEntry) listed {
 	return r
 }
 
-func (l *listing) better(name string) string {
-	better, _ := subtitlefile.Corrected(l.stem, name)
-	return better
-}
-
 // readManaged classifies the entry at rec's name into r, done unless the
 // file is the user's now and is read on as unmanaged; a changed file whose
 // record may have moved elsewhere leaves its name pending.
