@@ -719,7 +719,8 @@ func TestKnownEpisodeGoesOn(t *testing.T) {
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		_, inst, e, h := r.manual()
 		r.script(alignedAs(t, timing.Verified))
-		r.preserve(show, ep1)
+		r.seed(show, nil, episode(2))
+		r.preserve(show, ep1, renumbered(episode(2)))
 		if got, err := e.Candidates(t.Context(), owner, inst, mustTag("en")); err != nil || len(got.Candidates) == 0 {
 			t.Errorf("Candidates = %+v, %v; want what the site has", got, err)
 		}
