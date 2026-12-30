@@ -33,14 +33,14 @@ var commandUsage = map[adminsock.Command]string{
 // errUsage is a command line its parser refused.
 var errUsage = errtext.New("usage")
 
-// command runs the local command args names through the admin socket and
-// answers its exit code, and false when args[0] is no command's word.
-func command(ctx context.Context, args []string, stdout, stderr io.Writer) (int, bool) {
+// command runs the local command word with args through the admin socket and
+// answers its exit code, and false when word is no command's.
+func command(ctx context.Context, word string, args []string, stdout, stderr io.Writer) (int, bool) {
 	var c adminsock.Command
-	if len(args) == 0 || c.UnmarshalText([]byte(args[0])) != nil {
+	if c.UnmarshalText([]byte(word)) != nil {
 		return 0, false
 	}
-	req, err := parse(c, args[1:], stderr)
+	req, err := parse(c, args, stderr)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, strings.TrimSpace("usage: subflux admin "+c.String()+" "+commandUsage[c]))
 		return 2, true

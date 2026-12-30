@@ -63,7 +63,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		case args[0] == "admin" && accessadmin.Has(rest[0]):
 			return accessadmin.Run(ctx, accessadmin.Command{Program: "subflux", Socket: paths.Socket, Args: rest, Stdout: stdout, Stderr: stderr})
 		case args[0] == "admin":
-			if code, ok := command(ctx, rest, stdout, stderr); ok {
+			if code, ok := command(ctx, rest[0], rest[1:], stdout, stderr); ok {
 				return code
 			}
 		}
