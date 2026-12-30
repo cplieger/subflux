@@ -578,13 +578,12 @@ func (s *Store) putRecord(ctx context.Context, tx *sqlitestore.Tx, p *plan) erro
 	}
 	id := &p.record.Identity
 	row, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into subtitles
-		(folder, name, video, language, flags, target, variant, sum, size, modified, video_size, video_modified, video_file, site, candidate, release, choice, timing, saved_at, turn)
+		(folder, name, video, language, flags, target, variant, sum, size, modified, video_size, site, candidate, release, choice, timing, saved_at, turn)
 		values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
-			coalesce((select l.probed_size from looks l join videos v on v.id = l.video where v.path = ?3), 0), coalesce((select l.probed_modified from looks l join videos v on v.id = l.video where v.path = ?3), 0),
-			coalesce((select e.file from entries e join videos v on v.id = e.video where v.path = ?3 limit 1), ''), ?11, ?12, ?13, ?14, ?15, ?16, ?18)
+			coalesce((select l.probed_size from looks l join videos v on v.id = l.video where v.path = ?3), 0), ?11, ?12, ?13, ?14, ?15, ?16, ?18)
 		on conflict (folder, name) do update set video = excluded.video, language = excluded.language, flags = excluded.flags,
 			target = case when ?17 then excluded.target else target end, variant = case when ?17 then excluded.variant else variant end,
-			sum = excluded.sum, size = excluded.size, modified = excluded.modified, video_size = excluded.video_size, video_modified = excluded.video_modified, video_file = excluded.video_file,
+			sum = excluded.sum, size = excluded.size, modified = excluded.modified, video_size = excluded.video_size,
 			site = case when ?17 then excluded.site else site end, candidate = case when ?17 then excluded.candidate else candidate end, release = case when ?17 then excluded.release else release end,
 			choice = excluded.choice, timing = excluded.timing, saved_at = excluded.saved_at, turn = excluded.turn
 		returning id`,

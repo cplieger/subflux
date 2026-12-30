@@ -334,7 +334,7 @@ func connectionRows() []httpwire.Endpoint {
 		{
 			Name: "sources.create", Method: http.MethodPost, Path: "/sources", Keyed: true, Status: http.StatusCreated, Access: Right(access.RightConnections),
 			Request: reflect.TypeFor[SourceAddRequest](), Response: reflect.TypeFor[AddedDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, connectionsFull}, Owners: connectionOwners(),
-			Summary: "Add a source", Description: "Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. The name you give it as id stays, and there can be 16 sources.",
+			Summary: "Add a source", Description: "Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. One that does not answer is stored all the same, so try it with sources.test first. The name you give it as id stays, and there can be 16 sources.",
 		},
 		{
 			Name: "sources.save", Method: http.MethodPut, Path: sourcePath, IfMatch: true, Access: Right(access.RightConnections),
@@ -359,7 +359,7 @@ func connectionRows() []httpwire.Endpoint {
 		{
 			Name: "media_servers.create", Method: http.MethodPost, Path: "/media-servers", Keyed: true, Status: http.StatusCreated, Access: Right(access.RightConnections),
 			Request: reflect.TypeFor[ServerAddRequest](), Response: reflect.TypeFor[AddedDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, connectionsFull}, Owners: connectionOwners(),
-			Summary: "Add a media server", Description: "Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.",
+			Summary: "Add a media server", Description: "Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. One that does not answer is stored all the same, so try it with media_servers.test first. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.",
 		},
 		{
 			Name: "media_servers.save", Method: http.MethodPut, Path: serverPath, IfMatch: true, Access: Right(access.RightConnections),
