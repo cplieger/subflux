@@ -120,7 +120,7 @@ func TestCostOfABlockedChain(t *testing.T) {
 		}
 		return best
 	}
-	if small, large := cost(500), cost(4000); large > 32*small {
-		t.Errorf("eight times as many take %v, %v for the few", large, small)
+	if small, large := cost(250), cost(8000); large > 128*small { // 32 for a cost in proportion, 1,024 for its square
+		t.Errorf("32 times as many take %v, %v for the few", large, small)
 	}
 }
