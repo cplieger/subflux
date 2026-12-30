@@ -20,6 +20,7 @@ require (
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.22
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.27
 	github.com/cplieger/go/storewire v1.0.0-dev.14
+	github.com/cplieger/go/textfold v1.0.0-dev.1
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107
 	github.com/cplieger/jellyapi v1.0.0-dev.54
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
@@ -39,7 +40,6 @@ require (
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.4 // indirect
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.52 // indirect
-	github.com/cplieger/go/textfold v1.0.0-dev.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
