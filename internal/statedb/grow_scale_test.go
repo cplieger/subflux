@@ -101,3 +101,26 @@ func TestCostGrowsWithTheLibrary(t *testing.T) {
 		})
 	}
 }
+
+// TestCostOfABlockedChain: a long row of episodes that each take the next one's place,
+// where the last place is taken, costs in proportion to its length.
+func TestCostOfABlockedChain(t *testing.T) {
+	cost := func(n int) time.Duration {
+		moves := make([]shift[int], n)
+		for i := range moves {
+			moves[i] = shift[int]{from: i, to: i + 1}
+		}
+		best := time.Hour
+		for range 5 {
+			start := time.Now()
+			if kept, err := allowed(moves, func(int) (bool, error) { return true, nil }); err != nil || len(kept) > 0 {
+				t.Fatalf("%d moves kept, %v; want none", len(kept), err)
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	if small, large := cost(500), cost(4000); large > 32*small {
+		t.Errorf("eight times as many take %v, %v for the few", large, small)
+	}
+}
