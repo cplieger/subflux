@@ -157,7 +157,7 @@ func exec(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) er
 }
 
 // exists reports whether query finds a row.
-func exists(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) (bool, error) {
+func exists(ctx context.Context, tx sqlitestore.Queryer, query string, args ...any) (bool, error) {
 	_, found, err := sqlitestore.One(ctx, tx, func(*sql.Rows) (struct{}, error) { return struct{}{}, nil }, query, args...)
 	return found, err
 }

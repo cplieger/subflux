@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 )
@@ -370,12 +371,32 @@ func TestAPI(t *testing.T) {
 	if !eventually(func() bool { got := ready(); return got["languages"] == "ready" && got["sources"] == "ready" }) {
 		t.Errorf("with a language and a source it is %v", ready())
 	}
-	if !eventually(func() bool {
-		_, doc := askAPI(t, b, "/api/library/roots", view)
-		items, _ := doc["items"].([]any)
-		return len(items) > 0
-	}) {
-		t.Error("the library stays empty")
+	first := func(path string) map[string]any {
+		_, doc := askAPI(t, b, path, view)
+		if items, _ := doc["items"].([]any); len(items) > 0 {
+			return items[0].(map[string]any)
+		}
+		return nil
+	}
+	if !eventually(func() bool { return first("/api/library/roots") != nil }) {
+		t.Fatal("the library stays empty")
+	}
+
+	// One title alone has languages, and nothing is wanted for the others.
+	title := "/api/library/roots/" + first("/api/library/roots")["key"].(string)
+	saveSection(t, b, "/api/settings/languages", set, `{"default":[],"rules":[],"close_varieties":false}`)
+	if status, doc := sendAPI(t, b, http.MethodPost, title+"/set-languages", set, `{"languages":[{"tag":"fr","variants":["standard"],"hi_counts":true}]}`); status != http.StatusOK {
+		t.Fatalf("languages for one title = %d %v", status, doc)
+	}
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"min_fit":"other"}}`); status != http.StatusOK || strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
+		t.Errorf("a least fit for the language of one title = %d %v, want it taken", status, doc)
+	}
+	if !eventually(func() bool { return ready()["languages"] == "missing" }) {
+		t.Errorf("with no general language it is %v", ready())
+	}
+	search := apiKey(t, b, access.RightView, accounts.RightGetSubtitles)
+	if status, doc := sendAPI(t, b, http.MethodPost, fmt.Sprint("/api/instances/", first(title + "/items")["instance"], "/candidates"), search, `{"target":"fr"}`); doc["code"] == "not_configured" {
+		t.Errorf("a search by hand for that title = %d %v", status, doc)
 	}
 }
 

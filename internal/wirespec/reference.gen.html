@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="78883683e20d0d21">
+<meta name="document-digest" content="9e3464510f58effa">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -7434,7 +7434,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The series and movies the sources report, their items and coverage.</p>
 <h3 id="opLibraryItemGet"><code>GET /api/library/items/{key}</code> library.item.get</h3>
 <p>One item with its files</p>
-<p>The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.</p>
+<p>The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -8308,7 +8308,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>What subflux still needs before it finds subtitles.</p>
 <h3 id="opReadinessGet"><code>GET /api/readiness</code> readiness.get</h3>
 <p>What is still missing</p>
-<p>Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.</p>
+<p>Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>

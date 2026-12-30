@@ -71,6 +71,11 @@ func ownLanguages(ctx context.Context, tx *sqlitestore.Tx, name string) (list []
 	return list, nil
 }
 
+// OwnLanguage reports whether a person wants tag for some title alone.
+func OwnLanguage(ctx context.Context, q sqlitestore.Queryer, tag language.Tag) (bool, error) {
+	return exists(ctx, q, "select 1 from title_languages t, json_each(t.languages) w where w.value ->> 'tag' = ?", tag.String())
+}
+
 // renameLanguages has what a person wants for the title follow its public name from one to
 // another. It takes the place of what a title nobody lists any more has left there, and
 // stays as well for another title that still goes by the old name.

@@ -31,7 +31,7 @@ After an update, a stored value that the new version no longer takes raises the 
 
 ## Languages
 
-`settings/languages` says which subtitles you want. Nothing is searched until it names a language.
+`settings/languages` says which subtitles you want. Until it names a language, only the titles that have [languages of their own](#languages-of-a-single-title) are searched.
 
 | Field | Default | Description |
 | --- | --- | --- |
@@ -63,6 +63,10 @@ END
 
 All lists together can name 32 languages. Write each one in its standard form: `en`, not `eng`. Chinese names its script, `zh-Hans` or `zh-Hant`, and Latin American Spanish is `es-419`.
 
+Subtitle files that other tools have named still count. `movie.pb.srt` reads as `pt-BR`, and `movie.cht.srt` as `zh-Hant`.
+
+### Languages of a single title
+
 To ask for other languages for one series or movie alone, send them to that title. This asks for English and French for one series, whatever the rules say:
 
 ```bash
@@ -79,8 +83,6 @@ This gives it back to the rules:
 ```bash
 api -X POST "$url/library/roots/tvdb-81189/reset-languages"
 ```
-
-Subtitle files that other tools have named still count. `movie.pb.srt` reads as `pt-BR`, and `movie.cht.srt` as `zh-Hant`.
 
 ## Sources
 
