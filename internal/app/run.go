@@ -370,14 +370,15 @@ func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, 
 	}
 	mux := productMux(api, cfg.Routes)
 	https, plain = productServer(handler(m, httpsGate, proxies.live, det, mux)), productServer(handler(m, httpGate, proxies.live, det, mux))
-	https.RegisterOnShutdown(func() { endLines(api) })
+	grace := httpGrace
+	https.RegisterOnShutdown(func() { endLines(api, grace) })
 	return https, plain, nil
 }
 
-// endLines ends the lines that pages hold open, for which a server's own shutdown
-// waits.
-func endLines(api *httpwire.API) {
-	ctx, cancel := context.WithTimeout(context.Background(), httpGrace)
+// endLines ends the lines that pages hold open within grace, for which a server's own
+// shutdown waits.
+func endLines(api *httpwire.API, grace time.Duration) {
+	ctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	if err := api.Shutdown(ctx); err != nil {
 		slog.Warn("the live lists did not end in time", "error", errtext.Line(err), "error_type", errtext.Type(err))
