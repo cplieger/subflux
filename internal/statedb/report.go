@@ -31,6 +31,7 @@ type titleFacts struct {
 	Link     string            `json:",omitempty"`
 	Titles   []string          `json:",omitempty"`
 	Order    mediasource.Order `json:",omitzero"`
+	Labels   []string          `json:",omitempty"` // of its tags
 	// Preserved is the mediasource.Cause for which the last report could not be
 	// read whole, so the record is an older one.
 	Preserved uint8 `json:",omitempty"`
@@ -80,7 +81,7 @@ func rowsOf(root *mediasource.Root, items []mediasource.Item) titleRow {
 		Kind: int(root.Native.Kind), Native: idText(root.Native.ID), Title: root.Title, Year: root.Year,
 		Reason: int(root.Unidentified), Scheme: int(root.Scheme),
 		TVDB: whole(root.External.TVDB), TMDB: whole(root.External.TMDB), IMDb: whole(root.External.IMDb),
-		Facts: titleFacts{Form: form, Language: root.Language.String(), Link: root.Link, Titles: root.AltTitles, Order: root.Order},
+		Facts: titleFacts{Form: form, Language: root.Language.String(), Link: root.Link, Titles: root.AltTitles, Order: root.Order, Labels: root.Labels},
 	}
 	if k, ok := media.Choose(root.Native.Kind, root.External, media.Numbering{Scheme: root.Scheme}); ok {
 		t.Name = k.Root().String()
@@ -677,13 +678,14 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 
 // preserve keeps what is stored of a title whose order cannot be read now, with
 // the reason. An entry the source still shows as it did stands where it stood, and
-// every other one waits. What a tag leaves out needs no order and follows the
-// report. The digest goes, so the next whole report is stored.
+// every other one waits. The tags and what they leave out need no order and follow
+// the report. The digest goes, so the next whole report is stored.
 func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *titleRow) (bool, error) {
 	if err := r.load(ctx, t); err != nil || r.id == 0 {
 		return false, err
 	}
-	before := r.facts.Preserved
+	before, relabelled := r.facts.Preserved, !slices.Equal(r.facts.Labels, t.Facts.Labels)
+	r.facts.Labels = t.Facts.Labels
 	r.facts.Preserved, r.facts.PreservedBy = 0, 0
 	if root.Outcome.Preserved {
 		r.facts.Preserved, r.facts.PreservedBy = uint8(mediasource.Unreachable), uint8(root.Scheme)
@@ -703,7 +705,7 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 		return false, herr
 	}
 	tagged, terr := r.exclude(ctx, t)
-	if terr != nil || !changed && !tagged && before == r.facts.Preserved {
+	if terr != nil || !changed && !tagged && !relabelled && before == r.facts.Preserved {
 		return false, terr
 	}
 	_, err := r.tx.Changed(ctx, changedLibrary, r.last)

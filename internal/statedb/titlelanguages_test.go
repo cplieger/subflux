@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 func want(tags ...string) []language.Wanted {
@@ -105,4 +106,45 @@ func TestTitleLanguagesFollow(t *testing.T) {
 	if episode, _ := l.wanted(key(t, "tvdb-7", 1).Root(), key(t, "tvdb-7", 1)); !slices.Equal(episode, []string{"fr"}) {
 		t.Errorf("back in its source it wants %q, want its own", episode)
 	}
+}
+
+// TestTagLanguages: a tag of a title in any of its sources brings the languages of its
+// rule, from the next report on that names it, and what a person wants for the title
+// goes before it.
+func TestTagLanguages(t *testing.T) {
+	ctx := t.Context()
+	l := newLibrary(t, "sonarr", "anime")
+	rules := language.Settings{Default: want("en"), Tagged: []language.TagRule{{Label: "kids", Targets: want("fr")}}}
+	l.recount(language.NewPolicy(&rules))
+	x, k := series("x", 1), key(t, "tvdb-1", 1)
+	check := func(step string, labels []string, want ...string) {
+		t.Helper()
+		episode, counted := l.wanted(k.Root(), k)
+		if !slices.Equal(episode, want) || !slices.Equal(counted, want) {
+			t.Errorf("%s: the episode wants %q and the counts name %q, want %q", step, episode, counted, want)
+		}
+		if row, _, err := l.Root(ctx, k.Root()); err != nil || !slices.Equal(row.Labels, labels) {
+			t.Errorf("%s: labels %q, %v; want %q", step, row.Labels, err, labels)
+		}
+	}
+	l.report("sonarr", x, ep("1", 1, a))
+	check("no tag", nil, "en")
+	x.Labels = []string{"4k", "kids"}
+	l.report("sonarr", x, ep("1", 1, a))
+	check("tagged", x.Labels, "fr")
+	l.must(l.SetTitleLanguages(ctx, k.Root(), want("de")))
+	check("its own first", x.Labels, "de")
+	l.must(l.SetTitleLanguages(ctx, k.Root(), nil))
+
+	x.Labels = nil
+	l.report("sonarr", x, ep("1", 1, a))
+	check("the tag taken away", nil, "en")
+	y := series("y", 1)
+	y.Labels = []string{"kids"}
+	l.report("anime", y, ep("9", 1, a))
+	check("tagged in another source", y.Labels, "fr")
+
+	x.Labels, x.Outcome = []string{"kids", "new"}, mediasource.Outcome{Preserved: true}
+	l.report("sonarr", x, ep("1", 1, a))
+	check("tagged while its order cannot be read", x.Labels, "fr")
 }

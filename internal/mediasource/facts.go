@@ -40,7 +40,10 @@ type Root struct {
 	// Outcome is the Set's own: how it read the root.
 	Outcome   Outcome
 	AltTitles []string
-	Title     string
+	// Labels is the Set's own: the labels of the tags its items carry, as
+	// language.Label writes them, sorted.
+	Labels []string
+	Title  string
 	// Link is the root's page in the source's web UI, under public_url, else
 	// url: an absolute http or https URL, or "".
 	Link string

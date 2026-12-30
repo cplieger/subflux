@@ -58,17 +58,25 @@ func putLanguages(ctx context.Context, tx *sqlitestore.Tx, name string, list []l
 		on conflict (name) do update set languages = excluded.languages, since = excluded.since`, name, string(text), now.UnixMilli())
 }
 
-// ownLanguages are what a person wants for the title name alone, nil for nothing of
-// its own.
-func ownLanguages(ctx context.Context, tx *sqlitestore.Tx, name string) (list []language.Wanted, err error) {
+// asked is what is said of the languages of one title: own by a person, nil for
+// nothing, and the labels of its tags in every source.
+type asked struct {
+	own    []language.Wanted
+	labels []string
+}
+
+func askedOf(ctx context.Context, tx *sqlitestore.Tx, name string) (a asked, err error) {
 	text, found, err := sqlitestore.One(ctx, tx, scanText, "select languages from title_languages where name = ?", name)
-	if err != nil || !found {
-		return nil, err
+	if err != nil {
+		return a, err
 	}
-	if err := json.Unmarshal([]byte(text), &list); err != nil {
-		return nil, corrupt("a title's languages", err)
+	if found {
+		if err := json.Unmarshal([]byte(text), &a.own); err != nil {
+			return a, corrupt("a title's languages", err)
+		}
 	}
-	return list, nil
+	a.labels, err = sqlitestore.All(ctx, tx, scanText, "select distinct l.value from titles t, json_each(t.facts, '$.Labels') l where t.name = ? order by 1", name)
+	return a, err
 }
 
 // renameLanguages has what a person wants for the title follow its public name from one to

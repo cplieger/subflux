@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,6 +56,33 @@ func TestExcludedItemMarked(t *testing.T) {
 	}, (&walkLog{}).reports())
 	if err != nil || len(got) != 3 || !got[0] || got[1] || got[2] {
 		t.Errorf("Items = %v, excluded %v; want only the item tagged no-subflux", err, got)
+	}
+}
+
+// TestRootHasItsLabels: a title has the labels of its tags, spelled the way they are
+// compared, whether or not anything is excluded, from a whole pass and by itself.
+func TestRootHasItsLabels(t *testing.T) {
+	r := series("1")
+	r.Labels = []string{"made up by the adapter"}
+	var l lib
+	l.add(r, tagged("11", "7", "8", "9"), tagged("12", "8", "10"), tagged("13"))
+	s := &script{
+		caps: allCaps, items: l.walk, tags: tagsOf(map[mediasource.TagRef]string{"7": " Kids ", "8": "4K", "9": strings.Repeat("a", 65), "11": "of another title"}),
+		root: func(context.Context, mediasource.NativeRef) (mediasource.Root, []mediasource.Item, bool, error) {
+			return l[0].root, l[0].items, true, nil
+		},
+	}
+	want := []string{"4k", "kids"}
+	for name, cfg := range map[string]mediasource.Config{"with an exclude list": {}, "with none": {ExcludeTags: []string{}}} {
+		set, _ := oneSet(t, s, cfg)
+		var got []string
+		err := set.Items(t.Context(), "src", allKinds, func(r mediasource.Root, _ []mediasource.Item) error { got = r.Labels; return nil }, (&walkLog{}).reports())
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: a whole pass gives %q, %v; want %q", name, got, err, want)
+		}
+		if one, _, _, err := set.Root(t.Context(), "src", r.Native); err != nil || !slices.Equal(one.Labels, want) {
+			t.Errorf("%s: the title by itself has %q, %v; want %q", name, one.Labels, err, want)
+		}
 	}
 }
 

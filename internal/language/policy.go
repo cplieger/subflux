@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/cplieger/langtag/v3"
+	"github.com/cplieger/subflux/internal/enumtext"
 )
 
 // Policy is the parsed languages section: the targets each item wants and the
@@ -16,6 +17,7 @@ type Policy struct{ p *policy }
 
 type policy struct {
 	defaults       []Target
+	tagged         []tagRule
 	rules          []audioRule
 	targets        []Target
 	digest         [32]byte
@@ -42,42 +44,62 @@ type audioRule struct {
 	targets []Target
 }
 
+// tagRule gives the targets of the items of a title that has a tag with label.
+type tagRule struct {
+	label   string
+	targets []Target
+}
+
 // CloseVarieties reports the close-varieties switch: while on, a Substitute
 // grade is automatic.
 func (p Policy) CloseVarieties() bool { return p.p != nil && p.p.closeVarieties }
 
-// TargetsFor answers the targets of an item: the closest-tier rule matching
+// TargetsFor answers the targets of an item, and what decided them: the first rule for
+// a label among labels, as Label writes them, then the closest-tier rule matching
 // original, ties by config order, then each audio track the same way, else
 // the default targets. A matched rule with no targets stops the chain, so the
 // item wants nothing. The answer is the caller's to change.
-func (p Policy) TargetsFor(original Tag, audio []Tag) []Target {
+func (p Policy) TargetsFor(labels []string, original Tag, audio []Tag) ([]Target, WantedBy) {
 	if p.p == nil {
-		return nil
+		return nil, WantedByDefault
 	}
-	if r, ok := p.p.rule(original, audio); ok {
-		return copyTargets(r.targets)
-	}
-	return copyTargets(p.p.defaults)
-}
-
-// ByAudio reports whether a rule for a spoken language, and not the default, decides
-// what TargetsFor answers.
-func (p Policy) ByAudio(original Tag, audio []Tag) bool {
-	if p.p == nil {
-		return false
-	}
-	_, ok := p.p.rule(original, audio)
-	return ok
-}
-
-func (p *policy) rule(original Tag, audio []Tag) (audioRule, bool) {
-	for _, spoken := range append([]Tag{original}, audio...) {
-		if r, ok := p.ruleFor(spoken); ok {
-			return r, true
+	for _, r := range p.p.tagged {
+		if slices.Contains(labels, r.label) {
+			return copyTargets(r.targets), WantedByTag
 		}
 	}
-	return audioRule{}, false
+	for _, spoken := range append([]Tag{original}, audio...) {
+		if r, ok := p.p.ruleFor(spoken); ok {
+			return copyTargets(r.targets), WantedByAudio
+		}
+	}
+	return copyTargets(p.p.defaults), WantedByDefault
 }
+
+// WantedBy is what decides which languages a video wants.
+type WantedBy uint8
+
+// The deciders, the first that applies: the title's own languages, which no Policy
+// knows, a rule for a tag, a rule for a spoken language, the default.
+const (
+	WantedByTitle WantedBy = iota + 1
+	WantedByTag
+	WantedByAudio
+	WantedByDefault
+)
+
+var wantedByNames = []string{WantedByTitle: "title", WantedByTag: "tag", WantedByAudio: "audio", WantedByDefault: "default"}
+
+// MarshalText is the decider's word.
+func (w WantedBy) MarshalText() ([]byte, error) { return enumtext.Marshal(wantedByNames, "decider", w) }
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (w *WantedBy) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(wantedByNames, "decider", b, w)
+}
+
+// Values lists the words MarshalText writes.
+func (WantedBy) Values() []string { return enumtext.Values(wantedByNames) }
 
 // ruleFor is the rule whose audio language is closest to spoken within
 // langtag's audio floor, TierOtherScript (cross-language tiers are written
@@ -94,7 +116,7 @@ func (p *policy) ruleFor(spoken Tag) (audioRule, bool) {
 }
 
 // Targets is every configured target once, the defaults first then each
-// rule's in order, a tag's variants the union of its listings in Variant
+// rule's in order, those for a tag first, a language's variants the union of its listings in Variant
 // order, and NoHI when one listing says so. The answer is the caller's to change.
 func (p Policy) Targets() []Target {
 	if p.p == nil {
@@ -122,6 +144,11 @@ func unionTargets(p *policy) []Target {
 	}
 	for _, t := range p.defaults {
 		add(t)
+	}
+	for _, r := range p.tagged {
+		for _, t := range r.targets {
+			add(t)
+		}
 	}
 	for _, r := range p.rules {
 		for _, t := range r.targets {
@@ -156,7 +183,7 @@ var zeroDigest = digestOf(&policy{})
 
 // digestFormat versions the encoding digestOf hashes; a change to the
 // encoding bumps it, so no two encodings share a digest.
-const digestFormat = "subflux languages digest v2"
+const digestFormat = "subflux languages digest v3"
 
 func digestOf(p *policy) [32]byte {
 	h := sha256.New()
@@ -178,6 +205,11 @@ func digestOf(p *policy) [32]byte {
 	field(digestFormat)
 	field(strconv.FormatBool(p.closeVarieties))
 	list(p.defaults)
+	field(strconv.Itoa(len(p.tagged)))
+	for _, r := range p.tagged {
+		field(r.label)
+		list(r.targets)
+	}
 	field(strconv.Itoa(len(p.rules)))
 	for _, r := range p.rules {
 		field(r.audio.String())

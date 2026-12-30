@@ -3,6 +3,7 @@ package language
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore/settings"
@@ -18,13 +19,22 @@ const (
 const (
 	fieldDefault = "default"
 	fieldRules   = "rules"
+	fieldTagged  = "tagged"
 )
 
-// Settings are the subtitle languages a person wants.
+// MaxLabel is how long the label of a tag can be, in bytes.
+const MaxLabel = 64
+
+// Label is how labels of tags are compared: trimmed and in lower case.
+func Label(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// Settings are the subtitle languages a person wants. For a title the first of Tagged
+// that fits decides, then the closest of Rules, then Default.
 type Settings struct {
 	// Default is what a video wants that no rule matches.
-	Default []Wanted `json:"default"`
-	Rules   []Rule   `json:"rules"`
+	Default []Wanted  `json:"default"`
+	Tagged  []TagRule `json:"tagged"`
+	Rules   []Rule    `json:"rules"`
 	// CloseVarieties lets a close variety, such as en-GB for en-US, stand in.
 	CloseVarieties bool `json:"close_varieties"`
 }
@@ -44,12 +54,19 @@ type Rule struct {
 	Targets []Wanted `json:"targets"`
 }
 
+// TagRule is what the videos of a title want that has a tag with Label in Sonarr or
+// Radarr; with no targets they want nothing.
+type TagRule struct {
+	Label   string   `json:"label"`
+	Targets []Wanted `json:"targets"`
+}
+
 // NewSection is the section of the subtitle languages, with none wanted until
 // somebody names one.
 func NewSection() *settings.Section[Settings] {
 	return &settings.Section[Settings]{
 		Name:    "languages",
-		Default: func() Settings { return Settings{Default: []Wanted{}, Rules: []Rule{}} },
+		Default: func() Settings { return Settings{Default: []Wanted{}, Tagged: []TagRule{}, Rules: []Rule{}} },
 		Check:   checkSettings,
 	}
 }
@@ -57,6 +74,20 @@ func NewSection() *settings.Section[Settings] {
 func checkSettings(f settings.Findings, v Settings) {
 	distinct := map[Tag]bool{}
 	checkWanted(f, fieldDefault, fieldDefault, v.Default, distinct)
+	if len(v.Tagged) > maxRules {
+		f.RefuseRange(fieldTagged, atMost(maxRules), fieldTagged)
+		return
+	}
+	for i := range v.Tagged {
+		r, path := &v.Tagged[i], fmt.Sprintf("%s[%d]", fieldTagged, i)
+		switch label := Label(r.Label); {
+		case label == "" || len(label) > MaxLabel:
+			f.Refuse(path+".label", errcode.FieldMalformed, fieldTagged)
+		case slices.ContainsFunc(v.Tagged[:i], func(o TagRule) bool { return Label(o.Label) == label }):
+			f.Refuse(path+".label", errcode.FieldDuplicate, fieldTagged)
+		}
+		checkWanted(f, path+".targets", fieldTagged, r.Targets, distinct)
+	}
 	if len(v.Rules) > maxRules {
 		f.RefuseRange(fieldRules, atMost(maxRules), fieldRules)
 		return
@@ -72,7 +103,7 @@ func checkSettings(f settings.Findings, v Settings) {
 		checkWanted(f, path+".targets", fieldRules, r.Targets, distinct)
 	}
 	if len(distinct) > maxDistinctTags {
-		f.RefuseRange(fieldRules, atMost(maxDistinctTags), fieldRules, fieldDefault)
+		f.RefuseRange(fieldRules, atMost(maxDistinctTags), fieldRules, fieldTagged, fieldDefault)
 	}
 }
 
@@ -120,6 +151,9 @@ func (t Tag) nameable() bool {
 // NewPolicy is s in force.
 func NewPolicy(s *Settings) Policy {
 	p := &policy{closeVarieties: s.CloseVarieties, defaults: TargetsOf(s.Default)}
+	for _, r := range s.Tagged {
+		p.tagged = append(p.tagged, tagRule{label: Label(r.Label), targets: TargetsOf(r.Targets)})
+	}
 	for _, r := range s.Rules {
 		p.rules = append(p.rules, audioRule{audio: r.Audio, targets: TargetsOf(r.Targets)})
 	}

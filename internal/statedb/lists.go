@@ -37,6 +37,7 @@ type RootRow struct {
 	// Own are the languages a person wants for this title alone, nil while the rules
 	// decide.
 	Own        []language.Wanted
+	Labels     []string // of its tags, in every source
 	Counts     []CoverageCount
 	Root       mediasource.Root
 	Key        media.RootKey
@@ -325,9 +326,11 @@ func (s *Store) rootRow(ctx context.Context, tx *sqlitestore.Tx, name string) (r
 	if row.HasHistory, err = exists(ctx, tx, "select 1 from history_episodes e join history h on h.id = e.try where e.name = ? and h.state <> ?", name, stateLockEnded); err != nil {
 		return row, false, err
 	}
-	if row.Own, err = ownLanguages(ctx, tx, name); err != nil {
+	said, err := askedOf(ctx, tx, name)
+	if err != nil {
 		return row, false, err
 	}
+	row.Own, row.Labels = said.own, said.labels
 	row.Counts, err = s.counts(ctx, tx, name, row.Own)
 	return row, err == nil, err
 }
@@ -445,7 +448,7 @@ func (s *Store) itemRows(ctx context.Context, tx *sqlitestore.Tx, name, where st
 // cover judges single files of one title.
 type cover struct {
 	rules *rules
-	own   []language.Wanted
+	asked asked
 	have  map[InstanceID][]held
 	locks map[lock]bool
 }
@@ -465,7 +468,7 @@ func (s *Store) covering(ctx context.Context, tx *sqlitestore.Tx, name string) (
 	if c.locks, err = locksOf(ctx, tx, name); err != nil {
 		return nil, err
 	}
-	c.own, err = ownLanguages(ctx, tx, name)
+	c.asked, err = askedOf(ctx, tx, name)
 	return c, err
 }
 
@@ -474,7 +477,7 @@ func (c *cover) of(ctx context.Context, tx *sqlitestore.Tx, at place, inst Insta
 		return nil, nil
 	}
 	var out []CoverageRow
-	for _, w := range c.rules.wishes(c.own, original, spoken) {
+	for _, w := range c.rules.wishes(c.asked, original, spoken) {
 		row := CoverageRow{Target: w.tag, Variant: w.variant, Locked: c.locks[lock{at, w.pair()}]}
 		row.Coverage, _ = w.judge(c.rules.policy, c.have[inst])
 		if row.Coverage == Missing {

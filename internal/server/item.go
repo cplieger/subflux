@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -131,12 +132,10 @@ func labelsDoc(l *mediaserver.ServerLabels) wirespec.ServerLabelsDoc {
 	})}
 }
 
-func (s *server) wantedBy(root *statedb.RootRow, it *mediasource.Item) wirespec.WantedBy {
-	switch {
-	case root.Own != nil:
-		return wirespec.WantedByTitle
-	case s.Store.Policy().ByAudio(it.OriginalLang, it.AudioLangs):
-		return wirespec.WantedByAudio
+func (s *server) wantedBy(root *statedb.RootRow, it *mediasource.Item) language.WantedBy {
+	if root.Own != nil {
+		return language.WantedByTitle
 	}
-	return wirespec.WantedByDefault
+	_, by := s.Store.Policy().TargetsFor(root.Labels, it.OriginalLang, it.AudioLangs)
+	return by
 }

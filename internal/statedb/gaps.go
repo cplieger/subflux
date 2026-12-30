@@ -93,12 +93,11 @@ type rules struct {
 	generation int64
 }
 
-// wishes are what a video wants of a title for which a person wants own, nil for
-// nothing of its own.
-func (r *rules) wishes(own []language.Wanted, original language.Tag, spoken []language.Tag) []wish {
-	targets := language.TargetsOf(own)
-	if own == nil {
-		targets = r.policy.TargetsFor(original, spoken)
+// wishes are what a video wants of a title of which a is said.
+func (r *rules) wishes(a asked, original language.Tag, spoken []language.Tag) []wish {
+	targets := language.TargetsOf(a.own)
+	if a.own == nil {
+		targets, _ = r.policy.TargetsFor(a.labels, original, spoken)
 	}
 	var out []wish
 	for _, target := range targets {
@@ -184,7 +183,7 @@ func (s *Store) countFrom(ctx context.Context, tx *sqlitestore.Tx, last string) 
 // seat is one video at one place of a title.
 type seat struct {
 	place
-	own              []language.Wanted // of its title
+	asked            asked // of its title
 	video            InstanceID
 	original, spoken string
 	looked           bool
@@ -194,12 +193,12 @@ type seat struct {
 // seats are the videos of the titles named name that count: no tag leaves them
 // out, and somebody speaks in them. One two sources list stands there once.
 func seats(ctx context.Context, tx *sqlitestore.Tx, name string) ([]seat, error) {
-	own, err := ownLanguages(ctx, tx, name)
+	said, err := askedOf(ctx, tx, name)
 	if err != nil {
 		return nil, err
 	}
 	all, err := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (seat, error) {
-		f := seat{name: name, own: own}
+		f := seat{name: name, asked: said}
 		return f, rs.Scan(&f.season, &f.episode, &f.video, &f.original, &f.spoken, &f.looked, &f.tracks)
 	}, `select e.season, e.episode, e.video, e.original, e.spoken, l.folder_at is not null and l.probed_at is not null and l.failed = 0, coalesce(l.tracks, '')
 		from titles t join entries e on e.title = t.id left join looks l on l.video = e.video
@@ -293,7 +292,7 @@ func (s *Store) count(ctx context.Context, tx *sqlitestore.Tx, name string) (int
 	sums := map[pair]*tally{}
 	for i := range fs {
 		f := &fs[i]
-		for _, w := range r.wishes(f.own, tagOf(f.original), tagsOf(f.spoken)) {
+		for _, w := range r.wishes(f.asked, tagOf(f.original), tagsOf(f.spoken)) {
 			sum := sums[w.pair()]
 			if sum == nil {
 				sum = &tally{}

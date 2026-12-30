@@ -236,36 +236,15 @@ type RootDoc struct {
 	// OwnLanguages are those a person wants for this title alone; null while the
 	// rules decide.
 	OwnLanguages []language.Wanted `json:"own_languages"`
+	// TagLabels are the labels of its tags in every source that lists it, in lower
+	// case.
+	TagLabels []string `json:"tag_labels"`
 }
 
 // TitleLanguagesRequest is what one title wants in place of the rules.
 type TitleLanguagesRequest struct {
 	Languages []language.Wanted `json:"languages"`
 }
-
-// WantedBy is what decides which languages a video wants.
-type WantedBy uint8
-
-// The deciders, the first that applies: the title's own languages, a rule for a
-// spoken language, the default.
-const (
-	WantedByTitle WantedBy = iota + 1
-	WantedByAudio
-	WantedByDefault
-)
-
-var wantedByNames = []string{WantedByTitle: "title", WantedByAudio: "audio", WantedByDefault: "default"}
-
-// MarshalText is the decider's word.
-func (w WantedBy) MarshalText() ([]byte, error) { return enumtext.Marshal(wantedByNames, "decider", w) }
-
-// UnmarshalText reads MarshalText's words and refuses every other text.
-func (w *WantedBy) UnmarshalText(b []byte) error {
-	return enumtext.Unmarshal(wantedByNames, "decider", b, w)
-}
-
-// Values lists the words MarshalText writes.
-func (WantedBy) Values() []string { return enumtext.Values(wantedByNames) }
 
 // CoverageCountDoc is statedb.CoverageCount with the target's English
 // name, as CoverageDoc carries it. Unknown counts those of Missing that no
@@ -420,18 +399,18 @@ type CopyDoc struct {
 // and with an Unread. Embedded is null then too, and until somebody has looked
 // into the video.
 type ItemDoc struct {
-	VideoName    string         `json:"video_name,omitempty"` // the base name only
-	Copies       []CopyDoc      `json:"copies"`               // every file of the item, this one included
-	Root         RootDoc        `json:"root"`
-	OriginalLang language.Tag   `json:"original_lang"`
-	AudioLangs   []language.Tag `json:"audio_langs"`
-	Files        []FileDoc      `json:"files"`
-	Unparsed     []string       `json:"unparsed"`
-	Writing      []string       `json:"writing"` // names whose last write has not ended; they are in no other list
-	Embedded     []TrackDoc     `json:"embedded"`
-	Item         ItemRowDoc     `json:"item"`
-	WantedBy     WantedBy       `json:"wanted_by"`           // what decides the languages in item.coverage
-	LengthMs     LengthMs       `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
+	VideoName    string            `json:"video_name,omitempty"` // the base name only
+	Copies       []CopyDoc         `json:"copies"`               // every file of the item, this one included
+	Root         RootDoc           `json:"root"`
+	OriginalLang language.Tag      `json:"original_lang"`
+	AudioLangs   []language.Tag    `json:"audio_langs"`
+	Files        []FileDoc         `json:"files"`
+	Unparsed     []string          `json:"unparsed"`
+	Writing      []string          `json:"writing"` // names whose last write has not ended; they are in no other list
+	Embedded     []TrackDoc        `json:"embedded"`
+	Item         ItemRowDoc        `json:"item"`
+	WantedBy     language.WantedBy `json:"wanted_by"`           // what decides the languages in item.coverage
+	LengthMs     LengthMs          `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
 	// Unwritable: the writer last failed to create a file in the
 	// video's folder while its root accepted writes.
 	Unwritable bool `json:"unwritable"`

@@ -185,7 +185,7 @@ func (r *rules) idle(l lock, all []seat, have map[InstanceID][]held, inst Instan
 		if f.place != l.at {
 			continue
 		}
-		wishes := r.wishes(f.own, tagOf(f.original), tagsOf(f.spoken))
+		wishes := r.wishes(f.asked, tagOf(f.original), tagsOf(f.spoken))
 		w := slices.IndexFunc(wishes, func(w wish) bool { return w.pair() == l.pair })
 		if w < 0 || !f.looked {
 			return false
@@ -299,7 +299,7 @@ func lockable(ctx context.Context, tx *sqlitestore.Tx, r *rules, name string, in
 		if f.video != inst {
 			continue
 		}
-		wishes := r.wishes(f.own, tagOf(f.original), tagsOf(f.spoken))
+		wishes := r.wishes(f.asked, tagOf(f.original), tagsOf(f.spoken))
 		if w := slices.IndexFunc(wishes, func(w wish) bool { return w.pair() == p }); w >= 0 {
 			_, ok := wishes[w].judge(r.policy, have[inst])
 			at, serves = append(at, f.place), serves || ok

@@ -136,7 +136,7 @@ func TestTitleWithLanguagesOfItsOwn(t *testing.T) {
 	r.report(sonarr, series("8", "Why", 2), episode(1, "/tv/why/1.mkv"))
 	const at = "/api/library/roots/tvdb-1/"
 	type answer struct {
-		WantedBy wirespec.WantedBy
+		WantedBy language.WantedBy
 		Own      []string // nil: the rules decide
 		Lacks    []string
 		Other    []string // what the other series lacks
@@ -165,16 +165,16 @@ func TestTitleWithLanguagesOfItsOwn(t *testing.T) {
 		return r.call("library.set_languages", http.MethodPost, at+"set-languages", body, nil)
 	}
 	en := []string{"en"}
-	check("before", answer{WantedBy: wirespec.WantedByDefault, Lacks: en, Other: en})
+	check("before", answer{WantedBy: language.WantedByDefault, Lacks: en, Other: en})
 
 	if status, e := save(`{"languages":[{"tag":"fr","variants":["standard"],"hi_counts":true}]}`); status != http.StatusOK {
 		t.Fatalf("French = %d %+v", status, e)
 	}
-	check("French", answer{WantedBy: wirespec.WantedByTitle, Own: []string{"fr"}, Lacks: []string{"fr"}, Other: en})
+	check("French", answer{WantedBy: language.WantedByTitle, Own: []string{"fr"}, Lacks: []string{"fr"}, Other: en})
 	if status, e := save(`{"languages":[]}`); status != http.StatusOK {
 		t.Fatalf("none = %d %+v", status, e)
 	}
-	check("none", answer{WantedBy: wirespec.WantedByTitle, Own: []string{}, Other: en})
+	check("none", answer{WantedBy: language.WantedByTitle, Own: []string{}, Other: en})
 
 	twice := `{"tag":"fr","variants":["standard"],"hi_counts":true}`
 	if status, e := save(`{"languages":[` + twice + `,` + twice + `]}`); status != http.StatusBadRequest || e.Code != httpwire.CodeInvalidBody || len(e.Fields) != 1 || e.Fields[0].Path != "languages[1].tag" {
@@ -183,7 +183,24 @@ func TestTitleWithLanguagesOfItsOwn(t *testing.T) {
 	if status, e := r.call("library.reset_languages", http.MethodPost, at+"reset-languages", "", nil); status != http.StatusNoContent {
 		t.Fatalf("back to the rules = %d %+v", status, e)
 	}
-	check("back", answer{WantedBy: wirespec.WantedByDefault, Lacks: en, Other: en})
+	check("back", answer{WantedBy: language.WantedByDefault, Lacks: en, Other: en})
+}
+
+// TestTitleWithATag: a title shows its tags, and that the rule for one of them decides.
+func TestTitleWithATag(t *testing.T) {
+	r := newRig(t)
+	rules := language.Settings{Default: []language.Wanted{}, Tagged: []language.TagRule{{
+		Label: "Kids", Targets: []language.Wanted{{Tag: english(t), Variants: []language.Variant{language.HI}, HICounts: true}},
+	}}}
+	_, err := r.db.Activate(t.Context(), language.NewPolicy(&rules), nil)
+	r.must(err)
+	x := series("7", "Ex", 1)
+	x.Labels = []string{"4k", "kids"}
+	r.report(sonarr, x, episode(1, "/tv/ex/1.mkv"))
+	doc := get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01")
+	if c := doc.Item.Coverage; doc.WantedBy != language.WantedByTag || !slices.Equal(doc.Root.TagLabels, x.Labels) || len(c) != 1 || c[0].Variant != language.HI {
+		t.Errorf("wanted by %v with the tags %q: %+v, want one for the deaf by its tag", doc.WantedBy, doc.Root.TagLabels, c)
+	}
 }
 
 func TestUnknownTitle(t *testing.T) {
