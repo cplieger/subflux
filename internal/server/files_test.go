@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
@@ -57,6 +59,31 @@ func TestGetFile(t *testing.T) {
 		if status, e := r.call("files.get", http.MethodGet, files+name, "", nil); status != http.StatusNotFound {
 			t.Errorf("%s = %d %s, want 404", name, status, e.Code)
 		}
+	}
+}
+
+// TestFileContent: the bytes on the disk come as they are, whatever they are, and as a
+// file to save, never as a page.
+func TestFileContent(t *testing.T) {
+	r := newRig(t)
+	files := "/api/instances/" + r.beside().String() + "/files/"
+	odd := "1\r\n00:00:01,000 --> 00:00:02,000\r\n<script>alert(1)</script> \xe9\r\n"
+	r.file("1.fr.srt", odd)
+	for name, want := range map[string]string{"1.en.srt": line, "1.fr.srt": odd} {
+		req := func() *http.Request { return request(t, http.MethodGet, files+name+"/content", "") }
+		rec := httptest.NewRecorder()
+		r.api.ServeHTTP(rec, req())
+		httpwiretest.Contract(t, r.api, []httpwiretest.Case{{Row: "files.content", Request: req()}})
+		h := rec.Header()
+		if rec.Code != http.StatusOK || rec.Body.String() != want {
+			t.Errorf("%s = %d %q, want %q", name, rec.Code, rec.Body, want)
+		}
+		if h.Get("Content-Type") != "application/octet-stream" || h.Get("Content-Disposition") != "attachment; filename="+name || h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s comes as %v, want a file to save", name, h)
+		}
+	}
+	if status, e := r.call("files.content", http.MethodGet, files+"1.de.srt/content", "", nil); status != http.StatusNotFound || e.Code != "file_missing" {
+		t.Errorf("a file that is not there = %d %s, want 404 file_missing", status, e.Code)
 	}
 }
 

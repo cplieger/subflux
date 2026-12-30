@@ -3,7 +3,10 @@ package server
 import (
 	"context"
 	"errors"
+	"mime"
+	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -16,6 +19,7 @@ import (
 func (s *server) files() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("files.get", s.getFile),
+		httpwire.BindProducer("files.content", s.fileContent),
 		httpwire.Bind("files.timing.save", s.saveTiming),
 		httpwire.Bind("files.render", s.render),
 		httpwire.Bind("files.delete", s.deleteFile),
@@ -61,6 +65,29 @@ func (s *server) getFile(ctx context.Context, c httpwire.Call[wirespec.FileParam
 	}
 	ours, err := s.Store.Files(ctx, c.Params.Instance)
 	return known(&f, ours), err
+}
+
+// fileContent sends the file as one to save: what is in it comes from a stranger, so no
+// browser may show it as a page of subflux.
+func (s *server) fileContent(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.FileParams, none, none, none]) error {
+	f, err := s.found(r.Context(), c.Params.Instance, c.Params.Name)
+	if err == nil && f.Expect == (mediawrite.Expectation{}) {
+		err = refused("file_unreadable", "subflux cannot read this subtitle")
+	}
+	var b []byte
+	if err == nil {
+		b, err = s.Writer.Bytes(r.Context(), f.File, f.Expect)
+	}
+	if err != nil {
+		return refuse(w, r, err, mediawrite.Owner)
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+	h.Set("Content-Length", strconv.Itoa(len(b)))
+	h.Set("X-Content-Type-Options", "nosniff")
+	_, err = w.Write(b)
+	return err
 }
 
 // known is f with what ours, the store's records beside its video, says of it.

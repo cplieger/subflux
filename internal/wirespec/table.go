@@ -273,6 +273,12 @@ func fileRows() []httpwire.Endpoint {
 			Summary: "One subtitle file", Description: "A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.",
 		},
 		{
+			Name: "files.content", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}/content", Access: Right(access.RightView), Kind: httpwire.Raw,
+			ContentTypes: []string{"application/octet-stream"},
+			Params:       reflect.TypeFor[FileParams](), Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
+			Summary: "A subtitle file itself", Description: "The file byte for byte as it lies beside the video, to be saved under its name. files.render has the same subtitle in a form that a video in a browser can show.",
+		},
+		{
 			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: Right(accounts.RightGetSubtitles), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
 			Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
