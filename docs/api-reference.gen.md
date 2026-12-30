@@ -4329,7 +4329,7 @@ Errors of sources.create
 
 Remove a source
 
-Forgets the source and takes the titles only it has out of the library; only\_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept for 30 days, in case the source comes back.
+Forgets the source and takes the titles only it has out of the library; only\_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept, and counts again when a source has them again.
 
 Access\: an API key with scope `connections`
 

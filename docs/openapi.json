@@ -69447,7 +69447,7 @@
     },
     "/api/sources/{source}": {
       "delete": {
-        "description": "Forgets the source and takes the titles only it has out of the library; only_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept for 30 days, in case the source comes back.",
+        "description": "Forgets the source and takes the titles only it has out of the library; only_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept, and counts again when a source has them again.",
         "operationId": "sources.delete",
         "parameters": [
           {
