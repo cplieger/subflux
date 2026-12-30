@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,23 +67,36 @@ func TestGetFile(t *testing.T) {
 // file to save, never as a page.
 func TestFileContent(t *testing.T) {
 	r := newRig(t)
-	files := "/api/instances/" + r.beside().String() + "/files/"
-	odd := "1\r\n00:00:01,000 --> 00:00:02,000\r\n<script>alert(1)</script> \xe9\r\n"
-	r.file("1.fr.srt", odd)
-	for name, want := range map[string]string{"1.en.srt": line, "1.fr.srt": odd} {
-		req := func() *http.Request { return request(t, http.MethodGet, files+name+"/content", "") }
+	plain := r.beside()
+	const stem, odd = "é%20\"", "1\r\n00:00:01,000 --> 00:00:02,000\r\n<script>alert(1)</script> \xe9\r\n"
+	r.report(sonarr, series("8", "Odd", 2), episode(1, r.file(stem+".mkv", "video")))
+	r.file(stem+".fr.srt", odd)
+	rows, err := r.db.Copies(t.Context(), keyOf(t, "tvdb-2-s01e01"))
+	r.must(err)
+	at := func(inst statedb.InstanceID, name string) string {
+		return "/api/instances/" + inst.String() + "/files/" + url.PathEscape(name) + "/content"
+	}
+	for _, c := range []struct {
+		name, want string
+		inst       statedb.InstanceID
+	}{{"1.en.srt", line, plain}, {stem + ".fr.srt", odd, rows[0].Inst}} {
+		req := func() *http.Request { return request(t, http.MethodGet, at(c.inst, c.name), "") }
 		rec := httptest.NewRecorder()
 		r.api.ServeHTTP(rec, req())
 		httpwiretest.Contract(t, r.api, []httpwiretest.Case{{Row: "files.content", Request: req()}})
 		h := rec.Header()
-		if rec.Code != http.StatusOK || rec.Body.String() != want {
-			t.Errorf("%s = %d %q, want %q", name, rec.Code, rec.Body, want)
+		if rec.Code != http.StatusOK || rec.Body.String() != c.want {
+			t.Errorf("%s = %d %q, want %q", c.name, rec.Code, rec.Body, c.want)
 		}
-		if h.Get("Content-Type") != "application/octet-stream" || h.Get("Content-Disposition") != "attachment; filename="+name || h.Get("X-Content-Type-Options") != "nosniff" {
-			t.Errorf("%s comes as %v, want a file to save", name, h)
+		if h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s comes as %v, want a file to save", c.name, h)
+		}
+		kind, saved, found := strings.Cut(h.Get("Content-Disposition"), "; filename*=UTF-8''")
+		if as, err := url.PathUnescape(saved); err != nil || !found || !strings.HasPrefix(kind, "attachment; ") || as != c.name {
+			t.Errorf("%s is saved as %q, %v, from %q", c.name, as, err, h.Get("Content-Disposition"))
 		}
 	}
-	if status, e := r.call("files.content", http.MethodGet, files+"1.de.srt/content", "", nil); status != http.StatusNotFound || e.Code != "file_missing" {
+	if status, e := r.call("files.content", http.MethodGet, at(plain, "1.es.srt"), "", nil); status != http.StatusNotFound || e.Code != "file_missing" {
 		t.Errorf("a file that is not there = %d %s, want 404 file_missing", status, e.Code)
 	}
 }

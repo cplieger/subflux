@@ -3,10 +3,11 @@ package server
 import (
 	"context"
 	"errors"
-	"mime"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -83,7 +84,7 @@ func (s *server) fileContent(w http.ResponseWriter, r *http.Request, c httpwire.
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/octet-stream")
-	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+	h.Set("Content-Disposition", "attachment; filename="+strconv.QuoteToASCII(f.Name)+"; filename*=UTF-8''"+strings.ReplaceAll(url.QueryEscape(f.Name), "+", "%20"))
 	h.Set("Content-Length", strconv.Itoa(len(b)))
 	h.Set("X-Content-Type-Options", "nosniff")
 	_, err = w.Write(b)
