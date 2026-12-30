@@ -371,19 +371,22 @@ func TestAPI(t *testing.T) {
 	if !eventually(func() bool { got := ready(); return got["languages"] == "ready" && got["sources"] == "ready" }) {
 		t.Errorf("with a language and a source it is %v", ready())
 	}
-	first := func(path string) map[string]any {
+	first := func(path, field string) any { // the first value of field in a list
 		_, doc := askAPI(t, b, path, view)
-		if items, _ := doc["items"].([]any); len(items) > 0 {
-			return items[0].(map[string]any)
+		items, _ := doc["items"].([]any)
+		for _, it := range items {
+			if v := it.(map[string]any)[field]; v != nil {
+				return v
+			}
 		}
 		return nil
 	}
-	if !eventually(func() bool { return first("/api/library/roots") != nil }) {
+	if !eventually(func() bool { return first("/api/library/roots", "key") != nil }) {
 		t.Fatal("the library stays empty")
 	}
 
 	// One title alone has languages, and nothing is wanted for the others.
-	title := "/api/library/roots/" + first("/api/library/roots")["key"].(string)
+	title := "/api/library/roots/" + first("/api/library/roots", "key").(string)
 	saveSection(t, b, "/api/settings/languages", set, `{"default":[],"rules":[],"close_varieties":false}`)
 	if status, doc := sendAPI(t, b, http.MethodPost, title+"/set-languages", set, `{"languages":[{"tag":"fr","variants":["standard"],"hi_counts":true}]}`); status != http.StatusOK {
 		t.Fatalf("languages for one title = %d %v", status, doc)
@@ -395,7 +398,7 @@ func TestAPI(t *testing.T) {
 		t.Errorf("with no general language it is %v", ready())
 	}
 	search := apiKey(t, b, access.RightView, accounts.RightGetSubtitles)
-	if status, doc := sendAPI(t, b, http.MethodPost, fmt.Sprint("/api/instances/", first(title + "/items")["instance"], "/candidates"), search, `{"target":"fr"}`); doc["code"] == "not_configured" {
+	if status, doc := sendAPI(t, b, http.MethodPost, fmt.Sprint("/api/instances/", first(title+"/items?limit=200", "instance"), "/candidates"), search, `{"target":"fr"}`); status != http.StatusOK {
 		t.Errorf("a search by hand for that title = %d %v", status, doc)
 	}
 }
