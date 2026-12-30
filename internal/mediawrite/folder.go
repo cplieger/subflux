@@ -101,7 +101,7 @@ func (w *Writer) checkFolder(rs *rootState, rel string) FolderState {
 	info, err := w.fs.Lstat(root, rel)
 	switch {
 	case err == nil && info.IsDir():
-		if err := w.fs.Writable(root, rel); denied(err) || errors.Is(err, syscall.EPERM) {
+		if no := w.fs.Writable(root, rel); denied(no) || errors.Is(no, syscall.EPERM) {
 			return FolderReadOnly
 		}
 		return FolderFound
