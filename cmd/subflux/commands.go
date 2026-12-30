@@ -30,6 +30,16 @@ var commandUsage = map[adminsock.Command]string{
 	adminsock.ActivateRoot:   fingerprintArg,
 }
 
+// commandHelp is what each one does.
+var commandHelp = map[adminsock.Command]string{
+	adminsock.StoreStatus:    "Prints the counts and sizes of the library database. --verify also reads the whole file for damage and counts the missing subtitles of every title again.",
+	adminsock.AllowedHosts:   "Puts these host names in the place of the further ones subflux answers for, for when nobody can open it to change them there.",
+	adminsock.TrustedProxies: "Puts these in the place of the reverse proxies subflux trusts, for when nobody can open it to change them there.",
+	adminsock.Fingerprint:    "Prints the fingerprints of the local root and of the certificate that subflux serves.",
+	adminsock.StageRoot:      "Makes a new local root beside the one in use, for every proxy and client to trust first.",
+	adminsock.ActivateRoot:   "Puts the new root in use.",
+}
+
 // errUsage is a command line its parser refused.
 var errUsage = errtext.New("usage")
 

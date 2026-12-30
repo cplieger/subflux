@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/app"
+	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/testchild"
 	"github.com/cplieger/subflux/internal/testrig"
@@ -41,6 +42,11 @@ func TestMainExitsOneOnRunError(t *testing.T) {
 	if got.Paths != app.PathsFrom(func(string) string { return "" }) {
 		t.Errorf("booted with %+v, want the default paths", got.Paths)
 	}
+	t.Setenv("LISTEN_ADDR", ":9443")
+	t.Setenv("PLAIN_LISTEN_ADDR", ":9080")
+	if _ = run(nil, &stdout, &stderr); got.HTTPSAddr != ":9443" || got.PlainAddr != ":9080" {
+		t.Errorf("booted with the ports %q and %q, want the variables' own", got.HTTPSAddr, got.PlainAddr)
+	}
 	for value, want := range map[string]string{"": ":8375", " 127.0.0.1:9375\t": "127.0.0.1:9375"} {
 		t.Setenv("OPS_LISTEN_ADDR", value)
 		_ = run(nil, &stdout, &stderr)
@@ -67,6 +73,32 @@ func TestMainExitsOneOnRunError(t *testing.T) {
 		if code := run([]string{arg}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "usage") || stderr.Len() != 0 {
 			t.Errorf("run(%q) = %d, stdout %q, stderr %q; want 0 with usage on stdout", arg, code, stdout.String(), stderr.String())
 		}
+	}
+}
+
+func TestHelpAndVersion(t *testing.T) {
+	for _, c := range []struct {
+		says string
+		args []string
+	}{
+		{buildinfo.Version() + "\n", []string{"version"}},
+		{"usage: subflux admin trusted-proxies <address or network>,...|none\n", []string{"help", "admin", "trusted-proxies"}},
+		{"usage: subflux admin setup-token\n", []string{"help", "setup-token"}},
+		{"usage: subflux version\n", []string{"help", "version"}},
+	} {
+		var stdout, stderr strings.Builder
+		if code := run(c.args, &stdout, &stderr); code != 0 || !strings.HasPrefix(stdout.String(), c.says) || stderr.Len() > 0 {
+			t.Errorf("run(%q) = %d, stdout %q, stderr %q; want 0 and %q", c.args, code, stdout.String(), stderr.String(), c.says)
+		}
+	}
+	for _, v := range verbs {
+		if v.Help == "" {
+			t.Errorf("nothing says what %q does", v.Name)
+		}
+	}
+	var stdout, stderr strings.Builder
+	if code := run([]string{"help", "bogus"}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage") {
+		t.Errorf("help on no command = %d, %q; want 2 and the list", code, stderr.String())
 	}
 }
 

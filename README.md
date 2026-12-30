@@ -89,7 +89,7 @@ subflux keeps its settings in its database and reads no settings file. You chang
 | --- | --- | --- |
 | `PUID`, `PGID` | The user and group the container runs as, read by `compose.yaml` | `1000` |
 | `DATA_DIR` | The folder inside the container for everything subflux keeps, as a whole path. Mount your folder at the same path | `/data` |
-| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8373 or 8374 | `:8375` |
+| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container | `:8375` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy subflux sends its outbound requests through, and the hosts that go direct, as [Configuration](docs/configuration.md#outbound-proxy) describes | _(unset: direct)_ |
 
 | Mount | Description |
@@ -140,7 +140,7 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 - [HTTPS and reverse proxies](docs/https.md) covers the certificate, and reaching subflux by a name of your own.
 - [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the condition codes each rule pages for.
 - [Database maintenance](docs/database-maintenance.md) covers the files subflux keeps, their backups, and what to do when one cannot be opened.
-- [API reference](docs/api-reference.gen.md) lists the calls, for anyone writing a script. Those for signing in, people and API keys are in [`docs/openapi.json`](docs/openapi.json).
+- [API reference](docs/api-reference.md) lists the calls, for anyone writing a script. Those for signing in, people and API keys are in [`docs/openapi.json`](docs/openapi.json).
 
 ## Credits
 

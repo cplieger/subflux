@@ -169,6 +169,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 COPY cmd/subflux/ cmd/subflux/
 COPY internal/ internal/
+COPY docs/docs.go docs/openapi.json docs/api-reference.html docs/
 
 # The release workflow passes the tag. The -X path must be go.mod's module
 # path: a wrong one is discarded silently and ships the "dev" default.

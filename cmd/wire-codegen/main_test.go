@@ -58,18 +58,15 @@ func written(t *testing.T) map[string][]byte {
 func TestGenerate(t *testing.T) {
 	files := written(t)
 
-	t.Run("writes the document and the reference, each for the binary and for readers", func(t *testing.T) {
+	t.Run("writes the document and both pages", func(t *testing.T) {
 		var paths []string
 		for path := range files {
 			paths = append(paths, path)
 		}
 		slices.Sort(paths)
-		want := []string{"docs/api-reference.gen.md", "docs/openapi.json", "internal/wirespec/openapi.gen.json", "internal/wirespec/reference.gen.html"}
+		want := []string{"docs/api-reference.html", "docs/api-reference.md", "docs/openapi.json"}
 		if !slices.Equal(paths, want) {
 			t.Errorf("wrote %q, want %q", paths, want)
-		}
-		if !slices.Equal(files["docs/openapi.json"], files["internal/wirespec/openapi.gen.json"]) {
-			t.Error("the published document differs from the served one")
 		}
 	})
 
@@ -93,10 +90,10 @@ func TestGenerate(t *testing.T) {
 	if _, ok := ops["auth.login.password"]; !ok {
 		t.Error("the document lacks the calls for signing in")
 	}
-	if page := string(files["docs/api-reference.gen.md"]); strings.Contains(page, "/api/auth/login/password") || !strings.Contains(page, "/api/reference") {
+	if page := string(files["docs/api-reference.md"]); strings.Contains(page, "/api/auth/login/password") || !strings.Contains(page, "/api/reference") {
 		t.Error("the page for GitHub has the calls of the sign-in, or does not say where they are")
 	}
-	if n := len(files["docs/api-reference.gen.md"]); n > 512<<10 {
+	if n := len(files["docs/api-reference.md"]); n > 512<<10 {
 		t.Errorf("the page for GitHub has %d bytes; over 512 KB it is shown as plain text", n)
 	}
 

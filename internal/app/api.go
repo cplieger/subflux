@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/settingscalls"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirecodes"
+	"github.com/cplieger/subflux/docs"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
@@ -68,7 +69,7 @@ func newAPI(ctx context.Context, cfg *Config, p *process, accts *accounts.Servic
 		Stored:   e.stored,
 		Exposure: func() (clientaddr.Exposure, bool) { return det.State(time.Now()) },
 	}),
-		httpwire.WithGuard(guard), httpwire.WithSchema(wirespec.Document), httpwire.WithReference(wirespec.Reference),
+		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference),
 		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: store.Answers()}), httpwire.WithSealer(p.stores.keys.Sealer()),
 		httpwire.WithKeyRate(rate), httpwire.WithAppVersion(buildinfo.Version()), httpwire.WithLogger(slog.Default()),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))

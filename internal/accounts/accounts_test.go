@@ -539,6 +539,34 @@ func TestALateLoginService(t *testing.T) {
 	wait("it is not used once it answers", func() bool { return r.sso.ready(&v) != nil })
 }
 
+// TestSetAddressFromTheServer: the address changes with nobody signed in, and the old one
+// goes on answering.
+func TestSetAddressFromTheServer(t *testing.T) {
+	r := newRig(t)
+	r.owner()
+	r.setReach(Reach{Address: home, Names: []string{"nas.lan"}})
+	reached := func() Reach {
+		r.inForceNow()
+		return r.values.Load().Reach
+	}
+	if _, err := r.SetAddress(t.Context(), "https://new.example:8443"); err != nil {
+		t.Fatal(err)
+	}
+	if got := reached(); got.Address != "https://new.example:8443" || !slices.Equal(got.Names, []string{"nas.lan", hostOf(home)}) {
+		t.Errorf("reached by %+v, want the new address, and the old one as a further name", got)
+	}
+	_, err := r.SetAddress(t.Context(), "http://new.example")
+	if bad, ok := errors.AsType[errcode.FieldErrors](err); !ok || bad[0].Path != "address" {
+		t.Errorf("an address in clear: %v, want it refused at address", err)
+	}
+	if _, err := r.SetAddress(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := reached(); got.Address != "" || len(got.Names) != 3 {
+		t.Errorf("reached by %+v, want no address and three names", got)
+	}
+}
+
 func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 	r := newRig(t)
 	r.owner()

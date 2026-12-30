@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
@@ -77,6 +78,37 @@ func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, nex
 	}
 	takes, err := s.account.RulesImpact(ctx, accts, *next)
 	return takes.LockedOut, err
+}
+
+// SetAddress saves the address people open subflux by from the server, empty for none,
+// and answers what that takes from them. The old one stays as a further name.
+func (s *Service) SetAddress(ctx context.Context, address string) (account.RulesImpact, error) {
+	var takes account.RulesImpact
+	err := s.deps.DB.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := s.deps.Settings.Reach.Change(ctx, tx, "subflux admin set-address", func(r *Reach) error {
+			if old := hostOf(r.Address); old != "" && r.Address != address && !slices.Contains(r.Names, old) {
+				r.Names = append(r.Names, old)
+			}
+			r.Address = address
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		v, err := s.deps.Settings.Read(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if v.SSO.Enabled && address == "" {
+			return errcode.FieldErrors{{Path: fieldAddress, Code: errcode.FieldRequired}}
+		}
+		takes, err = s.account.RulesImpact(ctx, accessdb.In(tx), s.rules(&v, nil))
+		return err
+	})
+	if err != nil {
+		return account.RulesImpact{}, errtext.Errorf("could not save the address: %w", err)
+	}
+	return takes, nil
 }
 
 // RequireOwner asks again, inside a save, whether p is an owner who has just signed
