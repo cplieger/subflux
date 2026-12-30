@@ -13,13 +13,13 @@ require (
 	github.com/cplieger/go/health/v2 v2.1.0-dev.20
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.50
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.93
-	github.com/cplieger/go/httpwire v1.0.0-dev.129
+	github.com/cplieger/go/httpwire v1.0.0-dev.130
 	github.com/cplieger/go/keyenc v1.4.0-dev.4
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
 	github.com/cplieger/go/ownersock v1.1.0-dev.23
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.26
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.28
-	github.com/cplieger/go/storewire v1.0.0-dev.16
+	github.com/cplieger/go/storewire v1.0.0-dev.17
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107
 	github.com/cplieger/jellyapi v1.0.0-dev.56
