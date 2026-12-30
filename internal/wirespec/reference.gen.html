@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="1033595965554e62">
+<meta name="document-digest" content="1ae227c3777babf6">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -6533,7 +6533,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opFilesCorrectName"><code>POST /api/instances/{instance}/files/{name}/correct-name</code> files.correct_name</h3>
 <p>Correct a file&#39;s name</p>
-<p>Some programs write a language in a way that Plex or Jellyfin reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken, or rename_unsafe on a share that cannot promise that. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.</p>
+<p>Some programs write a language in a way that a media server reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken, or rename_unsafe on a share that cannot promise that. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>

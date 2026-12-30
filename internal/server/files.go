@@ -203,7 +203,8 @@ func (s *server) correctName(ctx context.Context, c httpwire.Call[wirespec.FileP
 		return doc, err
 	}
 	if !f.Managed { // the record of a managed one has told it
-		if err := s.Store.Renamed(ctx, inst); err != nil {
+		err = s.Store.Renamed(ctx, inst)
+		if err != nil {
 			return doc, err
 		}
 	}

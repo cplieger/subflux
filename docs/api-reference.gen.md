@@ -1227,7 +1227,7 @@ Errors of files.content
 
 Correct a file's name
 
-Some programs write a language in a way that Plex or Jellyfin reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better\_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file\: 409 name\_taken, or rename\_unsafe on a share that cannot promise that. A file without a better\_name answers 409 name\_fine. The program that wrote the file may not find it under the new name and fetch it again.
+Some programs write a language in a way that a media server reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better\_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file\: 409 name\_taken, or rename\_unsafe on a share that cannot promise that. A file without a better\_name answers 409 name\_fine. The program that wrote the file may not find it under the new name and fetch it again.
 
 Access\: an API key with scope `get_subtitles`
 
