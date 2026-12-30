@@ -99,7 +99,7 @@ func (w *wrapped) Fetch(ctx context.Context, ref Ref) ([]byte, error) {
 
 // guard runs call, one adapter call, under panicguard.
 func (w *wrapped) guard(call func() error) error {
-	return panicguard.Run(slog.Default(), "the provider adapter panicked", call, "provider", w.id)
+	return panicguard.Run(slog.Default(), "provider.adapter.panicked", call, "provider", w.id)
 }
 
 // fail is the one redaction point: every failure, whoever made it, leaves
@@ -161,7 +161,7 @@ func (w *wrapped) bound(cands []Candidate) []Candidate {
 		out = append(out, c)
 	}
 	if overMax+badToken+overCovers+cut > 0 {
-		slog.Warn("provider answer bounded", "provider", w.id,
+		slog.Warn("provider.answer.cut", "provider", w.id,
 			"dropped_over_max", overMax, "dropped_ref", badToken, "dropped_covers", overCovers, "names_cut", cut)
 	}
 	return out

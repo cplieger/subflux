@@ -54,9 +54,9 @@ func (a *Adapter) Items(ctx context.Context, _ []media.Kind, yield func(mediasou
 	switch prev := a.noID.Swap(noID); {
 	case prev == noID:
 	case noID > 0:
-		a.log.Warn("movies with no TMDB or IMDb id are left unidentified", "count", noID)
+		a.log.Warn("source.movies.unidentified", "detail", "movies with no TMDB or IMDb id are left unidentified", "count", noID)
 	default:
-		a.log.Info("movies with no TMDB or IMDb id are left unidentified", "count", noID)
+		a.log.Info("source.movies.unidentified", "detail", "movies with no TMDB or IMDb id are left unidentified", "count", noID)
 	}
 	return nil
 }

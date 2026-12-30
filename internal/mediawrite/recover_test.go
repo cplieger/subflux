@@ -677,10 +677,10 @@ func TestRecoveryLogNamesNoRootPath(t *testing.T) {
 	if !mediawrite.RecoverNow(t.Context(), w, a) {
 		t.Fatal("RecoverNow found no root or a running attempt")
 	}
-	if !rec.HasAttr("reading the pending writes for recovery failed", "root", mediawrite.RootID(a)) {
+	if !rec.HasAttr("write.pending.unread", "root", mediawrite.RootID(a)) {
 		t.Fatalf("logged %q, want the failed recovery read naming root %s", logText(rec), mediawrite.RootID(a))
 	}
-	if !rec.HasAttr("reading the pending writes for recovery failed", "origin", "radarr root folder") {
+	if !rec.HasAttr("write.pending.unread", "origin", "radarr root folder") {
 		t.Errorf("logged %q, want the failed recovery read naming the root's origin", logText(rec))
 	}
 	if text := logText(rec); strings.Contains(text, "MARKER") {

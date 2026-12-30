@@ -190,7 +190,7 @@ func (c *Cache[T]) finish(key string, f *flight[T], v T, hit bool, at time.Time,
 		c.idle = nil
 	}
 	if p != nil && f.waiters == 0 {
-		slog.LogAttrs(context.Background(), slog.LevelError, "a fetch panicked after every caller left", append([]slog.Attr{slog.String("key_sha256", keyDigest(key))}, p.attrs...)...)
+		slog.LogAttrs(context.Background(), slog.LevelError, "cache.fetch.panicked", append([]slog.Attr{slog.String("key_sha256", keyDigest(key))}, p.attrs...)...)
 	}
 }
 

@@ -72,7 +72,7 @@ services:
 1. Create the settings folder for user 1000 on a local disk, not on a network share, with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`. If your `.env` sets `PUID` and `PGID`, use those numbers.
 2. Replace `/path/to/media` with your media folder, and `/media` with the root folder your sources show (in Sonarr and Radarr, under Settings, then Media Management). If they use two root folders, add one line for each.
 3. Run `docker compose up -d`.
-4. Run `docker logs subflux`. You should see `HTTP server listening`.
+4. Run `docker logs subflux`. You should see `app.server.started`.
 5. Follow [Set up subflux with commands](docs/setup.md). It creates your account, chooses your languages, and connects Sonarr or Radarr and the subtitle sites.
 
 If the container restarts in a loop, `docker logs subflux` says why. Mostly the settings folder belongs to another user than the one of step 1, or lies on a network share.

@@ -29,7 +29,7 @@ func storeHealth(ctx context.Context, read func() statedb.WriteHealth, accounts 
 		w := read()
 		a, err := accounts(ctx) // one that cannot be read has refused no save
 		if err != nil && ctx.Err() == nil {
-			slog.Warn("could not read how the accounts' database is", "error", errtext.Line(err), "", errtext.Detail(err))
+			slog.Warn("store.state.unread", "detail", "could not read how the accounts' database is", "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		var facts health.Facts
 		facts.SetNumber(status.FactFailedCount, float64(w.Failures+a.Failed))

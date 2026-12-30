@@ -38,7 +38,7 @@ func (p *proxySet) apply(entries []string) bool {
 		return false
 	}
 	if _, err := p.set.Replace(entries); err != nil {
-		slog.Info("the trusted_proxies change could not be applied", "err", errtext.Line(err), "", errtext.Detail(err))
+		slog.Info("proxy.trusted.unapplied", "error", errtext.Line(err), "", errtext.Detail(err))
 		return false
 	}
 	p.entries = slices.Clone(entries)

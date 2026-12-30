@@ -103,7 +103,7 @@ func (s *Server) handler() http.Handler {
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	uid, ok := ownersock.Peer(r.Context())
 	if !ok {
-		s.deps.Logger.Warn("a request on an unverified admin socket connection was refused")
+		s.deps.Logger.Warn("admin.peer.refused", "detail", "a request on an unverified admin socket connection was refused")
 		writeJSON(w, http.StatusForbidden, &Error{Code: "peer_unverified", Message: "the admin socket answers only connections whose peer it verified"})
 		return
 	}
@@ -117,7 +117,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, uid, &req, err)
 		return
 	}
-	s.deps.Logger.Info("admin socket command", "command", req.Command.String(), "peer_uid", uid)
+	s.deps.Logger.Info("admin.command.done", "command", req.Command.String(), "peer_uid", uid)
 	writeJSON(w, http.StatusOK, reply)
 }
 
@@ -267,13 +267,13 @@ var refusals = []refusal{
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, uid int, req *Request, err error) {
 	for _, f := range refusals {
 		if msg, ok := f.match(err); ok {
-			s.deps.Logger.Log(r.Context(), f.level, "an admin socket command was refused", "command", req.Command.String(), "peer_uid", uid, "code", f.code, "error", msg, "", errtext.Detail(err))
+			s.deps.Logger.Log(r.Context(), f.level, "admin.command.refused", "command", req.Command.String(), "peer_uid", uid, "code", f.code, "error", msg, "", errtext.Detail(err))
 			writeJSON(w, f.status, &Error{Code: f.code, Message: msg, Root: RootRefusalOf(err)})
 			return
 		}
 	}
 	if r.Context().Err() == nil {
-		s.deps.Logger.Error("an admin socket command failed", "command", req.Command.String(), "peer_uid", uid, "error", errtext.Line(err), "", errtext.Detail(err))
+		s.deps.Logger.Error("admin.command.failed", "command", req.Command.String(), "peer_uid", uid, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	writeJSON(w, http.StatusInternalServerError, &Error{Code: "internal_error", Message: "the command failed; the server log names why"})
 }

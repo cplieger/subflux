@@ -287,7 +287,7 @@ func TestServerRefusals(t *testing.T) {
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "internal_error" || strings.Contains(e.Message, "disk") {
 			t.Errorf("Call: %v, want an internal Error naming no cause", err)
 		}
-		if !rec.AttrContains("an admin socket command failed", "error", "disk on fire") {
+		if !rec.AttrContains("admin.command.failed", "error", "disk on fire") {
 			t.Error("the cause was not logged")
 		}
 	})
@@ -316,7 +316,7 @@ func TestServerRefusals(t *testing.T) {
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "inspect_failed" || !strings.Contains(e.Message, "no activation") {
 			t.Errorf("Call: %v, want inspect_failed naming the cause", err)
 		}
-		if rec.CountLevel(slog.LevelError, "an admin socket command was refused") != 1 {
+		if rec.CountLevel(slog.LevelError, "admin.command.refused") != 1 {
 			t.Error("the store's refusal was not logged at ERROR")
 		}
 	})

@@ -18,7 +18,7 @@ import (
 )
 
 // errAlignPanicked is a pass that panicked: its type goes to the log only.
-var errAlignPanicked = errtext.New("the alignment panicked")
+var errAlignPanicked = errtext.New("sync.subtitle.panicked")
 
 // Aligned is Align's result: the parsed candidate, the timing to deliver it
 // at and the pass's outcome.
@@ -115,7 +115,7 @@ func (a *Aligner) runPass(ctx context.Context, c class, p *pass) (r result, err 
 	start := time.Now()
 	defer func() {
 		if v := recover(); v != nil {
-			a.log.LogAttrs(ctx, slog.LevelError, "the alignment panicked", append([]slog.Attr{slog.Any("instance", p.inst)}, slogx.PanicAttrs(v)...)...)
+			a.log.LogAttrs(ctx, slog.LevelError, "sync.subtitle.panicked", append([]slog.Attr{slog.Any("instance_id", p.inst)}, slogx.PanicAttrs(v)...)...)
 			a.m.failures.Inc(string(stagePanic))
 			r, err = unverified(errAlignPanicked), nil
 		}
@@ -128,9 +128,9 @@ func (a *Aligner) runPass(ctx context.Context, c class, p *pass) (r result, err 
 func (a *Aligner) logPass(p *pass, r *result, err error) {
 	switch {
 	case errors.Is(err, ErrDifferentCut):
-		a.log.Info("the subtitle is for a different cut of the video", "instance", p.inst, "origin", p.origin, "method", methodLabels[r.fit.Method])
+		a.log.Info("sync.subtitle.other_cut", "detail", "the subtitle is for a different cut of the video", "instance_id", p.inst, "origin", p.origin, "method", methodLabels[r.fit.Method])
 	case err == nil && r.failure != nil:
-		a.log.Warn("the sync failed", "instance", p.inst, "origin", p.origin, "error", errtext.Line(r.failure), "", errtext.Detail(r.failure))
+		a.log.Warn("sync.subtitle.failed", "instance_id", p.inst, "origin", p.origin, "error", errtext.Line(r.failure), "", errtext.Detail(r.failure))
 	}
 }
 

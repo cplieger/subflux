@@ -442,14 +442,14 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 	bumped, err := l.s.store.ConfirmScope(ctx, l.src, set.Number(l.src), instance)
 	if err != nil {
 		if ctx.Err() == nil {
-			l.s.log.Warn("cannot confirm the source's scope", "source", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
+			l.s.log.Warn("source.scope.unconfirmed", "source_id", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		return err
 	}
 	l.confirmedSet, l.confirmedInstance = set, instance
 	if bumped {
 		l.storedStale = true
-		l.s.log.Info("the source answers as another instance; a whole pass reads it again", "source", l.src)
+		l.s.log.Info("source.instance.changed", "detail", "the source answers as another instance; a whole pass reads it again", "source_id", l.src)
 		l.invalidate()
 		l.cursorRead, l.headless = true, false
 		clear(l.retry)
@@ -471,7 +471,7 @@ func (l *loop) readCursor(ctx context.Context) error {
 	c, found, err := l.s.store.SourceCursor(ctx, l.src)
 	if err != nil {
 		if ctx.Err() == nil {
-			l.s.log.Warn("cannot read the stored change cursor", "source", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
+			l.s.log.Warn("scan.cursor.unread", "source_id", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		return err
 	}
@@ -488,7 +488,7 @@ func (l *loop) readCursor(ctx context.Context) error {
 // instance never reaches it: confirmScope's bump dropped it.
 func (l *loop) checkCoverage(kinds []media.Kind) {
 	if l.haveCur && !slices.Equal(l.curKinds, kinds) {
-		l.s.log.Info("the stored change cursor covers other kinds; a whole pass replaces it", "source", l.src)
+		l.s.log.Info("scan.cursor.partial", "detail", "the stored change cursor covers other kinds; a whole pass replaces it", "source_id", l.src)
 		l.invalidate()
 	}
 	if !l.haveCur && l.headless {

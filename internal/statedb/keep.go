@@ -44,7 +44,7 @@ func (s *Store) noteSave(what string, err error) bool {
 		if errors.Is(err, f) {
 			s.health.LastFailed = s.now()
 			s.health.Failures++
-			slog.Error("a state store write did not commit", "op", what, "error", errtext.Line(err), "", errtext.Detail(err))
+			slog.Error("store.write.failed", "op", what, "error", errtext.Line(err), "", errtext.Detail(err))
 			return true
 		}
 	}

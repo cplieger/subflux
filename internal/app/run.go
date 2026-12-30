@@ -184,16 +184,16 @@ var statusPersister = func(s *statedb.Store) status.Persister { return s }
 func Run(ctx context.Context, cfg Config) error {
 	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo})
 	if err := checkListenAddrs(cfg.HTTPS, cfg.Plain, cfg.OpsAddr); err != nil {
-		slog.Error("the listener addresses are refused", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("http.address.refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
 	}
 	if err := cfg.Paths.check(); err != nil {
-		slog.Error("the path of what subflux keeps is refused", "error", errtext.Line(err))
+		slog.Error("app.path.refused", "error", errtext.Line(err))
 		return err
 	}
 	proxy, err := outboundProxy()
 	if err != nil {
-		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("outbound.proxy.refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
 	}
 	ctx, restart := context.WithCancel(ctx)
@@ -205,7 +205,7 @@ func Run(ctx context.Context, cfg Config) error {
 	p.copied = p.copied || p.stores.leftBehind
 	sv, err := serve(ctx, &cfg, p)
 	if err != nil {
-		slog.Error("could not start", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("app.start.failed", "error", errtext.Line(err), "", errtext.Detail(err))
 		return errors.Join(err, p.stores.close())
 	}
 	p.health.Set(true)
@@ -297,10 +297,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		})
 	}()
 	if err = enforcer.enforce(ctx); err != nil {
-		slog.Error("the settings are not all in force at the start", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("settings.apply.failed", "detail", "the settings are not all in force at the start", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	if !accts.SetUp(ctx) {
-		slog.Warn("nobody has an account yet, so subflux waits for its first one; `subflux admin setup-token` prints the code for it, and docs/setup.md has the steps")
+		slog.Warn("auth.owner.missing", "detail", "nobody has an account yet, so subflux waits for its first one; `subflux admin setup-token` prints the code for it, and docs/setup.md has the steps")
 	}
 	err = m.Register(w.collectors()...)
 	if err != nil {
@@ -352,7 +352,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			Writer: w.live.writer, Health: p.health, Gather: m.Registry().Gather,
 		})
 	}
-	slog.Info("HTTP server listening", "https_addr", ports.https.Addr().String(), "http_addr", ports.plain.Addr().String(), "ops_listener", ports.ops.Addr() != nil)
+	slog.Info("app.server.started", "https_addr", ports.https.Addr().String(), "http_addr", ports.plain.Addr().String(), "ops_listener", ports.ops.Addr() != nil)
 	return &supervision{
 		producers: producers,
 		sinks: []component{
@@ -409,7 +409,7 @@ func endLines(api *httpwire.API, grace time.Duration) {
 	ctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	if err := api.Shutdown(ctx); err != nil {
-		slog.Warn("the live lists did not end in time", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Warn("live.lists.timed_out", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 
@@ -465,9 +465,9 @@ func openCerts(ctx context.Context, paths *Paths, r *accounts.Reach) (*httpserve
 	}
 	said := adminsock.RootError(err)
 	if r := adminsock.RootRefusalOf(err); r != nil {
-		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "", errtext.Detail(err), "refusal", r)
+		slog.Error("tls.certificate.unopened", "error", errtext.Line(said), "", errtext.Detail(err), "refusal", r)
 	} else {
-		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "", errtext.Detail(err))
+		slog.Error("tls.certificate.unopened", "error", errtext.Line(said), "", errtext.Detail(err))
 	}
 	return nil, errtext.Errorf("could not open the TLS certificates: %w", said)
 }
@@ -480,7 +480,7 @@ func listenHTTPS(ctx context.Context, ln net.Listener, certs *httpserver.Certs) 
 	}
 	ln, err := httpserver.ListenTLS(ctx, httpserver.ListenSetting{Name: httpsListener, Addr: httpsAddr}, certs)
 	if err != nil {
-		slog.Error("could not bind the HTTPS port", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("http.port.bind_failed", "detail", "could not bind the HTTPS port", "error", errtext.Line(err), "", errtext.Detail(err))
 		return nil, errtext.Errorf("could not bind the HTTPS port: %w", err)
 	}
 	return ln, nil
@@ -493,7 +493,7 @@ func listenPlain(ctx context.Context, ln net.Listener) (net.Listener, error) {
 	}
 	ln, err := httpserver.Listen(ctx, httpserver.ListenSetting{Name: plainListener, Addr: plainAddr})
 	if err != nil {
-		slog.Error("could not bind the HTTP port", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("http.port.bind_failed", "detail", "could not bind the HTTP port", "error", errtext.Line(err), "", errtext.Detail(err))
 		return nil, errtext.Errorf("could not bind the HTTP port: %w", err)
 	}
 	return ln, nil
@@ -518,7 +518,7 @@ func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc
 	}
 	ops, err := httpserver.ListenOps(ctx, oc)
 	if err != nil {
-		slog.Error("could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("http.port.bind_failed", "detail", "could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "", errtext.Detail(err))
 		return boundPorts{}, errors.Join(errtext.Errorf("could not bind the ops listener (%s): %w", OpsAddrSetting, err), https.Close(), plain.Close())
 	}
 	if cfg.Ops != nil {
@@ -563,7 +563,7 @@ func listenClash(name, addr, opsAddr string) error {
 func listenAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
-		slog.Error("could not set up the admin socket; the local commands are unavailable", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("admin.socket.unavailable", "detail", "could not set up the admin socket; the local commands are unavailable", "error", errtext.Line(err), "", errtext.Detail(err))
 		st.Report(status.CodeAdminSocket, "", true, nil)
 		return nil, false
 	}

@@ -234,7 +234,7 @@ func (s *sink) step(ctx context.Context, b *batch) bool {
 	}
 	targets, err := s.store.RootTargets(ctx, b.keys[0])
 	if err != nil {
-		return s.backOff(ctx, "reading the targets of root "+b.keys[0].String()+" failed", err)
+		return s.backOff(ctx, "refresh.targets.unread", "", err)
 	}
 	s.retry.reset()
 	b.resolve(s.id, targets)
@@ -260,9 +260,9 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 		return false
 	case err == nil:
 	case errors.Is(err, mediasource.ErrRescanOutcomeUnknown):
-		s.log.Warn("the source may have run the rescan, so it is not sent again", "error", errtext.Line(err), "", errtext.Detail(err))
+		s.log.Warn("refresh.rescan.unsure", "detail", "the source may have run the rescan, so it is not sent again", "error", errtext.Line(err), "", errtext.Detail(err))
 	case !transient(err):
-		s.log.Warn("the rescan failed", "error", errtext.Line(err), "", errtext.Detail(err))
+		s.log.Warn("refresh.rescan.failed", "error", errtext.Line(err), "", errtext.Detail(err))
 	default:
 		skip, ok := s.unanswered(ctx, src, err)
 		if !ok || !skip {
@@ -285,24 +285,24 @@ func (s *sink) unanswered(ctx context.Context, src sources, err error) (skip, ok
 	case ctx.Err() != nil:
 		return false, false
 	case perr != nil:
-		return false, s.backOff(ctx, "a root's rescan failed and the source does not answer", err)
+		return false, s.backOff(ctx, "refresh.rescan.failed", "the source does not answer", err)
 	}
 	s.attempts++
 	if s.attempts == maxAttempts {
-		s.log.Warn("the rescan failed on every attempt while the source answered; the root is skipped", "attempts", s.attempts, "error", errtext.Line(err), "", errtext.Detail(err))
+		s.log.Warn("refresh.rescan.given_up", "detail", "the rescan failed on every attempt while the source answered; the root is skipped", "attempts", s.attempts, "error", errtext.Line(err), "", errtext.Detail(err))
 		return true, true
 	}
-	return false, s.backOff(ctx, "a root's rescan failed while the source answered", err)
+	return false, s.backOff(ctx, "refresh.rescan.failed", "the source answers", err)
 }
 
-// backOff logs what failed and waits the next retry delay; false once ctx
+// backOff logs err under name, with why, and waits the next retry delay; false once ctx
 // ends, logging nothing.
-func (s *sink) backOff(ctx context.Context, what string, err error) bool {
+func (s *sink) backOff(ctx context.Context, name, why string, err error) bool {
 	if ctx.Err() != nil {
 		return false
 	}
 	d := s.retry.next()
-	s.log.Warn(what+"; retrying", "in", d, "error", errtext.Line(err), "", errtext.Detail(err))
+	s.log.Warn(name, "retry_in", d, "detail", why, "error", errtext.Line(err), "", errtext.Detail(err))
 	return httpclient.SleepCtx(ctx, d) == nil
 }
 

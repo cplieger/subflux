@@ -114,6 +114,6 @@ func (s *Set) warnUnmatched(src *source, there map[string]bool) {
 		}
 	}
 	if len(missing) > 0 {
-		s.log.Warn("source exclude_tags name no tag, so they exclude nothing", "source", src.id, "fields", missing)
+		s.log.Warn("source.tags.unmatched", "detail", "source exclude_tags name no tag, so they exclude nothing", "source_id", src.id, "fields", missing)
 	}
 }

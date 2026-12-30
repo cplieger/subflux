@@ -392,7 +392,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 		return nil, err
 	}
 	if r.Remaining*10 < (r.Requests+r.Remaining)*3 {
-		slog.Warn("the OpenSubtitles download quota is low", "remaining", r.Remaining, "used", r.Requests)
+		slog.Warn("provider.quota.low", "remaining", r.Remaining, "used", r.Requests)
 	}
 	link, err := url.Parse(r.Link)
 	if err != nil || r.Link == "" {

@@ -995,7 +995,7 @@ func TestSocketSetupFailureDegrades(t *testing.T) {
 		if !hasCondition(b.Status, status.CodeAdminSocket) {
 			t.Error("boot ran without the admin socket and raised no admin_socket")
 		}
-		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not set up the admin socket; the local commands are unavailable"`) {
+		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"admin.socket.unavailable"`) {
 			t.Errorf("no ERROR for the refused socket:\n%s", logs.String())
 		}
 		if logsName(t, []byte(logs.String()), filepath.Dir(b.paths.Socket)) {

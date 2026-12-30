@@ -76,7 +76,7 @@ func (s *Service) keep(ctx context.Context) {
 	for failed := false; ctx.Err() == nil; {
 		err := s.use(ctx)
 		if err != nil && !failed && ctx.Err() == nil {
-			s.deps.Logger.Warn("single sign-on is not ready; subflux goes on trying", "setting", "single_sign_on.issuer",
+			s.deps.Logger.Warn("auth.provider.unavailable", "detail", "single sign-on is not ready; subflux goes on trying", "setting", "single_sign_on.issuer",
 				"retry_in", providerRetry, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		var again <-chan time.Time

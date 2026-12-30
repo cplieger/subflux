@@ -25,7 +25,7 @@ func (l *loop) beginJobs(ctx context.Context, d due, cancel context.CancelFunc, 
 	if d.system() {
 		j, err := l.s.status.Begin(ctx, status.Job{Kind: status.Scan, Owner: status.SystemOwner, Scope: string(l.src), Source: l.src}, cancel)
 		if err != nil {
-			l.s.log.Warn("cannot record a whole pass's job; it waits for the next tick", "source", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
+			l.s.log.Warn("scan.pass.unrecorded", "detail", "cannot record a whole pass's job; it waits for the next tick", "source_id", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
 			return nil, false
 		}
 		pj.system = j.ID

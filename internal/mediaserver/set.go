@@ -311,7 +311,7 @@ func (c *call) folders(report bool) (*resolution, error) {
 		return nil, c.fail("folder read", err)
 	}
 	if res.dropped > 0 {
-		c.s.log.Warn("the media server reports library folders subflux cannot use, which it skips", "media_server", c.id, "folders", res.dropped)
+		c.s.log.Warn("media_server.folders.refused", "detail", "the media server reports library folders subflux cannot use, which it skips", "media_server_id", c.id, "folders", res.dropped)
 	}
 	if len(res.folders) == 0 {
 		err := &ServerError{Server: c.id, Op: "folder read", Cause: CauseNoFolder, Answered: true}
@@ -649,7 +649,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 
 // guard runs call, one call on server id's adapter, under panicguard.
 func guard(id string, call func() error) error {
-	return panicguard.Run(slog.Default(), "a media server adapter panicked", call, "server", id)
+	return panicguard.Run(slog.Default(), "media_server.adapter.panicked", call, "media_server_id", id)
 }
 
 // bound is s with every secret redacted, in its own spelling and its

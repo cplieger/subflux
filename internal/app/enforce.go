@@ -160,7 +160,7 @@ func (e *enforcer) run(ctx context.Context) error {
 			wait = enforceRetryFloor
 			continue
 		}
-		slog.Error("the settings are not all in force; subflux tries again", "retry_in", wait, "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("settings.apply.failed", "detail", "the settings are not all in force; subflux tries again", "retry_in", wait, "error", errtext.Line(err), "", errtext.Detail(err))
 		again.Reset(wait)
 		wait = min(2*wait, enforceRetryMax)
 	}
@@ -169,7 +169,7 @@ func (e *enforcer) run(ctx context.Context) error {
 func (e *enforcer) end(ctx context.Context) {
 	e.engine.stop()
 	if err := endCalls(ctx, e.servers.set.Load()); err != nil {
-		slog.Warn("a media server's calls did not end in time", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Warn("media_server.close.timed_out", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 
@@ -216,7 +216,7 @@ func (e *enforcer) languages(ctx context.Context, next *stored) error {
 // report raises what a person has to look at in what is stored.
 func (e *enforcer) report(next *stored) {
 	if len(next.invalid) > 0 {
-		slog.Warn("this version no longer takes some stored settings; what needs them is paused", "sections", strings.Join(next.invalid, ", "))
+		slog.Warn("settings.section.refused", "detail", "this version no longer takes some stored settings; what needs them is paused", "sections", strings.Join(next.invalid, ", "))
 	}
 	e.alerts.Report(status.CodeConfig, "", len(next.invalid) > 0, nil)
 	var pending health.Facts

@@ -38,12 +38,12 @@ func (e *Engine) deferRow(ctx context.Context, w statedb.Work, cause error) erro
 	case !deferred:
 		return nil
 	case now.Sub(first) < rescheduleFor:
-		e.log.Info("the search run is deferred", "instance", w.Inst, "until", now.Add(rescheduleAfter), "error", errtext.Line(cause), "", errtext.Detail(cause))
+		e.log.Info("search.run.deferred", "instance_id", w.Inst, "until", now.Add(rescheduleAfter), "error", errtext.Line(cause), "", errtext.Detail(cause))
 		return nil
 	}
 	if err := e.deps.Store.AckWork(ctx, []statedb.Work{w}); err != nil {
 		return errtext.Errorf("could not acknowledge instance %d's search work: %w", w.Inst, err)
 	}
-	e.log.Info("the search run is given up, deferred since its first deferral", "instance", w.Inst, "first_deferral", first, "error", errtext.Line(cause), "", errtext.Detail(cause))
+	e.log.Info("search.run.given_up", "detail", "the search run is given up, deferred since its first deferral", "instance_id", w.Inst, "first_deferral", first, "error", errtext.Line(cause), "", errtext.Detail(cause))
 	return nil
 }

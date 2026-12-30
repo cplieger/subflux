@@ -106,7 +106,7 @@ func TestRefreshAfterReadUnderSameProbeReadsNothing(t *testing.T) {
 		if n := reads.Load(); n != 1 {
 			t.Errorf("%d folder reads, want 1: the refresh came under the probe the read ran under", n)
 		}
-		if n := rec.Count("source folders dropped"); n != 1 {
+		if n := rec.Count("source.folders.dropped"); n != 1 {
 			t.Errorf("%d dropped-folders WARNs, want 1", n)
 		}
 	})
@@ -569,7 +569,7 @@ func TestFoldersRefuseStateDir(t *testing.T) {
 	if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/config/media", "/configx", "/tv"}) {
 		t.Errorf("MediaRoots = %q, want [/config/media /configx /tv]", got)
 	}
-	if rec.Count("source folders dropped") != 1 {
+	if rec.Count("source.folders.dropped") != 1 {
 		t.Errorf("WARNs %q, want one for the dropped folders", rec.Messages())
 	}
 }

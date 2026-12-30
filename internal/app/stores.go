@@ -74,7 +74,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	}
 	s.leftBehind = c.Replaced(ctx)
 	if made && found {
-		slog.Warn("the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
+		slog.Warn("store.key.lost", "detail", "the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)

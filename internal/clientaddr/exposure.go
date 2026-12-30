@@ -150,8 +150,8 @@ func (d *Detector) record(now time.Time, r Reason, client netip.Addr) {
 	}
 	d.warned[r-1] = now
 	reason, _ := r.MarshalText()
-	slog.Warn("a public client reached subflux; see docs/hardening.md",
-		"reason", string(reason), "client", client.String())
+	slog.Warn("http.client.public", "detail", "a public client reached subflux; see docs/hardening.md",
+		"reason", string(reason), "client_ip", client.String())
 }
 
 func (d *Detector) warnPeer(now time.Time, peer netip.Addr) {
@@ -169,6 +169,6 @@ func (d *Detector) warnPeer(now time.Time, peer netip.Addr) {
 		}
 	}
 	d.peers[peer] = now
-	slog.Warn("ignored forwarding headers from a peer not in trusted_proxies",
-		"peer", peer.String())
+	slog.Warn("proxy.peer.untrusted", "detail", "ignored forwarding headers from a peer not in trusted_proxies",
+		"peer_ip", peer.String())
 }

@@ -81,7 +81,7 @@ func (e *Engine) uploadable(ctx context.Context, inst statedb.InstanceID, f *Upl
 // delivers it, and answers the job's end.
 func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *UploadFile) (end status.Outcome, cause string) {
 	if len(f.Bytes) == 0 || len(f.Bytes) > provider.MaxBody {
-		e.log.Info("the upload is refused", "instance", inst, "bytes", len(f.Bytes), "refusal", RefusalFormatUnsupported)
+		e.log.Info("search.upload.refused", "instance_id", inst, "bytes", len(f.Bytes), "code", RefusalFormatUnsupported)
 		return status.Failed, RefusalFormatUnsupported
 	}
 	r, ok := e.downloadRun(ctx, inst)
@@ -106,12 +106,12 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	case ctx.Err() != nil:
 		return status.Interrupted, causeSettingsChanged
 	case errors.Is(err, archive.ErrReader):
-		e.log.Warn("the uploaded archive could not be read now", "instance", inst, "err", errtext.Line(err), "", errtext.Detail(err))
+		e.log.Warn("search.upload.unread", "detail", "the uploaded archive could not be read now", "instance_id", inst, "error", errtext.Line(err), "", errtext.Detail(err))
 		return status.Failed, causeArchiveUnread
 	case err != nil:
 		return status.Failed, e.writeCause(inst, err)
 	case a.refusal != refusalNone:
-		e.log.Info("the upload is refused", "instance", inst, "refusal", a.refusal, "err", errtext.Line(a.cause), "", errtext.Detail(a.cause))
+		e.log.Info("search.upload.refused", "instance_id", inst, "code", a.refusal, "error", errtext.Line(a.cause), "", errtext.Detail(a.cause))
 		return status.Failed, a.refusal
 	}
 	a.flags = f.Variant.Flags()

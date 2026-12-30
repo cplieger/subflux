@@ -621,12 +621,12 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 	}
 	a.note(nil)
 	if len(folders) > maxFolders {
-		s.log.Warn("source folders refused: too many; the last answer stays", "source", id, "folders", len(folders), "max", maxFolders)
+		s.log.Warn("source.folders.refused", "detail", "there are too many; the last answer stays", "source_id", id, "folders", len(folders), "max", maxFolders)
 		a.src.roots.refused(a.gen)
 		return nil, a.gen, a.refuse(errtext.Errorf("%d folders listed, more than %d", len(folders), maxFolders))
 	}
 	if n := a.src.holdingSecret(folders); n > 0 {
-		s.log.Warn("source folders refused: a folder holds the entry's credential; the last answer stays", "source", id, "folders", n)
+		s.log.Warn("source.folders.refused", "detail", "a folder holds the key of the source; the last answer stays", "source_id", id, "folders", n)
 		a.src.roots.refused(a.gen)
 		return nil, a.gen, a.refuse(errtext.Errorf("%d folders hold the entry's credential", n))
 	}
@@ -643,7 +643,7 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 		}
 	}
 	if invalid > 0 || private > 0 {
-		s.log.Warn("source folders dropped", "source", id, "invalid", invalid, "state_dir", private)
+		s.log.Warn("source.folders.dropped", "source_id", id, "invalid", invalid, "state_dir", private)
 	}
 	s.lifeMu.Lock()
 	before, beforeOK := a.src.served()

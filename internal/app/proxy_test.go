@@ -67,7 +67,7 @@ func TestBootLogsNoProxyKeySet(t *testing.T) {
 	clearProxyEnv(t)
 	var logs syncBuffer
 	boot(t, nil, func(c *Config) { c.LogOutput = &logs })
-	if out := logs.String(); !strings.Contains(out, `"msg":"outbound proxy settings","set":""`) {
+	if out := logs.String(); !strings.Contains(out, `"msg":"outbound.proxy.set","set":""`) {
 		t.Errorf("logs %q, want the outbound proxy line with no key set", out)
 	}
 }
@@ -123,7 +123,7 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 			if err == nil || err.Error() != refusal {
 				t.Fatalf("Run = %v, want %q", err, refusal)
 			}
-			if !strings.Contains(logs.String(), `"msg":"the outbound proxy settings are refused","error":"`+refusal+`"`) {
+			if !strings.Contains(logs.String(), `"msg":"outbound.proxy.refused","error":"`+refusal+`"`) {
 				t.Errorf("logs %q, want the refusal's ERROR holding %q", logs.String(), refusal)
 			}
 			for _, leak := range []string{"PROXYUSER", "PROXYSECRET", "proxy.example", ":46123", ":99999", "PROXYPATH", "PROXYQUERY", "PROXYFRAGMENT", "fe80"} {

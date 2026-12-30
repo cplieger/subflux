@@ -133,8 +133,8 @@ func (s *Service) failedFetch(l *listing, kept []mediasource.SeriesEvidence, err
 	s.with(idOf(l.q), func(st *rootState) {
 		if !st.fetchWarned {
 			st.fetchWarned = true
-			s.log.Warn("no new reading of a series' episode list",
-				"source", l.q.Source, "series", l.q.ID, "err", errtext.Line(err), "", errtext.Detail(err))
+			s.log.Warn("order.series.unread", "detail", "no new reading of a series' episode list",
+				"source_id", l.q.Source, "series_id", l.q.ID, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 	})
 	if errors.Is(err, mediasource.ErrCatalogueRefused) && !l.q.Order.KeyOrder {
