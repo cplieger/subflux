@@ -3,6 +3,7 @@ package statedb
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -10,7 +11,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// ErrNoTitle: no source lists the title.
+// ErrNoTitle means that no source lists the title.
 var ErrNoTitle = errtext.New("no source lists this title")
 
 // SetTitleLanguages has the title root want list alone, whatever the rules say of it,
@@ -26,17 +27,7 @@ func (s *Store) SetTitleLanguages(ctx context.Context, root media.RootKey, list 
 		if err != nil {
 			return err
 		}
-		if list == nil {
-			err = exec(ctx, tx, "delete from title_languages where name = ?", name)
-		} else {
-			var text []byte
-			if text, err = json.Marshal(list); err != nil {
-				return errtext.Errorf("a title's languages do not encode: %w", err)
-			}
-			err = exec(ctx, tx, `insert into title_languages (name, languages, since) values (?, ?, ?)
-				on conflict (name) do update set languages = excluded.languages, since = excluded.since`, name, string(text), s.now().UnixMilli())
-		}
-		if err != nil {
+		if err := putLanguages(ctx, tx, name, list, s.now()); err != nil {
 			return err
 		}
 		if _, err = tx.Changed(ctx, changedLibrary, name); err != nil {
@@ -52,6 +43,18 @@ func (s *Store) SetTitleLanguages(ctx context.Context, root media.RootKey, list 
 		s.wake()
 	}
 	return err
+}
+
+func putLanguages(ctx context.Context, tx *sqlitestore.Tx, name string, list []language.Wanted, now time.Time) error {
+	if list == nil {
+		return exec(ctx, tx, "delete from title_languages where name = ?", name)
+	}
+	text, err := json.Marshal(list)
+	if err != nil {
+		return errtext.Errorf("a title's languages do not encode: %w", err)
+	}
+	return exec(ctx, tx, `insert into title_languages (name, languages, since) values (?, ?, ?)
+		on conflict (name) do update set languages = excluded.languages, since = excluded.since`, name, string(text), now.UnixMilli())
 }
 
 // ownLanguages are what a person wants for the title name alone, nil for nothing of

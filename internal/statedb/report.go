@@ -616,12 +616,7 @@ func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error
 	if err != nil {
 		return err
 	}
-	was := r.last
-	if r.id = id; t.Name != "" {
-		if err := r.renameLanguages(ctx, was, t.Name); err != nil {
-			return err
-		}
-	}
+	r.id = id
 	listed := make(map[[2]string]bool, len(t.Entries))
 	for i := range t.Entries {
 		e := &t.Entries[i]
@@ -642,7 +637,7 @@ func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error
 			return err
 		}
 	}
-	return nil
+	return r.renameLanguages(ctx, r.last, t.Name)
 }
 
 // dropVideo deletes the video at path once no entry names it.

@@ -200,8 +200,7 @@ func seats(ctx context.Context, tx *sqlitestore.Tx, name string) ([]seat, error)
 	}
 	all, err := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (seat, error) {
 		f := seat{name: name, own: own}
-		err := rs.Scan(&f.season, &f.episode, &f.video, &f.original, &f.spoken, &f.looked, &f.tracks)
-		return f, err
+		return f, rs.Scan(&f.season, &f.episode, &f.video, &f.original, &f.spoken, &f.looked, &f.tracks)
 	}, `select e.season, e.episode, e.video, e.original, e.spoken, l.folder_at is not null and l.probed_at is not null and l.failed = 0, coalesce(l.tracks, '')
 		from titles t join entries e on e.title = t.id left join looks l on l.video = e.video
 		where t.name = ? and (e.season >= 0 or t.kind = 2) and e.excluded = 0 and coalesce(l.speechless, 0) = 0 and e.video is not null order by e.season, e.episode, e.video, t.id`, name)
