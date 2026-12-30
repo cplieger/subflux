@@ -57,7 +57,6 @@ var subfluxCodes = map[errcode.Code]struct {
 	"media_server_unknown":   {http.StatusNotFound, "List media servers at /api/media-servers."},
 	"site_unknown":           {http.StatusNotFound, "List the subtitle sites at /api/sites."},
 	"single_sign_on_in_use":  {http.StatusUnprocessableEntity, "Let the people who are linked to the login service use their passwords and passkeys again first: send the mode alongside to /api/auth/sso/apply."},
-	"owner_locked_out":       {http.StatusUnprocessableEntity, "Give every owner a password with an authenticator app first: this change would leave one without a way in."},
 	"address_missing":        {http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."},
 	"name_in_use":            {http.StatusUnprocessableEntity, "Open subflux by a name that stays, then save this again: you are using one that would go."},
 	"proxy_in_use":           {http.StatusUnprocessableEntity, "Open port 8374 of subflux without the proxy, and save this there: you came through a proxy it would no longer trust."},

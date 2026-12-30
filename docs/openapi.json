@@ -49521,7 +49521,6 @@
                     "code": {
                       "enum": [
                         "secret_in_the_open",
-                        "owner_locked_out",
                         "single_sign_on_in_use",
                         "address_missing",
                         "name_in_use",
@@ -49539,7 +49538,6 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "secret_in_the_open",
-              "owner_locked_out",
               "single_sign_on_in_use",
               "address_missing",
               "name_in_use",
@@ -50276,7 +50274,6 @@
                         "secret_in_the_open",
                         "name_in_use",
                         "proxy_in_use",
-                        "owner_locked_out",
                         "settings_file_foreign"
                       ]
                     },
@@ -50292,7 +50289,6 @@
               "secret_in_the_open",
               "name_in_use",
               "proxy_in_use",
-              "owner_locked_out",
               "settings_file_foreign"
             ]
           },
@@ -50728,7 +50724,6 @@
                         "secret_in_the_open",
                         "name_in_use",
                         "proxy_in_use",
-                        "owner_locked_out",
                         "settings_file_foreign"
                       ]
                     },
@@ -50744,7 +50739,6 @@
               "secret_in_the_open",
               "name_in_use",
               "proxy_in_use",
-              "owner_locked_out",
               "settings_file_foreign"
             ]
           },
@@ -52977,7 +52971,6 @@
                     "code": {
                       "enum": [
                         "secret_in_the_open",
-                        "owner_locked_out",
                         "single_sign_on_in_use",
                         "address_missing",
                         "settings_file_foreign"
@@ -52993,7 +52986,6 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "secret_in_the_open",
-              "owner_locked_out",
               "single_sign_on_in_use",
               "address_missing",
               "settings_file_foreign"
@@ -53428,7 +53420,6 @@
                     "code": {
                       "enum": [
                         "secret_in_the_open",
-                        "owner_locked_out",
                         "single_sign_on_in_use",
                         "address_missing",
                         "settings_file_foreign"
@@ -53444,7 +53435,6 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "secret_in_the_open",
-              "owner_locked_out",
               "single_sign_on_in_use",
               "address_missing",
               "settings_file_foreign"
@@ -72533,11 +72523,6 @@
     "outside_root": {
       "no_effect": true,
       "remediation": "Map the video's folder into a media root in the source's path mappings.",
-      "status": 422
-    },
-    "owner_locked_out": {
-      "no_effect": true,
-      "remediation": "Give every owner a password with an authenticator app first: this change would leave one without a way in.",
       "status": 422
     },
     "person_required": {

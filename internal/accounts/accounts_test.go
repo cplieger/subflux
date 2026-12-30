@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/clientaddr"
@@ -264,6 +266,22 @@ func TestChecks(t *testing.T) {
 		"accounts for a group": {func(f settings.Findings) {
 			checkSingleSignOn(f, sso(func(v *SingleSignOn) { v.AutoProvision, v.AllowedGroups = true, []string{"tv"} }))
 		}, nil},
+		"values as long as they may be": {func(f settings.Findings) {
+			checkSingleSignOn(f, sso(func(v *SingleSignOn) {
+				v.ClientID, v.ProviderName, v.AllowedGroups = strings.Repeat("c", 255), strings.Repeat("ü", 64), []string{strings.Repeat("g", 255)}
+			}))
+		}, nil},
+		"each one longer": {func(f settings.Findings) {
+			checkSingleSignOn(f, sso(func(v *SingleSignOn) {
+				v.Issuer, v.ClientID = "https://login.example.com/"+strings.Repeat("i", 255), strings.Repeat("c", 256)
+				v.ProviderName, v.AllowedGroups = strings.Repeat("ü", 65), []string{strings.Repeat("g", 256)}
+			}))
+		}, found{"issuer", "malformed", "client_id", "malformed", "provider_name", "malformed", "allowed_groups[0]", "malformed"}},
+		"text that is none": {func(f settings.Findings) {
+			checkSingleSignOn(f, sso(func(v *SingleSignOn) {
+				v.ClientID, v.ProviderName, v.AllowedGroups = "a\xff", "Login ", []string{"tv\n"}
+			}))
+		}, found{"client_id", "malformed", "provider_name", "malformed", "allowed_groups[0]", "malformed"}},
 		"a group twice": {func(f settings.Findings) {
 			checkSingleSignOn(f, sso(func(v *SingleSignOn) { v.AllowedGroups = []string{"tv", "tv"} }))
 		}, found{"allowed_groups[1]", "malformed"}},
@@ -273,6 +291,7 @@ func TestChecks(t *testing.T) {
 		}, nil},
 		"an address in clear":           {func(f settings.Findings) { checkReach(f, Reach{Address: "http://subflux.example.com"}) }, found{"address", "malformed"}},
 		"an address with a path":        {func(f settings.Findings) { checkReach(f, Reach{Address: home + "/"}) }, found{"address", "malformed"}},
+		"a name no certificate holds":   {func(f settings.Findings) { checkReach(f, Reach{Names: []string{"nas_lan"}}) }, found{"names[0]", "malformed"}},
 		"a name that is none":           {func(f settings.Findings) { checkReach(f, Reach{Names: []string{"nas.lan", "a b"}}) }, found{"names[1]", "malformed"}},
 		"everybody as a proxy":          {func(f settings.Findings) { checkReach(f, Reach{TrustedProxies: []string{"0.0.0.0/0"}}) }, found{"trusted_proxies[0]", "malformed"}},
 		"thirty-three names, one digit": {func(f settings.Findings) { checkReach(f, Reach{Names: slices.Repeat([]string{"a"}, maxEntries+1)}) }, found{"names", "range"}},
@@ -486,6 +505,8 @@ func TestALateLoginService(t *testing.T) {
 		}
 		return there.Do(q)
 	})}
+	logger, rec := capture.New()
+	r.deps.Logger = logger
 	ctx, stop := context.WithCancel(t.Context())
 	var ended sync.WaitGroup
 	defer ended.Wait()
@@ -507,6 +528,9 @@ func TestALateLoginService(t *testing.T) {
 		}
 	}
 	wait("it is not asked again", func() bool { return tries.Load() > 2 })
+	if n := rec.Count("single sign-on is not ready"); n != 1 {
+		t.Errorf("the log says so %d times, want once for all tries", n)
+	}
 	if r.sso.ready(&v) != nil {
 		t.Error("it is in use before it answered")
 	}
@@ -552,6 +576,131 @@ func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 	r.inForceNow()
 	if mode, _, err := r.account.SSO(t.Context()); err != nil || mode != account.SSOAlongside {
 		t.Errorf("how it is used after an owner's choice: %v, %v", mode, err)
+	}
+}
+
+// TestAValueThisVersionNoLongerTakes: after an update a section with one counts as never
+// saved, so nothing of it is in force and the others are.
+func TestAValueThisVersionNoLongerTakes(t *testing.T) {
+	r := newRig(t)
+	r.owner()
+	r.setReach(Reach{Address: home, Names: []string{"nas.lan"}, TrustedProxies: []string{"192.0.2.7"}})
+	stored := func(name, body string) {
+		r.must(r.db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, "insert into settings_sections(name, body, tag, was, mark, who, at) values(?1, ?2, 'a', '', '', 'ada', 1) on conflict(name) do update set body = ?2", name, body)
+			return err
+		}))
+	}
+	stored("sign_in", `{"idle_ms": 1, "trusted_idle_ms": 1, "check_breached_passwords": true}`)
+	r.inForceNow()
+	if v := r.values.Load(); v.SignIn != r.deps.Settings.SignIn.Default() || v.Reach.Address != home {
+		t.Errorf("a session of a millisecond: %+v is in force", v)
+	}
+	stored("reach", `{"address": "`+home+`", "names": ["nas.lan"], "trusted_proxies": ["192.0.2.7", "0.0.0.0/0"]}`)
+	r.inForceNow()
+	if v := r.values.Load(); v.Reach.Address != "" || len(v.Reach.TrustedProxies) > 0 {
+		t.Errorf("everybody as a proxy: %+v is in force", v.Reach)
+	}
+}
+
+// TestWhoTheLoginServiceLetsIn: the groups an owner names hold for everybody who comes by
+// the login service, and an account is made only when that is switched on.
+func TestWhoTheLoginServiceLetsIn(t *testing.T) {
+	r := newRig(t)
+	v := Values{Reach: Reach{Address: home}, SSO: SingleSignOn{Enabled: true, AllowedGroups: []string{"tv", "family"}}}
+	got := r.rules(&v, nil)
+	if want := (account.OIDCAdmission{Claim: "groups", AllowedValues: []string{"tv", "family"}}); !reflect.DeepEqual(got.OIDCAdmission, want) || got.Provisioning.Enabled {
+		t.Errorf("two groups: %+v, accounts are made: %v; want %+v and none", got.OIDCAdmission, got.Provisioning.Enabled, want)
+	}
+	v.SSO.AutoProvision = true
+	if got = r.rules(&v, nil); !got.Provisioning.Enabled || !slices.Equal(got.Provisioning.Rights, []string{access.RightView}) {
+		t.Errorf("accounts for newcomers: %+v, want them to look and no more", got.Provisioning)
+	}
+	v.SSO.Enabled = false
+	if got = r.rules(&v, nil); got.Provisioning.Enabled {
+		t.Error("switched off, it still makes accounts")
+	}
+}
+
+// TestPasskeysBelongToAName: an address that is none, or one browsers bind no passkey to,
+// offers none.
+func TestPasskeysBelongToAName(t *testing.T) {
+	for address, want := range map[string]string{
+		home: "subflux.example.com", "https://nas.lan:8374": "nas.lan", "https://192.0.2.7": "", "https://[2001:db8::7]": "", "": "", "subflux.example.com": "",
+	} {
+		if got := relyingID(address); got != want {
+			t.Errorf("%q: passkeys of %q, want %q", address, got, want)
+		}
+	}
+}
+
+// TestClientIsTheMiddlewares: the limits of the sign-in count the client the app has
+// found, not the proxy that brought the request.
+func TestClientIsTheMiddlewares(t *testing.T) {
+	r := newRig(t)
+	resolver := func() clientaddr.Resolver {
+		return clientaddr.New([]netip.Prefix{netip.MustParsePrefix("192.0.2.7/32")})
+	}
+	q := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://subflux.example.com/", http.NoBody)
+	q.RemoteAddr = "192.0.2.7:4000"
+	q.Header.Set("X-Forwarded-For", "203.0.113.9")
+	q.Header.Set("X-Forwarded-Proto", "https")
+	clientaddr.Middleware(resolver, clientaddr.NewDetector())(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) {
+		if got := r.clientAddr(q); got.IP().String() != "203.0.113.9" {
+			t.Errorf("behind the proxy: %v", got.IP())
+		}
+	})).ServeHTTP(httptest.NewRecorder(), q)
+	if got := r.clientAddr(q); got.IP().String() != "192.0.2.7" {
+		t.Errorf("without the middleware: %v, want the resolver's answer, which trusts nobody", got.IP())
+	}
+}
+
+func TestHasher(t *testing.T) {
+	h := newRig(t).Hasher()
+	made, err := h.Hash(t.Context(), "made-up key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for credential, want := range map[string]bool{"made-up key": true, "another": false, made: false} {
+		if ok, err := h.Verify(t.Context(), made, credential); err != nil || ok != want {
+			t.Errorf("%q: %v, %v; want %v", credential, ok, err, want)
+		}
+	}
+}
+
+// TestAudit: a burst of refused sign-ins waits for no log; what does not fit is counted.
+// What a client typed cannot begin a line of its own.
+func TestAudit(t *testing.T) {
+	logger, rec := capture.New()
+	dropped := &droppedCount{}
+	a := newAuditSink(dropped, logger)
+	for range auditQueue + 3 {
+		a.enqueue(nil, access.AuditEvent{Kind: "login", Username: "ada\nlevel=ERROR", UnknownName: true})
+	}
+	if dropped.n != 3 {
+		t.Errorf("%d counted, want 3", dropped.n)
+	}
+	ended, stop := context.WithCancel(t.Context())
+	stop()
+	a.run(ended)
+	events, name, unknown := 0, "", false
+	for _, line := range rec.Records() {
+		if line.Message != "audit event" {
+			continue
+		}
+		events++
+		line.Attrs(func(x slog.Attr) bool {
+			switch x.Key {
+			case "username":
+				name = x.Value.String()
+			case "unknown_name":
+				unknown = x.Value.Bool()
+			}
+			return true
+		})
+	}
+	if events != auditQueue || strings.ContainsAny(name, "\n\r") || !unknown {
+		t.Errorf("%d events, the name %q, unknown: %v; want all %d of the queue on one line each", events, name, unknown, auditQueue)
 	}
 }
 
