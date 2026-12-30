@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/docs"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/clientaddr"
@@ -22,7 +23,6 @@ import (
 	"github.com/cplieger/subflux/internal/settingscalls"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirecodes"
-	"github.com/cplieger/subflux/docs"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
