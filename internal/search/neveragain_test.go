@@ -24,7 +24,7 @@ func TestNeverAgain(t *testing.T) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en"), cand(1, "en", withRef("b"), func(c *provider.Candidate) { c.Release = other })).
 			serve("ref-en-01", nil, srtBytes).serve("b", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
-		r.script(alignedAs(t, timing.Verified))
+		r.script(alignedAs(t, timing.Verified), alignedAs(t, timing.Verified))
 		key := keyOf(t, show, ep1)
 		throwOut := func() {
 			t.Helper()
