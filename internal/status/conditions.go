@@ -89,6 +89,7 @@ const (
 	StateLate          = "late"
 	StateFailed        = "failed"
 	StateFolderGone    = "folder_gone"
+	StateOldStay       = "old_stay"
 	StateUnusable      = "unusable"
 	StateRefreshFailed = "refresh_failed"
 )
@@ -117,11 +118,11 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactState, Kind: health.FactText,
-				Values:  []string{StateLate, StateFailed, StateFolderGone},
-				Meaning: "The nightly backup is more than two hours late, the latest one failed, or the folder chosen for them is not there.",
+				Values:  []string{StateFolderGone, StateFailed, StateLate, StateOldStay},
+				Meaning: "The folder chosen for backups is not there, the latest backup failed, the nightly one is more than two hours late, or an old one cannot be removed, so the folder grows.",
 			},
 		},
-		Meaning: "The database has no backup of last night.",
+		Meaning: "Something is wrong with the nightly backups.",
 	},
 	{
 		Name: string(CodeAdminSocket), Level: health.LevelWarning,

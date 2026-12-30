@@ -8,9 +8,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/slogx/capture"
 )
 
 func failed(n float64) health.Facts {

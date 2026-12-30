@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/core/keylock"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"

@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -662,6 +662,6 @@ func bound(s string, secrets []string) string {
 			needles = append(needles, esc)
 		}
 	}
-	out, _ := textsafe.RedactSingleLineCapped(s, maxServerText, serverMarker, needles...)
+	out, _ := textsafe.SanitizeSingleLineCapped(s, maxServerText, serverMarker, needles...)
 	return out
 }

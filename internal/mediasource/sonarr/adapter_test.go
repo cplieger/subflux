@@ -15,7 +15,7 @@ import (
 
 	"github.com/cplieger/arrapi/v4"
 	arrsonarr "github.com/cplieger/arrapi/v4/sonarr"
-	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"

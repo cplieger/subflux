@@ -13,11 +13,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"

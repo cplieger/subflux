@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/subflux/internal/errtext"

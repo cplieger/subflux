@@ -1,11 +1,15 @@
 package app
 
 import (
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/settingscalls"
 )
 
 // forwardedClient sends GET / to b's product listener with X-Forwarded-For
@@ -57,4 +61,61 @@ func TestProxySaveTakesEffectWithoutRestart(t *testing.T) {
 	if !eventually(func() bool { return !forwardedClient(t, b, logs) }) {
 		t.Error("X-Forwarded-For of a proxy taken off the list is still believed")
 	}
+}
+
+// TestReachesSaysWhatEnds: a save says which way into subflux it would end for the
+// person who sends it, and when a proxy's address is one that strangers have too.
+func TestReachesSaysWhatEnds(t *testing.T) {
+	const proxy = "192.0.2.9"
+	set := newProxySet(t.Context(), []string{proxy})
+	t.Cleanup(func() { _ = set.close() })
+	direct := tlsRequest(remotePeer, "nas.lan:8374", "/api/security/reach")
+	through := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "http://subflux.example/api/security/reach", http.NoBody)
+	through.RemoteAddr = proxy + ":40000"
+	through.Header.Set("X-Forwarded-Proto", "https")
+	through.Header.Set("X-Forwarded-For", "203.0.113.9")
+	named := func(names []string, proxies ...string) accounts.Reach {
+		return accounts.Reach{Address: "https://subflux.example", Names: names, TrustedProxies: proxies}
+	}
+	nas := []string{"nas.lan"}
+	for name, c := range map[string]struct {
+		r    *http.Request
+		next accounts.Reach
+		want settingscalls.Ends
+	}{
+		"nothing changes":                   {direct, named(nas, proxy), settingscalls.Ends{}},
+		"the name it came by goes":          {direct, named(nil, proxy), settingscalls.Ends{Name: true}},
+		"no proxy, for who came without it": {direct, named(nas), settingscalls.Ends{}},
+		"the proxy it came by goes":         {through, named(nas), settingscalls.Ends{Proxy: true}},
+		"the proxy as part of its network":  {through, named(nas, "192.0.2.0/24"), settingscalls.Ends{}},
+		"another proxy beside it":           {through, named(nas, proxy, "192.0.2.10"), settingscalls.Ends{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := set.reaches(c.r, c.next); got != c.want {
+				t.Errorf("%+v, want %+v", got, c.want)
+			}
+		})
+	}
+	t.Run("an address of this host", func(t *testing.T) {
+		if got, own := set.reaches(direct, named(nas, ownAddress(t))), (settingscalls.Ends{Relay: true}); got != own {
+			t.Errorf("%+v, want %+v", got, own)
+		}
+	})
+}
+
+// ownAddress is an address of this host that a published port can hand strangers on
+// under.
+func ownAddress(t *testing.T) string {
+	t.Helper()
+	all, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range all {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() && !p.Addr().IsLoopback() {
+			return p.Addr().String()
+		}
+	}
+	t.Skip("this host has no address but loopback")
+	return ""
 }

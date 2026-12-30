@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 
-	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/go/core/keylock"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 

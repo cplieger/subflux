@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"

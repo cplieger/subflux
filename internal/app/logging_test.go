@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/status"
 )

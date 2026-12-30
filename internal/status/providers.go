@@ -3,7 +3,7 @@ package status
 import (
 	"time"
 
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 )
 
 // maxReason bounds a provider's reason, in bytes.

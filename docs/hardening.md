@@ -79,7 +79,7 @@ You have 10 minutes for the changes, and then you sign in again. `rm -r "$signin
 
 Each name also goes into the certificate that port 8374 serves, so it needs letters, digits, hyphens and dots alone. A new certificate is made at once, with no restart.
 
-A save that would drop the name you are using at that moment is refused with `name_in_use`. One that would lock the owner out is refused with `owner_locked_out`. If a wrong value keeps everybody out all the same, `docker exec subflux /subflux reach reset` empties `names` and `trusted_proxies`, and the IP address always works.
+A save that would drop the name you are using at that moment is refused with `name_in_use`. One that would stop trusting the proxy you came through is refused with `proxy_in_use`. One that would lock the owner out is refused with `owner_locked_out`. If a wrong value keeps everybody out all the same, `docker exec subflux /subflux reach reset` empties `names` and `trusted_proxies`, and the IP address always works.
 
 ## When somebody cannot sign in
 

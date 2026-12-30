@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/slogx"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/accounts"

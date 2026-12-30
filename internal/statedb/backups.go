@@ -72,12 +72,16 @@ func (b *Backups) Make(ctx context.Context) error {
 	return nil
 }
 
+var standings = map[string]string{
+	backup.CondFolderGone: status.StateFolderGone, backup.CondFailed: status.StateFailed, backup.CondLate: status.StateLate, backup.CondOldStay: status.StateOldStay,
+}
+
 // Standing is when the newest good backup was made, zero for never, and which state
 // of the condition backup holds, "" for none. It reads no disk.
 func (b *Backups) Standing(now time.Time) (last time.Time, wrong string) {
 	st := b.b.State(now)
-	for _, c := range st.Conditions {
-		wrong = map[string]string{backup.CondLate: status.StateLate, backup.CondFailed: status.StateFailed, backup.CondFolderGone: status.StateFolderGone}[c]
+	if len(st.Conditions) > 0 { // the first says most
+		wrong = standings[st.Conditions[0]]
 	}
 	return st.Files[file].LastGood, wrong
 }

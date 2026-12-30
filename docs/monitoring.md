@@ -75,7 +75,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `restart_pending` | a saved log format waits for a restart | none |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
 | `store` | a database does not open, or a write to it failed | `SubfluxStoreWriteFailing` |
-| `backup` | the database has no backup of last night. The `state` fact says why: `late` by more than two hours, `failed`, or `folder_gone` when the folder you chose for backups is not there, such as a share that is not mounted | none; `SubfluxBackupStale` pages when no backup succeeds for 50 hours |
+| `backup` | something is wrong with the nightly backups. The `state` fact says what: `folder_gone` when the folder you chose for them is not there, such as a share that is not mounted, `failed`, `late` by more than two hours, or `old_stay` when an old backup cannot be removed, so the folder grows | none; `SubfluxBackupStale` pages when no backup succeeds for 50 hours |
 | `admin_socket` | the admin socket could not be opened | `SubfluxAdminSocketFailed` |
 | `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |

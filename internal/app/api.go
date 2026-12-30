@@ -9,9 +9,9 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/buildinfo"
@@ -40,7 +40,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 	}
 	store := p.stores.library
 	settingsRows, err := settingscalls.New(&settingscalls.Config{
-		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Who: who,
+		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Who: who, Reaches: e.proxies.reaches,
 		Library:  func() (*sqlitestore.DB, error) { return store.DB(), nil },
 		Accounts: func() (*sqlitestore.DB, error) { return p.stores.accounts, nil },
 		Sources:  store.TakeSources(sourceKinds), MediaServers: store.TakeMediaServers(serverKinds),

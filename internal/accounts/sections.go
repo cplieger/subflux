@@ -15,13 +15,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/cplieger/access"
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/number"
 )
@@ -67,17 +67,6 @@ func (r *Reach) Hosts() []string {
 		}
 	}
 	return out
-}
-
-// Answers reports whether a request for host is let in under r. The bare address
-// always is.
-func (r Reach) Answers(host string) bool {
-	name := httpserver.CanonicalHost(host)
-	if loopback(name) {
-		return true
-	}
-	_, err := netip.ParseAddr(strings.Trim(name, "[]"))
-	return err == nil || slices.Contains(r.Hosts(), name)
 }
 
 // The fields a finding names in more than one place.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -180,7 +180,7 @@ func redact(s string, secrets func() []string) string {
 	if secrets == nil {
 		return s
 	}
-	t, _ := textsafe.RedactSingleLineCapped(s, math.MaxInt, "…", secrets()...)
+	t, _ := textsafe.SanitizeSingleLineCapped(s, math.MaxInt, "…", secrets()...)
 	return t
 }
 

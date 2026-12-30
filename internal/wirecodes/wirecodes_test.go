@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
@@ -60,6 +60,8 @@ var subfluxCodes = map[errcode.Code]struct {
 	"owner_locked_out":       {http.StatusUnprocessableEntity, "Give every owner a password with an authenticator app first: this change would leave one without a way in."},
 	"address_missing":        {http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."},
 	"name_in_use":            {http.StatusUnprocessableEntity, "Open subflux by a name that stays, then save this again: you are using one that would go."},
+	"proxy_in_use":           {http.StatusUnprocessableEntity, "Open port 8374 of subflux without the proxy, and save this there: you came through a proxy it would no longer trust."},
+	"proxy_is_gateway":       {http.StatusUnprocessableEntity, "Keep port 8373 out of everybody's reach, or let that proxy call port 8374 over HTTPS and leave it out here: strangers can come from this address too, and could then claim to be any visitor."},
 	"people_stranded":        {http.StatusUnprocessableEntity, "Tell the people it concerns first: some of them sign in only in a way that would end."},
 	"address_first":          {http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."},
 	"connections_full":       {http.StatusConflict, "Delete one first: there can be 16 sources and 8 media servers."},
