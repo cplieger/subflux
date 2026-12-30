@@ -195,16 +195,16 @@ func TestUnidentifiedSaysWhy(t *testing.T) {
 	r.report(sonarr, series("2", "Twin", 7), episode(1, "/tv/a.mkv"))
 	r.report(sonarr, series("3", "Double", 7), episode(1, "/tv/b.mkv"))
 	got := get[httpwire.List[wirespec.UnidentifiedDoc]](r, "library.unidentified", "/api/library/unidentified").Items
-	doc := func(native, title string, n wirespec.NumberingDoc, item string, reason mediasource.Reason, others ...string) wirespec.UnidentifiedDoc {
+	doc := func(native, title string, n wirespec.NumberingDoc, item string, reason mediasource.Reason, others ...wirespec.ClaimantDoc) wirespec.UnidentifiedDoc {
 		return wirespec.UnidentifiedDoc{
-			Source: sonarr, Kind: media.Episode, Title: title, Year: 2020, Link: "https://sonarr.example/series/" + native, ItemTitle: item, Numbering: &n, Reason: reason, Others: append([]string{}, others...),
+			Source: sonarr, Kind: media.Episode, Title: title, Year: 2020, Link: "https://sonarr.example/series/" + native, ItemTitle: item, Numbering: &n, Reason: reason, Others: append([]wirespec.ClaimantDoc{}, others...),
 		}
 	}
 	one := wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: 1}
 	want := []wirespec.UnidentifiedDoc{
 		doc("1", "Nameless", wirespec.NumberingDoc{Scheme: media.None, Season: 1, Episode: 3}, "Episode 3", mediasource.ReasonNoID),
-		doc("2", "Twin", one, "Episode 1", mediasource.ReasonConflict, "Double"),
-		doc("3", "Double", one, "Episode 1", mediasource.ReasonConflict, "Twin"),
+		doc("2", "Twin", one, "Episode 1", mediasource.ReasonConflict, wirespec.ClaimantDoc{Source: sonarr, Title: "Double"}),
+		doc("3", "Double", one, "Episode 1", mediasource.ReasonConflict, wirespec.ClaimantDoc{Source: sonarr, Title: "Twin"}),
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("not placed\n%+v, want\n%+v", got, want)

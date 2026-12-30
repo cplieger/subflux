@@ -61,7 +61,8 @@ type ItemRow struct {
 }
 
 // UnidentifiedRow is an entry nobody can place, with its title. Others are the
-// other titles of the source with its number, for ReasonConflict alone.
+// titles that contradict it: of the same source for ReasonConflict, and of other
+// sources for ReasonSourcesDisagree.
 type UnidentifiedRow struct {
 	Source media.SourceID
 	Root   mediasource.Root
@@ -69,8 +70,9 @@ type UnidentifiedRow struct {
 	Item   mediasource.Item
 }
 
-// Claimant is a title of one source that has a number another has too.
+// Claimant is a title that has a number or a file another has too.
 type Claimant struct {
+	Source media.SourceID
 	Native mediasource.NativeID
 	Title  string
 }
@@ -522,16 +524,17 @@ func (s *Store) copyOf(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID,
 
 // Unidentified answers up to limit entries nobody can place: their title has no
 // number, or one another title of the source has too, or the entry has none, or
-// another file of the title stands at its place.
+// another file of the title stands at its place, or another source calls its file
+// something else.
 func (s *Store) Unidentified(ctx context.Context, from From, limit int) (Page[UnidentifiedRow], error) {
 	l := list{from: unplacedFrom, order: []string{"e.id"}}
 	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]UnidentifiedRow, error) {
 		return eachPlace(places, func(id [1]int64) (UnidentifiedRow, error) {
 			f, _, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (unplaced, error) {
 				var f unplaced
-				err := rs.Scan(append(append([]any{&f.name, &f.clash, &f.twice}, f.root.to()...), f.to()...)...)
+				err := rs.Scan(append(append([]any{&f.name, &f.clash, &f.twice, &f.disagree}, f.root.to()...), f.to()...)...)
 				return f, err
-			}, "select coalesce(t.name, ''), "+clashing+", "+doubled+", "+rootColumns+", "+itemColumns+" from "+unplacedFrom+" and e.id = ?", id[0])
+			}, "select coalesce(t.name, ''), "+clashing+", "+doubled+", "+disagreeing+", "+rootColumns+", "+itemColumns+" from "+unplacedFrom+" and e.id = ?", id[0])
 			if err != nil {
 				return UnidentifiedRow{}, err
 			}
@@ -542,9 +545,9 @@ func (s *Store) Unidentified(ctx context.Context, from From, limit int) (Page[Un
 
 type unplaced struct {
 	itemScan
-	root         rootScan
-	name         string
-	clash, twice bool
+	root                   rootScan
+	name                   string
+	clash, twice, disagree bool
 }
 
 func (f *unplaced) row(ctx context.Context, tx *sqlitestore.Tx) (UnidentifiedRow, error) {
@@ -560,9 +563,12 @@ func (f *unplaced) row(ctx context.Context, tx *sqlitestore.Tx) (UnidentifiedRow
 	switch {
 	case f.clash:
 		row.Item.Unidentified = mediasource.ReasonConflict
-		row.Others, err = others(ctx, tx, f.name, &f.root)
+		row.Others, err = others(ctx, tx, "t.name = ? and t.source = ? and t.native <> ?", f.name, f.root.source, f.root.native)
 	case f.twice:
 		row.Item.Unidentified = mediasource.ReasonDuplicate
+	case f.disagree:
+		row.Item.Unidentified = mediasource.ReasonSourcesDisagree
+		row.Others, err = others(ctx, tx, "t.name is not null and t.source <> ? and exists (select 1 from entries e join videos v on v.id = e.video where e.title = t.id and v.path = ?)", f.root.source, it.VideoPath)
 	}
 	return row, err
 }
@@ -572,17 +578,24 @@ const (
 	clashing = "exists (select 1 from titles o where o.name = t.name and o.source = t.source and o.id <> t.id)"
 	// doubled: another episode of the title stands at the place of e. Two files of
 	// one episode are its copies.
-	doubled      = "e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
+	doubled = "e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
+	// disagreeing: another source gives the file of e a number or a place that no
+	// entry of t has with that file. One that knows no number or place contradicts
+	// nobody.
+	disagreeing = `t.name is not null and (e.season >= 0 or t.kind = 2) and exists (select 1 from entries o join titles ot on ot.id = o.title
+		where o.video = e.video and ot.source <> t.source and ot.name is not null and (o.season >= 0 or ot.kind = 2)
+		and not exists (select 1 from entries m where m.title = t.id and m.video = e.video and ot.name = t.name and m.season = o.season and m.episode = o.episode))`
 	unplacedFrom = "entries e join titles t on t.id = e.title left join videos v on v.id = e.video where t.excluded = 0 and (t.name is null or t.kind = 1 and e.season < 0 or " +
-		clashing + " or (" + doubled + "))"
+		clashing + " or (" + doubled + ") or (" + disagreeing + "))"
 )
 
-func others(ctx context.Context, tx *sqlitestore.Tx, name string, mine *rootScan) ([]Claimant, error) {
+// others are the titles t that which picks.
+func others(ctx context.Context, tx *sqlitestore.Tx, which string, args ...any) ([]Claimant, error) {
 	return sqlitestore.All(ctx, tx, func(rs *sql.Rows) (Claimant, error) {
 		var c Claimant
-		err := rs.Scan(&c.Native, &c.Title)
+		err := rs.Scan(&c.Source, &c.Native, &c.Title)
 		return c, err
-	}, "select native, title from titles where name = ? and source = ? and native <> ? order by native", name, mine.source, mine.native)
+	}, "select t.source, t.native, t.title from titles t where "+which+" order by t.source, t.native", args...)
 }
 
 // Instance answers what the library has at id; false when it is gone.

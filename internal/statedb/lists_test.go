@@ -85,8 +85,9 @@ func TestLists(t *testing.T) {
 
 func TestUnidentified(t *testing.T) {
 	ctx := t.Context()
-	l := newLibrary(t, "sonarr")
+	l := newLibrary(t, "sonarr", "anime")
 	l.report("sonarr", series("ok", 5), ep("5", 1, "/tv/ok.mkv"))
+	l.report("anime", series("same", 5), ep("5", 1, "/tv/ok.mkv"))
 	l.report("sonarr", series("none", 0), ep("1", 1, a))
 	odd := ep("2", 0, b)
 	odd.Numbering, odd.Unplaced, odd.SeriesNumbering, odd.Unidentified = media.Numbering{}, true, media.Numbering{}, mediasource.ReasonNoNumber
@@ -94,6 +95,8 @@ func TestUnidentified(t *testing.T) {
 	l.report("sonarr", series("one", 7), ep("3", 1, "/tv/one.mkv"))
 	l.report("sonarr", series("two", 7), ep("4", 1, "/tv/two.mkv"))
 	l.report("sonarr", series("twice", 8), ep("6", 1, "/tv/6.mkv"), ep("7", 1, "/tv/7.mkv"))
+	l.report("sonarr", series("mine", 9), ep("8", 1, "/tv/8.mkv"))
+	l.report("anime", series("theirs", 9), ep("8", 2, "/tv/8.mkv"))
 	var got []string
 	for _, u := range everyPage(t, func(from From) (Page[UnidentifiedRow], error) { return l.Unidentified(ctx, from, 2) }) {
 		s := fmt.Sprintf("%s %s %d", u.Root.Native.ID, u.Item.Native, u.Item.Unidentified)
@@ -106,6 +109,7 @@ func TestUnidentified(t *testing.T) {
 		fmt.Sprintf("none 1 %d", mediasource.ReasonNone), fmt.Sprintf("odd 2 %d", mediasource.ReasonNoNumber),
 		fmt.Sprintf("one 3 %d with two", mediasource.ReasonConflict), fmt.Sprintf("two 4 %d with one", mediasource.ReasonConflict),
 		fmt.Sprintf("twice 6 %d", mediasource.ReasonDuplicate), fmt.Sprintf("twice 7 %d", mediasource.ReasonDuplicate),
+		fmt.Sprintf("mine 8 %d with theirs", mediasource.ReasonSourcesDisagree), fmt.Sprintf("theirs 8 %d with mine", mediasource.ReasonSourcesDisagree),
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("not placed\n%q, want\n%q", got, want)
