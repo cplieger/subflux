@@ -45,7 +45,7 @@ Four things can say which subtitle languages a video gets, and the first that ap
 
 Rules for the audio are keyed on the audio track. You map each detected audio language to the subtitle languages you want. Japanese audio can get different subtitles than English audio, for example. Each target can ask for the `standard`, `forced` or `hi` variant. A hearing-impaired subtitle the video already has counts as having the language, unless the target says `hi_counts: false` or asks for `hi` itself. Each target can also have its own minimum fit in `search.min_fit_by_target`. The default covers files that no rule fits.
 
-A rule for a tag applies to every episode of a tagged series and to a tagged movie. When two sources list the same title, the tags of both count. subflux reads the tags with the library, so a new tag in Sonarr or Radarr counts after the next scan.
+A rule for a tag applies to every episode of a tagged series and to a tagged movie. When two sources list the same title, the tags of both count, also while one of them is switched off. subflux reads the tags with the library, so a new tag in Sonarr or Radarr counts after the next scan.
 
 One series or movie can have languages of its own, for example French as well for a children's series. They count alone: no rule and no default adds to them. `library.set_languages` sets them, an empty list asks for no subtitle at all, and `library.reset_languages` gives the title back to the rules. They stay with the title when its ID is corrected, and while no source lists it. `library.item.get` says in `wanted_by` what decided: `title`, `tag`, `audio` or `default`, and `tag_labels` lists the tags of the title.
 

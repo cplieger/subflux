@@ -71,7 +71,8 @@ func askedOf(ctx context.Context, tx *sqlitestore.Tx, name string) (a asked, err
 		return a, err
 	}
 	if found {
-		if err := json.Unmarshal([]byte(text), &a.own); err != nil {
+		err = json.Unmarshal([]byte(text), &a.own)
+		if err != nil {
 			return a, corrupt("a title's languages", err)
 		}
 	}

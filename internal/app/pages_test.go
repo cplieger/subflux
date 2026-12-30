@@ -74,7 +74,7 @@ func TestPagesHear(t *testing.T) {
 		}, wirespec.ListLibrary},
 		{"something needs a look", func() { b.Status.Report(status.CodeAdminSocket, "", true, nil) }, wirespec.ListStatus},
 		{"a language is chosen", func() {
-			saveSection(t, b, "/api/settings/languages", "", `{"default":[{"tag":"en","variants":["standard"],"hi_counts":true}],"rules":[],"close_varieties":false}`)
+			saveSection(t, b, "/api/settings/languages", "", `{"default":[{"tag":"en","variants":["standard"],"hi_counts":true}],"tagged":[],"rules":[],"close_varieties":false}`)
 		}, wirespec.ListSetup},
 		{"a backup is made", func() {
 			if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/make", "", ""); code != http.StatusAccepted {

@@ -63,6 +63,7 @@ This asks for standard English subtitles for everything. [Languages](configurati
 save settings/languages <<'END'
 {"value": {
   "default": [{"tag": "en", "variants": ["standard"], "hi_counts": true}],
+  "tagged": [],
   "rules": [],
   "close_varieties": false
 }}

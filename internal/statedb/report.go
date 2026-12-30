@@ -168,6 +168,9 @@ type reporting struct {
 	name   string // the public name now, "" for none
 	since  int64  // when it got last
 	last   string // the last one it had
+	// relabelled says that its tags are others now, which counts for its copies in
+	// other sources too.
+	relabelled bool
 }
 
 // report stores what src lists for one title, in one save: moves of what people
@@ -241,7 +244,7 @@ func (r *reporting) hold(ctx context.Context, t *titleRow) (changed bool, err er
 		ownSeason, ownEpisode, own int64
 	}
 	now := map[shown]bool{}
-	if r.facts.Order == t.Facts.Order {
+	if t.Name == r.name && r.facts.Order == t.Facts.Order {
 		for i := range t.Entries {
 			e := &t.Entries[i]
 			now[shown{e.Native, e.File, e.Path, int64(e.OwnSeason), int64(e.OwnEpisode), e.OwnID}] = true
@@ -270,13 +273,15 @@ func (r *reporting) hold(ctx context.Context, t *titleRow) (changed bool, err er
 	return changed, nil
 }
 
-// enqueue puts the title's videos in line; cause 0 asks for nothing.
+// enqueue puts the title's videos in line, with new tags those of its copies in other
+// sources as well; cause 0 asks for nothing.
 func (r *reporting) enqueue(ctx context.Context, cause WorkCause) error {
 	if cause == 0 {
 		return nil
 	}
-	return exec(ctx, r.tx, `insert into queue (video, cause, place) select distinct video, ?, ? from entries where title = ? and video is not null
-			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id)
+	return exec(ctx, r.tx, `insert into queue (video, cause, place) select distinct video, ?1, ?2 from entries where video is not null
+				and (title = ?3 or ?4 and title in (select c.id from titles c join titles t on t.name = c.name where t.id = ?3))
+			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id, r.relabelled)
 }
 
 func checkReport(root *mediasource.Root, items []mediasource.Item) error {
@@ -341,6 +346,7 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	if err := r.idle(ctx); err != nil {
 		return false, err
 	}
+	r.relabelled = !slices.Equal(r.facts.Labels, t.Facts.Labels)
 	now := t.listed()
 	of := paired(r.old, now, !r.other && (t.Name == r.last || t.Name == "" && r.name == ""))
 	asleep(r.old, now, of, cmp.Or(t.Name, r.last))
@@ -697,8 +703,8 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 	if err := r.load(ctx, t); err != nil || r.id == 0 {
 		return false, err
 	}
-	before, relabelled := r.facts.Preserved, !slices.Equal(r.facts.Labels, t.Facts.Labels)
-	r.facts.Labels = t.Facts.Labels
+	before := r.facts.Preserved
+	r.relabelled, r.facts.Labels = !slices.Equal(r.facts.Labels, t.Facts.Labels), t.Facts.Labels
 	r.facts.Preserved, r.facts.PreservedBy = 0, 0
 	if root.Outcome.Preserved {
 		r.facts.Preserved, r.facts.PreservedBy = uint8(mediasource.Unreachable), uint8(root.Scheme)
@@ -718,7 +724,7 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 		return false, herr
 	}
 	tagged, terr := r.exclude(ctx, t)
-	if terr != nil || !changed && !tagged && !relabelled && before == r.facts.Preserved {
+	if terr != nil || !changed && !tagged && !r.relabelled && before == r.facts.Preserved {
 		return false, terr
 	}
 	_, err := r.tx.Changed(ctx, changedLibrary, r.last)

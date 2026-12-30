@@ -350,7 +350,7 @@ func TestAPI(t *testing.T) {
 		t.Errorf("a new install is %v, want all of it missing", got)
 	}
 	set, manage := apiKey(t, b, access.RightSettings), apiKey(t, b, access.RightConnections)
-	saveSection(t, b, "/api/settings/languages", set, `{"default":[{"tag":"en","variants":["standard"],"hi_counts":false}],"rules":[],"close_varieties":false}`)
+	saveSection(t, b, "/api/settings/languages", set, `{"default":[{"tag":"en","variants":["standard"],"hi_counts":false}],"tagged":[],"rules":[],"close_varieties":false}`)
 	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"min_fit":"other"}}`); status != http.StatusOK || !strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
 		t.Errorf("a least fit for a language nobody wants = %d %v, want it refused at the language", status, doc)
 	}
@@ -387,7 +387,7 @@ func TestAPI(t *testing.T) {
 
 	// One title alone has languages, and nothing is wanted for the others.
 	title := "/api/library/roots/" + first("/api/library/roots", "key").(string)
-	saveSection(t, b, "/api/settings/languages", set, `{"default":[],"rules":[],"close_varieties":false}`)
+	saveSection(t, b, "/api/settings/languages", set, `{"default":[],"tagged":[],"rules":[],"close_varieties":false}`)
 	if status, doc := sendAPI(t, b, http.MethodPost, title+"/set-languages", set, `{"languages":[{"tag":"fr","variants":["standard"],"hi_counts":true}]}`); status != http.StatusOK {
 		t.Fatalf("languages for one title = %d %v", status, doc)
 	}

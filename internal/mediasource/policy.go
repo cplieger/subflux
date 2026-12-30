@@ -179,20 +179,26 @@ func (a *answer) items(root *Root, in []Item, labels map[TagRef]string) ([]Item,
 		it.Title = line(it.Title, maxTitleBytes)
 		it.ReleaseName = line(it.ReleaseName, maxTitleBytes)
 		it.AudioLangs = a.langs(it.AudioLangs)
-		it.Excluded = false
-		for _, t := range it.Tags { // before the cut: a tag past maxItemTags counts too
-			if label := labels[t]; label != "" && len(label) <= language.MaxLabel {
-				_, out := a.src.labels[label]
-				it.Excluded = it.Excluded || out
-				root.Labels = append(root.Labels, label)
-			}
-		}
+		own := labelled(it.Tags, labels) // before the cut: a tag past maxItemTags counts too
+		it.Excluded = slices.ContainsFunc(own, func(l string) bool { _, out := a.src.labels[l]; return out })
+		root.Labels = append(root.Labels, own...)
 		it.Tags = a.tags(it.Tags)
 		out = append(out, it)
 	}
 	slices.Sort(root.Labels)
 	root.Labels = slices.Compact(root.Labels)
 	return out, nil
+}
+
+// labelled are the labels of tags that a rule can name.
+func labelled(tags []TagRef, labels map[TagRef]string) []string {
+	var out []string
+	for _, t := range tags {
+		if l := labels[t]; l != "" && len(l) <= language.MaxLabel {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // root bounds a checked root's text: one line each, counts cut, a Link that
