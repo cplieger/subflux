@@ -193,9 +193,7 @@ create table subtitles(
   size      integer not null,
   modified  integer not null,
   turn      integer not null,               -- the number of the write that made it
-  video_size integer not null default 0,    -- the version of the video it was made for
-  video_modified integer not null default 0,
-  video_file text not null default '',
+  video_size integer not null default 0,    -- of the video it was made for, 0: nobody could read it
   site      text not null default '',
   candidate blob,
   release   text not null default '',
