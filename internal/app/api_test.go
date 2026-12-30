@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -90,6 +91,7 @@ func sendAPI(t *testing.T, b *booted, method, path, key, body string, header ...
 	for i := 0; i < len(header); i += 2 {
 		req.Header.Set(header[i], header[i+1])
 	}
+	req.Host = req.Header.Get("Host") // "" is the address
 	if path == "/api/sources" {
 		req.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
 	}
@@ -287,6 +289,12 @@ func TestSecurityCalls(t *testing.T) {
 	saveSection(t, b, "/api/security/reach", "", `{"address":"","names":["subflux.example"],"trusted_proxies":[]}`)
 	if !eventually(func() bool { return slices.Contains(b.names(t), "subflux.example") }) {
 		t.Error("the name is not in force")
+	}
+	_, reach := askAPI(t, b, "/api/security/reach", "")
+	jar.SetCookies(&url.URL{Scheme: "https", Host: "subflux.example"}, jar.Cookies(&url.URL{Scheme: "https", Host: b.addr}))
+	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/reach", "", `{"value":{"address":"","names":[],"trusted_proxies":[]}}`,
+		"If-Match", `"`+reach["tag"].(string)+`"`, "Host", "subflux.example"); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "name_in_use") {
+		t.Errorf("the name of the request itself taken away = %d %v, want name_in_use", status, doc)
 	}
 	_, was := askAPI(t, b, "/api/security/single_sign_on", "")
 	sso := `{"value":{"issuer":"https://login.example","client_id":"subflux","provider_name":"Login","allowed_groups":[],"enabled":true,"auto_provision":false},"secrets":{"client_secret":"a-secret"}}`

@@ -568,17 +568,3 @@ func TestRightsAreAccepted(t *testing.T) {
 		t.Errorf("the rights: %q, want %q", names, want)
 	}
 }
-
-// TestReachAnswers: which requests a new list of names would still let in.
-func TestReachAnswers(t *testing.T) {
-	r := Reach{Address: "https://subflux.example", Names: []string{"nas", "tv.example:8443"}}
-	for host, want := range map[string]bool{
-		"subflux.example": true, "subflux.example:443": true, "nas": true, "nas:9000": true, "tv.example:8443": true, "tv.example": true,
-		"192.0.2.7": true, "192.0.2.7:9000": true, "[2001:db8::1]:9000": true, "localhost": true,
-		"other.example": false, "": false,
-	} {
-		if got := r.Answers(host); got != want {
-			t.Errorf("Answers(%q) = %v, want %v", host, got, want)
-		}
-	}
-}

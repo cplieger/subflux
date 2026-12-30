@@ -40,7 +40,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 	}
 	store := p.stores.library
 	settingsRows, err := settingscalls.New(&settingscalls.Config{
-		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Who: who,
+		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Who: who, Reaches: e.proxies.reaches,
 		Library:  func() (*sqlitestore.DB, error) { return store.DB(), nil },
 		Accounts: func() (*sqlitestore.DB, error) { return p.stores.accounts, nil },
 		Sources:  store.TakeSources(sourceKinds), MediaServers: store.TakeMediaServers(serverKinds),

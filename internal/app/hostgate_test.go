@@ -74,8 +74,8 @@ func TestHostGate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if body.Code != httpwire.CodeHostNotAllowed || body.Message != "host not allowed" {
-				t.Errorf("code %q message %q, want host_not_allowed and host not allowed", body.Code, body.Message)
+			if body.Code != httpwire.CodeHostNotAllowed || body.Message != "host not allowed: "+httpserver.CanonicalHost(c.host) {
+				t.Errorf("code %q message %q, want host_not_allowed and the host named", body.Code, body.Message)
 			}
 			if spec, _ := wirecodes.Catalog.Lookup(httpwire.CodeHostNotAllowed); body.Remediation != spec.Remediation {
 				t.Errorf("remediation %q, want the catalog's %q", body.Remediation, spec.Remediation)

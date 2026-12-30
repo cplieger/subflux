@@ -2214,7 +2214,7 @@ Errors of security.import
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -2272,7 +2272,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`security.reach.save.check`](#post-apisecurityreachcheck-securityreachsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `people_stranded`
+Check\: [`security.reach.save.check`](#post-apisecurityreachcheck-securityreachsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `people_stranded`, `proxy_is_gateway`
 
 Request body\: JSON [`Save_ReachSettings_NoSecrets`](#shape-save_reachsettings_nosecrets)
 
@@ -2302,7 +2302,7 @@ Errors of security.reach.save
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`owner_locked_out`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -2352,7 +2352,7 @@ Errors of security.reach.save.check
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`owner_locked_out`](#errors), [`settings_file_foreign`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -4742,6 +4742,7 @@ Every error code
 | `preview_range` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Seek within 0 to 24 hours. |
 | `preview_replaced` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nothing to do\: a newer preview from the same user replaced this one. |
 | `proposal_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Propose the sync again\: a proposal is kept 15 minutes after its job ends, for its starter. |
+| `proxy_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open port 8374 of subflux without the proxy, and save this there\: you came through a proxy it would no longer trust. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
 | `root_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List roots at /api/library/roots. |

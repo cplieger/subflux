@@ -69,17 +69,6 @@ func (r *Reach) Hosts() []string {
 	return out
 }
 
-// Answers reports whether a request for host is let in under r. The bare address
-// always is.
-func (r Reach) Answers(host string) bool {
-	name := httpserver.CanonicalHost(host)
-	if loopback(name) {
-		return true
-	}
-	_, err := netip.ParseAddr(strings.Trim(name, "[]"))
-	return err == nil || slices.Contains(r.Hosts(), name)
-}
-
 // The fields a finding names in more than one place.
 const (
 	fieldAddress = "address"

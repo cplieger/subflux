@@ -5,13 +5,13 @@ package settingscalls
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/errcode"
-	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	storesettings "github.com/cplieger/go/sqlitestore/settings"
@@ -48,14 +48,27 @@ type Config struct {
 	Library, Accounts func() (*sqlitestore.DB, error)
 	// Who names whoever makes a call.
 	Who func(ctx context.Context) string
+	// Reaches answers which way of r into subflux would end with next.
+	Reaches func(r *http.Request, next accounts.Reach) Ends
 	// Sources and MediaServers take those of an exported file in.
 	Sources, MediaServers storesettings.TakeRows
+}
+
+// Ends says what of a way into subflux ends, and what opens too wide.
+type Ends struct {
+	Name, Proxy bool // the name, or the proxy, that the request came by
+	// Relay: a trusted proxy is an address under which this host hands on strangers.
+	Relay bool
 }
 
 // The codes of the calls.
 const (
 	// codeNameInUse refuses to drop the name the request itself came by.
 	codeNameInUse errcode.Code = "name_in_use"
+	// codeProxyInUse refuses to drop the proxy the request itself came by.
+	codeProxyInUse errcode.Code = "proxy_in_use"
+	// codeProxyRelays warns of a trusted proxy whose address strangers have too.
+	codeProxyRelays errcode.Code = "proxy_is_gateway"
 	// codeStranded warns that some people could not sign in any more.
 	codeStranded errcode.Code = "people_stranded"
 	codeUnwanted errcode.Code = "target_unconfigured"
@@ -150,7 +163,7 @@ func (c *Config) security() settingsapi.Set {
 			},
 			&settingsapi.Section[accounts.Reach, settingsapi.NoSecrets]{
 				Section: of.Reach, Title: "How subflux is reached", Rule: c.reach,
-				Codes: append(slices.Clone(still), codeNameInUse, accounts.CodeOwnerLockedOut), Warns: []errcode.Code{codeStranded},
+				Codes: append(slices.Clone(still), codeNameInUse, codeProxyInUse, accounts.CodeOwnerLockedOut), Warns: []errcode.Code{codeStranded, codeProxyRelays},
 			},
 		},
 	}
@@ -203,8 +216,17 @@ func (c *Config) reach(ctx context.Context, q sqlitestore.Queryer, f *settingsap
 	if err != nil {
 		return err
 	}
-	if host, ok := httpserver.MatchedAuthority(ctx); ok && !now.Answers(host) {
-		f.Refuse("names", codeNameInUse)
+	if came, ok := httpwire.PrincipalOf(ctx).Ext().(interface{ Admitted() *http.Request }); ok {
+		ends := c.Reaches(came.Admitted(), now)
+		if ends.Name {
+			f.Refuse("names", codeNameInUse)
+		}
+		if ends.Proxy {
+			f.Refuse("trusted_proxies", codeProxyInUse)
+		}
+		if ends.Relay {
+			f.Warn(codeProxyRelays)
+		}
 	}
 	stranded, err := c.Judge.JudgeReach(ctx, tx, f, now)
 	return warned(f, stranded, err)

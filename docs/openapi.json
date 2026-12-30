@@ -26824,7 +26824,7 @@
           {
             "explode": true,
             "in": "query",
-            "name": "kinds",
+            "name": "kind",
             "required": false,
             "schema": {
               "items": {
@@ -26838,6 +26838,17 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "maxLength": 4,
+              "type": "string",
+              "x-max-bytes": 4,
+              "x-min-bytes": 3
+            }
           },
           {
             "in": "query",
@@ -26871,7 +26882,7 @@
           },
           {
             "in": "query",
-            "name": "after",
+            "name": "seq_from",
             "required": false,
             "schema": {
               "maximum": 9007199254740991,
@@ -26881,7 +26892,7 @@
           },
           {
             "in": "query",
-            "name": "before",
+            "name": "seq_to",
             "required": false,
             "schema": {
               "maximum": 9007199254740991,
@@ -26897,14 +26908,6 @@
               "maximum": 500,
               "minimum": 1,
               "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oldest_first",
-            "required": false,
-            "schema": {
-              "type": "boolean"
             }
           }
         ],
@@ -49522,6 +49525,7 @@
                         "single_sign_on_in_use",
                         "address_missing",
                         "name_in_use",
+                        "proxy_in_use",
                         "settings_file_foreign"
                       ]
                     },
@@ -49539,6 +49543,7 @@
               "single_sign_on_in_use",
               "address_missing",
               "name_in_use",
+              "proxy_in_use",
               "settings_file_foreign"
             ]
           },
@@ -50270,6 +50275,7 @@
                       "enum": [
                         "secret_in_the_open",
                         "name_in_use",
+                        "proxy_in_use",
                         "owner_locked_out",
                         "settings_file_foreign"
                       ]
@@ -50285,6 +50291,7 @@
             "x-error-codes": [
               "secret_in_the_open",
               "name_in_use",
+              "proxy_in_use",
               "owner_locked_out",
               "settings_file_foreign"
             ]
@@ -50430,7 +50437,8 @@
         "x-check": {
           "operation": "security.reach.save.check",
           "warns": [
-            "people_stranded"
+            "people_stranded",
+            "proxy_is_gateway"
           ]
         },
         "x-max-body-bytes": 65536,
@@ -50719,6 +50727,7 @@
                       "enum": [
                         "secret_in_the_open",
                         "name_in_use",
+                        "proxy_in_use",
                         "owner_locked_out",
                         "settings_file_foreign"
                       ]
@@ -50734,6 +50743,7 @@
             "x-error-codes": [
               "secret_in_the_open",
               "name_in_use",
+              "proxy_in_use",
               "owner_locked_out",
               "settings_file_foreign"
             ]
@@ -71991,7 +72001,7 @@
       "title": "Request bodies"
     },
     {
-      "description": "A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 50 when absent). Its answer is:\n\n```json\n{\"items\": [{\"id\": \"j1\"}, {\"id\": \"j2\"}], \"offset\": 2, \"total\": 5, \"next_cursor\": \"...\", \"prev_cursor\": \"...\"}\n```\n\n`offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.\n\nA cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/sealed) value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.\n\n[`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.\n",
+      "description": "A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 50 when absent). Its answer is:\n\n```json\n{\"items\": [{\"id\": \"j1\"}, {\"id\": \"j2\"}], \"offset\": 2, \"total\": 5, \"next_cursor\": \"...\", \"prev_cursor\": \"...\"}\n```\n\n`offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.\n\nA cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.\n\n[`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.\n",
       "id": "paging",
       "title": "Pages"
     },
@@ -72555,6 +72565,11 @@
       "no_effect": true,
       "remediation": "Propose the sync again: a proposal is kept 15 minutes after its job ends, for its starter.",
       "status": 404
+    },
+    "proxy_in_use": {
+      "no_effect": true,
+      "remediation": "Open port 8374 of subflux without the proxy, and save this there: you came through a proxy it would no longer trust.",
+      "status": 422
     },
     "rate_limited": {
       "no_effect": true,
