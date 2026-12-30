@@ -8,7 +8,7 @@ locks: name, season, episode, target, variant, since, by
 looks: no rows
 media_servers: id, kind, url, enabled, paths, api_key = NULL, key_number, tag, tag_from, attempt
 missing: no rows
-never_again: id, name, season, episode, site, candidate, release, target, since
+never_again: id, name, season, episode, site, candidate, release, target, since, taken_back
 orders: no rows
 originals: id, subtitle, folder, name, saved_at, body
 plan_episodes: plan, name, season, episode
