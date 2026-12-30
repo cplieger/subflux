@@ -2176,9 +2176,9 @@ Bring a file of settings in
 
 Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -2206,14 +2206,14 @@ Errors of security.import
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`owner_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`proxy_is_network`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`settings_file_foreign`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -2261,9 +2261,9 @@ Save the settings How subflux is reached
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -2294,14 +2294,14 @@ Errors of security.reach.save
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`owner_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`proxy_is_network`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -2314,9 +2314,9 @@ Check security.reach.save
 
 Takes what security.reach.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
 
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
+Access\: a signed-in session with scope `owner`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -2344,14 +2344,14 @@ Errors of security.reach.save.check
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`owner_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`proxy_is_network`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`owner_locked_out`](#errors), [`settings_file_foreign`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -2435,9 +2435,9 @@ Save the settings Sign-in
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -2468,7 +2468,7 @@ Errors of security.sign\_in.save
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`owner_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -2488,9 +2488,9 @@ Check security.sign\_in.save
 
 Takes what security.sign\_in.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
 
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
+Access\: a signed-in session with scope `owner`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -2518,7 +2518,7 @@ Errors of security.sign\_in.save.check
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`owner_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -2573,9 +2573,9 @@ Save the settings Single sign-on
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -2606,14 +2606,14 @@ Errors of security.single\_sign\_on.save
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`owner_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -2626,9 +2626,9 @@ Check security.single\_sign\_on.save
 
 Takes what security.single\_sign\_on.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
 
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
+Access\: a signed-in session with scope `owner`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -2656,14 +2656,14 @@ Errors of security.single\_sign\_on.save.check
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`owner_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`owner_locked_out`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -4686,6 +4686,8 @@ Every error code
 | `address_first` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Save the new address first, and the path mappings once the source has been read whole. |
 | `address_missing` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Save the address of subflux first\: the login service sends people back to it. |
 | `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs HTTPS. |
+| `auth_recent_auth_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Confirm it is you to continue. |
+| `auth_right_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | A permission this needs is missing. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -4735,12 +4737,10 @@ Every error code
 | `outcome_unknown` | 502 | no | no | | [the error envelope](#the-error-envelope) | The request may have run. Read its result before you send it again. |
 | `outside_root` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Map the video's folder into a media root in the source's path mappings. |
 | `owner_locked_out` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give every owner a password with an authenticator app first\: this change would leave one without a way in. |
-| `owner_required` | 403 | yes | no | | [the error envelope](#the-error-envelope) | Ask an owner\: only they change how people sign in and how subflux is reached. |
 | `preview_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Close another preview, then retry. |
 | `preview_range` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Seek within 0 to 24 hours. |
 | `preview_replaced` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nothing to do\: a newer preview from the same user replaced this one. |
 | `proposal_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Propose the sync again\: a proposal is kept 15 minutes after its job ends, for its starter. |
-| `proxy_is_network` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give the proxy a fixed address and name that one\: in a network every machine could claim to be any visitor. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
 | `root_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List roots at /api/library/roots. |
@@ -4749,6 +4749,7 @@ Every error code
 | `search_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
 | `settings_file_foreign` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose a file of settings that this app has written in the version it has now. |
+| `single_sign_on_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Let the people who are linked to the login service use their passwords and passkeys again first\: send the mode alongside to /api/auth/sso/apply. |
 | `site_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the subtitle sites at /api/sites. |
 | `source_ambiguous` | 409 | yes | no | | [`Envelope.source_ambiguous`](#shape-envelopesource_ambiguous) | Name one of the sources its detail lists in the source query parameter. |
 | `source_failed` | 502 | yes | no | | [the error envelope](#the-error-envelope) | Check the source's address and credentials; reason names the cause. |

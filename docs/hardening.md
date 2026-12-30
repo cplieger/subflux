@@ -132,6 +132,15 @@ unset secret
 - With `allowed_groups`, only people whose `groups` claim holds one of the names can sign in. subflux then also asks the provider for the `groups` scope, so the provider has to know it. The names must match exactly.
 - With `auto_provision`, a person in one of those groups gets an account at their first sign-in, which may only look. Without it, somebody signs in this way once their account is linked.
 - Somebody you take out of the group is refused at their next sign-in. Their session ends within 24 hours, and their API keys go on working. Disable their account in subflux to end everything at once.
+- subflux asks the provider in the background. When it does not answer, everything else goes on, and single sign-on works within 30 seconds once the provider is back.
+
+**To switch single sign-on off,** first let the people who are linked to it use their passwords and passkeys again. A save with `enabled` set to `false` is refused with `single_sign_on_in_use` until then:
+
+```bash
+person --json '{"mode": "alongside"}' "$url/auth/sso/apply"
+```
+
+That is also how you allow both ways while single sign-on stays on. subflux keeps your choice. Whoever has neither a password nor a passkey needs a [temporary password](#when-somebody-cannot-sign-in) afterwards.
 
 ## API keys and their rights
 

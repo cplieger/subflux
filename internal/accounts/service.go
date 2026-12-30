@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -88,9 +89,8 @@ type Service struct {
 	audit    *auditSink
 	// values are the settings in force.
 	values atomic.Pointer[Values]
-	// ready is set once account is assigned: before, no provider is built, so
-	// account.New runs no discovery.
-	ready atomic.Bool
+	// applied wakes keep.
+	applied chan struct{}
 	// setUp is set once somebody has an account, which stays so.
 	setUp atomic.Bool
 	deps  Deps
@@ -113,8 +113,9 @@ func New(ctx context.Context, d Deps) (*Service, error) {
 	s := &Service{
 		store:    accessdb.New(d.DB),
 		passkeys: &relyingParties{logger: d.Logger},
-		sso:      &providers{flows: access.NewEphemeralSealer(), client: d.OIDC, logger: d.Logger, now: time.Now},
+		sso:      &providers{flows: access.NewEphemeralSealer(), client: d.OIDC, logger: d.Logger},
 		audit:    newAuditSink(d.Metrics, d.Logger),
+		applied:  make(chan struct{}, 1),
 		deps:     d,
 	}
 	if err := s.read(ctx); err != nil {
@@ -122,9 +123,6 @@ func New(ctx context.Context, d Deps) (*Service, error) {
 	}
 	if err := s.compose(ctx); err != nil {
 		return nil, err
-	}
-	if err := s.refresh(ctx); err != nil {
-		return nil, errors.Join(err, s.shutdown(context.WithoutCancel(ctx)))
 	}
 	return s, nil
 }
@@ -217,15 +215,7 @@ func (s *Service) compose(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(err, s.limiter.Shutdown(detached))
 	}
-	s.ready.Store(true)
 	return nil
-}
-
-func (s *Service) provider(ctx context.Context) *oidc.Provider {
-	if !s.ready.Load() {
-		return nil
-	}
-	return s.sso.get(ctx, s.values.Load())
 }
 
 func (s *Service) read(ctx context.Context) error {
@@ -241,49 +231,28 @@ func (s *Service) read(ctx context.Context) error {
 	return nil
 }
 
-// refresh puts the stored settings in force: at the start and after each save.
-// With single sign-on on for the first time, whoever is linked comes by it alone
-// from then on, but for an owner; what an owner has chosen since stays.
-func (s *Service) refresh(ctx context.Context) error {
-	if err := s.read(ctx); err != nil {
-		return err
-	}
-	return s.use(ctx)
-}
-
-// Apply is refresh for settings that are read already.
-func (s *Service) Apply(ctx context.Context, v *Values) error {
+// Apply puts v in force. Its login service comes to work a moment later, and nobody
+// waits for that.
+func (s *Service) Apply(v *Values) {
 	s.values.Store(v)
-	return s.use(ctx)
-}
-
-func (s *Service) use(ctx context.Context) error {
-	if s.provider(ctx) == nil {
-		return nil
+	select {
+	case s.applied <- struct{}{}:
+	default:
 	}
-	_, chosen, err := s.account.SSO(ctx)
-	if err == nil && !chosen {
-		err = s.account.ApplySSO(ctx, account.OutOfBand(appName), account.SSOForLinked)
-	}
-	if err != nil {
-		return errtext.Errorf("could not set how single sign-on is used: %w", accessError(err))
-	}
-	return nil
 }
 
 // inForce is access's policy under the settings of now, and inside a write under
 // those tx has, which a save can have changed since.
 func (s *Service) inForce(ctx context.Context, tx account.Tx) (account.Rules, error) {
 	v := s.values.Load()
-	t, inside := accessdb.SQL(tx)
-	if !inside {
-		return s.rules(v, s.provider(context.WithoutCancel(ctx))), nil
+	if t, inside := accessdb.SQL(tx); inside {
+		now, err := s.deps.Settings.Read(ctx, t)
+		if err != nil {
+			return account.Rules{}, errtext.Errorf("could not read the sign-in settings: %w", err)
+		}
+		v = &now
 	}
-	now, err := s.deps.Settings.Read(ctx, t)
-	if err != nil {
-		return account.Rules{}, errtext.Errorf("could not read the sign-in settings: %w", err)
-	}
-	return s.rules(&now, s.sso.ready(&now)), nil
+	return s.rules(v, s.sso.ready(v)), nil
 }
 
 // rules is access's policy under v, whose login service is p, nil while it is off or
@@ -304,14 +273,17 @@ func (s *Service) rules(v *Values, p *oidc.Provider) account.Rules {
 		KeyPrefix:                    "sfx_",
 		MaxSessionsPerUser:           50,
 		RevokeKeysOnCredentialChange: true,
+		MethodUsable: func(_ context.Context, _ account.Tx, u *access.User, m access.Method) bool {
+			return m != access.MethodOIDC || v.SSO.Enabled && v.Reach.Address != "" && u.OIDC.Issuer == v.SSO.Issuer
+		},
 	}
 	if v.SignIn.CheckBreached {
 		r.Breach = account.BreachFailOpen
 	}
-	if len(v.SSO.AllowedGroups) > 0 {
+	if v.SSO.Enabled && len(v.SSO.AllowedGroups) > 0 {
 		r.OIDCAdmission = account.OIDCAdmission{Claim: groupsClaim, AllowedValues: v.SSO.AllowedGroups}
 	}
-	if v.SSO.AutoProvision {
+	if v.SSO.Enabled && v.SSO.AutoProvision {
 		r.Provisioning = account.Provisioning{Enabled: true, Rights: []string{access.RightView}}
 	}
 	return r
@@ -326,12 +298,15 @@ func (s *Service) clientAddr(r *http.Request) access.ClientAddr {
 	return s.deps.Resolver().Client(r)
 }
 
-// Run logs the audit queue until ctx ends, then the events already queued,
-// then shuts down the account service and the limiter on
-// context.WithoutCancel(ctx); app bounds that by waiting no longer than its
-// drain budget.
+// Run logs the audit queue and keeps the login service at work until ctx ends,
+// then logs the events already queued and shuts down the account service and the
+// limiter on context.WithoutCancel(ctx); app bounds that by waiting no longer than
+// its drain budget.
 func (s *Service) Run(ctx context.Context) error {
+	var wg sync.WaitGroup
+	wg.Go(func() { s.keep(ctx) })
 	s.audit.run(ctx)
+	wg.Wait()
 	return s.shutdown(context.WithoutCancel(ctx))
 }
 

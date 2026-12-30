@@ -187,7 +187,7 @@ func (e *enforcer) enforce(ctx context.Context) error {
 			errs = append(errs, errtext.Errorf("%s: %w", errtext.Own(what), err))
 		}
 	}
-	try("the sign-in", e.accounts.Apply(ctx, &next.signIn))
+	e.accounts.Apply(&next.signIn)
 	try("the addresses", e.hosts.apply(&next.signIn.Reach))
 	if e.proxies.apply(next.signIn.Reach.TrustedProxies) || !slices.Equal(was.signIn.Reach.Hosts(), next.signIn.Reach.Hosts()) {
 		e.exposure.Reset()

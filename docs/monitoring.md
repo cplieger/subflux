@@ -84,7 +84,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `trusted_proxies_refused` | never raised: subflux checks each trusted proxy when you save it | none |
-| `trusted_proxies_unverifiable` | never raised: each trusted proxy is one address | none |
+| `trusted_proxies_unverifiable` | never raised: the log says when subflux cannot check a network in `trusted_proxies`, which counts for nothing until it can | none |
 | `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](https.md#rotating-the-root) | `SubfluxTLSRootExpiring` |
 | `tls_reissue_failed` | re-issuing the HTTPS certificate failed, and the previous one is still served | `SubfluxTLSReissueFailing` |
 | `tls_leaf_file_unwritten` | a write of the HTTPS certificate to `/config/tls/leaf.pem` failed, as [The local root and the serving certificate](https.md#the-local-root-and-the-serving-certificate) explains | none |

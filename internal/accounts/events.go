@@ -80,6 +80,7 @@ func (a *auditSink) log(e *access.AuditEvent) {
 		"kind", textsafe.SanitizeSingleLine(e.Kind),
 		"success", e.Success,
 		"username", textsafe.SanitizeSingleLine(e.Username),
+		"unknown_name", e.UnknownName,
 		"user", e.UserID,
 		"ip", textsafe.SanitizeSingleLine(e.IP),
 		"method", textsafe.SanitizeSingleLine(string(e.Method)),

@@ -58,7 +58,7 @@ When subflux finds that the staged candidate does not load, it raises the `tls_c
 
 Two setups work, chosen by where the proxy runs. In both, save the public address as `address` first, as [Give subflux its address](hardening.md#give-subflux-its-address) shows. Until then subflux refuses that name, so set it up by its IP address before you point the proxy at it.
 
-**A proxy in a container on subflux's host** reaches `http://subflux:8373`. Give it one fixed address on a network it shares with subflux, for Docker a fixed `ipv4_address`, and list that address in `trusted_proxies`:
+**A proxy in a container on subflux's host** reaches `http://subflux:8373`. Give it a fixed address on a network it shares with subflux, for Docker a fixed `ipv4_address`, and list that address in `trusted_proxies`. Where it cannot have one, list the network:
 
 ```json
 {"value": {"address": "https://subflux.example.com", "names": [], "trusted_proxies": ["198.51.100.7"]}}
@@ -75,7 +75,7 @@ subflux then reads the real client address from that proxy's `X-Forwarded-For` h
 | Traefik | a `serversTransport` with `serverName: subflux.internal` and `rootCAs` listing `/path/to/bundle.pem` |
 | HAProxy | `server subflux 192.0.2.10:8374 ssl verify required ca-file /path/to/bundle.pem sni str(subflux.internal) verifyhost subflux.internal` |
 
-Each `trusted_proxies` entry is one address that nothing but the proxy can send from. A network is refused with `proxy_is_network`, since every machine in it could claim to be any visitor. Never list the gateway of the Docker network, such as `172.18.0.1`, since Docker lets any visitor arrive from it. Leave the list empty when no proxy runs in a container on subflux's host. subflux then goes by the address a request comes from, and ignores `X-Forwarded-For`.
+Each `trusted_proxies` entry is an address or a network such as `172.18.0.0/16`. Every machine in a listed network can claim to be any visitor, so list the proxy's own address where you can give it a fixed one. A network never covers the host's own addresses and its default gateways, since with Docker's port publishing every client can arrive from the gateway. One of those counts only when you list it by itself. Whoever reaches the published port can then name any client address, so do that only while port 8373 cannot be reached from the internet. In a listed network, a request with no forwarding header counts as its sender's own, so list a proxy that writes none, such as nginx without `proxy_set_header`, by its own address. A save is refused when an entry is neither an address nor a network, or covers every address, as `0.0.0.0/0` does. Leave `trusted_proxies` empty, the default, when no proxy runs in a container on subflux's host. The direct peer is then used and `X-Forwarded-For` is ignored.
 
 List a container proxy before you expose subflux. Port 8373 treats an unlisted proxy's requests as its own: it redirects reads, refuses every sign-in, and the security log and rate limit see the proxy's address instead of the client's.
 

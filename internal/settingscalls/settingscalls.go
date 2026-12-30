@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
@@ -30,29 +31,29 @@ import (
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
-// Caller is who makes a call.
-type Caller struct {
-	Name  string
-	Owner bool
-	May   func(right string) bool
+// Judge holds the settings of the sign-in against the accounts, inside the save of
+// them; *accounts.Service does.
+type Judge interface {
+	RequireOwner(ctx context.Context, tx *sqlitestore.Tx, p access.Principal) error
+	JudgeSingleSignOn(ctx context.Context, tx *sqlitestore.Tx, f accounts.Findings, next accounts.SingleSignOn) (stranded int, err error)
+	JudgeReach(ctx context.Context, tx *sqlitestore.Tx, f accounts.Findings, next accounts.Reach) (stranded int, err error)
 }
 
 // Config is what stands behind the calls.
 type Config struct {
 	Settings *settings.Sections
 	SignIn   *accounts.Settings
-	// Judge holds the settings of the sign-in against the accounts.
-	Judge *accounts.Service
+	Judge    Judge
 	// Library and Accounts are the two open files.
 	Library, Accounts func() (*sqlitestore.DB, error)
-	Caller            func(ctx context.Context) Caller
+	// Who names whoever makes a call.
+	Who func(ctx context.Context) string
 	// Sources and MediaServers take those of an exported file in.
 	Sources, MediaServers storesettings.TakeRows
 }
 
 // The codes of the calls.
 const (
-	codeOwnerRequired errcode.Code = "owner_required"
 	// codeNameInUse refuses to drop the name the request itself came by.
 	codeNameInUse errcode.Code = "name_in_use"
 	// codeStranded warns that some people could not sign in any more.
@@ -74,7 +75,10 @@ func (c *Config) library() settingsapi.Set {
 	set := settingsapi.Set{
 		Name: "settings", Settings: of.All, File: c.Library,
 		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings),
-		Who: c.who, May: func(ctx context.Context, right string) bool { return c.Caller(ctx).May(right) },
+		Who: c.Who, May: func(ctx context.Context, right string) bool {
+			p, ok := accesswire.Principal(ctx)
+			return ok && p.May(right)
+		},
 		Tables: []settingsapi.Table{
 			{Name: statedb.SourcesTable, Take: c.Sources, ReadRight: access.RightConnections, SaveRight: access.RightConnections},
 			{Name: statedb.MediaServersTable, Take: c.MediaServers, ReadRight: access.RightConnections, SaveRight: access.RightConnections},
@@ -128,74 +132,85 @@ func (c *Config) unwanted(ctx context.Context, q sqlitestore.Queryer, f *setting
 	return nil
 }
 
-func (c *Config) who(ctx context.Context) string { return c.Caller(ctx).Name }
-
 func (c *Config) security() settingsapi.Set {
 	of := c.SignIn
 	person := httpwire.Access{Class: httpwire.Session, Scope: access.RightUsers, PersonOnly: true, Schemes: []string{accesswire.SchemeSession}}
-	recent := person
-	recent.RecentAuth = httpwire.RecentFullSignIn
+	owner := person
+	owner.Scope, owner.RecentAuth = access.RightOwner, httpwire.RecentFullSignIn
+	still := []errcode.Code{access.CodeRecentAuthRequired, access.CodeRightRequired} // what the save itself finds has ended
 	return settingsapi.Set{
-		Name: "security", Settings: of.All, File: c.Accounts, Read: person, Save: recent, Who: c.who,
+		Name: "security", Settings: of.All, File: c.Accounts, Read: person, Save: owner, Who: c.Who,
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[accounts.SignIn, settingsapi.NoSecrets]{
-				Section: of.SignIn, Title: "Sign-in", Codes: []errcode.Code{codeOwnerRequired},
-				Rule: func(ctx context.Context, _ sqlitestore.Queryer, _ *settingsapi.Findings, _ *accounts.SignIn, _ accounts.SignIn) error {
-					return c.owner(ctx)
-				},
+				Section: of.SignIn, Title: "Sign-in", Rule: c.signIn, Codes: still,
 			},
 			&settingsapi.Section[accounts.SingleSignOn, wirespec.ClientSecret]{
 				Section: of.SingleSignOn, Title: "Single sign-on", Rule: c.singleSignOn,
-				Codes: []errcode.Code{codeOwnerRequired, accounts.CodeOwnerLockedOut, accounts.CodeAddressMissing}, Warns: []errcode.Code{codeStranded},
+				Codes: append(slices.Clone(still), accounts.CodeOwnerLockedOut, accounts.CodeSingleSignOnInUse, accounts.CodeAddressMissing), Warns: []errcode.Code{codeStranded},
 			},
 			&settingsapi.Section[accounts.Reach, settingsapi.NoSecrets]{
 				Section: of.Reach, Title: "How subflux is reached", Rule: c.reach,
-				Codes: []errcode.Code{codeOwnerRequired, codeNameInUse, accounts.CodeOwnerLockedOut, accounts.CodeProxyNetwork}, Warns: []errcode.Code{codeStranded},
+				Codes: append(slices.Clone(still), codeNameInUse, accounts.CodeOwnerLockedOut), Warns: []errcode.Code{codeStranded},
 			},
 		},
 	}
 }
 
-// owner refuses whoever is none.
-func (c *Config) owner(ctx context.Context) error {
-	if c.Caller(ctx).Owner {
-		return nil
-	}
-	return &httpwire.Error{Code: codeOwnerRequired, Message: "only an owner changes how people sign in"}
-}
-
 var errNoTx = errors.New("the rule was not given the transaction of the save")
 
+// owner refuses whoever is no owner any more, or did not just sign in, when the save
+// has its turn. It answers the save.
+func (c *Config) owner(ctx context.Context, q sqlitestore.Queryer) (*sqlitestore.Tx, error) {
+	tx, ok := q.(*sqlitestore.Tx)
+	if !ok {
+		return nil, errNoTx
+	}
+	p, _ := accesswire.Principal(ctx)
+	err := c.Judge.RequireOwner(ctx, tx, p)
+	if err == nil {
+		return tx, nil
+	}
+	e, ok := access.ErrorFor(err)
+	if right, missing := errors.AsType[*account.RightError](err); missing {
+		e, ok = access.RightRequired(right.Right, err), true
+	}
+	if !ok {
+		return nil, err
+	}
+	return nil, &httpwire.Error{Code: e.Code, Message: e.Detail, Reason: e.Reason}
+}
+
+func (c *Config) signIn(ctx context.Context, q sqlitestore.Queryer, _ *settingsapi.Findings, _ *accounts.SignIn, _ accounts.SignIn) error {
+	_, err := c.owner(ctx, q)
+	return err
+}
+
 func (c *Config) singleSignOn(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *accounts.SingleSignOn, now accounts.SingleSignOn) error {
-	if err := c.owner(ctx); err != nil {
+	tx, err := c.owner(ctx, q)
+	if err != nil {
 		return err
 	}
 	const secret = "client_secret"
 	if now.Enabled && f.Secret(secret) != storesettings.Usable {
 		f.RefuseSecret(secret, errcode.FieldRequired, "enabled")
 	}
-	return judged(ctx, q, f, now, c.Judge.JudgeSingleSignOn)
+	stranded, err := c.Judge.JudgeSingleSignOn(ctx, tx, f, now)
+	return warned(f, stranded, err)
 }
 
 func (c *Config) reach(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *accounts.Reach, now accounts.Reach) error {
-	if err := c.owner(ctx); err != nil {
+	tx, err := c.owner(ctx, q)
+	if err != nil {
 		return err
 	}
 	if host, ok := httpserver.MatchedAuthority(ctx); ok && !now.Answers(host) {
 		f.Refuse("names", codeNameInUse)
 	}
-	return judged(ctx, q, f, now, c.Judge.JudgeReach)
+	stranded, err := c.Judge.JudgeReach(ctx, tx, f, now)
+	return warned(f, stranded, err)
 }
 
-// judged holds now against the accounts.
-func judged[T any](ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, now T,
-	judge func(context.Context, *sqlitestore.Tx, accounts.Findings, T) (int, error),
-) error {
-	tx, ok := q.(*sqlitestore.Tx)
-	if !ok {
-		return errNoTx
-	}
-	stranded, err := judge(ctx, tx, f, now)
+func warned(f *settingsapi.Findings, stranded int, err error) error {
 	if stranded > 0 {
 		f.Warn(codeStranded)
 	}

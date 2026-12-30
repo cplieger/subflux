@@ -49324,7 +49324,8 @@
                     "code": {
                       "enum": [
                         "right_missing",
-                        "owner_required",
+                        "auth_recent_auth_required",
+                        "auth_right_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -49341,7 +49342,8 @@
             "description": "Forbidden",
             "x-error-codes": [
               "right_missing",
-              "owner_required",
+              "auth_recent_auth_required",
+              "auth_right_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -49500,9 +49502,9 @@
                       "enum": [
                         "secret_in_the_open",
                         "owner_locked_out",
+                        "single_sign_on_in_use",
                         "address_missing",
                         "name_in_use",
-                        "proxy_is_network",
                         "settings_file_foreign"
                       ]
                     },
@@ -49517,9 +49519,9 @@
             "x-error-codes": [
               "secret_in_the_open",
               "owner_locked_out",
+              "single_sign_on_in_use",
               "address_missing",
               "name_in_use",
-              "proxy_is_network",
               "settings_file_foreign"
             ]
           },
@@ -49623,7 +49625,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "owner"
             ]
           }
         ],
@@ -49635,7 +49637,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "owner"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 16778240,
@@ -50076,7 +50078,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "owner_required",
+                        "auth_recent_auth_required",
+                        "auth_right_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -50092,7 +50095,8 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "owner_required",
+              "auth_recent_auth_required",
+              "auth_right_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -50250,7 +50254,6 @@
                         "secret_in_the_open",
                         "name_in_use",
                         "owner_locked_out",
-                        "proxy_is_network",
                         "settings_file_foreign"
                       ]
                     },
@@ -50266,7 +50269,6 @@
               "secret_in_the_open",
               "name_in_use",
               "owner_locked_out",
-              "proxy_is_network",
               "settings_file_foreign"
             ]
           },
@@ -50393,7 +50395,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "owner"
             ]
           }
         ],
@@ -50405,7 +50407,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "owner"
         },
         "x-adapter": "settingsapi",
         "x-check": {
@@ -50525,7 +50527,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "owner_required",
+                        "auth_recent_auth_required",
+                        "auth_right_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -50541,7 +50544,8 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "owner_required",
+              "auth_recent_auth_required",
+              "auth_right_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -50699,7 +50703,6 @@
                         "secret_in_the_open",
                         "name_in_use",
                         "owner_locked_out",
-                        "proxy_is_network",
                         "settings_file_foreign"
                       ]
                     },
@@ -50715,7 +50718,6 @@
               "secret_in_the_open",
               "name_in_use",
               "owner_locked_out",
-              "proxy_is_network",
               "settings_file_foreign"
             ]
           },
@@ -50819,7 +50821,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "owner"
             ]
           }
         ],
@@ -50830,7 +50832,7 @@
         "x-access": {
           "class": "session",
           "person_only": true,
-          "scope": "users"
+          "scope": "owner"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
@@ -51590,7 +51592,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "owner_required",
+                        "auth_recent_auth_required",
+                        "auth_right_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -51606,7 +51609,8 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "owner_required",
+              "auth_recent_auth_required",
+              "auth_right_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -51901,7 +51905,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "owner"
             ]
           }
         ],
@@ -51913,7 +51917,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "owner"
         },
         "x-adapter": "settingsapi",
         "x-check": {
@@ -52030,7 +52034,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "owner_required",
+                        "auth_recent_auth_required",
+                        "auth_right_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -52046,7 +52051,8 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "owner_required",
+              "auth_recent_auth_required",
+              "auth_right_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -52318,7 +52324,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "owner"
             ]
           }
         ],
@@ -52329,7 +52335,7 @@
         "x-access": {
           "class": "session",
           "person_only": true,
-          "scope": "users"
+          "scope": "owner"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
@@ -52770,7 +52776,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "owner_required",
+                        "auth_recent_auth_required",
+                        "auth_right_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -52786,7 +52793,8 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "owner_required",
+              "auth_recent_auth_required",
+              "auth_right_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -52943,6 +52951,7 @@
                       "enum": [
                         "secret_in_the_open",
                         "owner_locked_out",
+                        "single_sign_on_in_use",
                         "address_missing",
                         "settings_file_foreign"
                       ]
@@ -52958,6 +52967,7 @@
             "x-error-codes": [
               "secret_in_the_open",
               "owner_locked_out",
+              "single_sign_on_in_use",
               "address_missing",
               "settings_file_foreign"
             ]
@@ -53085,7 +53095,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "owner"
             ]
           }
         ],
@@ -53097,7 +53107,7 @@
           "class": "session",
           "person_only": true,
           "recent_auth": "full_sign_in",
-          "scope": "users"
+          "scope": "owner"
         },
         "x-adapter": "settingsapi",
         "x-check": {
@@ -53217,7 +53227,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "owner_required",
+                        "auth_recent_auth_required",
+                        "auth_right_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -53233,7 +53244,8 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
-              "owner_required",
+              "auth_recent_auth_required",
+              "auth_right_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -53390,6 +53402,7 @@
                       "enum": [
                         "secret_in_the_open",
                         "owner_locked_out",
+                        "single_sign_on_in_use",
                         "address_missing",
                         "settings_file_foreign"
                       ]
@@ -53405,6 +53418,7 @@
             "x-error-codes": [
               "secret_in_the_open",
               "owner_locked_out",
+              "single_sign_on_in_use",
               "address_missing",
               "settings_file_foreign"
             ]
@@ -53509,7 +53523,7 @@
         "security": [
           {
             "session": [
-              "users"
+              "owner"
             ]
           }
         ],
@@ -53520,7 +53534,7 @@
         "x-access": {
           "class": "session",
           "person_only": true,
-          "scope": "users"
+          "scope": "owner"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
@@ -72499,11 +72513,6 @@
       "remediation": "Give every owner a password with an authenticator app first: this change would leave one without a way in.",
       "status": 422
     },
-    "owner_required": {
-      "no_effect": true,
-      "remediation": "Ask an owner: only they change how people sign in and how subflux is reached.",
-      "status": 403
-    },
     "person_required": {
       "no_effect": true,
       "pre_lookup": true,
@@ -72529,11 +72538,6 @@
       "no_effect": true,
       "remediation": "Propose the sync again: a proposal is kept 15 minutes after its job ends, for its starter.",
       "status": 404
-    },
-    "proxy_is_network": {
-      "no_effect": true,
-      "remediation": "Give the proxy a fixed address and name that one: in a network every machine could claim to be any visitor.",
-      "status": 422
     },
     "rate_limited": {
       "no_effect": true,
@@ -72578,6 +72582,11 @@
       "adapter": "settingsapi",
       "no_effect": true,
       "remediation": "Choose a file of settings that this app has written in the version it has now.",
+      "status": 422
+    },
+    "single_sign_on_in_use": {
+      "no_effect": true,
+      "remediation": "Let the people who are linked to the login service use their passwords and passkeys again first: send the mode alongside to /api/auth/sso/apply.",
       "status": 422
     },
     "site_unknown": {
