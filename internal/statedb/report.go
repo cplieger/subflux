@@ -206,16 +206,9 @@ func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64
 	kept := root.Outcome.Preserved || root.Outcome.Excluded
 	err = s.saveOf(ctx, src, number, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
 		r := &reporting{tx: tx, there: there, src: string(src), now: s.now().UnixMilli()}
-		if kept {
-			changed, serr = r.preserve(ctx, root, &next)
-		} else {
-			changed, serr = r.replace(ctx, &next)
-		}
+		changed, serr = r.take(ctx, root, &next, kept)
 		if ask = r.ask; len(ask) > 0 {
 			return errAsk
-		}
-		if serr == nil && r.id != 0 && !kept {
-			serr = r.putOrders(ctx, root)
 		}
 		if serr == nil && changed {
 			serr = s.countAll(ctx, tx, append(r.beside, r.name, next.Name)...)
@@ -226,6 +219,17 @@ func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64
 		return r.enqueue(ctx, cause)
 	})
 	return changed, ask, err
+}
+
+// take stores t, or for kept only what a title without a readable order can say.
+func (r *reporting) take(ctx context.Context, root *mediasource.Root, t *titleRow, kept bool) (changed bool, err error) {
+	if kept {
+		return r.preserve(ctx, root, t)
+	}
+	if changed, err = r.replace(ctx, t); err != nil || r.id == 0 {
+		return changed, err
+	}
+	return changed, r.putOrders(ctx, root)
 }
 
 // hold marks which of the stored entries wait: those the source does not show as it
