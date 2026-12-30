@@ -198,11 +198,10 @@ COPY --from=sources /out/usr/share/licenses /usr/share/licenses
 COPY --from=sources /tmp/subflux-ffmpeg.cdx.json /usr/share/sbom/subflux-ffmpeg.cdx.json
 COPY --from=builder --chmod=755 /subflux /subflux
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
-# Ship an empty, nonroot-owned /data so the image starts standalone (e.g. the
-# CI image smoke test) with no mount; the first start makes its databases
-# there. In production /data is a bind mount. 65532 is the distroless
-# nonroot uid/gid.
-COPY --from=builder --chown=65532:65532 /data-skel /data
+# An empty /data that any user may write to, as /tmp: a named volume takes its
+# mode, and the compose file runs as another user than the image's. The folders
+# subflux makes below it are its user's alone.
+COPY --from=builder --chmod=1777 /data-skel /data
 # The admin socket's folder, which a nonroot user could not make.
 COPY --from=builder --chown=65532:65532 --chmod=700 /run-skel /run/subflux
 USER nonroot:nonroot
