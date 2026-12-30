@@ -43,13 +43,18 @@ type LocalFile struct {
 }
 
 // PutEmbedded stores what is inside inst. When it is another version of the video,
-// what lies beside it has to be looked at again too.
+// what lies beside it has to be looked at again too, and with another size, or when
+// inst is new, the sites that had nothing for its episodes may be asked at once.
 func (s *Store) PutEmbedded(ctx context.Context, inst InstanceID, p VideoProbe) error {
 	tracks, err := json.Marshal(p.Tracks)
 	if err != nil {
 		return errtext.Errorf("a video's tracks do not encode: %w", err)
 	}
 	return s.look(ctx, "store what is inside a video", inst, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if err := exec(ctx, tx, `delete from waits where ?2 > 0 and not exists (select 1 from looks where video = ?1 and probed_size in (0, ?2))
+			and (name, season, episode) in (select t.name, e.season, e.episode from entries e join titles t on t.id = e.title where e.video = ?1)`, inst, p.Stamp.Size); err != nil {
+			return err
+		}
 		return exec(ctx, tx, `insert into looks (video, tracks, fps, length_ms, speechless, probed_size, probed_modified, probed_at, failed) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict (video) do update set folder_at = case when probed_at is null or probed_size = excluded.probed_size and probed_modified = excluded.probed_modified then folder_at end,
 			tracks = excluded.tracks, fps = excluded.fps, length_ms = excluded.length_ms, speechless = excluded.speechless, probed_size = excluded.probed_size,
