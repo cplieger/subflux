@@ -458,6 +458,22 @@
         ],
         "type": "object"
       },
+      "ClaimantDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "title"
+        ],
+        "type": "object"
+      },
       "CleanUpSettings": {
         "additionalProperties": true,
         "properties": {
@@ -6958,7 +6974,7 @@
           },
           "others": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ClaimantDoc"
             },
             "type": [
               "array",
@@ -6999,7 +7015,8 @@
           "order_unknown",
           "not_in_catalogue",
           "conflict",
-          "duplicate"
+          "duplicate",
+          "sources_disagree"
         ],
         "type": "string"
       },

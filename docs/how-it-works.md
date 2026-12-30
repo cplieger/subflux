@@ -63,7 +63,9 @@ When the id changes, or an episode is renumbered, and the source still reports t
 
 When the source renames a video file and the subtitles beside it, subflux keeps managing the subtitles it wrote under their new names. A managed subtitle renamed or copied any other way is followed when exactly one file beside the video has its content. While two such files could be it, subflux keeps it under its old name until one of them is removed. It also stays under its old name while subflux cannot read a candidate or is still writing beside the video. While the episode waits for its id or for its catalogue to answer, the renamed subtitle keeps its old name and is not listed until it can follow.
 
-When two series, or two movies, of one source give the same id, subflux writes nothing for any of them and lists their episodes as unidentified until only one of them keeps the id. The one left gets its locks, history and subtitles back, also while its catalogue cannot be read. When a source lists two files for one episode or movie, subflux uses the same one of them on every scan and lists the other as unidentified.
+When two series, or two movies, of one source give the same id, subflux writes nothing for any of them and lists their episodes as unidentified until only one of them keeps the id. The one left gets its locks, history and subtitles back, also while its catalogue cannot be read. When a source lists two files for one episode or movie, each file gets subtitles of its own.
+
+Two sources can list the same video file, and subflux handles it once. When they call that file different episodes or movies, subflux cannot tell which one is right. It then writes nothing for the file, and `library.unidentified` lists it under both sources with the reason `sources_disagree`. That often means that one of the sources points at a wrong folder.
 
 ## Embedded subtitles
 

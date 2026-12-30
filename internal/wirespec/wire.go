@@ -532,6 +532,12 @@ type HistoryDoc struct {
 	Delivered  bool               `json:"delivered"`
 }
 
+// ClaimantDoc is a title that has a number, or a file, that another has too.
+type ClaimantDoc struct {
+	Source media.SourceID `json:"source"`
+	Title  string         `json:"title"`
+}
+
 // UnidentifiedDoc is one entry of a source that subflux cannot place, so no
 // search serves it, and why.
 type UnidentifiedDoc struct {
@@ -539,7 +545,7 @@ type UnidentifiedDoc struct {
 	Title     string             `json:"title"`          // the series' or the movie's
 	Link      string             `json:"link,omitempty"` // the source's page for it
 	ItemTitle string             `json:"item_title"`
-	Others    []string           `json:"others"`              // the titles that claim the same number, for a conflict
+	Others    []ClaimantDoc      `json:"others"`              // the titles that contradict it, for conflict and sources_disagree
 	Numbering *NumberingDoc      `json:"numbering,omitempty"` // as the source numbers the episode
 	Year      Count              `json:"year,omitempty"`
 	Kind      media.Kind         `json:"kind"`

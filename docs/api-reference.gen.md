@@ -143,6 +143,7 @@ Version\: `1.0`
   - [Shape `Checked`](#shape-checked)
   - [Shape `CheckedField`](#shape-checkedfield)
   - [Shape `CheckedWarning`](#shape-checkedwarning)
+  - [Shape `ClaimantDoc`](#shape-claimantdoc)
   - [Shape `CleanUpSettings`](#shape-cleanupsettings)
   - [Shape `CleanUpSettingsInput`](#shape-cleanupsettingsinput)
   - [Shape `ClientSecret`](#shape-clientsecret)
@@ -4909,6 +4910,17 @@ Members of CheckedWarning
 | `code` | string | yes | |
 | `field` | string | no | |
 
+### Shape `ClaimantDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ClaimantDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `source` | string | yes | |
+| `title` | string | yes | |
+
 ### Shape `CleanUpSettings`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6953,7 +6965,7 @@ Members of UnidentifiedDoc
 | `kind` | [`MediaKind`](#shape-mediakind) | yes | |
 | `link` | string | no | |
 | `numbering` | [`NumberingDoc`](#shape-numberingdoc) | no | |
-| `others` | array of string or null | yes | |
+| `others` | array of [`ClaimantDoc`](#shape-claimantdoc) or null | yes | |
 | `reason` | [`UnidentifiedReason`](#shape-unidentifiedreason) | yes | |
 | `source` | string | yes | |
 | `title` | string | yes | |
@@ -6961,7 +6973,7 @@ Members of UnidentifiedDoc
 
 ### Shape `UnidentifiedReason`
 
-Type\: one of `"none"`, `"no_id"`, `"scheme_unknown"`, `"no_number"`, `"order_unknown"`, `"not_in_catalogue"`, `"conflict"`, `"duplicate"`
+Type\: one of `"none"`, `"no_id"`, `"scheme_unknown"`, `"no_number"`, `"order_unknown"`, `"not_in_catalogue"`, `"conflict"`, `"duplicate"`, `"sources_disagree"`
 
 ### Shape `Unread`
 

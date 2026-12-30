@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="5b216001f1c4be7e">
+<meta name="document-digest" content="b52a805424bb41ae">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -345,6 +345,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeChecked">Shape <code>Checked</code></a></li>
 <li><a href="#shapeCheckedField">Shape <code>CheckedField</code></a></li>
 <li><a href="#shapeCheckedWarning">Shape <code>CheckedWarning</code></a></li>
+<li><a href="#shapeClaimantDoc">Shape <code>ClaimantDoc</code></a></li>
 <li><a href="#shapeCleanUpSettings">Shape <code>CleanUpSettings</code></a></li>
 <li><a href="#shapeCleanUpSettingsInput">Shape <code>CleanUpSettingsInput</code></a></li>
 <li><a href="#shapeClientSecret">Shape <code>ClientSecret</code></a></li>
@@ -10942,6 +10943,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>field</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeClaimantDoc">Shape <code>ClaimantDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ClaimantDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeCleanUpSettings">Shape <code>CleanUpSettings</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -14033,7 +14046,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>kind</code></td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>link</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>numbering</code></td><td><a href="#shapeNumberingDoc"><code>NumberingDoc</code></a></td><td>no</td><td></td></tr>
-<tr><td><code>others</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>others</code></td><td>array of <a href="#shapeClaimantDoc"><code>ClaimantDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>reason</code></td><td><a href="#shapeUnidentifiedReason"><code>UnidentifiedReason</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -14041,7 +14054,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeUnidentifiedReason">Shape <code>UnidentifiedReason</code></h3>
-<p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;no_id&#34;</code>, <code>&#34;scheme_unknown&#34;</code>, <code>&#34;no_number&#34;</code>, <code>&#34;order_unknown&#34;</code>, <code>&#34;not_in_catalogue&#34;</code>, <code>&#34;conflict&#34;</code>, <code>&#34;duplicate&#34;</code></p>
+<p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;no_id&#34;</code>, <code>&#34;scheme_unknown&#34;</code>, <code>&#34;no_number&#34;</code>, <code>&#34;order_unknown&#34;</code>, <code>&#34;not_in_catalogue&#34;</code>, <code>&#34;conflict&#34;</code>, <code>&#34;duplicate&#34;</code>, <code>&#34;sources_disagree&#34;</code></p>
 <h3 id="shapeUnread">Shape <code>Unread</code></h3>
 <p>Type: one of <code>&#34;video_gone&#34;</code>, <code>&#34;media_root_unavailable&#34;</code>, <code>&#34;outside_root&#34;</code>, <code>&#34;media_denied&#34;</code></p>
 <h3 id="shapeUploadRequest">Shape <code>UploadRequest</code></h3>

@@ -118,11 +118,15 @@ const (
 	// ReasonDuplicate means the source gives another episode of the series the
 	// same number; the store alone sets it.
 	ReasonDuplicate
+	// ReasonSourcesDisagree means another source calls the item's file another
+	// episode or movie; the store alone sets it.
+	ReasonSourcesDisagree
 )
 
 var reasonNames = []string{
 	ReasonNone: "none", ReasonNoID: "no_id", ReasonSchemeUnknown: "scheme_unknown", ReasonNoNumber: "no_number", ReasonOrderUnknown: "order_unknown",
 	ReasonNotInCatalogue: "not_in_catalogue", ReasonConflict: "conflict", ReasonDuplicate: "duplicate",
+	ReasonSourcesDisagree: "sources_disagree",
 }
 
 // MarshalText is the reason's snake_case word.
@@ -169,7 +173,7 @@ type Item struct {
 	Absolute int
 	// Unidentified is why the item has no key: the Set's reason for zero
 	// Numbering, or on an item read back the store's (ReasonConflict,
-	// ReasonDuplicate).
+	// ReasonDuplicate, ReasonSourcesDisagree).
 	Unidentified Reason
 	// TitleUnknown marks a title the source uses as a placeholder for none,
 	// which the join reads as missing.
