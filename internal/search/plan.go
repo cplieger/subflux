@@ -186,6 +186,9 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 		return nil, nil
 	}
 	r.planQuery(probe)
+	if inv, err = e.refit(ctx, r, probe.Stamp, inv); err != nil {
+		return nil, err
+	}
 	if err := r.planWants(ctx, e, inv, probe); err != nil {
 		return nil, err
 	}
@@ -390,8 +393,8 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 	var cov coverage
 	for i := range r.items {
 		it := &r.items[i]
-		var rows []statedb.CoverageRow
-		if rows, err = e.deps.Store.Coverage(ctx, r.inst.ID, it.key); err != nil {
+		rows, err := e.deps.Store.Coverage(ctx, r.inst.ID, it.key)
+		if err != nil {
 			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(it.key.String()), err)
 		}
 		it.pairs = cov.add(rows)
@@ -400,13 +403,6 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 		}
 	}
 	r.held = heldEvidence{policy: e.policy, records: records, inv: inv, tracks: probe.Tracks}
-	anew, err := e.refit(ctx, r, probe.Stamp, cov.locked)
-	if err == nil && anew { // the listing names each file at the version it had
-		r.held.inv, err = e.inventory(ctx, r.inst.ID)
-	}
-	if err != nil {
-		return err
-	}
 	// No text track to align against and no audio fallback: an Unverified
 	// file timed by nothing stays unverified whatever a scan fetches.
 	noReference := !e.timing.AudioFallback && !slices.ContainsFunc(probe.Tracks, func(t statedb.EmbeddedTrack) bool {
@@ -481,7 +477,7 @@ func (r *run) wantOf(e *Engine, p pair, c statedb.Coverage, held *heldEvidence, 
 func (r *run) upgradable(e *Engine, w *want, rec *statedb.FileRecord, substitute, noReference bool) bool {
 	prov := rec.Provenance
 	unverified := prov.Timing.Verdict == timing.Unverified
-	unreferenced := unverified && noReference && prov.Timing.Method == timing.MethodNone
+	unreferenced := unverified && prov.Timing.Method == timing.MethodNone && (noReference || prov.Timing.Decision.Action == timing.Skip)
 	rejudged := r.now.Sub(rec.Rejudged) < e.upgradeWindow()
 	switch {
 	case unreferenced && r.cause == statedb.Item:

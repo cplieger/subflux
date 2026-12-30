@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -191,8 +192,8 @@ func TestReplacedVideo_noTiming(t *testing.T) {
 		r.aligner = &fitter{timing: timing.Identity{}, verdict: timing.Trusted}
 		r.replaceVideo(inst, newSize, textTrack)
 		r.pick(inst, statedb.Scan)
-		if rec, text := r.held(inst); text != movedText || rec.VideoSize != newSize || rec.Provenance.Timing.OffsetMs != 2000 {
-			t.Errorf("the file is %q for %d bytes at offset %d, want its earlier timing for the new video", text, rec.VideoSize, rec.Provenance.Timing.OffsetMs)
+		if rec, text := r.held(inst); text != movedText || rec.VideoSize != newSize || rec.Provenance.Timing.OffsetMs != 2000 || rec.Provenance.Timing.Verdict != timing.Unverified {
+			t.Errorf("the file is %q for %d bytes at offset %d, verdict %v; want its earlier timing, unverified", text, rec.VideoSize, rec.Provenance.Timing.OffsetMs, rec.Provenance.Timing.Verdict)
 		}
 	})
 }
@@ -245,19 +246,23 @@ func TestReplacedVideo_triesAgain(t *testing.T) {
 	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, cand(1, "en", otherFit)).serve("ref-en-01", nil, srtBytes)
-		inst := r.seed(show, textTrack, episode(1))[0]
+		item := episode(1)
+		item.AirDate = "1999-06-01" // so nobody asks for it often
+		inst := r.seed(show, textTrack, item)[0]
 		r.aligner = &fitter{err: syncsched.ErrDifferentCut}
-		r.mustRun(inst, statedb.Item)
-		r.mustRun(inst, statedb.Item)
-		if n := len(p.fetches()); n != 1 {
-			t.Fatalf("fetched %d times for the first video, want once", n)
+		r.mustRun(inst, statedb.Scan)
+		r.mustRun(inst, statedb.Scan)
+		asked := p.calls()
+		r.mustRun(inst, statedb.Scan)
+		if n := len(p.fetches()); n != 1 || p.calls() != asked {
+			t.Fatalf("fetched %d times for the first video and asked while the site waits: %v; want once and no", n, p.calls() != asked)
 		}
 		if row := r.history(keyOf(t, show, episode(1)))[0]; row.VideoSize != sameSize || row.Refusal != search.RefusalDifferentCut {
 			t.Errorf("the try is for a video of %d bytes with refusal %q", row.VideoSize, row.Refusal)
 		}
 		r.replaceVideo(inst, newSize, textTrack)
 		r.aligner = &fitter{timing: timing.Identity{}, verdict: timing.Verified, method: timing.MethodReference}
-		r.mustRun(inst, statedb.Item)
+		r.mustRun(inst, statedb.Scan)
 		if rec, _ := r.held(inst); len(p.fetches()) != 2 || rec.VideoSize != newSize || rec.Provenance.Provider != "p" {
 			t.Errorf("fetched %d times, holding %+v, want it tried on the new video and saved", len(p.fetches()), rec)
 		}
@@ -305,4 +310,90 @@ func (f fits) Align(ctx context.Context, inst statedb.InstanceID, payload []byte
 		return syncsched.Aligned{}, err
 	}
 	return (&fitter{timing: timing.Identity{}, verdict: timing.Trusted}).Align(ctx, inst, payload, tag, d)
+}
+
+// TestReplacedVideo_personMeanwhile: a timing somebody sets while the run measures
+// another file of the same video stays, whatever the run finds.
+func TestReplacedVideo_personMeanwhile(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en fr", func(t *testing.T, r *rig) {
+		r.timing = timing.Config{Sync: true}
+		r.provider("p", "en", "fr").answer(nil, cand(1, "en", sameRelease)).serve("ref-en-01", nil, srtBytes)
+		held := verified(rank.Exact)
+		held.Release = "Show.S01E01.720p.HDTV.x264-OTHER"
+		item := episode(1)
+		inst := r.seed(show, textTrack, item)[0]
+		for _, lang := range []string{"en", "fr"} {
+			r.deliver(inst, keyOf(t, show, item), stem(1)+"."+lang+".srt", mustTag(lang), language.Flags{}, held, language.Standard, time.Now().Add(-30*day))
+		}
+		r.replaceVideo(inst, newSize, textTrack)
+		measured := 0
+		r.aligner = fits(func(d timing.Decision) error {
+			if d.Action == timing.Skip { // what the run found
+				return nil
+			}
+			if measured++; measured != 2 {
+				return syncsched.ErrDifferentCut
+			}
+			recs, err := r.db.Files(t.Context(), inst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			en := recs[0]
+			if _, err := r.writer.Retime(t.Context(), mediawrite.RefOf(en), mediawrite.Expectation{Generation: en.Generation, SHA256: en.Identity.SHA256}, timing.Shift{Ms: 2000}, nil, statedb.VideoStamp{}); err != nil {
+				t.Fatal(err)
+			}
+			return syncsched.ErrDifferentCut
+		})
+		r.mustRun(inst, statedb.Scan)
+		b, err := os.ReadFile(filepath.Join(filepath.Dir(videoOf(t, r.db, inst)), stem(1)+".en.srt"))
+		if err != nil || string(b) != movedText || measured < 2 {
+			t.Errorf("after %d measurings the file is %q, %v; want the timing the person set", measured, b, err)
+		}
+	})
+}
+
+// TestReplacedVideo_nameComesLater: a source that names the new release after its file
+// was there ends the trust the old name gave.
+func TestReplacedVideo_nameComesLater(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		r.timing = timing.Config{Sync: true}
+		const later = "Show.S01E01.720p.HDTV.x264-OTHER"
+		r.provider("p", "en").answer(nil, cand(1, "en", otherFit))
+		inst := r.seedHeld(nil, verified(rank.SameRelease), time.Now().Add(-30*day))
+		r.aligner = &fitter{timing: timing.Identity{}, verdict: timing.Unverified}
+		r.replaceVideo(inst, newSize, nil)
+		r.pick(inst, statedb.Scan)
+		if rec, _ := r.held(inst); rec.Provenance.Timing.Verdict != timing.Trusted {
+			t.Fatalf("under the old name the verdict is %v, want trusted", rec.Provenance.Timing.Verdict)
+		}
+		r.rename(inst, later)
+		time.Sleep(day) // the site was asked under the old name just now
+		got := pickOf(t, r.pick(inst, statedb.Import), "en", language.Standard)
+		if rec, _ := r.held(inst); rec.Provenance.Timing.Verdict != timing.Unverified || rec.Provenance.Fit != rank.Other {
+			t.Errorf("under the new name the verdict is %v at fit %v, want unverified", rec.Provenance.Timing.Verdict, rec.Provenance.Fit)
+		}
+		if !slices.Equal(releases(got), []string{later}) {
+			t.Errorf("ranked %v, want the subtitle of the new release", releases(got))
+		}
+	})
+}
+
+// rename has inst's source name another release for the same file.
+func (r *rig) rename(inst statedb.InstanceID, release string) {
+	r.t.Helper()
+	path := videoOf(r.t, r.db, inst)
+	for of, items := range r.listed {
+		for i := range items {
+			if items[i].VideoPath != path {
+				continue
+			}
+			items[i].ReleaseName = release
+			root := r.series[of.ref]
+			if _, err := r.db.BeginRead(of.src, statedb.Scope{}).Report(r.t.Context(), &root, items); err != nil {
+				r.t.Fatal(err)
+			}
+		}
+	}
 }
