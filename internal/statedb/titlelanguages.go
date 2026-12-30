@@ -27,7 +27,8 @@ func (s *Store) SetTitleLanguages(ctx context.Context, root media.RootKey, list 
 		if err != nil {
 			return err
 		}
-		if err = putLanguages(ctx, tx, name, list, s.now()); err != nil {
+		err = putLanguages(ctx, tx, name, list, s.now())
+		if err != nil {
 			return err
 		}
 		if _, err = tx.Changed(ctx, changedLibrary, name); err != nil {
