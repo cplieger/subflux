@@ -39,7 +39,7 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 
 	want := wirespec.RootDoc{
 		Key: key.Root(), Kind: media.Episode, Source: sonarr, Title: "Ex", Year: 2020, Link: "https://sonarr.example/series/7", AltTitles: []string{"X"},
-		External: wirespec.ExternalIDsDoc{TVDB: 1}, Counts: []wirespec.CoverageCountDoc{{Target: english(t), TargetName: "English", Variant: language.Standard, Items: 1, Missing: 1, Unknown: 1}},
+		External: wirespec.ExternalIDsDoc{TVDB: 1}, TagLabels: []string{}, Counts: []wirespec.CoverageCountDoc{{Target: english(t), TargetName: "English", Variant: language.Standard, Items: 1, Missing: 1, Unknown: 1}},
 	}
 	roots := get[wirespec.RootPage](r, "library.roots", "/api/library/roots")
 	if roots.Total != 2 || len(roots.Items) != 2 || roots.Items[1].Title != "Film" || !reflect.DeepEqual(roots.Items[0], want) {
