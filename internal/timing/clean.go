@@ -2,7 +2,10 @@ package timing
 
 import (
 	"bytes"
+	"html"
+	"regexp"
 	"strconv"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -38,6 +41,9 @@ func Clean(c Cues, opts CleanOptions, tag language.Tag) (Cues, error) {
 	doc, enc := c.edit(opts), c.enc
 	if opts.NormalizeUTF8 {
 		doc, enc = toUTF8(doc, enc)
+		if c.format == SRT && enc == subtitleenc.UTF8 {
+			doc = decodeLetterEntities(doc)
+		}
 	}
 	if opts.NormalizeLineEndings {
 		doc = crlf(doc, enc)
@@ -46,6 +52,26 @@ func Clean(c Cues, opts CleanOptions, tag language.Tag) (Cues, error) {
 		return Cues{}, err
 	}
 	return parse(doc, enc)
+}
+
+// Require a complete reference. HTML's permissive decoder alone would also
+// expand incomplete names, including prefixes in query strings.
+var letterEntity = regexp.MustCompile(`&(?:[A-Za-z][A-Za-z0-9]{1,30}|#[0-9]{1,7}|#[xX][A-Fa-f0-9]{1,6});`)
+
+// decodeLetterEntities restores accented Latin letters in provider text.
+// Never introduce markup, line breaks, or another round of escaped entities.
+func decodeLetterEntities(data []byte) []byte {
+	if bytes.IndexByte(data, '&') < 0 {
+		return data
+	}
+	return letterEntity.ReplaceAllFunc(data, func(ref []byte) []byte {
+		decoded := html.UnescapeString(string(ref))
+		r, n := utf8.DecodeRuneInString(decoded)
+		if n == len(decoded) && r >= utf8.RuneSelf && unicode.Is(unicode.Latin, r) && unicode.IsLetter(r) {
+			return []byte(decoded)
+		}
+		return ref
+	})
 }
 
 // cleaned is one event's text after the text rules: the source ranges kept,

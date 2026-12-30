@@ -338,3 +338,41 @@ func utf16LE(s string) []byte {
 	}
 	return b
 }
+
+func TestNormalizeUTF8LatinEntities(t *testing.T) {
+	t.Parallel()
+	const header = "1\r\n00:00:01,000 --> 00:00:02,100\r\n"
+	const literal = " &lt;i&gt; &amp; &amp;atilde; &unknown; &atilde &#10; &#x3C; &notit; &#65; &#x3B1;\r\n"
+	const input = header + "<i>N&atilde;o, voc&ecirc;! A&#231;&#xE3;o &Eacute; ótima.</i>" + literal
+	const want = header + "<i>Não, você! Ação É ótima.</i>" + literal
+	c := mustParse(t, []byte(input))
+	opts := timing.CleanOptions{NormalizeUTF8: true}
+	cleaned := mustClean(t, c, opts, language.Tag{})
+	if got := doc(t, cleaned); got != want {
+		t.Fatalf("Clean = %q, want %q", got, want)
+	}
+	if got := doc(t, mustClean(t, cleaned, opts, language.Tag{})); got != want {
+		t.Errorf("second pass = %q", got)
+	}
+	if got := doc(t, mustClean(t, c, timing.CleanOptions{}, language.Tag{})); got != input {
+		t.Errorf("disabled normalization changed text to %q", got)
+	}
+}
+
+func TestNormalizeUTF8LatinEntitiesByFormat(t *testing.T) {
+	t.Parallel()
+	const srt = "1\n00:00:01,000 --> 00:00:02,000\n"
+	const ass = assHead + "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,N&atilde;o\n"
+	opts := timing.CleanOptions{NormalizeUTF8: true}
+	for _, tc := range []struct {
+		in   []byte
+		want string
+	}{
+		{utf16LE("\uFEFF" + srt + "N&atilde;o\n"), srt + "Não\n"},
+		{[]byte(ass), ass},
+	} {
+		if got := doc(t, mustClean(t, mustParse(t, tc.in), opts, language.Tag{})); got != tc.want {
+			t.Errorf("Clean = %q, want %q", got, tc.want)
+		}
+	}
+}
