@@ -6,7 +6,7 @@ import (
 	"net"
 	"syscall"
 
-	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/subflux/internal/errtext"
 )

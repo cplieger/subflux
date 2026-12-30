@@ -13,9 +13,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/measure/v3"
-	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/language/languagetest"

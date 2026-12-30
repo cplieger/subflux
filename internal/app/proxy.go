@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/core/envx"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"

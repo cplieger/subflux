@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )

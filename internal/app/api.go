@@ -9,9 +9,9 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/buildinfo"

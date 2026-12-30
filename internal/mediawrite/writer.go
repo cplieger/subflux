@@ -15,8 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/keylock"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/keylock"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"

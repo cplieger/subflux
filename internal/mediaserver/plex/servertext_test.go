@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/plexapi/v4"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"

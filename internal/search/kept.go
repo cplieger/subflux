@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/go/core/keylock"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider/archive"
 )

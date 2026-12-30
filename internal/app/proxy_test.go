@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/ssrf/v2"

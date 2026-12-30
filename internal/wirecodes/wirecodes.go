@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access/accesswire"
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpserver/v3/imagecache"
 	"github.com/cplieger/go/httpwire"

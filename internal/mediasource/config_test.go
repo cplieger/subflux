@@ -9,8 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/radarr"

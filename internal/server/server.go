@@ -8,9 +8,9 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/masked"
 	storesettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/language"

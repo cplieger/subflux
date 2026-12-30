@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 )
 
 // auditQueue is the audit sink's bound: an event past it is counted and

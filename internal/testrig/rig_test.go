@@ -25,7 +25,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/access/account"
-	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/adminsock"

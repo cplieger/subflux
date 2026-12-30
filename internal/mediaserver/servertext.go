@@ -3,7 +3,7 @@ package mediaserver
 import (
 	"path/filepath"
 
-	"github.com/cplieger/go/pathinside"
+	"github.com/cplieger/go/core/pathinside"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 

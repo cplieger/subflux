@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cplieger/go/keylock"
+	"github.com/cplieger/go/core/keylock"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediawrite"
