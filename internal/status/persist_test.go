@@ -93,7 +93,7 @@ func TestTerminalPersistRetried(t *testing.T) {
 				if hasCondition(s, status.CodeJobRecords) {
 					t.Error("job_records still raised after the record was stored")
 				}
-				if n := rec.CountLevel(slog.LevelWarn, "could not store a finished job"); n != 2 {
+				if n := rec.CountLevel(slog.LevelWarn, "job.record.unwritten"); n != 2 {
 					t.Errorf("%d WARN lines, want one per failure", n)
 				}
 				cancel()
@@ -176,7 +176,7 @@ func TestRunSweepsOldRecords(t *testing.T) {
 		if _, ok, _ := mem.GetJob(t.Context(), newer); ok {
 			t.Error("the hourly sweep kept a record ended over 24 h ago")
 		}
-		if n := rec.CountLevel(slog.LevelInfo, "job record sweep finished"); n != 3 {
+		if n := rec.CountLevel(slog.LevelInfo, "job.sweep.finished"); n != 3 {
 			t.Errorf("%d sweep completions logged, want 3 (start and two hours)", n)
 		}
 		cancel()
@@ -203,7 +203,7 @@ func TestSweepFailureWarns(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Errorf("Run = %v", err)
 		}
-		if rec.CountLevel(slog.LevelWarn, "job record sweep failed") != 1 {
+		if rec.CountLevel(slog.LevelWarn, "job.sweep.failed") != 1 {
 			t.Errorf("logged %q, want one WARN", rec.Messages())
 		}
 	})

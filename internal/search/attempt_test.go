@@ -463,7 +463,7 @@ func TestFetchFailureLogsNoLink(t *testing.T) {
 		if err := r.runCtx(providertest.Unresolvable(t.Context(), "api.example.test"), inst, statedb.Scan); err != nil {
 			t.Fatal(err)
 		}
-		const logged = "the subtitle fetch failed"
+		const logged = "search.fetch.failed"
 		if !r.logs.AttrContains(logged, "err", "The server's name leads to no address") || r.logs.AttrContains(logged, "err", token) {
 			t.Errorf("logs %v, want the failure logged without the link's token", r.logs.Records())
 		}

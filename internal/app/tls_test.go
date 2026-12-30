@@ -567,7 +567,7 @@ func runRefusesRoot(t *testing.T, paths Paths, file, words string) {
 		Refusal    adminsock.RootRefusal
 	}
 	for l := range strings.Lines(logs.String()) {
-		if json.Unmarshal([]byte(l), &line) == nil && line.Msg == "could not open the TLS certificates" {
+		if json.Unmarshal([]byte(l), &line) == nil && line.Msg == "tls.certificate.unopened" {
 			break
 		}
 	}

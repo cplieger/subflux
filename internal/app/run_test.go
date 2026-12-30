@@ -249,7 +249,7 @@ func TestRunReturnsBindError(t *testing.T) {
 	if err != nil && strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %q, want no address or port", err)
 	}
-	if !strings.Contains(logs.String(), "could not bind the HTTPS port") {
+	if !strings.Contains(logs.String(), "http.port.bind_failed") {
 		t.Errorf("logs = %q, want the bind failure logged", logs.String())
 	}
 	if strings.Contains(logs.String(), port) {
@@ -507,16 +507,22 @@ func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 	})
 	t.Run("default_http_port", func(t *testing.T) {
 		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: ":8373"})
-		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and the HTTP port") || !strings.Contains(err.Error(), "one socket at port 8373") {
-			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR, the HTTP port and port 8373", err)
+		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and PLAIN_LISTEN_ADDR") || !strings.Contains(err.Error(), "one socket at port 8373") {
+			t.Errorf("Run = %v, want the address check naming both settings and port 8373", err)
 		}
 	})
 	t.Run("given_http_listener", func(t *testing.T) {
 		plain := loopbackListener(t)
 		_, port, _ := net.SplitHostPort(plain.Addr().String())
 		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), HTTPS: loopbackListener(t), Plain: plain, LogOutput: io.Discard, OpsAddr: ":" + port})
-		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and the HTTP port") || !strings.Contains(err.Error(), "one socket at port "+port) {
-			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR, the HTTP port and port %s", err, port)
+		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and PLAIN_LISTEN_ADDR") || !strings.Contains(err.Error(), "one socket at port "+port) {
+			t.Errorf("Run = %v, want the address check naming both settings and port %s", err, port)
+		}
+	})
+	t.Run("both product ports", func(t *testing.T) {
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, HTTPSAddr: ":9443", PlainAddr: "127.0.0.1:9443"})
+		if err == nil || !strings.Contains(err.Error(), "PLAIN_LISTEN_ADDR and LISTEN_ADDR") || !strings.Contains(err.Error(), "one socket at port 9443") {
+			t.Errorf("Run = %v, want both settings and port 9443", err)
 		}
 	})
 	t.Run("host_name", func(t *testing.T) {
@@ -547,7 +553,7 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not port %s", err, port)
 	}
-	if !strings.Contains(logs.String(), "could not bind the ops port") || strings.Contains(logs.String(), port) {
+	if !strings.Contains(logs.String(), "http.port.bind_failed") || strings.Contains(logs.String(), port) {
 		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
 	}
 	for name, l := range map[string]net.Listener{"HTTPS": ln, "HTTP": plain} {
@@ -574,7 +580,7 @@ func TestRunReturnsHTTPPortBindError(t *testing.T) {
 	if !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), "could not bind the HTTP port") || strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %v, want the HTTP port's bind error holding EADDRINUSE and no port", err)
 	}
-	if !strings.Contains(logs.String(), "could not bind the HTTP port") || strings.Contains(logs.String(), port) {
+	if !strings.Contains(logs.String(), "http.port.bind_failed") || strings.Contains(logs.String(), port) {
 		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
 	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {
@@ -978,7 +984,7 @@ func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 	if err := b.wait(t); err != nil {
 		t.Fatalf("Run = %v, want nil: both sinks done inside the budget", err)
 	}
-	if !strings.Contains(logs.String(), `"msg":"audit event","kind":"login.failure"`) {
+	if !strings.Contains(logs.String(), `"msg":"auth.login.failure"`) {
 		t.Errorf("no audit line for the sign-in served during the HTTP drain:\n%s", logs.String())
 	}
 }

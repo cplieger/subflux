@@ -259,7 +259,7 @@ func TestJoinSwapAfterFailedRefreshUnavailable(t *testing.T) {
 	q.Episodes = swapPlaces(q.Episodes, i, i+1)
 	r.sky.fail(firefly, errSkyHookDown)
 	err := r.unread(t, q)
-	if !strings.Contains(err.Error(), "did not answer") || !strings.Contains(err.Error(), errSkyHookDown.Error()) {
+	if !strings.Contains(err.Error(), "order.titles.unanswered") || !strings.Contains(err.Error(), errSkyHookDown.Error()) {
 		t.Errorf("error %q, want SkyHook's failure named", err)
 	}
 	if after, _ := r.store.stored(t, q); !after.Bound.Catalogue.Fetched.Equal(before.Bound.Catalogue.Fetched) {
@@ -461,11 +461,11 @@ func TestUnreadRootAnswersNoEvidence(t *testing.T) {
 		if want := "1 episode is listed otherwise than TVDB's episode list lists it; refresh the series in Fake to bring it into step"; err.Error() != want {
 			t.Errorf("error %q, want %q", err, want)
 		}
-		if n := r.warns("listed otherwise than its episode list lists it"); n != 1 || strings.Contains(r.logs.String(), "order=") {
+		if n := r.warns("order.series.mismatched"); n != 1 || strings.Contains(r.logs.String(), "order=") {
 			t.Errorf("%d disagreement WARNs (%s), want 1 not naming the order Sonarr chose", n, r.logs)
 		}
 		r.unread(t, q)
-		if n := r.warns("listed otherwise than its episode list lists it"); n != 1 {
+		if n := r.warns("order.series.mismatched"); n != 1 {
 			t.Errorf("%d disagreement WARNs over one streak, want 1", n)
 		}
 	})

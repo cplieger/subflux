@@ -182,7 +182,7 @@ func TestDoneNeedsOutcome(t *testing.T) {
 	if got := get(t, s, j.ID); got.Outcome != status.Failed {
 		t.Errorf("Done with no outcome reads %v, want Failed", got.Outcome)
 	}
-	if rec.CountLevel(slog.LevelError, "no valid outcome") != 1 {
+	if rec.CountLevel(slog.LevelError, "job.outcome.invalid") != 1 {
 		t.Errorf("logged %q, want one ERROR", rec.Messages())
 	}
 	s.Update(j.ID, func(c *status.Job) { c.State, c.Outcome = status.Running, status.None })
@@ -194,7 +194,7 @@ func TestDoneNeedsOutcome(t *testing.T) {
 	if got := get(t, s, k.ID); got.State != status.Queued {
 		t.Errorf("an invalid state was stored: %v", got.State)
 	}
-	if rec.CountLevel(slog.LevelError, "invalid state") != 1 {
+	if rec.CountLevel(slog.LevelError, "job.state.invalid") != 1 {
 		t.Errorf("logged %q, want an ERROR for the invalid state", rec.Messages())
 	}
 }

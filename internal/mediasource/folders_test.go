@@ -133,7 +133,7 @@ func TestRefreshAfterRefusalUnderSameProbeReadsNothing(t *testing.T) {
 		if n := reads.Load(); n != 1 {
 			t.Errorf("%d folder reads, want 1: the refusal came under the probe the refresh names", n)
 		}
-		if n := rec.Count("source folders refused: too many"); n != 1 {
+		if n := rec.Count("source.folders.refused"); n != 1 {
 			t.Errorf("%d too-many WARNs, want 1", n)
 		}
 	})

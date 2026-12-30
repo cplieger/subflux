@@ -111,7 +111,7 @@ func TestAdapterPanicFailsTheCall(t *testing.T) {
 			if strings.Contains(err.Error(), marker) {
 				t.Errorf("err %q holds the panic value", err)
 			}
-			if v, ok := rec.AttrValue("a media source adapter panicked", "panic_type"); !ok || v != "*errors.errorString" {
+			if v, ok := rec.AttrValue("source.adapter.panicked", "panic_type"); !ok || v != "*errors.errorString" {
 				t.Errorf("panic_type = %q, %v; want the logged panic's type", v, ok)
 			}
 			for _, r := range rec.Records() {
@@ -139,7 +139,7 @@ func TestProbePanicIsAnError(t *testing.T) {
 	if want := "src answered something subflux cannot read"; mediasource.PublicText(err).String() != want {
 		t.Errorf("ProbeEntry = %q, want %q", mediasource.PublicText(err), want)
 	}
-	if v, ok := rec.AttrValue("a media source adapter panicked", "panic_type"); !ok || v != "*errors.errorString" {
+	if v, ok := rec.AttrValue("source.adapter.panicked", "panic_type"); !ok || v != "*errors.errorString" {
 		t.Errorf("panic_type = %q, %v; want the logged panic's type", v, ok)
 	}
 	for _, r := range rec.Records() {

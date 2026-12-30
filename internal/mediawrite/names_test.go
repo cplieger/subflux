@@ -75,7 +75,7 @@ func TestUnavailableRootLogsItsCause(t *testing.T) {
 	defer logs.mu.Unlock()
 	var lines []slog.Record
 	for _, r := range logs.recs {
-		if r.Level == slog.LevelWarn && r.Message == "a media root is unavailable" {
+		if r.Level == slog.LevelWarn && r.Message == "media_root.folder.unavailable" {
 			lines = append(lines, r)
 		}
 	}

@@ -811,7 +811,7 @@ func leftThenRecovered(t *testing.T, sc *scenario, inject func(*mediawrite.Fault
 		inject(f)
 	})
 	err := sc.act(l)
-	if err == nil || !errors.Is(err, want) || !strings.Contains(err.Error(), "left for recovery") {
+	if err == nil || !errors.Is(err, want) || !strings.Contains(err.Error(), "write.recovery.pending") {
 		t.Fatalf("write = %v, want %v left for recovery", err, want)
 	}
 	if n := pendingCount(t, l.store); n != 1 {

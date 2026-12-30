@@ -370,7 +370,7 @@ func TestFingerprintVerb(t *testing.T) {
 		t.Errorf("reply = %+v with fingerprints %+v, want %+v alone", reply, reply.Fingerprints, want)
 	}
 	records := rec.Records()
-	if len(records) != 1 || records[0].Message != "admin socket command" {
+	if len(records) != 1 || records[0].Message != "admin.command.done" {
 		t.Fatalf("log:\n%s", logged(rec))
 	}
 	var keys []string

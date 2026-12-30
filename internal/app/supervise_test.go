@@ -291,7 +291,7 @@ func TestSuperviseFirstCause(t *testing.T) {
 		if err := result(t, done); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("supervise = %v, want an overrun naming the held sinks alone, each with what it waits for", err)
 		}
-		if got, _ := rec.AttrValue("leaving the store open", "error"); rec.CountLevel(slog.LevelError, "leaving the store open") != 1 || !strings.Contains(got, want) {
+		if got, _ := rec.AttrValue("app.drain.failed", "error"); rec.CountLevel(slog.LevelError, "app.drain.failed") != 1 || !strings.Contains(got, want) {
 			t.Errorf("drain ERROR error = %q, want it to contain %q", got, want)
 		}
 		for _, r := range rec.Records() {

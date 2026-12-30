@@ -124,7 +124,7 @@ When subflux saves or removes a series' or movie's subtitle files, it asks its s
 
 ## The API
 
-Everything subflux does can be seen and done through its API, by a script or by a person. This version has no web page. It returns in a later version, on top of the same calls. The [API reference](api-reference.gen.md) lists them, such as:
+Everything subflux does can be seen and done through its API, by a script or by a person. This version has no web page. It returns in a later version, on top of the same calls. The [API reference](api-reference.md) lists them, such as:
 
 - `library.items` for every show and movie with what it has and what it lacks in each language,
 - `instances.candidates` to search every site for one video, with the fit class of each result and why subflux would not take it by itself,

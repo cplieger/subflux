@@ -321,13 +321,13 @@ func TestMovieKeyedByTMDBElseIMDb(t *testing.T) {
 				t.Errorf("movie %d: Scheme %v, Unidentified %v, External %+v; want %v, %v, %+v", id, r.Scheme, r.Unidentified, r.External, want.scheme, want.reason, want.ids)
 			}
 		}
-		if n := strings.Count(l.String(), "no TMDB or IMDb id"); n != 1 || !strings.Contains(l.String(), "level=WARN msg=\"movies with no TMDB or IMDb id are left unidentified\" source=radarr count=1") {
+		if n := strings.Count(l.String(), "source.movies.unidentified"); n != 1 || !strings.Contains(l.String(), "level=WARN msg=\"movies with no TMDB or IMDb id are left unidentified\" source=radarr count=1") {
 			t.Errorf("a walk with one movie of no id logged %q, want one WARN naming the source and counting it", l.String())
 		}
-		if _, _, err := walkItems(t, a); err != nil || strings.Count(l.String(), "no TMDB or IMDb id") != 1 {
+		if _, _, err := walkItems(t, a); err != nil || strings.Count(l.String(), "source.movies.unidentified") != 1 {
 			t.Errorf("a second walk with the same count logged %q (%v), want no new line", l.String(), err)
 		}
-		if _, _, _, err := a.Root(t.Context(), ref(scrapper)); err != nil || strings.Count(l.String(), "no TMDB or IMDb id") != 1 {
+		if _, _, _, err := a.Root(t.Context(), ref(scrapper)); err != nil || strings.Count(l.String(), "source.movies.unidentified") != 1 {
 			t.Errorf("a one-movie read logged %q (%v), want no count line", l.String(), err)
 		}
 	})

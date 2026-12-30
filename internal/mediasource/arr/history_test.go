@@ -250,7 +250,7 @@ func TestSinceNeverMovesBack(t *testing.T) {
 }
 
 func TestFutureRecordDoesNotPoisonCursor(t *testing.T) {
-	const ahead = "ahead of the clock"
+	const ahead = "source.history.ahead"
 	t.Run("in a poll", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			h := &fakeHistory{}
@@ -301,7 +301,7 @@ func TestChangesNilLogIsDefault(t *testing.T) {
 	if _, _, err := arr.Changes(t.Context(), h.read, mediasource.Cursor{}, nil); err != nil {
 		t.Fatalf("Changes = %v", err)
 	}
-	if n := rec.CountLevel(slog.LevelWarn, "ahead of the clock"); n != 1 {
+	if n := rec.CountLevel(slog.LevelWarn, "source.history.ahead"); n != 1 {
 		t.Errorf("slog.Default WARN records = %d, want 1", n)
 	}
 }

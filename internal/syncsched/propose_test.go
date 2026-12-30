@@ -352,7 +352,7 @@ func TestFailedSyncLogHoldsNoChildText(t *testing.T) {
 		t.Errorf("job %+v, want Failed", job)
 	}
 	out := logs.String()
-	if !strings.Contains(out, "sync failed") || !strings.Contains(out, "exit status 1") || strings.Contains(out, "boom") {
+	if !strings.Contains(out, "sync.subtitle.failed") || !strings.Contains(out, "exit status 1") || strings.Contains(out, "boom") {
 		t.Errorf("logs %q, want the failed sync with its exit status and no stderr", out)
 	}
 }

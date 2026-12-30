@@ -112,8 +112,8 @@ func TestTriedAddressInTheLog(t *testing.T) {
 	if status, e := r.call("sources.test", http.MethodPost, "/api/sources/test", `{"api_key":"typed",`+strings.Replace(tv, "sonarr:8989", "sonarr:8989/s3cret/base", 1)+`}`, &doc); status != http.StatusOK {
 		t.Fatalf("test = %d %s %+v", status, e.Code, e.Fields)
 	}
-	at, _ := r.logs.AttrValue("trying a connection", "address")
-	by, _ := r.logs.AttrValue("trying a connection", "by")
+	at, _ := r.logs.AttrValue("connection.test.started", "address")
+	by, _ := r.logs.AttrValue("connection.test.started", "by")
 	if at != "http://sonarr:8989" || by != "somebody" {
 		t.Errorf("the log says %q by %q, want the host and who", at, by)
 	}

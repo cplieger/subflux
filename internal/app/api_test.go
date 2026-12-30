@@ -227,7 +227,7 @@ func TestKeyFileGone(t *testing.T) {
 			}
 			logs := &syncBuffer{}
 			boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-			if said := strings.Contains(logs.String(), "the key file is gone"); said != gone {
+			if said := strings.Contains(logs.String(), "store.key.lost"); said != gone {
 				t.Errorf("the log speaks of a lost key: %v, want %v", said, gone)
 			}
 		})
@@ -447,7 +447,7 @@ func TestFirstStartSaysWhatToDo(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		logs := &syncBuffer{}
 		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-		if said := strings.Contains(logs.String(), "subflux admin setup-token"); said != want {
+		if said := strings.Contains(logs.String(), "auth.owner.missing"); said != want {
 			t.Errorf("the log names the command: %v, want %v", said, want)
 		}
 		if want {

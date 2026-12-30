@@ -222,7 +222,7 @@ func TestOutcomeUnknownIsNotResent(t *testing.T) {
 		if got[2188] != 1 || got[254] != 1 || got[2189] != 1 {
 			t.Errorf("POSTs per series = %v, want one each", got)
 		}
-		if n := warnsWith(r.logs, "not sent again"); n != 1 {
+		if n := warnsWith(r.logs, "refresh.rescan.unsure"); n != 1 {
 			t.Errorf("%d WARNs name root 2188 as not sent again, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
 		}
 		r.retime(recs[254])
@@ -281,7 +281,7 @@ func TestRescanReplyPastDeadlineIsNotResent(t *testing.T) {
 		if rt.posts != 1 {
 			t.Errorf("%d rescan POSTs, want 1: the source received the first, so it is never sent again", rt.posts)
 		}
-		if n := warnsWith(r.logs, "not sent again"); n != 1 {
+		if n := warnsWith(r.logs, "refresh.rescan.unsure"); n != 1 {
 			t.Errorf("%d WARNs name root 2188 as not sent again, want 1:\n%s", n, strings.Join(r.logs.warns(), ""))
 		}
 	})

@@ -176,7 +176,7 @@ func TestLeftoverStageReplacedOnDeliver(t *testing.T) {
 		if got := dirNames(t, l.dir); !slices.Equal(got, []string{"S01E01.en.srt", "S01E01.mkv"}) {
 			t.Errorf("directory holds %v, want the leftover gone", got)
 		}
-		if warns := logs.messages(slog.LevelWarn); len(warns) != 1 || !strings.Contains(warns[0], "leftover stage") {
+		if warns := logs.messages(slog.LevelWarn); len(warns) != 1 || !strings.Contains(warns[0], "write.stage.removed") {
 			t.Errorf("WARN logs = %q, want one naming the leftover stage", warns)
 		}
 		if text := logs.text(); !strings.Contains(text, fmt.Sprintf("leftover stage of an earlier write is removed instance=%d", l.inst)) || strings.Contains(text, l.root) || strings.Contains(text, "S01E01") {

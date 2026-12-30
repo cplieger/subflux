@@ -28,7 +28,7 @@ func TestLogSetting(t *testing.T) {
 	b := boot(t, func(s *stores) { save(s, settings.Log{Level: "warn", Format: "text"}) }, func(c *Config) { c.LogOutput = out })
 	captured := slog.Default()
 	captured.Warn("probe-of-the-start")
-	if got := out.String(); !strings.Contains(got, "level=WARN msg=probe-of-the-start") || strings.Contains(got, "HTTP server listening") {
+	if got := out.String(); !strings.Contains(got, "level=WARN msg=probe-of-the-start") || strings.Contains(got, "app.server.started") {
 		t.Errorf("a start with the level warn in text logged:\n%s", got)
 	}
 	save(b.stores, settings.Log{Level: "debug", Format: "json"})

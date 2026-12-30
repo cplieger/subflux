@@ -482,7 +482,7 @@ func TestJoinCancelledAnswersContextError(t *testing.T) {
 		if !errors.Is(err, context.Canceled) || errors.Is(err, mediasource.ErrOrderUnavailable) {
 			t.Fatalf("Join error %v, want context.Canceled", err)
 		}
-		if n := r.warns("did not answer"); n != 0 {
+		if n := r.warns("order.titles.unanswered"); n != 0 {
 			t.Errorf("a cancelled Join logged %d WARNs", n)
 		}
 		r.sky.take()
