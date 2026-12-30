@@ -7205,7 +7205,8 @@
         "enum": [
           "trusted",
           "verified",
-          "unverified"
+          "unverified",
+          "different_cut"
         ],
         "type": "string"
       },
@@ -40313,7 +40314,7 @@
     },
     "/api/candidates/download": {
       "post": {
-        "description": "Starts a download job for a handle from instances.candidates; a handle starts one download. A resend with the same Idempotency-Key and body answers the same job.",
+        "description": "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. A resend with the same Idempotency-Key and body answers the same job.",
         "operationId": "candidates.download",
         "parameters": [
           {
@@ -41932,7 +41933,7 @@
     },
     "/api/instances/{instance}/files/upload": {
       "post": {
-        "description": "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
+        "description": "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. It is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
         "operationId": "files.upload",
         "parameters": [
           {

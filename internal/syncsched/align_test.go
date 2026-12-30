@@ -202,8 +202,8 @@ func TestDifferentCutRunsNoAudio(t *testing.T) {
 			withReference(t, map[int][]byte{2: srt(ref)}, japanese)
 			ffmpegtest.UseSpeech(t, video, end(video)+30_000)
 			got, err := r.align(t, srt(inc), thenAudio)
-			if !errors.Is(err, syncsched.ErrDifferentCut) || errors.Is(err, syncsched.ErrSyncFailed) || got.Timing != nil || got.Outcome != (timing.Outcome{}) {
-				t.Errorf("Align = %#v %+v, %v; want ErrDifferentCut alone", got.Timing, got.Outcome, err)
+			if !errors.Is(err, syncsched.ErrDifferentCut) || errors.Is(err, syncsched.ErrSyncFailed) || got.Timing == nil || got.Outcome.Verdict != timing.DifferentCut || got.Outcome.OffsetMs != timing.OffsetMs(got.Timing) {
+				t.Errorf("Align = %#v %+v, %v; want ErrDifferentCut with the best timing found", got.Timing, got.Outcome, err)
 			}
 			if n := r.calls(ffmpegtest.PCM); n != 0 {
 				t.Errorf("%d PCM calls after a refusal, want 0", n)

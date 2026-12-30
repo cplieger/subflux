@@ -221,10 +221,10 @@ func TestUploadDeliversLocked(t *testing.T) {
 		inRig(t, "en", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
 			e := r.engine()
-			r.script(refusedCut)
+			r.script(unreadable)
 			j := r.uploaded(e, inst, uploadOf(keyOf(t, show, ep1), "a.srt", srtBytes))
-			if j.Outcome != status.Failed || j.Cause.String() != search.RefusalDifferentCut {
-				t.Errorf("job %v %q, want Failed different_cut", j.Outcome, j.Cause)
+			if j.Outcome != status.Failed || j.Cause.String() != search.RefusalFormatUnsupported {
+				t.Errorf("job %v %q, want Failed format_unsupported", j.Outcome, j.Cause)
 			}
 			r.wroteNothing(inst, keyOf(t, show, ep1))
 		})

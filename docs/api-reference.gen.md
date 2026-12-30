@@ -1013,7 +1013,7 @@ Subtitles a manual search found, downloaded by handle.
 
 Download a candidate
 
-Starts a download job for a handle from instances.candidates; a handle starts one download. A resend with the same Idempotency-Key and body answers the same job.
+Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. A resend with the same Idempotency-Key and body answers the same job.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -1452,7 +1452,7 @@ Errors of files.timing.save
 
 Upload a subtitle
 
-Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.
+Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. It is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -7634,7 +7634,7 @@ Type\: one of `"none"`, `"hash"`, `"same_release"`, `"forced"`, `"disabled"`
 
 ### Shape `TimingVerdict`
 
-Type\: one of `"trusted"`, `"verified"`, `"unverified"`
+Type\: one of `"trusted"`, `"verified"`, `"unverified"`, `"different_cut"`
 
 ### Shape `TimingWire`
 

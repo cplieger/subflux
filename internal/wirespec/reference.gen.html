@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="b91e47ae8927e8db">
+<meta name="document-digest" content="8e48245f09a5338a">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -6283,7 +6283,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Subtitles a manual search found, downloaded by handle.</p>
 <h3 id="opCandidatesDownload"><code>POST /api/candidates/download</code> candidates.download</h3>
 <p>Download a candidate</p>
-<p>Starts a download job for a handle from instances.candidates; a handle starts one download. A resend with the same Idempotency-Key and body answers the same job.</p>
+<p>Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. A resend with the same Idempotency-Key and body answers the same job.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
@@ -6798,7 +6798,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opFilesUpload"><code>POST /api/instances/{instance}/files/upload</code> files.upload</h3>
 <p>Upload a subtitle</p>
-<p>Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.</p>
+<p>Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. It is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
@@ -14766,7 +14766,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h3 id="shapeTimingSkip">Shape <code>TimingSkip</code></h3>
 <p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;hash&#34;</code>, <code>&#34;same_release&#34;</code>, <code>&#34;forced&#34;</code>, <code>&#34;disabled&#34;</code></p>
 <h3 id="shapeTimingVerdict">Shape <code>TimingVerdict</code></h3>
-<p>Type: one of <code>&#34;trusted&#34;</code>, <code>&#34;verified&#34;</code>, <code>&#34;unverified&#34;</code></p>
+<p>Type: one of <code>&#34;trusted&#34;</code>, <code>&#34;verified&#34;</code>, <code>&#34;unverified&#34;</code>, <code>&#34;different_cut&#34;</code></p>
 <h3 id="shapeTimingWire">Shape <code>TimingWire</code></h3>
 <p>Type: one of <a href="#shapeTimingWireIdentity"><code>TimingWire.identity</code></a>, <a href="#shapeTimingWireShift"><code>TimingWire.shift</code></a>, <a href="#shapeTimingWireLinear"><code>TimingWire.linear</code></a>, <a href="#shapeTimingWirePiecewise"><code>TimingWire.piecewise</code></a> by <code>kind</code></p>
 <h3 id="shapeTimingWireIdentity">Shape <code>TimingWire.identity</code></h3>
