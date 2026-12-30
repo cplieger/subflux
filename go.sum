@@ -22,8 +22,8 @@ github.com/cplieger/go/httpclient/v2 v2.0.0-dev.48 h1:1tXrkHhT5NbRXOUvu0yk1nd0Mk
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.48/go.mod h1:NKbAwipXZpi/jYws7f140cb+p3LTvdwth3zbGMhr2+w=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.92 h1:O1GztjaekdlYIgiktRrQDcd2rHNAQ2w+KjEjFQgz58k=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.92/go.mod h1:Q7li94JPnpLAn74VRPT2ZHeWyuqLQj9vk5+piDaRWB4=
-github.com/cplieger/go/httpwire v1.0.0-dev.124 h1:2j+ehGGuGIeUnrkHP2N58SYifyZkoRk+/QOBzRfIYeI=
-github.com/cplieger/go/httpwire v1.0.0-dev.124/go.mod h1:5abPgr48Z7J2UdJOvQ88/GbXWUscrcElI3GJyUInxEs=
+github.com/cplieger/go/httpwire v1.0.0-dev.126 h1:DTkOkompUsxjIO0CS9MjPiiTEp3ClaDWfcpAKSgo5E8=
+github.com/cplieger/go/httpwire v1.0.0-dev.126/go.mod h1:5abPgr48Z7J2UdJOvQ88/GbXWUscrcElI3GJyUInxEs=
 github.com/cplieger/go/keyenc v1.4.0-dev.4 h1:Wytfw/RLXEnLo5VZhiY2G7NVgeP4My58a4/54SCFzrA=
 github.com/cplieger/go/keyenc v1.4.0-dev.4/go.mod h1:F4G3o+fODH4nV5WoPqz33eXxQYN0DJhpRDQsuWRZL9E=
 github.com/cplieger/go/measure/v3 v3.0.0-dev.8 h1:gnP0LcuozggCzcMtRmR9nJjCB8sqJOwCmUiJpkG7xw8=
@@ -32,8 +32,8 @@ github.com/cplieger/go/ownersock v1.1.0-dev.23 h1:YSTEhlKhvKsU3RvGm4mw/4lJDEvE/j
 github.com/cplieger/go/ownersock v1.1.0-dev.23/go.mod h1:rNAdEMpBw3v/a5vWGbmZ07tDcbqYIag2CUGtgmaXJqA=
 github.com/cplieger/go/proxyrule v1.0.0-dev.4 h1:mhhQ31OTDZ/XhY/z+pepKWC8QNLAUsvLiO3VBbFcNPw=
 github.com/cplieger/go/proxyrule v1.0.0-dev.4/go.mod h1:6kvFtOfgxOIicJN5KVXHPhiNZkIGzOVCkYhJaFJkPAc=
-github.com/cplieger/go/sqlitestore v1.0.0-dev.18 h1:6lQWcYmiIiCC6nG9d7mio9pHebjuhApO4WfswzhEjAQ=
-github.com/cplieger/go/sqlitestore v1.0.0-dev.18/go.mod h1:/nklmPxTxwS9rG1Q2FEgNsAQCTHh1Okg4crDHsYpuu8=
+github.com/cplieger/go/sqlitestore v1.0.0-dev.19 h1:d2bQE9lzELxmLVnkORFNppAemX9vM6HXgJ9wRPsvn/w=
+github.com/cplieger/go/sqlitestore v1.0.0-dev.19/go.mod h1:/nklmPxTxwS9rG1Q2FEgNsAQCTHh1Okg4crDHsYpuu8=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.53 h1:Ns5WmNBYmJVY9gWYPO09+bxkIq9iaQJk/viS6mAK2fY=
 github.com/cplieger/go/sse/v3 v3.0.0-dev.53/go.mod h1:N633lTbttI4MfrmKc5k866abLOAvtGAGaYQK9iBt/pc=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.28 h1:VCVpfLC/QNQ2Bm8e/32l1U21+ifAflnbRAZF991zAr4=

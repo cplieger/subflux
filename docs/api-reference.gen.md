@@ -16,6 +16,18 @@ Version\: `1.0`
   - [Conditional reads](#conditional-reads)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
+- [Area `backups`](#area-backups)
+  - [`GET /api/backups/attempts/{attempt}` backups.attempts.get](#get-apibackupsattemptsattempt-backupsattemptsget)
+  - [`POST /api/backups/back` backups.back](#post-apibackupsback-backupsback)
+  - [`GET /api/backups/folders` backups.folders](#get-apibackupsfolders-backupsfolders)
+  - [`POST /api/backups/make` backups.make](#post-apibackupsmake-backupsmake)
+  - [`POST /api/backups/move` backups.move](#post-apibackupsmove-backupsmove)
+  - [`GET /api/backups/replaced` backups.replaced](#get-apibackupsreplaced-backupsreplaced)
+  - [`POST /api/backups/restore` backups.restore](#post-apibackupsrestore-backupsrestore)
+  - [`GET /api/backups/runs` backups.runs](#get-apibackupsruns-backupsruns)
+  - [`DELETE /api/backups/runs/{run}` backups.runs.delete](#delete-apibackupsrunsrun-backupsrunsdelete)
+  - [`GET /api/backups/state` backups.state](#get-apibackupsstate-backupsstate)
+  - [`POST /api/backups/withdraw` backups.withdraw](#post-apibackupswithdraw-backupswithdraw)
 - [Area `candidates`](#area-candidates)
   - [`POST /api/candidates/download` candidates.download](#post-apicandidatesdownload-candidatesdownload)
 - [Area `document`](#area-document)
@@ -81,9 +93,9 @@ Version\: `1.0`
   - [`PUT /api/security/single_sign_on` security.single\_sign\_on.save](#put-apisecuritysingle_sign_on-securitysingle_sign_onsave)
   - [`POST /api/security/single_sign_on/check` security.single\_sign\_on.save.check](#post-apisecuritysingle_sign_oncheck-securitysingle_sign_onsavecheck)
 - [Area `settings`](#area-settings)
-  - [`GET /api/settings/backup` settings.backup.get](#get-apisettingsbackup-settingsbackupget)
-  - [`PUT /api/settings/backup` settings.backup.save](#put-apisettingsbackup-settingsbackupsave)
-  - [`POST /api/settings/backup/check` settings.backup.save.check](#post-apisettingsbackupcheck-settingsbackupsavecheck)
+  - [`GET /api/settings/backups` settings.backups.get](#get-apisettingsbackups-settingsbackupsget)
+  - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave)
+  - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck)
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
   - [`GET /api/settings/embedded_subtitles` settings.embedded\_subtitles.get](#get-apisettingsembedded_subtitles-settingsembedded_subtitlesget)
   - [`PUT /api/settings/embedded_subtitles` settings.embedded\_subtitles.save](#put-apisettingsembedded_subtitles-settingsembedded_subtitlessave)
@@ -134,8 +146,29 @@ Version\: `1.0`
 - [Shapes](#shapes)
   - [Shape `AddedDoc`](#shape-addeddoc)
   - [Shape `Agreement`](#shape-agreement)
+  - [Shape `BackupAsked`](#shape-backupasked)
+  - [Shape `BackupAttempt`](#shape-backupattempt)
+  - [Shape `BackupBack`](#shape-backupback)
+  - [Shape `BackupChange`](#shape-backupchange)
+  - [Shape `BackupCondition`](#shape-backupcondition)
+  - [Shape `BackupFile`](#shape-backupfile)
+  - [Shape `BackupFolder`](#shape-backupfolder)
+  - [Shape `BackupFolders`](#shape-backupfolders)
+  - [Shape `BackupMove`](#shape-backupmove)
+  - [Shape `BackupOutcome`](#shape-backupoutcome)
+  - [Shape `BackupPast`](#shape-backuppast)
+  - [Shape `BackupReaders`](#shape-backupreaders)
+  - [Shape `BackupRefused`](#shape-backuprefused)
+  - [Shape `BackupReplaced`](#shape-backupreplaced)
+  - [Shape `BackupReplacer`](#shape-backupreplacer)
+  - [Shape `BackupRestore`](#shape-backuprestore)
+  - [Shape `BackupRun`](#shape-backuprun)
+  - [Shape `BackupRuns`](#shape-backupruns)
   - [Shape `BackupSettings`](#shape-backupsettings)
   - [Shape `BackupSettingsInput`](#shape-backupsettingsinput)
+  - [Shape `BackupState`](#shape-backupstate)
+  - [Shape `BackupTrouble`](#shape-backuptrouble)
+  - [Shape `BackupWhy`](#shape-backupwhy)
   - [Shape `CandidateDoc`](#shape-candidatedoc)
   - [Shape `CandidateList`](#shape-candidatelist)
   - [Shape `CandidatesRequest`](#shape-candidatesrequest)
@@ -467,7 +500,7 @@ A refusal that carries a wait carries `Retry-After` in whole seconds, rounded up
 
 A row may also take request headers of its own, each an `in: header` parameter of its operation. A header name matches in any case. Each takes one value, and a required one missing, one sent twice, or a value outside its schema answers `bad_header` (400) with no `fields`, since a header name is never a field path. A header the server's sign-in check reads is an `in: header` parameter too, and that check refuses it with a code of its own in the operation's `x-error-codes`. Where only some callers send it, `x-principal-kinds` names them\: a sign-in session, an API key, or both. No row takes `Wire-Version`, `Wire-Passive`, `Account-Expect`, `X-Request-Id`, `Idempotency-Key`, `If-Match`, `If-None-Match`, a credential, body framing or connection header, or `Client-Version` as its own.
 
-A client sends `Wire-Passive: ?1` on a read it starts on its own, such as the change feed's re-read after a `changed` frame or its catch-up, so the server counts the read as a poll, not as the person's activity. The first read when a view opens and a read the person asks for carry none. Only `?1` marks a read passive; the app's guard decides what counts as activity. Every row accepts it, and it changes nothing in the answer.
+A client sends `Wire-Passive: ?1` on a read it starts on its own, such as reading a list again because it changed, so the server counts the read as a poll, not as the person's activity. The first read when a view opens and a read the person asks for carry none. Only `?1` marks a read passive; the app's guard decides what counts as activity. Every row accepts it, and it changes nothing in the answer.
 
 A `Raw` row answers over HTTP/1.1 or HTTP/2 only\: an HTTP/1.0 request to one answers `http11_required` (426, `no_effect` and `pre_lookup`) with `Upgrade: HTTP/1.1` and `Connection: Upgrade, close`, since HTTP/1.0 reads a closed connection as the answer's end and a cut download would read as whole. Every other row serves HTTP/1.0.
 
@@ -514,6 +547,452 @@ Anything else, such as an undeclared 2xx or a 300\: `decode`.
 #### Body reads that fail
 
 A body read that fails after the headers, under rule 6 or 7, is `truncated`, or `cancelled` or `timeout` when the caller's signal or the timeout aborted it.
+
+## Area `backups`
+
+The backups of the app\: each night's, those by hand and by a key, and the way back to one. No call hands out a file.
+
+### `GET /api/backups/attempts/{attempt}` backups.attempts.get
+
+Read how an attempt went
+
+Answers whether the backup is made. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `backupapi`
+
+Parameters of backups.attempts.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `attempt` | path | yes | string | `1` to `255` bytes | |
+
+Answers of backups.attempts.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BackupAttempt`](#shape-backupattempt) |
+
+Errors of backups.attempts.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/backups/back` backups.back
+
+Go back to an earlier state
+
+Replaces all data of the app with that of an earlier state, as bringing a backup back does.
+
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `backupapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`BackupBack`](#shape-backupback)
+
+Parameters of backups.back
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of backups.back
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`BackupAsked`](#shape-backupasked) |
+
+Errors of backups.back
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_folder_gone`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/backups/folders` backups.folders
+
+Read the folders to choose from
+
+Answers the folders that can hold the backups, by name, whether each lies on the disk of the data, and which one is chosen.
+
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `backupapi`
+
+Answers of backups.folders
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BackupFolders`](#shape-backupfolders) |
+
+Errors of backups.folders
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/backups/make` backups.make
+
+Make a backup now
+
+Begins a backup and answers the name of the attempt. Read that attempt until it has ended. An API key makes one in five minutes.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `backupapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of backups.make
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of backups.make
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`BackupAttempt`](#shape-backupattempt) |
+
+Errors of backups.make
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`backup_recent`](#errors), [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/backups/move` backups.move
+
+Choose the folder for the backups
+
+Sends the backups to another folder from now on. Those that are there already stay where they are.
+
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `backupapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`BackupMove`](#shape-backupmove)
+
+Parameters of backups.move
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of backups.move
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of backups.move
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/backups/replaced` backups.replaced
+
+Read the earlier states of the app
+
+Answers what an update, a restore or a reset has replaced, until when it is kept, and whether this version can go back to it.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `backupapi`
+
+Answers of backups.replaced
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BackupReplaced`](#shape-backupreplaced) |
+
+Errors of backups.replaced
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/backups/restore` backups.restore
+
+Bring a backup back
+
+Replaces all data of the app with that of the backup. The app starts again for it. What was there before stays among the earlier states. The state of the backups says how it went, under the time that this call answers.
+
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `backupapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`BackupRestore`](#shape-backuprestore)
+
+Parameters of backups.restore
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of backups.restore
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`BackupAsked`](#shape-backupasked) |
+
+Errors of backups.restore
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/backups/runs` backups.runs
+
+Read which backups there are
+
+Answers each backup with when, why and by whom it was made, how much is in it, what is not, and whether this version can take it back. The newest is first.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `backupapi`
+
+Answers of backups.runs
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BackupRuns`](#shape-backupruns) |
+
+Errors of backups.runs
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `DELETE /api/backups/runs/{run}` backups.runs.delete
+
+Delete a backup
+
+Deletes a backup with all its files, for good.
+
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `backupapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of backups.runs.delete
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `run` | path | yes | string | `1` to `255` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of backups.runs.delete
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of backups.runs.delete
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/backups/state` backups.state
+
+Read how the backups stand
+
+Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, and how the last way back went.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `backupapi`
+
+Answers of backups.state
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BackupState`](#shape-backupstate) |
+
+Errors of backups.state
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/backups/withdraw` backups.withdraw
+
+Take back what waits for the restart
+
+Takes back a wish for a backup or an earlier state that waits because the app has not started again. Without one it does nothing.
+
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `backupapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of backups.withdraw
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of backups.withdraw
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of backups.withdraw
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `candidates`
 
@@ -2674,25 +3153,25 @@ Errors of security.single\_sign\_on.save.check
 
 The settings of the app\: each section by itself, their history, and all of them as one file.
 
-### `GET /api/settings/backup` settings.backup.get
+### `GET /api/settings/backups` settings.backups.get
 
-Read the settings Backup
+Read the settings Backups
 
 Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
 
-Access\: an API key with scope `settings`
+Access\: an API key with scope `users`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users` or `key` (HTTP bearer) with scope `users`
 
 Adapter\: `settingsapi`
 
-Answers of settings.backup.get
+Answers of settings.backups.get
 
 | Status | Answer |
 | --- | --- |
 | 200 OK | JSON [`View_BackupSettings`](#shape-view_backupsettings) |
 
-Errors of settings.backup.get
+Errors of settings.backups.get
 
 | Status | Codes |
 | --- | --- |
@@ -2709,25 +3188,27 @@ Errors of settings.backup.get
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
-### `PUT /api/settings/backup` settings.backup.save
+### `PUT /api/settings/backups` settings.backups.save
 
-Save the settings Backup
+Save the settings Backups
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
 
-Access\: an API key with scope `settings`
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
 Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`settings.backup.save.check`](#post-apisettingsbackupcheck-settingsbackupsavecheck) takes the same request, changes nothing and says what this call would refuse
+Check\: [`settings.backups.save.check`](#post-apisettingsbackupscheck-settingsbackupssavecheck) takes the same request, changes nothing and says what this call would refuse
 
 Request body\: JSON [`Save_BackupSettings_NoSecrets`](#shape-save_backupsettings_nosecrets)
 
-Parameters of settings.backup.save
+Parameters of settings.backups.save
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
@@ -2735,13 +3216,13 @@ Parameters of settings.backup.save
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
-Answers of settings.backup.save
+Answers of settings.backups.save
 
 | Status | Answer |
 | --- | --- |
 | 200 OK | JSON [`View_BackupSettings`](#shape-view_backupsettings) |
 
-Errors of settings.backup.save
+Errors of settings.backups.save
 
 | Status | Codes |
 | --- | --- |
@@ -2755,21 +3236,22 @@ Errors of settings.backup.save
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
-### `POST /api/settings/backup/check` settings.backup.save.check
+### `POST /api/settings/backups/check` settings.backups.save.check
 
-Check settings.backup.save
+Check settings.backups.save
 
-Takes what settings.backup.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
+Takes what settings.backups.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
 
-Access\: an API key with scope `settings`
+Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
 Adapter\: `settingsapi`
 
@@ -2777,20 +3259,20 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it ag
 
 Request body\: JSON [`Save_BackupSettings_NoSecrets`](#shape-save_backupsettings_nosecrets)
 
-Parameters of settings.backup.save.check
+Parameters of settings.backups.save.check
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
-Answers of settings.backup.save.check
+Answers of settings.backups.save.check
 
 | Status | Answer |
 | --- | --- |
 | 200 OK | JSON [`Checked`](#shape-checked) |
 
-Errors of settings.backup.save.check
+Errors of settings.backups.save.check
 
 | Status | Codes |
 | --- | --- |
@@ -2803,7 +3285,6 @@ Errors of settings.backup.save.check
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -4689,6 +5170,16 @@ Every error code
 | `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs HTTPS. |
 | `auth_recent_auth_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Confirm it is you to continue. |
 | `auth_right_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | A permission this needs is missing. |
+| `backup_damaged` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Choose another backup. This one cannot be read. |
+| `backup_folder_closed` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Let the app write into this folder, or choose another one. |
+| `backup_folder_gone` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Mount the folder for the backups again, or choose another one. |
+| `backup_newer` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Update the app to the version that made this backup, or choose another one. |
+| `backup_not_agreed` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Ask the person about what the reason names, and send it in agreed. |
+| `backup_older` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Only the version from before the update goes back to this state. Install it, and use the command on the server. |
+| `backup_other_app` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Choose a backup that this app has made. |
+| `backup_recent` | 429 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Use the backup that was made a moment ago, or wait for the time that is given. |
+| `backup_running` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Wait until it is done. The state of the backups says when. |
+| `backup_unknown` | 404 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Read the list of the backups again. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -4789,6 +5280,192 @@ Members of AddedDoc
 
 Type\: one of `"unknown"`, `"same"`, `"differs"`
 
+### Shape `BackupAsked`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupAsked
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `asked` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `BackupAttempt`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupAttempt
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `attempt` | string | yes | `1` to `255` bytes |
+| `began` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `ended` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `failed` | [`BackupTrouble`](#shape-backuptrouble) | no | |
+| `run` | string | no | `1` to `255` bytes |
+
+### Shape `BackupBack`
+
+A member not listed here is refused.
+
+Members of BackupBack
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `agreed` | array of string or null | no | |
+| `state` | string | yes | `1` to `255` bytes |
+
+### Shape `BackupChange`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupChange
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `asked` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `by` | string | yes | |
+| `ended` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `file` | string | no | |
+| `refused` | [`BackupOutcome`](#shape-backupoutcome) | no | |
+| `run` | string | no | `1` to `255` bytes |
+| `state` | string | no | `1` to `255` bytes |
+
+### Shape `BackupCondition`
+
+Type\: one of `"backup_late"`, `"backup_failed"`, `"backup_folder_gone"`, `"backup_old_stay"`
+
+### Shape `BackupFile`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupFile
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes | `0` to `9007199254740991` |
+| `file` | string | yes | |
+| `name` | string | yes | |
+
+### Shape `BackupFolder`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupFolder
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `folder` | string | yes | at most `255` bytes |
+| `same_disk` | boolean | yes | |
+
+### Shape `BackupFolders`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupFolders
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `chosen` | string | no | at most `255` bytes |
+| `folders` | array of [`BackupFolder`](#shape-backupfolder) or null | yes | |
+| `gone` | boolean | yes | |
+
+### Shape `BackupMove`
+
+A member not listed here is refused.
+
+Members of BackupMove
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `folder` | string | yes | at most `255` bytes |
+
+### Shape `BackupOutcome`
+
+Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"others_can_change"`, `"today_unreadable"`, `"no_room"`, `"withdrawn"`, `"failed"`
+
+### Shape `BackupPast`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupPast
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `by` | [`BackupReplacer`](#shape-backupreplacer) | yes | |
+| `files` | array of string or null | yes | |
+| `refused` | [`BackupRefused`](#shape-backuprefused) | no | |
+| `state` | string | yes | `1` to `255` bytes |
+| `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `BackupReaders`
+
+Type\: one of `"others"`, `"unknown"`
+
+### Shape `BackupRefused`
+
+Type\: one of `"backup_newer"`, `"backup_older"`, `"backup_damaged"`, `"backup_other_app"`
+
+### Shape `BackupReplaced`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupReplaced
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `states` | array of [`BackupPast`](#shape-backuppast) or null | yes | |
+| `unread` | boolean | yes | |
+
+### Shape `BackupReplacer`
+
+Type\: one of `"update"`, `"restore"`, `"back"`, `"reset"`
+
+### Shape `BackupRestore`
+
+A member not listed here is refused.
+
+Members of BackupRestore
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `agreed` | array of string or null | no | |
+| `files` | array of string | no | `1` to `100` items |
+| `run` | string | yes | `1` to `255` bytes |
+
+### Shape `BackupRun`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupRun
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `asks` | array of string or null | yes | |
+| `by` | string | yes | |
+| `counts` | map of string to integer or null | yes | |
+| `files` | array of [`BackupFile`](#shape-backupfile) or null | yes | |
+| `made` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `missing` | array of string or null | yes | |
+| `refused` | [`BackupRefused`](#shape-backuprefused) | no | |
+| `run` | string | yes | `1` to `255` bytes |
+| `unchanged_since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `version` | string | yes | |
+| `why` | [`BackupWhy`](#shape-backupwhy) | yes | |
+| `without` | array of string or null | yes | |
+
+### Shape `BackupRuns`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupRuns
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `runs` | array of [`BackupRun`](#shape-backuprun) or null | yes | |
+| `same_disk` | boolean | yes | |
+
 ### Shape `BackupSettings`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4797,10 +5474,10 @@ Members of BackupSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `enabled` | boolean | yes | |
-| `hour` | integer | yes | `0` to `9007199254740991` |
-| `keep` | integer | yes | `0` to `9007199254740991` |
-| `path` | string | yes | |
+| `by_hand` | integer | yes | `0` to `1000` |
+| `by_key` | integer | yes | `0` to `1000` |
+| `hour` | integer | yes | `0` to `23` |
+| `nightly` | integer | yes | `0` to `1000` |
 
 ### Shape `BackupSettingsInput`
 
@@ -4810,10 +5487,35 @@ Members of BackupSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `enabled` | boolean | yes | |
-| `hour` | integer | yes | `0` to `9007199254740991` |
-| `keep` | integer | yes | `0` to `9007199254740991` |
-| `path` | string | yes | |
+| `by_hand` | integer | yes | `0` to `1000` |
+| `by_key` | integer | yes | `0` to `1000` |
+| `hour` | integer | yes | `0` to `23` |
+| `nightly` | integer | yes | `0` to `1000` |
+
+### Shape `BackupState`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BackupState
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `change` | [`BackupChange`](#shape-backupchange) | no | |
+| `conditions` | array of [`BackupCondition`](#shape-backupcondition) or null | yes | |
+| `counts` | map of string to integer or null | yes | |
+| `last_failed` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `last_good` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `readers` | [`BackupReaders`](#shape-backupreaders) | no | |
+| `restart_note` | string | no | |
+| `running` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `BackupTrouble`
+
+Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"failed"`
+
+### Shape `BackupWhy`
+
+Type\: one of `"nightly"`, `"by_hand"`, `"by_key"`, `"unknown"`
 
 ### Shape `CandidateDoc`
 
@@ -4908,6 +5610,7 @@ Members of CheckedWarning
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | string | yes | |
+| `count` | integer | no | `-2147483648` to `2147483647` |
 | `field` | string | no | |
 
 ### Shape `ClaimantDoc`

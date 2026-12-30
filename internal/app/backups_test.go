@@ -40,15 +40,15 @@ func TestBackupCalls(t *testing.T) {
 	if code != http.StatusAccepted || attempt == "" {
 		t.Fatalf("a backup by a key = %d %v", code, made)
 	}
+	b.jar = jar // a key may not ask this often
 	if !eventually(func() bool {
-		_, made = askAPI(t, b, "/api/backups/attempts/"+attempt, key)
+		_, made = askAPI(t, b, "/api/backups/attempts/"+attempt, "")
 		return made["ended"] != nil
 	}) || made["failed"] != nil || len(copies(t, share)) < 2 {
 		t.Fatalf("the attempt ended as %v with %q in the chosen folder", made, copies(t, share))
 	}
-	saveSection(t, b, "/api/settings/log", key, `{"level":"error","format":"json"}`)
+	saveSection(t, b, "/api/settings/log", "", `{"level":"error","format":"json"}`)
 
-	b.jar = jar
 	code, asked := sendAPI(t, b, http.MethodPost, "/api/backups/restore", "", `{"run":"`+made["run"].(string)+`"}`)
 	if code != http.StatusAccepted {
 		t.Fatalf("bringing it back = %d %v", code, asked)

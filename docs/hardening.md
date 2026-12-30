@@ -152,7 +152,7 @@ A key may do only what you name when you make it, on the server with `admin crea
 | `watch` | Play pieces of your films and episodes, for fitting a subtitle |
 | `get_subtitles` | Search the sites, download, upload a file, correct the timing and lock a subtitle. It uses up the daily numbers of the sites |
 | `delete_subtitles` | Remove subtitle files from the disk for good, also files subflux did not write |
-| `settings` | The languages, the timetable, the timing and the other settings beside the connections, and starting a full scan |
+| `settings` | The languages, the timetable, the timing and the other settings beside the connections, and starting a full scan or a backup |
 | `connections` | The addresses and keys of the media sources, the media servers and the subtitle sites |
 
 People can have two more, `users` and `api_keys`. A key never gets them, so a stolen key cannot make itself another account or another key.

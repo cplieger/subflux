@@ -69,7 +69,7 @@ func settingsRows() (rows, copies *httpwire.Adapter, err error) {
 	seal := sealed.NewEphemeral()
 	sections, e1 := settings.New(seal, providers.New().Entries)
 	signIn, e2 := accounts.NewSettings(seal)
-	if err = errors.Join(e1, e2); err != nil {
+	if err := errors.Join(e1, e2); err != nil {
 		return nil, nil, err
 	}
 	backups, err := statedb.Config{

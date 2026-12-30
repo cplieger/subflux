@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -38,7 +39,12 @@ func tell[T any](r *rig, s *sections.Section[T]) told {
 	}
 	return told{
 		start: func() map[string]any { return fields(s.Default()) },
-		save:  func(v string) string { return save(r, s, v, nil) },
+		save: func(v string) string {
+			if refused := outside[T](v); refused != "" {
+				return refused
+			}
+			return save(r, s, v, nil)
+		},
 		whole: func(v string) error {
 			var given map[string]any
 			d := json.NewDecoder(bytes.NewReader([]byte(v)))
@@ -56,6 +62,22 @@ func tell[T any](r *rig, s *sections.Section[T]) told {
 			return nil
 		},
 	}
+}
+
+// outside names a number of v that the type of its field does not take, which a call
+// refuses before the section sees it.
+func outside[T any](v string) string {
+	into := new(T)
+	_ = json.Unmarshal([]byte(v), into) // a wrong value is the section's to refuse
+	at := reflect.ValueOf(into).Elem()
+	for i := range at.NumField() {
+		if b, ok := reflect.TypeAssert[interface{ Range() (lo, hi int64) }](at.Field(i)); ok {
+			if lo, hi := b.Range(); at.Field(i).Int() < lo || at.Field(i).Int() > hi {
+				return at.Type().Field(i).Name + " range"
+			}
+		}
+	}
+	return ""
 }
 
 // chapter is the guide from the heading "## title" to the next one.
