@@ -142,7 +142,8 @@ func unionTargets(p *policy) []Target {
 			}
 		}
 	}
-	lists := [][]Target{p.defaults}
+	lists := make([][]Target, 0, 1+len(p.tagged)+len(p.rules))
+	lists = append(lists, p.defaults)
 	for _, r := range p.tagged {
 		lists = append(lists, r.targets)
 	}
