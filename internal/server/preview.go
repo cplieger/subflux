@@ -102,7 +102,7 @@ func (s *server) watch(ctx context.Context, w http.ResponseWriter, inst statedb.
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case err != nil:
-		s.log().Warn("a preview could not be made", "instance", inst, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		s.log().Warn("a preview could not be made", "instance", inst, "error", errtext.Line(err), "", errtext.Detail(err))
 		return refused("video_unreadable", "ffmpeg could not read the video")
 	}
 	return refused("preview_range", "the video ends before this point")

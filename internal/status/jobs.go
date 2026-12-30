@@ -130,7 +130,7 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 		}
 		return Job{}, ErrJobCapacity
 	case err != nil:
-		slog.Error("could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err), "", errtext.Detail(err))
 		return Job{}, errtext.Errorf("%w: %w", ErrJobUnrecorded, err)
 	}
 
@@ -153,7 +153,7 @@ func (s *Store) Answer(ctx context.Context, id JobID) (Job, error) {
 		err = s.p.AnswerJob(ctx, j)
 	}
 	if err != nil {
-		slog.Error("could not answer with a job", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not answer with a job", "error", errtext.Line(err), "", errtext.Detail(err))
 		return Job{}, errtext.Errorf("%w: %w", ErrJobUnrecorded, err)
 	}
 	return j, nil

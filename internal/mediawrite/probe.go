@@ -195,7 +195,7 @@ func (w *Writer) unavailableLocked(rs *rootState, cause error) {
 	}
 	if !rs.down {
 		rs.down = true
-		w.log.Warn("a media root is unavailable", append(rs.logAttrsLocked(), "error", errtext.Line(cause), "error_type", errtext.Type(cause))...)
+		w.log.Warn("a media root is unavailable", append(rs.logAttrsLocked(), "error", errtext.Line(cause), "", errtext.Detail(cause))...)
 	}
 	w.alerts.Report(status.CodeMediaRoot, rs.id, true, nil)
 }

@@ -135,7 +135,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 		return status.Succeeded, ""
 	case ctx.Err() != nil:
 		if err != nil && !errors.Is(err, ctx.Err()) {
-			e.log.Error("a drained download's attempt was not recorded", "instance", c.inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+			e.log.Error("a drained download's attempt was not recorded", "instance", c.inst, "err", errtext.Line(err), "", errtext.Detail(err))
 		}
 		return status.Interrupted, causeSettingsChanged
 	case err != nil:
@@ -163,7 +163,7 @@ func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run
 		}
 	}
 	if err != nil && ctx.Err() == nil {
-		e.log.Error("a download could not read its instance", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		e.log.Error("a download could not read its instance", "instance", inst, "err", errtext.Line(err), "", errtext.Detail(err))
 	}
 	return nil, false
 }
@@ -172,7 +172,7 @@ func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run
 // a fetch failure is the provider's, any other refusal its own spelling.
 func (e *Engine) refusedCause(ctx context.Context, t *trial) string {
 	if err := e.deps.Store.RecordAttempts(ctx, t.rows); err != nil {
-		e.log.Error("a download's attempt was not recorded", "instance", t.r.inst.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		e.log.Error("a download's attempt was not recorded", "instance", t.r.inst.ID, "err", errtext.Line(err), "", errtext.Detail(err))
 	}
 	switch refusal := t.rows[len(t.rows)-1].Refusal; refusal {
 	case RefusalFetchGone, RefusalFetchFailed:
@@ -191,6 +191,6 @@ func (e *Engine) writeCause(inst statedb.InstanceID, err error) string {
 	case errors.Is(err, mediawrite.ErrOrderUnavailable):
 		return causeOrderUnavailable
 	}
-	e.log.Warn("the download did not finish", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	e.log.Warn("the download did not finish", "instance", inst, "err", errtext.Line(err), "", errtext.Detail(err))
 	return causeWriteFailed
 }

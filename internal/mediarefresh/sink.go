@@ -260,9 +260,9 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 		return false
 	case err == nil:
 	case errors.Is(err, mediasource.ErrRescanOutcomeUnknown):
-		s.log.Warn("the source may have run the rescan, so it is not sent again", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		s.log.Warn("the source may have run the rescan, so it is not sent again", "error", errtext.Line(err), "", errtext.Detail(err))
 	case !transient(err):
-		s.log.Warn("the rescan failed", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		s.log.Warn("the rescan failed", "error", errtext.Line(err), "", errtext.Detail(err))
 	default:
 		skip, ok := s.unanswered(ctx, src, err)
 		if !ok || !skip {
@@ -289,7 +289,7 @@ func (s *sink) unanswered(ctx context.Context, src sources, err error) (skip, ok
 	}
 	s.attempts++
 	if s.attempts == maxAttempts {
-		s.log.Warn("the rescan failed on every attempt while the source answered; the root is skipped", "attempts", s.attempts, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		s.log.Warn("the rescan failed on every attempt while the source answered; the root is skipped", "attempts", s.attempts, "error", errtext.Line(err), "", errtext.Detail(err))
 		return true, true
 	}
 	return false, s.backOff(ctx, "a root's rescan failed while the source answered", err)
@@ -302,7 +302,7 @@ func (s *sink) backOff(ctx context.Context, what string, err error) bool {
 		return false
 	}
 	d := s.retry.next()
-	s.log.Warn(what+"; retrying", "in", d, "error", errtext.Line(err), "error_type", errtext.Type(err))
+	s.log.Warn(what+"; retrying", "in", d, "error", errtext.Line(err), "", errtext.Detail(err))
 	return httpclient.SleepCtx(ctx, d) == nil
 }
 

@@ -342,7 +342,7 @@ func (m *mediaSources) reread(ctx context.Context, scheme media.Scheme) {
 		refs, err := m.store.RereadRoots(ctx, id, scheme)
 		if err != nil {
 			if ctx.Err() == nil {
-				m.log.Warn("could not list the series a catalogue change reads again; the source's next full scan reads them", "source", id, "err", errtext.Line(err), "error_type", errtext.Type(err))
+				m.log.Warn("could not list the series a catalogue change reads again; the source's next full scan reads them", "source", id, "err", errtext.Line(err), "", errtext.Detail(err))
 			}
 			continue
 		}

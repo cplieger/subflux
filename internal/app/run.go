@@ -160,12 +160,12 @@ var statusPersister = func(s *statedb.Store) status.Persister { return s }
 func Run(ctx context.Context, cfg Config) error {
 	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo})
 	if err := checkListenAddrs(cfg.HTTPS, cfg.Plain, cfg.OpsAddr); err != nil {
-		slog.Error("the listener addresses are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("the listener addresses are refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
 	}
 	proxy, err := outboundProxy()
 	if err != nil {
-		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
 	}
 	ctx, restart := context.WithCancel(ctx)
@@ -177,7 +177,7 @@ func Run(ctx context.Context, cfg Config) error {
 	p.copied = p.copied || p.stores.leftBehind
 	sv, err := serve(ctx, &cfg, p)
 	if err != nil {
-		slog.Error("could not start", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not start", "error", errtext.Line(err), "", errtext.Detail(err))
 		return errors.Join(err, p.stores.close())
 	}
 	p.health.Set(true)
@@ -269,7 +269,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		})
 	}()
 	if err = enforcer.enforce(ctx); err != nil {
-		slog.Error("the settings are not all in force at the start", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("the settings are not all in force at the start", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	if !accts.SetUp(ctx) {
 		slog.Warn("nobody has an account yet, so subflux waits for its first one; `subflux admin setup-token` prints the code for it, and docs/setup.md has the steps")
@@ -291,7 +291,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		until, stop := context.WithTimeout(context.WithoutCancel(ctx), httpGrace)
 		defer stop()
 		if err := api.Shutdown(until); err != nil {
-			slog.Warn("the live lists did not end in time", "error", errtext.Line(err), "error_type", errtext.Type(err))
+			slog.Warn("the live lists did not end in time", "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 	})
 	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, enforcer.hosts.ops.Load, servingCheck(p.health)))
@@ -431,9 +431,9 @@ func openCerts(ctx context.Context, paths *Paths, r *accounts.Reach) (*httpserve
 	}
 	said := adminsock.RootError(err)
 	if r := adminsock.RootRefusalOf(err); r != nil {
-		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "error_type", errtext.Type(err), "refusal", r)
+		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "", errtext.Detail(err), "refusal", r)
 	} else {
-		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "error_type", errtext.Type(err))
+		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "", errtext.Detail(err))
 	}
 	return nil, errtext.Errorf("could not open the TLS certificates: %w", said)
 }
@@ -446,7 +446,7 @@ func listenHTTPS(ctx context.Context, ln net.Listener, certs *httpserver.Certs) 
 	}
 	ln, err := httpserver.ListenTLS(ctx, httpserver.ListenSetting{Name: httpsListener, Addr: httpsAddr}, certs)
 	if err != nil {
-		slog.Error("could not bind the HTTPS port", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not bind the HTTPS port", "error", errtext.Line(err), "", errtext.Detail(err))
 		return nil, errtext.Errorf("could not bind the HTTPS port: %w", err)
 	}
 	return ln, nil
@@ -459,7 +459,7 @@ func listenPlain(ctx context.Context, ln net.Listener) (net.Listener, error) {
 	}
 	ln, err := httpserver.Listen(ctx, httpserver.ListenSetting{Name: plainListener, Addr: plainAddr})
 	if err != nil {
-		slog.Error("could not bind the HTTP port", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not bind the HTTP port", "error", errtext.Line(err), "", errtext.Detail(err))
 		return nil, errtext.Errorf("could not bind the HTTP port: %w", err)
 	}
 	return ln, nil
@@ -484,7 +484,7 @@ func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc
 	}
 	ops, err := httpserver.ListenOps(ctx, oc)
 	if err != nil {
-		slog.Error("could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "", errtext.Detail(err))
 		return boundPorts{}, errors.Join(errtext.Errorf("could not bind the ops listener (%s): %w", OpsAddrSetting, err), https.Close(), plain.Close())
 	}
 	if cfg.Ops != nil {
@@ -529,7 +529,7 @@ func listenClash(name, addr, opsAddr string) error {
 func listenAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
-		slog.Error("could not set up the admin socket; the local commands are unavailable", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not set up the admin socket; the local commands are unavailable", "error", errtext.Line(err), "", errtext.Detail(err))
 		st.Report(status.CodeAdminSocket, "", true, nil)
 		return nil, false
 	}

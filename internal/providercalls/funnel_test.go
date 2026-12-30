@@ -743,7 +743,7 @@ func TestProviderAlertDNSRaisedAndCleared(t *testing.T) {
 		if a, ok := r.alert(t); !ok || a != status.ReasonDNS {
 			t.Errorf("alert = %+v, %v; want the DNS cause", a, ok)
 		}
-		if s := r.providerState(t); s.Health != status.Degraded || s.Reason != "feed.example.invalid does not resolve" {
+		if s := r.providerState(t); s.Health != status.Degraded || s.Reason != "feed.example.invalid: The server's name could not be looked up" {
 			t.Errorf("status = %+v", s)
 		}
 		_ = b.Call(t.Context(), Search, Interactive, returns(nil))

@@ -127,7 +127,7 @@ func (a *Aligner) logPass(p *pass, r *result, err error) {
 	case errors.Is(err, ErrDifferentCut):
 		a.log.Info("the subtitle is for a different cut of the video", "instance", p.inst, "origin", p.origin, "method", methodLabels[r.fit.Method])
 	case err == nil && r.failure != nil:
-		a.log.Warn("the sync failed", "instance", p.inst, "origin", p.origin, "error", errtext.Line(r.failure), "error_type", errtext.Type(r.failure))
+		a.log.Warn("the sync failed", "instance", p.inst, "origin", p.origin, "error", errtext.Line(r.failure), "", errtext.Detail(r.failure))
 	}
 }
 

@@ -86,7 +86,7 @@ func TestClientSendsThroughTheProxyItIsGiven(t *testing.T) {
 		if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
 			t.Errorf("err = %v, want the untrusted certificate refused", err)
 		}
-		if line, want := errtext.Line(err), "the TLS handshake failed"; line != want {
+		if line, want := errtext.Line(err), "The server's certificate comes from an authority that this app does not trust"; line != want {
 			t.Errorf("line %q, want %q", line, want)
 		}
 		rig.WantProxied(t, name+":443")
@@ -136,7 +136,7 @@ func TestProxyFailureNamesNeitherTheProxyNorItsPassword(t *testing.T) {
 	if !ok {
 		t.Fatalf("err = %v, want a *Failure", err)
 	}
-	if got := f.Msg.String(); got != "the proxy did not take the connection" {
+	if got := f.Msg.String(); got != "The proxy could not be reached" {
 		t.Errorf("failure %q, want the proxy's fault in fixed words", got)
 	}
 	for _, part := range []string{"owner", "hunter2", closed, "127.0.0.1"} {

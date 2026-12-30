@@ -456,7 +456,7 @@ func TestFetchFailureLogsNoLink(t *testing.T) {
 			t.Fatal(err)
 		}
 		const logged = "the subtitle fetch failed"
-		if !r.logs.AttrContains(logged, "err", "the host name did not resolve") || r.logs.AttrContains(logged, "err", token) {
+		if !r.logs.AttrContains(logged, "err", "The server's name leads to no address") || r.logs.AttrContains(logged, "err", token) {
 			t.Errorf("logs %v, want the failure logged without the link's token", r.logs.Records())
 		}
 	})

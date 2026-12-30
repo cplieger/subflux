@@ -1,10 +1,13 @@
 package errtext_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
+	"net/url"
 	"strings"
 	"syscall"
 	"testing"
@@ -13,9 +16,9 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// TestTypeFallback holds an error with no words to fixed words in its line,
-// with its Go type only in the log attribute Type gives.
-func TestTypeFallback(t *testing.T) {
+// TestDetailTypes holds an error with no words to fixed words in its line,
+// with its Go type only in the log attributes Detail gives.
+func TestDetailTypes(t *testing.T) {
 	marker := errors.New("MARKER")
 	cases := map[string]struct {
 		err        error
@@ -41,7 +44,7 @@ func TestTypeFallback(t *testing.T) {
 				t.Errorf("Of = %q, want %q", got, c.line)
 			}
 			log, rec := capture.New()
-			log.Error("the scan failed", "error", errtext.Line(c.err), "error_type", errtext.Type(c.err))
+			log.Error("the scan failed", "error", errtext.Line(c.err), "", errtext.Detail(c.err))
 			var got []string
 			for _, r := range rec.Records() {
 				r.Attrs(func(a slog.Attr) bool {
@@ -56,6 +59,36 @@ func TestTypeFallback(t *testing.T) {
 			}
 			if c.kind == "" && len(got) != 0 || c.kind != "" && (len(got) != 1 || got[0] != c.kind) {
 				t.Errorf("error_type = %q, want %q", got, c.kind)
+			}
+		})
+	}
+}
+
+// TestDetailIsTopLevel holds what a log line carries beside a call's sentence:
+// error_type and cause as fields of the line itself, each only when known, and
+// none of the error's text.
+func TestDetailIsTopLevel(t *testing.T) {
+	refused := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}
+	marker := errors.New("MARKER")
+	cases := map[string]struct {
+		err  error
+		want string
+	}{
+		"nil":                {nil, ""},
+		"own words":          {errtext.New("the store is closed"), ""},
+		"a cancel":           {context.Canceled, ""},
+		"a refused call":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: refused}, `,"cause":"refused"`},
+		"in a sentence":      {errtext.Errorf("could not read the library: %w", refused), `,"cause":"refused"`},
+		"an untyped error":   {marker, `,"error_type":"*errors.errorString"`},
+		"a call and another": {errors.Join(errtext.New("one"), marker, refused), `,"error_type":"*errors.errorString","cause":"refused"`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var out strings.Builder
+			slog.New(slog.NewJSONHandler(&out, nil)).Error("m", "", errtext.Detail(c.err), "n", 1)
+			_, got, _ := strings.Cut(strings.TrimSpace(out.String()), `"msg":"m"`)
+			if want := c.want + `,"n":1}`; got != want {
+				t.Errorf("the line's fields = %s, want %s", got, want)
 			}
 		})
 	}

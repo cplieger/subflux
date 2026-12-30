@@ -160,7 +160,7 @@ func (e *enforcer) run(ctx context.Context) error {
 			wait = enforceRetryFloor
 			continue
 		}
-		slog.Error("the settings are not all in force; subflux tries again", "retry_in", wait, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("the settings are not all in force; subflux tries again", "retry_in", wait, "error", errtext.Line(err), "", errtext.Detail(err))
 		again.Reset(wait)
 		wait = min(2*wait, enforceRetryMax)
 	}
@@ -169,7 +169,7 @@ func (e *enforcer) run(ctx context.Context) error {
 func (e *enforcer) end(ctx context.Context) {
 	e.engine.stop()
 	if err := endCalls(ctx, e.servers.set.Load()); err != nil {
-		slog.Warn("a media server's calls did not end in time", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Warn("a media server's calls did not end in time", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 

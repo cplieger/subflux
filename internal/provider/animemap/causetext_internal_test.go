@@ -75,7 +75,7 @@ func TestFailureNamesNoURL(t *testing.T) {
 // before any status answers logs, at WARN, subflux's words for a reset in
 // place of "an unexpected error", and the line names no URL.
 func TestDroppedConnectionNamed(t *testing.T) {
-	const want = "the connection was reset"
+	const want = "The connection ended before the answer was complete"
 	synctest.Test(t, func(t *testing.T) {
 		logs := textLogs(t)
 		g := newFake(t)

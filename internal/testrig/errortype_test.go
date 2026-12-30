@@ -12,14 +12,15 @@ import (
 	"testing"
 )
 
-// typeKey is the log attribute errtext.Type's value goes in.
-const typeKey = "error_type"
+// detailKey is the key errtext.Detail's group goes under, which makes a
+// handler inline it.
+const detailKey = ""
 
-// TestErrorTypeOnlyInLogs holds errtext.Type, a Go type name, to the log:
+// TestErrorTypeOnlyInLogs holds errtext.Detail, a Go type name and a code, to the log:
 // every use is a call passed to a variadic ...any parameter (every slog call
 // and every wrapper passing one on) right after the constant key
-// "error_type", so the type never reaches an alert, a job cause or an API
-// answer, and every log names it under the one key.
+// "", so the type never reaches an alert, a job cause or an API
+// answer, and every log names it in the same top-level fields.
 func TestErrorTypeOnlyInLogs(t *testing.T) {
 	pkgs := goListExport(t, absDir(t, moduleRoot), "./...")
 	keep := func(p exported) bool {
@@ -27,20 +28,20 @@ func TestErrorTypeOnlyInLogs(t *testing.T) {
 	}
 	if problems := typeChecked(t, pkgs, keep, errorTypeProblems); len(problems) > 0 {
 		slices.Sort(problems)
-		t.Errorf("%d uses of errtext.Type are not an %q log attribute; pass it to a log call as \"error_type\", errtext.Type(err):\n%s", len(problems), typeKey, strings.Join(problems, "\n"))
+		t.Errorf("%d uses of errtext.Detail are not under the log key %q; pass it to a log call as \"\", errtext.Detail(err):\n%s", len(problems), detailKey, strings.Join(problems, "\n"))
 	}
 }
 
-// TestErrorTypeChecker pins the checker on a package that uses errtext.Type
+// TestErrorTypeChecker pins the checker on a package that uses errtext.Detail
 // in each way it refuses.
 func TestErrorTypeChecker(t *testing.T) {
 	pkgs := goListExport(t, absDir(t, "testdata/errortype"), ".")
 	keep := func(p exported) bool { return strings.HasSuffix(p.ImportPath, "/testdata/errortype") }
 	want := []string{
-		`errortype.go:14: errtext.Type is the value of the key "type", not "error_type"`,
-		`errortype.go:15: errtext.Type is used outside a log call's attributes`,
-		`errortype.go:16: errtext.Type is used outside a log call's attributes`,
-		`errortype.go:17: errtext.Type follows no constant key; give it the key "error_type"`,
+		`errortype.go:14: errtext.Detail is the value of the key "type", not ""`,
+		`errortype.go:15: errtext.Detail is used outside a log call's attributes`,
+		`errortype.go:16: errtext.Detail is used outside a log call's attributes`,
+		`errortype.go:17: errtext.Detail follows no constant key; give it the key ""`,
 	}
 	got := typeChecked(t, pkgs, keep, errorTypeProblems)
 	for i := range got {
@@ -52,12 +53,12 @@ func TestErrorTypeChecker(t *testing.T) {
 	}
 }
 
-// errorTypeProblems is f's uses of errtext.Type that are not the value of an
-// "error_type" attribute in a variadic ...any argument list.
+// errorTypeProblems is f's uses of errtext.Detail that are not the value of an
+// "" attribute in a variadic ...any argument list.
 func errorTypeProblems(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 	isType := func(id *ast.Ident) bool {
 		fn, ok := info.Uses[id].(*types.Func)
-		return ok && fn.Pkg() != nil && fn.Pkg().Path() == errtextPath && fn.Name() == "Type"
+		return ok && fn.Pkg() != nil && fn.Pkg().Path() == errtextPath && fn.Name() == "Detail"
 	}
 	typeIdent := func(e ast.Expr) *ast.Ident {
 		call, ok := e.(*ast.CallExpr)
@@ -108,16 +109,16 @@ func errorTypeProblems(fset *token.FileSet, f *ast.File, info *types.Info) []str
 			}
 			switch {
 			case key == nil || key.Kind() != constant.String:
-				report(id, "errtext.Type follows no constant key; give it the key %q", typeKey)
-			case constant.StringVal(key) != typeKey:
-				report(id, "errtext.Type is the value of the key %q, not %q", constant.StringVal(key), typeKey)
+				report(id, "errtext.Detail follows no constant key; give it the key %q", detailKey)
+			case constant.StringVal(key) != detailKey:
+				report(id, "errtext.Detail is the value of the key %q, not %q", constant.StringVal(key), detailKey)
 			}
 		}
 		return true
 	})
 	ast.Inspect(f, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok && isType(id) && !seen[id] {
-			report(id, "errtext.Type is used outside a log call's attributes")
+			report(id, "errtext.Detail is used outside a log call's attributes")
 		}
 		return true
 	})

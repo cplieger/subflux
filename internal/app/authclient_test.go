@@ -76,7 +76,7 @@ func TestAuthClientProxyFailureNamesNeitherTheProxyNorItsPassword(t *testing.T) 
 		}
 		closed := ln.Addr().String()
 		_ = ln.Close()
-		if line, want := lineThrough(t, closed), "the proxy did not take the connection"; line != want {
+		if line, want := lineThrough(t, closed), "The proxy could not be reached"; line != want {
 			t.Errorf("line %q, want %q", line, want)
 		}
 	})
@@ -85,7 +85,7 @@ func TestAuthClientProxyFailureNamesNeitherTheProxyNorItsPassword(t *testing.T) 
 			w.WriteHeader(http.StatusProxyAuthRequired)
 		}))
 		t.Cleanup(refusing.Close)
-		if line, want := lineThrough(t, refusing.Listener.Addr().String()), "the proxy asked for credentials or refused them"; line != want {
+		if line, want := lineThrough(t, refusing.Listener.Addr().String()), "The proxy wants a login, or did not accept the one it got"; line != want {
 			t.Errorf("line %q, want %q", line, want)
 		}
 	})

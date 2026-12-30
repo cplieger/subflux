@@ -163,7 +163,7 @@ func (s *Store) persist(id JobID) {
 	l.saving = false
 	if err != nil {
 		s.mu.Unlock()
-		slog.Warn("could not store a finished job; retrying", "job", string(id), "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Warn("could not store a finished job; retrying", "job", string(id), "error", errtext.Line(err), "", errtext.Detail(err))
 		s.Report(CodeJobRecords, "", true, nil)
 		select {
 		case s.retryWake <- struct{}{}:
@@ -189,7 +189,7 @@ func (s *Store) sweepRecords() {
 	defer cancel()
 	n, err := s.p.DeleteJobsEndedBefore(ctx, time.Now().Add(-recordMaxAge))
 	if err != nil {
-		slog.Warn("the job record sweep failed", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Warn("the job record sweep failed", "error", errtext.Line(err), "", errtext.Detail(err))
 		return
 	}
 	slog.Info("the job record sweep finished", "deleted", n)

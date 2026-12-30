@@ -45,7 +45,7 @@ type Sentence interface {
 }
 
 // Said is a sentence only New, Errorf and Say build, with the Go types its
-// error and Said operands' lines fell back on, which Type gives for the line.
+// error and Said operands' lines fell back on, which Detail gives for the line.
 type Said struct {
 	s     string
 	types []string
@@ -142,11 +142,11 @@ func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
 // or at a join holding a Sentence or a Wrap, its parts' lines separated by
 // "; "; else the words of the Wrap nearest the fact; else at a join, the
 // lines of the parts that hold words or a typed fact; else words for the
-// first typed fact err holds (a proxy failure, an ssrf refusal, a context
-// end, an os operation and errno, a JSON decode, a redirect's unparsable
-// Location, an end of input, an httpclient transport cause, an errno, an
-// io/fs sentinel); else "an unexpected error", whose Go type Type gives. It
-// is "" for nil.
+// first typed fact err holds (a refusal, a proxy failure or a timeout of a
+// call, a context end, an os operation and errno, a JSON decode, a redirect's
+// unparsable Location, an end of input, a transport cause, an errno, an io/fs
+// sentinel, another failed call); else "an unexpected error", whose Go type
+// Detail gives. It is "" for nil.
 func Line(err error) string {
 	if err == nil {
 		return ""
@@ -159,24 +159,30 @@ func Line(err error) string {
 // and no typed fact.
 const unexpected = "an unexpected error"
 
-// Type is the Go type of each part of err that Line reads as "an unexpected
-// error" (the chain's end, a join's first part standing for the join), as
-// the value of the "error_type" log attribute, comma-separated; an empty group,
-// which a handler drops, when Line names everything. It goes to a log only,
-// never to a condition, a job cause or an API answer.
-func Type(err error) slog.Value {
+// Detail is the log attributes beside a Line, a group a log call takes under
+// the key "", which makes a handler inline its members: error_type, the Go
+// type of each part of err that Line reads as "an unexpected error" (the
+// chain's end, a join's first part standing for the join), comma-separated,
+// and cause, httpclient's code for why a call failed. Each is left out when
+// it has nothing to say, and a handler drops an empty group. It goes to a log
+// only, never to a condition, a job cause or an API answer.
+func Detail(err error) slog.Value {
 	if err == nil {
 		return slog.GroupValue()
 	}
 	var fb fallback
 	facts(err, nil, &fb)
-	if len(fb.types) == 0 {
-		return slog.GroupValue()
+	var attrs []slog.Attr
+	if len(fb.types) > 0 {
+		attrs = append(attrs, slog.String("error_type", strings.Join(fb.types, ", ")))
 	}
-	return slog.StringValue(strings.Join(fb.types, ", "))
+	if c := httpclient.CauseOf(err); c != httpclient.CauseUnknown {
+		attrs = append(attrs, slog.String("cause", c.String()))
+	}
+	return slog.GroupValue(attrs...)
 }
 
-// fallback gathers the Go types a line fell back on, for Type; a nil
+// fallback gathers the Go types a line fell back on, for Detail; a nil
 // fallback gathers nothing.
 type fallback struct{ types []string }
 
@@ -273,7 +279,7 @@ func named(err error, words func(error) (Said, bool), fb *fallback) (string, boo
 			return line, true
 		}
 	}
-	for _, find := range []func(error) (string, bool){proxyFacts, ssrfFacts, proxyConnectFacts, contextFacts} {
+	for _, find := range []func(error) (string, bool){callFacts, contextFacts} {
 		if line, ok := find(err); ok {
 			return line, true
 		}
@@ -281,7 +287,7 @@ func named(err error, words func(error) (Said, bool), fb *fallback) (string, boo
 	if line, ok := osFacts(err, fb); ok {
 		return line, true
 	}
-	for _, find := range []func(error) (string, bool){decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts} {
+	for _, find := range []func(error) (string, bool){decodeFacts, locationFacts, endFacts, transportFacts, errnoFacts, fsFacts, otherCallFacts} {
 		if line, ok := find(err); ok {
 			return line, true
 		}
@@ -384,63 +390,41 @@ func contextFacts(err error) (string, bool) {
 	return "", false
 }
 
-// proxyFacts is ssrf's failure at a proxy, before transportFacts, which
-// would read the network cause it unwraps to as the target's.
-func proxyFacts(err error) (string, bool) {
-	e, ok := errors.AsType[*ssrf.ProxyError](err)
-	if !ok {
+// callFacts is a call ssrf refused, a proxy failed or a deadline ended, before
+// the facts that would read its cause as a file's or the target's. A cancel
+// is contextFacts', and so is a bare deadline, which no call need have met.
+func callFacts(err error) (string, bool) {
+	if errors.Is(err, context.Canceled) {
 		return "", false
 	}
-	return proxyWords(e.Reason), true
+	_, refused := errors.AsType[*ssrf.Error](err)
+	_, proxy := errors.AsType[*ssrf.ProxyError](err)
+	_, tunnel := httpclient.ProxyConnectErrorOf(err)
+	if refused || proxy || tunnel || onCall(err) && errors.Is(err, context.DeadlineExceeded) {
+		return unstopped(httpclient.Describe(err)), true
+	}
+	return "", false
 }
 
-// proxyConnectFacts is a failed tunnel through a proxy, httpclient's typed
-// error or a raw *net.OpError httpclient.ProxyConnectErrorOf types, before
-// contextFacts and the others that would read its cause as the target's (a
-// dial timeout matches context.DeadlineExceeded); a cancel stays contextFacts'.
-// A dial failure keeps its timeout and reset, which httpclient folds into
-// ProxyDialFailed, as it does a proxy closing or stalling after CONNECT on a
-// transport it builds. An https:// proxy's TLS close_notify before its answer
-// and a malformed answer stay untyped: the later facts read them.
-func proxyConnectFacts(err error) (string, bool) {
-	e, ok := httpclient.ProxyConnectErrorOf(err)
-	if !ok || errors.Is(err, context.Canceled) {
+// otherCallFacts is a failed call no other fact names, when httpclient has a
+// sentence for it.
+func otherCallFacts(err error) (string, bool) {
+	words := httpclient.Describe(err)
+	if !onCall(err) || words == httpclient.CauseUnknown.Describe() {
 		return "", false
 	}
-	switch e.ProxyConnectReason() {
-	case httpclient.ProxyAuthRequired:
-		return proxyWords(ssrf.ProxyAuthRequired), true
-	case httpclient.ProxyRefused:
-		return proxyWords(ssrf.ProxyRefused), true
-	case httpclient.ProxyUnavailable:
-		return proxyWords(ssrf.ProxyUnavailable), true
-	case httpclient.ProxyLookupFailed:
-		return proxyWords(ssrf.ProxyLookupFailed), true
-	case httpclient.ProxyTLSFailed:
-		return proxyWords(ssrf.ProxyTLSFailed), true
-	case httpclient.ProxyDialFailed:
-		switch {
-		case e.Timeout():
-			return proxyWords(ssrf.ProxyTimeout), true
-		case httpclient.CauseOf(e) == httpclient.CauseReset:
-			return proxyWords(ssrf.ProxyClosed), true
-		}
-	}
-	return proxyWords(ssrf.ProxyDialFailed), true
+	return unstopped(words), true
 }
 
-func ssrfFacts(err error) (string, bool) {
-	e, ok := errors.AsType[*ssrf.Error](err)
-	switch {
-	case !ok:
-		return "", false
-	case e.Kind == ssrf.KindDNSFailed:
-		return "the host name did not resolve", true
-	case e.Kind == ssrf.KindTooManyRedirects:
-		return "too many redirects", true
-	}
-	return "the address is refused (" + ssrfWords(e.Kind) + ")", true
+// onCall is whether err comes from an HTTP call or a socket.
+func onCall(err error) bool {
+	_, call := errors.AsType[*url.Error](err)
+	_, socket := errors.AsType[*net.OpError](err)
+	return call || socket
 }
+
+// unstopped is an httpclient sentence as it stands inside a line.
+func unstopped(sentence string) string { return strings.TrimSuffix(sentence, ".") }
 
 func transportFacts(err error) (string, bool) {
 	said, ok := Transport(err)
@@ -450,11 +434,14 @@ func transportFacts(err error) (string, bool) {
 // Transport is the words for the httpclient transport cause err's chain
 // holds, for a Wrap's words that name a library's error and its cause.
 func Transport(err error) (Said, bool) {
-	if c := httpclient.CauseOf(err); c != httpclient.CauseUnknown {
-		return Said{s: transportWords(c)}, true
+	if httpclient.CauseOf(err) == httpclient.CauseUnknown {
+		return Said{}, false
 	}
-	return Said{}, false
+	return Said{s: unstopped(httpclient.Describe(err))}, true
 }
+
+// Cause is the words for c alone, for a caller that kept no error.
+func Cause(c httpclient.Cause) string { return unstopped(c.Describe()) }
 
 // endFacts is an end of input: before transportFacts, whose CauseOf reads a
 // cut read as a reset connection, though a file read cuts too.
@@ -674,7 +661,8 @@ func article(kind string) string {
 }
 
 // locationFacts is net/http's error for a redirect whose Location does not
-// parse, whose text quotes that Location.
+// parse, whose text quotes that Location. httpclient's Describe has no sentence
+// for it: once it has one, this goes.
 func locationFacts(err error) (string, bool) {
 	if e, ok := errors.AsType[*url.Error](err); ok && e.Err != nil && strings.HasPrefix(e.Err.Error(), "failed to parse Location header") {
 		return "the redirect's Location header does not parse", true
@@ -689,71 +677,9 @@ func errnoWords(err error, fb *fallback) string {
 	return fb.unexpected(err)
 }
 
-func transportWords(c httpclient.Cause) string {
-	switch c {
-	case httpclient.CauseDNS:
-		return "the host name did not resolve"
-	case httpclient.CauseRefused:
-		return "the connection was refused"
-	case httpclient.CauseReset:
-		return "the connection was reset"
-	case httpclient.CauseTimeout:
-		return "timed out"
-	case httpclient.CauseTLS:
-		return "the TLS handshake failed"
-	case httpclient.CauseTooLarge:
-		return "a body is over its limit"
-	default:
-		return "transport failed (" + c.String() + ")"
-	}
-}
-
 // TooLarge is the words for an answer over its limit of limit bytes.
 func TooLarge(limit int64) string {
 	return "the answer is over its " + strconv.FormatInt(limit, 10) + "-byte limit"
-}
-
-func proxyWords(r ssrf.ProxyReason) string {
-	switch r {
-	case ssrf.ProxyFuncFailed, ssrf.ProxyInvalidURL, ssrf.ProxySchemeRefused, ssrf.ProxyFixedHostInvalid:
-		return "the proxy setting is refused (" + r.String() + ")"
-	case ssrf.ProxyLookupFailed:
-		return "the proxy's host name did not resolve"
-	case ssrf.ProxyDialFailed:
-		return "the proxy did not take the connection"
-	case ssrf.ProxyTLSFailed:
-		return "the TLS handshake with the proxy failed"
-	case ssrf.ProxyTimeout:
-		return "the proxy timed out"
-	case ssrf.ProxyAuthRequired:
-		return "the proxy asked for credentials or refused them"
-	case ssrf.ProxyRefused:
-		return "the proxy refused the tunnel"
-	case ssrf.ProxyUnavailable:
-		return "the proxy could not reach the site right now"
-	case ssrf.ProxyClosed:
-		return "the proxy closed the connection"
-	case ssrf.ProxyBadResponse:
-		return "the proxy's answer is malformed"
-	}
-	return "the proxy failed (" + r.String() + ")"
-}
-
-func ssrfWords(k ssrf.ErrorKind) string {
-	switch k {
-	case ssrf.KindInvalidURL, ssrf.KindInvalidHost:
-		return "not a valid URL"
-	case ssrf.KindBadScheme:
-		return "a disallowed scheme"
-	case ssrf.KindEmptyHost:
-		return "no host"
-	case ssrf.KindLocalhost, ssrf.KindBareHostname, ssrf.KindNonPublicIP, ssrf.KindPolicyDenied:
-		return "not a public host"
-	case ssrf.KindBadPort:
-		return "a port outside the allowed ones"
-	default:
-		return "refused"
-	}
 }
 
 // Text is a line built only here: a Code word, the Line of an error (Of), a

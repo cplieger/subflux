@@ -157,9 +157,9 @@ func (s *Servers) serve(ctx context.Context, id string) {
 		case errors.Is(err, mediaserver.ErrNotHeld):
 			missing++
 		case !httpclient.IsTransient(err):
-			log.Warn("the media server did not look at a video again", "error", errtext.Line(err), "error_type", errtext.Type(err))
+			log.Warn("the media server did not look at a video again", "error", errtext.Line(err), "", errtext.Detail(err))
 		default:
-			if !s.retry(ctx, log.With("error", errtext.Line(err), "error_type", errtext.Type(err)), set, id, v, err, &wait) {
+			if !s.retry(ctx, log.With("error", errtext.Line(err), "", errtext.Detail(err)), set, id, v, err, &wait) {
 				return
 			}
 			continue
