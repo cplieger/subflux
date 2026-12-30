@@ -12,8 +12,8 @@ github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
 github.com/cplieger/go/apptest v1.0.0-dev.30 h1:NORp0cibJm1s8DdjDIcRFuuXDa7DoowB4UJWiSZeYyQ=
 github.com/cplieger/go/apptest v1.0.0-dev.30/go.mod h1:DFRkp7iDDnIcKwEsI4lU0OwgeiPNEbMXv4iYuCxidww=
-github.com/cplieger/go/core v1.0.0-dev.4 h1:bSLaeljRZmOgeYPta8bbSnHhf7yT5mnARlAHPYlVjwo=
-github.com/cplieger/go/core v1.0.0-dev.4/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
+github.com/cplieger/go/core v1.0.0-dev.6 h1:O24G/zhLF6cxtzlXtsNS6sadpjXeUZ94Bns7lP6kleg=
+github.com/cplieger/go/core v1.0.0-dev.6/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.26 h1:HfKppVlze9GhmOccoCJ6jIIiFkVhBmEIeMehKVqDBXk=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.26/go.mod h1:cNX5993bm1fSbYpts7xlujEjIwysbbUfVj9tOPHaUns=
 github.com/cplieger/go/errcode v1.0.0-dev.10 h1:Qr4AGfpl627oJaBJ2aL2BxBx7f/DgCl6wYrMTxtSNY8=
