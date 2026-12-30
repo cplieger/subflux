@@ -77,10 +77,11 @@ func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Req
 		}
 		return req, nil
 	case adminsock.AllowedHosts, adminsock.TrustedProxies:
-		req.List = entries(args)
-		if len(req.List) == 0 && !slices.Equal(args, []string{noneArg}) {
+		list, ok := entries(args)
+		if !ok {
 			return nil, errUsage
 		}
+		req.List = list
 		return req, nil
 	case adminsock.ActivateRoot:
 		if len(args) != 1 || strings.HasPrefix(args[0], "-") {
@@ -96,12 +97,14 @@ func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Req
 	return req, nil
 }
 
-// entries are the entries of a list, written with commas, with spaces or with both.
-func entries(args []string) []string {
-	if slices.Equal(args, []string{noneArg}) {
-		return nil
+// entries are the entries of a list, written with commas, with spaces or with both; false
+// without any, unless args say that it shall have none.
+func entries(args []string) ([]string, bool) {
+	list := strings.FieldsFunc(strings.Join(args, ","), func(r rune) bool { return r == ',' || r == ' ' })
+	if slices.Equal(list, []string{noneArg}) {
+		return nil, true
 	}
-	return strings.FieldsFunc(strings.Join(args, ","), func(r rune) bool { return r == ',' || r == ' ' })
+	return list, len(list) > 0
 }
 
 // report writes what q has done.
@@ -113,9 +116,9 @@ func report(q *adminsock.Request, r *adminsock.Reply, stdout io.Writer) {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r.Inspection)
 	case adminsock.AllowedHosts:
-		_, _ = fmt.Fprintln(stdout, "subflux answers for its address, for every IP address of its host and for "+cmp.Or(list, "no other name"))
+		_, _ = fmt.Fprintln(stdout, "Saved. Within seconds subflux answers for its address, for every IP address of its host and for "+cmp.Or(list, "no other name"))
 	case adminsock.TrustedProxies:
-		_, _ = fmt.Fprintln(stdout, "subflux trusts "+cmp.Or(list, "no proxy"))
+		_, _ = fmt.Fprintln(stdout, "Saved. Within seconds subflux trusts "+cmp.Or(list, "no proxy"))
 	case adminsock.Fingerprint, adminsock.StageRoot, adminsock.ActivateRoot:
 		_, _ = fmt.Fprintln(stdout, "root: "+r.Fingerprints.Root)
 		_, _ = fmt.Fprintln(stdout, "serving: "+r.Fingerprints.Serving)

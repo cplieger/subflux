@@ -30,7 +30,7 @@ func TestPathsFrom(t *testing.T) {
 // A relative path would lie wherever the process was started, which in a container is a
 // place that goes with it.
 func TestPathsFrom_relativeRefused(t *testing.T) {
-	for _, name := range []string{"DATA_DIR", "KEY_PATH"} {
+	for _, name := range []string{"DATA_DIR", "KEY_PATH", "ADMIN_SOCKET"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Chdir(t.TempDir())
