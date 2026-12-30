@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -132,7 +133,7 @@ func TestBootOverRealStore(t *testing.T) {
 	const name = "somebody@home"
 	first := Start(t, Options{})
 	english(t, first)
-	if _, err := first.Accounts.Account().CreateUser(t.Context(), account.OutOfBand("test"), account.NewUser{Username: name, Rights: []string{access.RightView, access.RightUsers}}); err != nil {
+	if _, err := first.Accounts.Account().SetupWithPassword(t.Context(), account.Client{Host: "127.0.0.1:8374", Peer: netip.MustParseAddr("127.0.0.1"), Direct: true, Secure: true}, account.SetupPassword{Username: name, Password: access.NewSecret("a long enough sentence for a test")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := first.Stop(); err != nil {
