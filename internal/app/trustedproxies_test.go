@@ -63,6 +63,25 @@ func TestProxySaveTakesEffectWithoutRestart(t *testing.T) {
 	}
 }
 
+// TestProxiesUnverifiable: a listed network that counts for nothing is said, and an
+// address counts all the same.
+func TestProxiesUnverifiable(t *testing.T) {
+	set := newProxySet(t.Context(), []string{"192.0.2.9"})
+	t.Cleanup(func() { _ = set.close() })
+	set.unreadable = func() bool { return true }
+	if set.blind() {
+		t.Error("a list of one address needs no gateway, but is said not to count")
+	}
+	set.apply([]string{"192.0.2.9", "198.51.100.0/24"})
+	if !set.blind() {
+		t.Error("nobody says that the listed network does not count")
+	}
+	set.unreadable = func() bool { return false }
+	if set.blind() {
+		t.Error("it is still said once the host's addresses can be read")
+	}
+}
+
 // TestReachesSaysWhatEnds: a save says which way into subflux it would end for the
 // person who sends it, and when a proxy's address is one that strangers have too.
 func TestReachesSaysWhatEnds(t *testing.T) {

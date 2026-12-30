@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/subflux/internal/accounts"
@@ -16,15 +19,24 @@ import (
 // proxySet is the live trusted-proxy set, whose entries the settings have checked.
 type proxySet struct {
 	set *httpserver.TrustedProxies
+	// unreadable says that the host's own addresses cannot be read, so the set trusts no
+	// network.
+	unreadable func() bool
 	// entries are those in force, which only apply changes.
-	entries []string
+	entries  []string
+	networks atomic.Bool // entries hold a network
 }
+
+// proxyRecheck is how often blind is asked: the set tells nobody when it changes.
+const proxyRecheck = 10 * time.Second
 
 // newProxySet builds the set over entries; its route watch runs until ctx
 // ends or run returns.
 func newProxySet(ctx context.Context, entries []string) *proxySet {
 	set, _ := httpserver.NewTrustedProxies(ctx, entries, slog.Default())
-	return &proxySet{set: set, entries: slices.Clone(entries)}
+	p := &proxySet{set: set, unreadable: func() bool { return set.Refused().RoutesUnreadable }}
+	p.keep(entries)
+	return p
 }
 
 // live is the prefixes trusted now, what each request resolves against.
@@ -41,9 +53,20 @@ func (p *proxySet) apply(entries []string) bool {
 		slog.Info("the trusted_proxies change could not be applied", "err", errtext.Line(err), "", errtext.Detail(err))
 		return false
 	}
-	p.entries = slices.Clone(entries)
+	p.keep(entries)
 	return true
 }
+
+func (p *proxySet) keep(entries []string) {
+	p.entries = slices.Clone(entries)
+	p.networks.Store(slices.ContainsFunc(entries, func(e string) bool {
+		n, err := netip.ParsePrefix(strings.TrimSpace(e))
+		return err == nil && !n.IsSingleIP()
+	}))
+}
+
+// blind reports whether a listed network counts for nothing.
+func (p *proxySet) blind() bool { return p.networks.Load() && p.unreadable() }
 
 // reaches answers which way of r into subflux would end with next. It reads the
 // host's routes anew.
@@ -53,10 +76,18 @@ func (p *proxySet) reaches(r *http.Request, next accounts.Reach) settingscalls.E
 	return settingscalls.Ends{Name: !names.Admits(r), Proxy: !admits, Relay: len(found.Relays) > 0}
 }
 
-// run closes the set once ctx ends.
-func (p *proxySet) run(ctx context.Context) error {
-	<-ctx.Done()
-	return p.close()
+// run tells whether the set is blind until ctx ends, and closes it then.
+func (p *proxySet) run(ctx context.Context, tell func(blind bool)) error {
+	t := time.NewTicker(proxyRecheck)
+	defer t.Stop()
+	for {
+		tell(p.blind())
+		select {
+		case <-ctx.Done():
+			return p.close()
+		case <-t.C:
+		}
+	}
 }
 
 func (p *proxySet) close() error { return p.set.Close() }

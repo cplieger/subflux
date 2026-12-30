@@ -32,10 +32,11 @@ const (
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 
-	CodeTLSRootExpiring         ConditionCode = "tls_root_expiring"
-	CodeTLSReissueFailed        ConditionCode = "tls_reissue_failed"
-	CodeTLSLeafFileUnwritten    ConditionCode = "tls_leaf_file_unwritten"
-	CodeTLSCandidateRootInvalid ConditionCode = "tls_candidate_root_invalid"
+	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
+	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
+	CodeTLSReissueFailed           ConditionCode = "tls_reissue_failed"
+	CodeTLSLeafFileUnwritten       ConditionCode = "tls_leaf_file_unwritten"
+	CodeTLSCandidateRootInvalid    ConditionCode = "tls_candidate_root_invalid"
 )
 
 // Subject is what a condition's id names.

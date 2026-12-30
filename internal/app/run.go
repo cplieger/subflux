@@ -339,7 +339,9 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "store health", run: func(ctx context.Context) error {
 			return storeHealth(ctx, store.WriteHealth, p.stores.accounts.State, st)
 		}},
-		{name: "trusted proxies", run: proxies.run},
+		{name: "trusted proxies", run: func(ctx context.Context) error {
+			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
+		}},
 		{name: "tls certificates", run: tlsConds.run},
 	}
 	if sockLn, ok := listenAdminSocket(cfg.Paths.Socket, st); ok {
