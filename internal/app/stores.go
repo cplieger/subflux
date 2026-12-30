@@ -57,7 +57,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry) (_ *s
 	if err != nil {
 		return nil, err
 	}
-	s.leftBehind = used || c.Replaced()
+	s.leftBehind = used || c.Replaced(ctx)
 	if made && len(kept) > 0 {
 		slog.Warn("the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
 	}
