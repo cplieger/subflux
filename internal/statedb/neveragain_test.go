@@ -60,6 +60,12 @@ func TestBar(t *testing.T) {
 	if err := l.Unbar(ctx, second, rows[0].ID); !errors.Is(err, ErrNotBarred) {
 		t.Errorf("the bar of another episode taken back = %v, want ErrNotBarred", err)
 	}
+	again := l.delivery(a, "b.en.srt", 1, first)
+	if err := l.BeginDeliver(ctx, a, again); !errors.Is(err, ErrBarred) {
+		t.Errorf("a search that had begun saves it again: %v, want ErrBarred", err)
+	}
+	again.Attempts[0].Provenance.Manual, again.Record.Provenance.Manual = true, true
+	l.must(errors.Join(l.BeginDeliver(ctx, a, again), l.EndDeliver(ctx, l.video(a), "b.en.srt", false)))
 	l.must(l.Unbar(ctx, first, rows[0].ID))
 	if l.barred(first) != nil || !slices.Equal(l.barred(second), one) {
 		t.Errorf("after one was taken back are barred %q and %q", l.barred(first), l.barred(second))

@@ -192,6 +192,7 @@ create table never_again(
   release   text not null default '',
   target    text not null,
   since     integer not null,
+  taken_back integer,                       -- when a person took that back: older tries count no more
   unique(name, season, episode, candidate)
 ) strict;
 

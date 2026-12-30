@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -223,8 +224,13 @@ func TestNeverAgain(t *testing.T) {
 	if status, code := throw("0000000000000000.0"); status != http.StatusPreconditionFailed || code != "stale_version" || len(barred()) != 0 {
 		t.Errorf("another version: %d %s with %+v barred, want 412 stale_version and nothing", status, code, barred())
 	}
+	work, err := r.db.NextWork(t.Context(), 10)
+	r.must(errors.Join(err, r.db.AckWork(t.Context(), work)))
 	if status, code := throw(r.version()); status != http.StatusNoContent {
 		t.Fatalf("a fetched file: %d %s, want 204", status, code)
+	}
+	if work, err = r.db.NextWork(t.Context(), 10); err != nil || len(work) != 1 || work[0].Inst != inst || work[0].Cause != statedb.Item {
+		t.Errorf("to be searched are %+v, %v; want the video", work, err)
 	}
 	if _, err := os.Stat(filepath.Join(r.media, "1.en.srt")); !os.IsNotExist(err) {
 		t.Errorf("the file afterwards: %v, want it gone", err)

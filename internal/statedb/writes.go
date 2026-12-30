@@ -222,6 +222,9 @@ func (s *Store) BeginDeliver(ctx context.Context, video string, d PendingDeliver
 		if err := placed(ctx, tx, inst); err != nil {
 			return err
 		}
+		if err := barred(ctx, tx, &d.Attempts[0]); err != nil {
+			return err
+		}
 		return holds(ctx, tx, inst, d.Attempts)
 	})
 }
