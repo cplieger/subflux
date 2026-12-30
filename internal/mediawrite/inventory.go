@@ -28,6 +28,9 @@ const maxSubtitleBytes = 16 << 20
 type Found struct {
 	File FileRef
 	statedb.LocalFile
+	// Better is the name Correct would give it, "" when every media server reads
+	// the one it has.
+	Better  string
 	Expect  Expectation
 	Ordinal int
 	Managed bool
@@ -363,11 +366,16 @@ func (l *listing) read(w *Writer, opts ListOptions, e fs.DirEntry) listed {
 		r.unparsed = mine || shared
 		return r
 	}
-	r.found = &Found{Name: name, Tag: n.Tag, Flags: n.Flags, File: FileRef{inst: l.inst, name: name}, Ordinal: n.Ordinal}
+	r.found = &Found{Name: name, Tag: n.Tag, Flags: n.Flags, File: FileRef{inst: l.inst, name: name}, Ordinal: n.Ordinal, Better: l.better(name)}
 	if opts.UnmanagedExpect && !l.expect(w, r.found, info, sum, hashed) {
 		r.found = nil
 	}
 	return r
+}
+
+func (l *listing) better(name string) string {
+	better, _ := subtitlefile.Corrected(l.stem, name)
+	return better
 }
 
 // readManaged classifies the entry at rec's name into r, done unless the
@@ -380,7 +388,7 @@ func (l *listing) readManaged(w *Writer, r *listed, info fs.FileInfo, rec *state
 	case recordHeld, recordUnread:
 		r.found = &Found{
 			Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, File: FileRef{inst: rec.Inst, name: rec.Name},
-			Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Managed: true,
+			Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Managed: true, Better: l.better(rec.Name),
 		}
 		return sum, hashed, true
 	case recordGone:

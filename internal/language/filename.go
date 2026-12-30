@@ -30,6 +30,13 @@ func ReadFilename(segment string) (Tag, bool) {
 	return Parse(segment)
 }
 
+// Misspelt reports whether segment is one of those spellings, which a media server
+// reads as another language or as none, and the tag it means.
+func Misspelt(segment string) (Tag, bool) {
+	e, ok := readExceptions[asciiLower(segment)]
+	return e.tag, ok
+}
+
 // exceptionRow is on-disk spellings, each refused by Parse or read by it as
 // another tag, that mean tag, with the evidence that
 // they are in common use.

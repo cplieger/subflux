@@ -3,7 +3,7 @@ package mediawrite
 import "github.com/cplieger/go/httpwire"
 
 // Owner maps every sentinel the API-called exports return (List, Current,
-// Retime, Delete, OpenVideo, DecodeRef, ValidName) to the code the API answers
+// Retime, Delete, Correct, OpenVideo, DecodeRef, ValidName) to the code the API answers
 // for it; timing's, which they pass on, are timing.Owner's.
 var Owner = &httpwire.Owner{
 	Name: "mediawrite",
@@ -12,19 +12,19 @@ var Owner = &httpwire.Owner{
 		"ErrExpectation":      ErrExpectation,
 		"ErrPathPending":      ErrPathPending,
 		"ErrNameContended":    ErrNameContended,
+		"ErrNameFine":         ErrNameFine,
 		"ErrOutsideRoot":      ErrOutsideRoot,
 		"ErrRootUnavailable":  ErrRootUnavailable,
 		"ErrOrderUnavailable": ErrOrderUnavailable,
 		"ErrVideoGone":        ErrVideoGone,
 		"ErrDenied":           ErrDenied,
 	},
-	Outside: map[string]string{
-		"ErrNameContended": "only Deliver returns it, and only search calls Deliver",
-	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrInvalidRef, Code: httpwire.CodeNotFound},
 		{Err: ErrExpectation, Code: httpwire.CodeStaleVersion},
 		{Err: ErrPathPending, Code: "write_pending"},
+		{Err: ErrNameContended, Code: "name_taken"},
+		{Err: ErrNameFine, Code: "name_fine"},
 		{Err: ErrOutsideRoot, Code: "outside_root"},
 		{Err: ErrRootUnavailable, Code: "media_root_unavailable"},
 		{Err: ErrOrderUnavailable, Code: "order_unavailable"},

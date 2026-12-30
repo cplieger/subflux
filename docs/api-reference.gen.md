@@ -38,6 +38,7 @@ Version\: `1.0`
   - [`GET /api/version` document.version](#get-apiversion-documentversion)
 - [Area `files`](#area-files)
   - [`GET /api/instances/{instance}/files/{name}/content` files.content](#get-apiinstancesinstancefilesnamecontent-filescontent)
+  - [`POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name](#post-apiinstancesinstancefilesnamecorrect-name-filescorrect_name)
   - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete)
   - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget)
   - [`POST /api/instances/{instance}/files/{name}/never-again` files.never\_again](#post-apiinstancesinstancefilesnamenever-again-filesnever_again)
@@ -1214,10 +1215,54 @@ Errors of files.content
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+
+### `POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name
+
+Correct a file's name
+
+Some programs write a language in a way that Plex or Jellyfin reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better\_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file\: 409 name\_taken. A file without a better\_name answers 409 name\_fine. The program that wrote the file may not find it under the new name and fetch it again.
+
+Access\: an API key with scope `get_subtitles`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of files.correct\_name
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `name` | path | yes | string | `1` to `255` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of files.correct\_name
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`FileDoc`](#shape-filedoc) |
+
+Errors of files.correct\_name
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`timing_invalid`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
@@ -1258,7 +1303,7 @@ Errors of files.delete
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
@@ -1297,7 +1342,7 @@ Errors of files.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1340,7 +1385,7 @@ Errors of files.never\_again
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
@@ -1385,7 +1430,7 @@ Errors of files.render
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1432,7 +1477,7 @@ Errors of files.resync
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`job_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1483,7 +1528,7 @@ Errors of files.sync
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1532,7 +1577,7 @@ Errors of files.timing.save
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1747,7 +1792,7 @@ Errors of instances.preview
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`instance_unknown`](#errors), [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`preview_replaced`](#errors), [`job_not_cancellable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`preview_replaced`](#errors), [`job_not_cancellable`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`video_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
@@ -1884,7 +1929,7 @@ Errors of jobs.apply\_proposal
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`proposal_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
@@ -2104,7 +2149,7 @@ Errors of library.item.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_barred`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -5526,7 +5571,9 @@ Every error code
 | `media_root_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry once the media root is mounted again; the media\_root condition names it. |
 | `media_server_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List media servers at /api/media-servers. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
+| `name_fine` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nothing to do\: every media server reads this name. |
 | `name_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open subflux by a name that stays, then save this again\: you are using one that would go. |
+| `name_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Look at both files and delete the one you do not want\: another file has the better name already. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
 | `not_barred` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Read the item document\: never\_again lists what is barred and its ids. |
 | `not_configured` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Finish setup in Settings, then retry. |
@@ -6419,6 +6466,7 @@ Members of FileDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `better_name` | string | no | |
 | `flags` | [`FlagsDoc`](#shape-flagsdoc) | yes | |
 | `locked` | boolean | yes | |
 | `managed` | boolean | yes | |

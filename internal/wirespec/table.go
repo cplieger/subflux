@@ -302,6 +302,11 @@ func fileRows() []httpwire.Endpoint {
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
 		},
 		{
+			Name: "files.correct_name", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/correct-name", Access: Right(accounts.RightGetSubtitles), IfMatch: true,
+			Params: reflect.TypeFor[FileParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
+			Summary: "Correct a file's name", Description: "Some programs write a language in a way that Plex or Jellyfin reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.",
+		},
+		{
 			Name: "files.never_again", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/never-again", Access: Right(accounts.RightDeleteSubtitles), IfMatch: true,
 			Params: reflect.TypeFor[FileParams](), Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: append(writeOwners(), storeOwners()...),
 			Summary: "Delete a file for good", Description: "Deletes a subtitle that subflux fetched from a site, as files.delete does, and has no search take it again for the episodes or the movie in this video. subflux looks for another one at once. The bar stays when the video is replaced. A person can still pick the subtitle from the candidates, where why_not says never_again. library.item.get lists the bars in never_again, and library.take_again takes one back.",

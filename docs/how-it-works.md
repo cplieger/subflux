@@ -101,6 +101,8 @@ A download you pick by hand, or a subtitle file you upload, is saved as a number
 
 When a subtitle is no good, `files.never_again` deletes it and has no search take it again for that episode or movie, also after the video was replaced. subflux looks for another one at once. A plain delete does not do that: the same subtitle can come back once a try is forgotten, after 30 days. `library.item.get` lists what is thrown out in `never_again`, and `library.take_again` takes it back. You can still pick such a subtitle by hand.
 
+Some programs write a language into a file name in a way that Plex or Jellyfin reads as another one or as none, such as `movie.pob.srt` for Brazilian Portuguese. subflux reads them all, and shows a `better_name` for such a file. `files.correct_name` gives the file that name, `movie.pt-BR.srt`, and never replaces another file. subflux does not do that by itself, because the program that wrote the file may then fetch it again.
+
 ## Timing
 
 Downloaded subtitles rarely match your exact file, so subflux re-times each download before it reaches the disk. The alignment builds on [alass](https://github.com/kaegi/alass):

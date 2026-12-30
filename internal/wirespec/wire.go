@@ -358,6 +358,9 @@ type FileDoc struct {
 	Managed    bool           `json:"managed"`
 	Locked     bool           `json:"locked"`
 	Unreadable bool           `json:"unreadable,omitempty"`
+	// BetterName is what files.correct_name would call the file, absent when every
+	// media server reads its name.
+	BetterName string `json:"better_name,omitempty"`
 }
 
 // TrackDoc is one subtitle track embedded in a video.

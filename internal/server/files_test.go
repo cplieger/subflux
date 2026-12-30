@@ -291,3 +291,54 @@ func TestNeverAgain(t *testing.T) {
 		t.Errorf("taking it back: %d %s with %+v barred, want 204 and nothing", status, code, barred())
 	}
 }
+
+// TestCorrectName: a name Plex reads as no language becomes one it reads, for a person's
+// own file and for one subflux keeps a timing of, and never takes another file's place.
+func TestCorrectName(t *testing.T) {
+	r := newRig(t)
+	inst := r.beside()
+	files := "/api/instances/" + inst.String() + "/files/"
+	r.file("1.pob.srt", line)
+	of := func(name string) wirespec.FileDoc { return get[wirespec.FileDoc](r, "files.get", files+name) }
+	correct := func(name string, version wirespec.Version) (doc wirespec.FileDoc, status int, code string) {
+		status, e := r.call("files.correct_name", http.MethodPost, files+name+"/correct-name", "", &doc, "If-Match", `"`+string(version)+`"`)
+		return doc, status, string(e.Code)
+	}
+	if en := of("1.en.srt"); en.BetterName != "" {
+		t.Errorf("a good name gets the better name %q", en.BetterName)
+	} else if _, status, code := correct("1.en.srt", en.Version); status != http.StatusConflict || code != "name_fine" {
+		t.Errorf("correcting a good name = %d %s, want 409 name_fine", status, code)
+	}
+	bad := of("1.pob.srt")
+	if bad.BetterName != "1.pt-BR.srt" {
+		t.Fatalf("the better name is %q", bad.BetterName)
+	}
+	r.file("1.pt-BR.srt", "somebody's")
+	if _, status, code := correct("1.pob.srt", bad.Version); status != http.StatusConflict || code != "name_taken" || r.read("1.pt-BR.srt") != "somebody's" || r.read("1.pob.srt") != line {
+		t.Fatalf("with that name taken = %d %s, want 409 name_taken and both files as they were", status, code)
+	}
+	r.must(os.Remove(filepath.Join(r.media, "1.pt-BR.srt")))
+	told := make(chan []string, 1)
+	defer r.db.OnWritten(func(_ []media.RootKey, videos []string) { told <- videos })()
+	doc, status, code := correct("1.pob.srt", bad.Version)
+	if status != http.StatusOK || doc.Ref.Name != "1.pt-BR.srt" || doc.BetterName != "" || doc.Tag.String() != "pt-BR" || r.read("1.pt-BR.srt") != line {
+		t.Fatalf("correcting = %d %s %+v, want the file as 1.pt-BR.srt", status, code, doc)
+	}
+	if _, err := os.Stat(filepath.Join(r.media, "1.pob.srt")); !os.IsNotExist(err) {
+		t.Errorf("the old name: %v, want it gone", err)
+	}
+	if got := <-told; !slices.Equal(got, []string{filepath.Join(r.media, "1.mkv")}) {
+		t.Errorf("the media servers are asked to look at %q, want the video", got)
+	}
+
+	// One subflux keeps a timing of goes along with it.
+	r.file("1.cht.srt", line)
+	seen := of("1.cht.srt")
+	var timed wirespec.FileDoc
+	if status, e := r.call("files.timing.save", http.MethodPut, files+"1.cht.srt/timing", `{"timing":{"kind":"shift","ms":1500}}`, &timed, "If-Match", `"`+string(seen.Version)+`"`); status != http.StatusOK || timed.BetterName != "1.zh-TW.srt" {
+		t.Fatalf("a timing = %d %+v %+v", status, e, timed)
+	}
+	if doc, status, code := correct("1.cht.srt", timed.Version); status != http.StatusOK || !doc.Managed || doc.Timing == nil || *doc.Timing.Ms != 1500 {
+		t.Errorf("correcting a timed file = %d %s %+v, want its timing kept", status, code, doc)
+	}
+}

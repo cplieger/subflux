@@ -25,6 +25,7 @@ func (s *server) files() []httpwire.Binding {
 		httpwire.Bind("files.render", s.render),
 		httpwire.Bind("files.delete", s.deleteFile),
 		httpwire.Bind("files.never_again", s.neverAgain),
+		httpwire.Bind("files.correct_name", s.correctName),
 		httpwire.BindProducer("instances.preview", s.preview),
 	}
 }
@@ -137,7 +138,10 @@ func (s *server) retime(ctx context.Context, ref mediawrite.FileRef, e mediawrit
 	if err != nil {
 		return doc, err
 	}
-	return fileDoc(&mediawrite.Found{
+	if f, err := s.found(ctx, rec.Inst, wirespec.FileName(rec.Name)); err == nil {
+		return fileDoc(&f, &rec), nil
+	}
+	return fileDoc(&mediawrite.Found{ // it is saved, though the folder cannot be read just now
 		File: mediawrite.RefOf(rec), Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, Ordinal: rec.Ordinal, Managed: true,
 		Expect: mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256},
 	}, &rec), nil
@@ -183,4 +187,24 @@ func (s *server) neverAgain(ctx context.Context, c httpwire.Call[wirespec.FilePa
 		return none{}, err
 	}
 	return none{}, s.Store.EnqueueWork(ctx, []statedb.InstanceID{inst}, statedb.Item)
+}
+
+func (s *server) correctName(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, none, none]) (doc wirespec.FileDoc, err error) {
+	inst := c.Params.Instance
+	f, err := s.file(ctx, inst, c.Params.Name, wirespec.Version(c.IfMatch))
+	if err != nil {
+		return doc, err
+	}
+	name, err := s.Writer.Correct(ctx, f.File, f.Expect)
+	if err != nil {
+		return doc, err
+	}
+	if f, err = s.found(ctx, inst, wirespec.FileName(name)); err != nil { // reading the folder lets a record follow its file
+		return doc, err
+	}
+	if err := s.Store.Renamed(ctx, inst); err != nil {
+		return doc, err
+	}
+	ours, err := s.Store.Files(ctx, inst)
+	return known(&f, ours), err
 }

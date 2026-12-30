@@ -2269,6 +2269,9 @@
       "FileDoc": {
         "additionalProperties": true,
         "properties": {
+          "better_name": {
+            "type": "string"
+          },
           "flags": {
             "$ref": "#/components/schemas/FlagsDoc"
           },
@@ -41169,6 +41172,8 @@
                     "code": {
                       "enum": [
                         "job_not_cancellable",
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "idempotency_in_flight",
@@ -41187,6 +41192,8 @@
             "description": "Conflict",
             "x-error-codes": [
               "job_not_cancellable",
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "idempotency_in_flight",
@@ -42796,6 +42803,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -42811,6 +42820,8 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -43155,6 +43166,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -43169,6 +43182,8 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -43473,6 +43488,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -43487,6 +43504,8 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -43660,6 +43679,402 @@
         "x-access": {
           "class": "scoped",
           "scope": "view"
+        }
+      }
+    },
+    "/api/instances/{instance}/files/{name}/correct-name": {
+      "post": {
+        "description": "Some programs write a language in a way that Plex or Jellyfin reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.",
+        "operationId": "files.correct_name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string",
+              "x-max-bytes": 255,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileDoc"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "timing_invalid",
+                        "if_match_invalid",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "timing_invalid",
+              "if_match_invalid",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "file_missing",
+                        "not_found",
+                        "invalid_path"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "file_missing",
+              "not_found",
+              "invalid_path"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "name_taken",
+                        "name_fine",
+                        "video_gone",
+                        "media_denied",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "name_taken",
+              "name_fine",
+              "video_gone",
+              "media_denied",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "file_unreadable",
+                        "outside_root",
+                        "format_unsupported"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "file_unreadable",
+              "outside_root",
+              "format_unsupported"
+            ]
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "if_match_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Required",
+            "x-error-codes": [
+              "if_match_required"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "write_pending",
+                        "media_root_unavailable",
+                        "order_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "write_pending",
+              "media_root_unavailable",
+              "order_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "get_subtitles"
+            ]
+          },
+          {
+            "key": [
+              "get_subtitles"
+            ]
+          }
+        ],
+        "summary": "Correct a file's name",
+        "tags": [
+          "files"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "get_subtitles"
+        },
+        "x-resend": {
+          "by": "never"
         }
       }
     },
@@ -43855,6 +44270,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "not_lockable",
@@ -43872,6 +44289,8 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "not_lockable",
@@ -44255,6 +44674,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -44270,6 +44691,8 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -44693,6 +45116,8 @@
                     "code": {
                       "enum": [
                         "job_not_cancellable",
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "idempotency_in_flight",
@@ -44711,6 +45136,8 @@
             "description": "Conflict",
             "x-error-codes": [
               "job_not_cancellable",
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "idempotency_in_flight",
@@ -45195,6 +45622,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -45210,6 +45639,8 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -46223,6 +46654,8 @@
                       "enum": [
                         "preview_replaced",
                         "job_not_cancellable",
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -46239,6 +46672,8 @@
             "x-error-codes": [
               "preview_replaced",
               "job_not_cancellable",
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -47556,6 +47991,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "wire_mismatch",
@@ -47571,6 +48008,8 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "wire_mismatch",
@@ -48707,6 +49146,8 @@
                       "enum": [
                         "not_lockable",
                         "not_fetched",
+                        "name_taken",
+                        "name_fine",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -48723,6 +49164,8 @@
             "x-error-codes": [
               "not_lockable",
               "not_fetched",
+              "name_taken",
+              "name_fine",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -79244,10 +79687,20 @@
       "remediation": "Resend with a method the Allow header lists.",
       "status": 405
     },
+    "name_fine": {
+      "no_effect": true,
+      "remediation": "Nothing to do: every media server reads this name.",
+      "status": 409
+    },
     "name_in_use": {
       "no_effect": true,
       "remediation": "Open subflux by a name that stays, then save this again: you are using one that would go.",
       "status": 422
+    },
+    "name_taken": {
+      "no_effect": true,
+      "remediation": "Look at both files and delete the one you do not want: another file has the better name already.",
+      "status": 409
     },
     "non_canonical_path": {
       "no_effect": true,

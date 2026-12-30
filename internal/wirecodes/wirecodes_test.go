@@ -35,6 +35,8 @@ var subfluxCodes = map[errcode.Code]struct {
 	"file_unreadable":        {http.StatusUnprocessableEntity, "Give subflux the right to read the file, or make it smaller than 16 MiB."},
 	"media_denied":           {http.StatusConflict, "Give the user subflux runs as the right to read and write the media folder, then retry."},
 	"outside_root":           {http.StatusUnprocessableEntity, "Map the video's folder into a media root in the source's path mappings."},
+	"name_taken":             {http.StatusConflict, "Look at both files and delete the one you do not want: another file has the better name already."},
+	"name_fine":              {http.StatusConflict, "Nothing to do: every media server reads this name."},
 	"not_barred":             {http.StatusNotFound, "Read the item document: never_again lists what is barred and its ids."},
 	"not_fetched":            {http.StatusConflict, "Delete the file instead: subflux did not fetch it from a site, so there is nothing to bar."},
 	"not_lockable":           {http.StatusConflict, "Lock a configured target and variant that a file of this item serves."},

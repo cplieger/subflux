@@ -162,6 +162,22 @@ func (s *Store) OnListed(do func(library, history bool)) (stop func()) {
 	})
 }
 
+// Renamed says that a file beside inst has another name now, as a write of it would.
+func (s *Store) Renamed(ctx context.Context, inst InstanceID) error {
+	return s.save(ctx, "tell of a new name", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		path, found, err := sqlitestore.One(ctx, tx, scanText, "select path from videos where id = ?", inst)
+		if err != nil || !found {
+			return err
+		}
+		names, err := namesOf(ctx, tx, inst)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Changed(ctx, changedVideos, append([]string{path}, names...)...)
+		return err
+	})
+}
+
 // OnWritten calls do with the public names under which subtitles were written,
 // retimed or deleted and the paths of their videos, once that is on the disk. do holds up no save, and does
 // not call stop, which returns when the last call of do has.
