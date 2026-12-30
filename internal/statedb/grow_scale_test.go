@@ -37,6 +37,13 @@ func (l library) pass(src string, titles []title) time.Duration {
 	return time.Since(start)
 }
 
+// triedAll puts a try on every episode there is.
+func (l library) triedAll() {
+	l.t.Helper()
+	l.exec("insert into history(at, site, target, variant, state, facts) select id, 'all', 'en', 0, 3, '{}' from entries")
+	l.exec("insert into history_episodes select t.name, e.season, e.episode, h.id from history h join entries e on e.id = h.at join titles t on t.id = e.title where h.site = 'all' and t.name is not null")
+}
+
 // TestCostGrowsWithTheLibrary: a pass over eight times as much takes about eight
 // times as long and never near the sixty-four of a cost that grows with the square,
 // also when every title of it has changed. A fixed cost can hide a growth, so a pass
@@ -68,6 +75,7 @@ func TestCostGrowsWithTheLibrary(t *testing.T) {
 		{"nothing is new", many, each(func(*title) {}), []string{"sonarr"}},
 		{"every number is lost", many, each(func(t *title) { t.number = 0 }), []string{"sonarr"}},
 		{"every number is another", many, each(func(t *title) { t.number += 100_000 }), []string{"sonarr"}},
+		{"every number is another, which a second source has too", many, each(func(t *title) { t.number += 100_000 }), []string{"sonarr", "anime"}},
 		{"every file is another", many, each(func(t *title) { t.files = "b" }), []string{"sonarr"}},
 		{"every file is another, which a second source has too", many, each(func(t *title) { t.files = "b" }), []string{"sonarr", "anime"}},
 		{"one long series gets other files", long, each(func(t *title) { t.files = "b" }), []string{"sonarr"}},
@@ -86,6 +94,7 @@ func TestCostGrowsWithTheLibrary(t *testing.T) {
 					for _, s := range first {
 						l.made(fmt.Sprintf("tvdb-%d", s.number), 1, "")
 					}
+					l.triedAll()
 					if took := l.pass("sonarr", c.then(first)); i == 0 || took < b {
 						b = took
 					}
@@ -99,6 +108,33 @@ func TestCostGrowsWithTheLibrary(t *testing.T) {
 				t.Errorf("eight times as much takes %.0f times as long: %v, then %v", ratio, small, large)
 			}
 		})
+	}
+}
+
+// TestCostOfLostNumbers: fifty episodes that lose their number cost no more in a library
+// with eight times as many others that two sources share.
+func TestCostOfLostNumbers(t *testing.T) {
+	const noise = 4
+	cost := func(others int) time.Duration {
+		best := time.Hour
+		for range 3 {
+			l := newLibrary(t, "sonarr", "anime")
+			l.rulesOf(policyOf(t, "en"))
+			var all []title
+			for i := range others {
+				all = append(all, title{n: i, number: 1000 + i, episodes: 10})
+			}
+			lost := title{n: others, number: 999, episodes: 50}
+			l.pass("sonarr", append(all, lost))
+			l.pass("anime", all)
+			l.triedAll()
+			lost.number = 0
+			best = min(best, l.pass("sonarr", []title{lost}))
+		}
+		return best
+	}
+	if few, many := cost(25), cost(200); many > noise*few {
+		t.Errorf("among 200 others %v, among 25 %v", many, few)
 	}
 }
 
