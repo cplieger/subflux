@@ -1768,7 +1768,7 @@ The media servers subflux asks to refresh after a write.
 
 Add a media server
 
-Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. The name you give it as id stays, and there can be 8 media servers. For Plex, api\_key is the token.
+Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. One that does not answer is stored all the same, so try it with media\_servers.test first. The name you give it as id stays, and there can be 8 media servers. For Plex, api\_key is the token.
 
 Access\: an API key with scope `connections`
 
@@ -4281,7 +4281,7 @@ The media sources subflux reads its library from.
 
 Add a source
 
-Stores a Sonarr or Radarr and starts to read it at once, without waiting for it\: sources.list says what came of that. The name you give it as id stays, and there can be 16 sources.
+Stores a Sonarr or Radarr and starts to read it at once, without waiting for it\: sources.list says what came of that. One that does not answer is stored all the same, so try it with sources.test first. The name you give it as id stays, and there can be 16 sources.
 
 Access\: an API key with scope `connections`
 

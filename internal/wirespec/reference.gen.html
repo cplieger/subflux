@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="d4b605d06476d0be">
+<meta name="document-digest" content="2e99eca4ef2f85a3">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -7192,7 +7192,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The media servers subflux asks to refresh after a write.</p>
 <h3 id="opMediaServersCreate"><code>POST /api/media-servers</code> media_servers.create</h3>
 <p>Add a media server</p>
-<p>Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.</p>
+<p>Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. One that does not answer is stored all the same, so try it with media_servers.test first. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -10107,7 +10107,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The media sources subflux reads its library from.</p>
 <h3 id="opSourcesCreate"><code>POST /api/sources</code> sources.create</h3>
 <p>Add a source</p>
-<p>Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. The name you give it as id stays, and there can be 16 sources.</p>
+<p>Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. One that does not answer is stored all the same, so try it with sources.test first. The name you give it as id stays, and there can be 16 sources.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
