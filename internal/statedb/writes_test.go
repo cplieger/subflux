@@ -146,6 +146,11 @@ func TestDeliverRefused(t *testing.T) {
 		{"at another path", func(library) {}, c, e1, ErrVideoMoved},
 		{"an episode the file does not hold", func(library) {}, a, func(t *testing.T) media.Key { return key(t, "tvdb-1", 2) }, nil},
 		{"the number lost", func(l library) { l.report("sonarr", series("x", 0), ep("1", 1, a), ep("2", 2, b)) }, a, e1, ErrKeyHeld},
+		{"the number lost with a better file", func(l library) {
+			better := ep("1", 1, c)
+			better.Variant = "f99"
+			l.report("sonarr", series("x", 0), better, ep("2", 2, b))
+		}, a, e1, nil},
 		{"another title with the number", func(l library) { l.report("sonarr", series("y", 1), ep("9", 9, c)) }, a, e1, ErrKeyHeld},
 		{"another source with another episode", func(l library) { l.report("anime", series("y", 1), ep("9", 7, a)) }, a, e1, ErrKeyHeld},
 		{"two files at one episode", func(l library) { l.report("sonarr", series("x", 1), ep("1", 1, a), ep("2", 1, b)) }, a, e1, ErrKeyHeld},
@@ -400,13 +405,23 @@ func TestHistoryPages(t *testing.T) {
 
 // TestListLimits: a list answers the limit's own error, not an empty page.
 func TestListLimits(t *testing.T) {
-	l := newLibrary(t, "sonarr")
-	for _, limit := range []int{0, maxListLimit + 1} {
-		if _, err := l.History(t.Context(), HistoryScope{}, From{}, limit); err == nil {
-			t.Errorf("a history of %d is answered", limit)
+	ctx := t.Context()
+	l := writing(t)
+	l.report("sonarr", series("none", 0), ep("9", 1, c))
+	l.tried(1, key(t, "tvdb-1", 1))
+	for what, list := range map[string]func(From, int) error{
+		"titles":              func(f From, n int) error { _, err := l.Roots(ctx, RootFilter{}, f, n); return err },
+		"episodes":            func(f From, n int) error { _, err := l.Items(ctx, key(t, "tvdb-1", 1).Root(), f, n); return err },
+		"history":             func(f From, n int) error { _, err := l.History(ctx, HistoryScope{}, f, n); return err },
+		"those with no place": func(f From, n int) error { _, err := l.Unidentified(ctx, f, n); return err },
+	} {
+		for limit, ok := range map[int]bool{-1: false, 0: false, 1: true, 500: true, 501: false} {
+			if err := list(From{}, limit); (err == nil) != ok || errors.Is(err, ErrCorrupt) {
+				t.Errorf("%s, %d of them: %v", what, limit, err)
+			}
 		}
-		if _, err := l.Unidentified(t.Context(), From{}, limit); err == nil {
-			t.Errorf("a list of %d without a place is answered", limit)
+		if err := list(From{Place: "x"}, 1); err == nil {
+			t.Errorf("%s are answered at no place", what)
 		}
 	}
 }
@@ -514,5 +529,106 @@ func TestAnotherCopyIsNoRename(t *testing.T) {
 				t.Errorf("the record is at %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// TestTriesOfADelivery: each try of a write stays a line of its own with its reason, its
+// candidate and what is known of where it came from. When the file does not land, only the
+// one to be delivered turns into a failed one, and no later try takes an earlier one away.
+func TestTriesOfADelivery(t *testing.T) {
+	ctx := t.Context()
+	l := writing(t)
+	id, e1 := l.video(a), key(t, "tvdb-1", 1)
+	d := l.delivery(a, "a.en.srt", 1, e1)
+	from := Provenance{Provider: "p", Release: "r", MatchedBy: 1, Manual: true, Uploaded: true, MachineTranslated: true}
+	d.Attempts[0].Provenance, d.Record.Provenance = from, &from
+	for i, reason := range []string{"different_cut", "a made-up reason"} {
+		d.Attempts = append(d.Attempts, Download{At: d.Attempts[0].At, Target: tag("en"), Items: []media.Key{e1}, Inst: id, Refusal: reason, Candidate: [32]byte{byte(i + 2)}, Attempt: i + 2, Provenance: Provenance{Provider: "q", Release: "r", Manual: i == 1}})
+	}
+	want := slices.Clone(d.Attempts)
+	want[0].Delivered, want[0].Refusal = false, "write_failed"
+	log := func(what string, want ...Download) {
+		t.Helper()
+		page, err := l.History(ctx, ItemHistory(e1), From{}, 10)
+		slices.Reverse(want)
+		if err != nil || !reflect.DeepEqual(page.Rows, want) {
+			t.Errorf("%s: %v\n%+v, want\n%+v", what, err, page.Rows, want)
+		}
+	}
+	l.must(l.BeginDeliver(ctx, a, d))
+	l.must(l.EndDeliver(ctx, id, "a.en.srt", false))
+	log("not landed", slices.Clone(want)...)
+
+	l.must(l.BeginDeliver(ctx, a, d))
+	l.must(l.EndDeliver(ctx, id, "a.en.srt", true))
+	want = append(want, d.Attempts...)
+	again := d.Attempts[1]
+	for range 3 {
+		l.must(l.RecordAttempts(ctx, []Download{again}))
+		want = append(want, again)
+	}
+	l = l.reopened()
+	log("landed, refused three times more, and a new start", slices.Clone(want)...)
+	if files, err := l.Files(ctx, id); err != nil || len(files) != 1 || !reflect.DeepEqual(files[0].Provenance, &from) {
+		t.Errorf("ours %+v, %v; want it from %+v", files, err, from)
+	}
+}
+
+// TestReasonStaysUntilDelivered: why the last search took nothing stays while its write has
+// not landed, and goes with a subtitle for that video, language and variant alone.
+func TestReasonStaysUntilDelivered(t *testing.T) {
+	ctx := t.Context()
+	l := writing(t)
+	id := l.video(a)
+	for _, inst := range []InstanceID{id, l.video(b)} {
+		for _, lang := range []string{"en", "fr"} {
+			l.must(l.NoteRefusal(ctx, inst, tag(lang), language.Standard, "different_cut"))
+		}
+	}
+	l.must(l.NoteRefusal(ctx, id, tag("en"), language.HI, "different_cut"))
+	reasons := func() []string {
+		return l.texts("select v.path || ' ' || r.target || ' ' || r.variant from refusals r join videos v on v.id = r.video order by 1")
+	}
+	all := reasons()
+	for _, landed := range []bool{false, true} {
+		l.must(l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))))
+		l.must(l.EndDeliver(ctx, id, "a.en.srt", landed))
+		want := all
+		if landed {
+			gone := fmt.Sprintf("%s en %d", a, language.Standard)
+			want = slices.DeleteFunc(slices.Clone(all), func(s string) bool { return s == gone })
+		}
+		if got := reasons(); len(all) != 5 || !slices.Equal(got, want) {
+			t.Errorf("landed %v: reasons %q, want %q", landed, got, want)
+		}
+	}
+}
+
+// TestOwnFileLocksWhatItServes: timing a person's file locks the language it is in and no
+// other one that is wanted. Files answers ours by name, and none for a video nobody has.
+func TestOwnFileLocksWhatItServes(t *testing.T) {
+	ctx := t.Context()
+	l := writing(t)
+	l.recount(policyOf(t, "en", "fr"))
+	id, mine := l.video(a), cues(t, "mine")
+	for _, name := range []string{"b.srt", "a.srt"} {
+		l.must(l.BeginRetime(ctx, a, timed(id, name), &mine))
+		l.must(l.EndRetime(ctx, id, name, true))
+	}
+	if got := l.locks(); !slices.Equal(got, []string{"tvdb-1 1x1 en"}) {
+		t.Errorf("locks %q, want English alone", got)
+	}
+	if text, found, err := l.Baseline(ctx, id, "a.srt"); !found || err != nil || !reflect.DeepEqual(text, mine) {
+		t.Errorf("the text before our timing: %v, %v", found, err)
+	}
+	files, err := l.Files(ctx, id)
+	if err != nil || len(files) != 2 || files[0].Name != "a.srt" || files[1].Name != "b.srt" || files[0].Provenance != nil {
+		t.Errorf("ours %+v, %v; want both by name, from nowhere", files, err)
+	}
+	if files, err := l.Files(ctx, id+99); err != nil || len(files) > 0 {
+		t.Errorf("of a video nobody has: %+v, %v", files, err)
+	}
+	if in, found, err := l.Instance(ctx, id+99); err != nil || found {
+		t.Errorf("a video nobody has: %+v, %v, %v", in, found, err)
 	}
 }

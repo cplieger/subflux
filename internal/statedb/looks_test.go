@@ -2,6 +2,7 @@ package statedb
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 func (l library) video(path string) InstanceID {
@@ -282,4 +284,101 @@ func TestHalfALook(t *testing.T) {
 	if got := l.locks(); len(got) > 0 {
 		t.Errorf("locks %q stay with nothing to protect", got)
 	}
+}
+
+// inLine are the videos waiting to be searched with their causes, in their order.
+func (l library) inLine() []string {
+	l.t.Helper()
+	works, err := l.NextWork(l.t.Context(), maxWorkLimit)
+	l.must(err)
+	var out []string
+	for _, w := range works {
+		out = append(out, l.texts("select path || ' ' || ? from videos where id = ?", int(w.Cause), w.Inst)...)
+	}
+	return out
+}
+
+func (l library) allDone() {
+	l.t.Helper()
+	works, err := l.NextWork(l.t.Context(), maxWorkLimit)
+	l.must(err)
+	l.must(l.AckWork(l.t.Context(), works))
+}
+
+// TestPlaceInLine: a video that waits keeps its place and its best reason when it is asked
+// for again, and a page of the line holds as many as were asked for, 1 to 1,000.
+func TestPlaceInLine(t *testing.T) {
+	ctx := t.Context()
+	l := newLibrary(t, "sonarr")
+	var items []mediasource.Item
+	for i := range maxWorkLimit + 1 {
+		items = append(items, ep(fmt.Sprint(i), i, fmt.Sprintf("/tv/%04d.mkv", i)))
+	}
+	l.report("sonarr", series("x", 1), items...)
+	for limit, want := range map[int]int{-1: 0, 0: 0, 1: 1, 1000: 1000, 1001: 0} {
+		if works, err := l.NextWork(ctx, limit); len(works) != want || (err != nil) != (want == 0) {
+			t.Errorf("%d asked for: %d, %v; want %d", limit, len(works), err, want)
+		}
+	}
+	l.report("sonarr", series("x", 1), items[:3]...)
+	l.allDone()
+	ids := []InstanceID{l.video("/tv/0000.mkv"), l.video("/tv/0001.mkv"), l.video("/tv/0002.mkv")}
+	for _, id := range ids {
+		l.must(l.EnqueueWork(ctx, []InstanceID{id}, Import))
+	}
+	line := func(what string, want ...string) {
+		t.Helper()
+		if got := l.inLine(); !slices.Equal(got, want) {
+			t.Errorf("%s: in line %q, want %q", what, got, want)
+		}
+	}
+	l.must(l.EnqueueWork(ctx, ids[:1], Scan))
+	line("the first again, for less", "/tv/0000.mkv 2", "/tv/0001.mkv 2", "/tv/0002.mkv 2")
+	l.must(l.EnqueueWork(ctx, ids[:1], Import))
+	line("the first again", "/tv/0000.mkv 2", "/tv/0001.mkv 2", "/tv/0002.mkv 2")
+	l.must(l.EnqueueWork(ctx, ids[2:], Item))
+	line("a wish for the last", "/tv/0002.mkv 3", "/tv/0000.mkv 2", "/tv/0001.mkv 2")
+}
+
+// TestReadOfOneTitle: a title a source says has changed goes to the head of the line with
+// its own videos and no others. A read answers which titles of its scope it has not heard
+// of yet, of the kinds it is asked for.
+func TestReadOfOneTitle(t *testing.T) {
+	ctx := t.Context()
+	l := newLibrary(t, "sonarr", "anime")
+	x, y, z, movie := series("x", 1), series("y", 2), series("z", 3), film("m", 4)
+	l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b))
+	l.report("sonarr", y, ep("3", 1, c))
+	l.report("sonarr", z)
+	l.report("sonarr", movie)
+	l.report("anime", series("theirs", 5))
+	l.allDone()
+	<-l.WorkReady()
+
+	unseen := func(what string, r *Read, kinds []media.Kind, want ...mediasource.NativeRef) {
+		t.Helper()
+		if got, err := r.Unseen(ctx, kinds); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: not heard of %v, %v; want %v", what, got, err, want)
+		}
+	}
+	both := []media.Kind{media.Episode, media.Movie}
+	whole, one := l.BeginRead("sonarr", Scope{}), l.BeginRead("sonarr", Scope{Titles: []mediasource.NativeRef{x.Native, y.Native}})
+	unseen("at the start", whole, both, x.Native, y.Native, z.Native, movie.Native)
+	x.Title = "Another"
+	if _, err := one.Report(ctx, &x, []mediasource.Item{ep("1", 1, a), ep("2", 2, b)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.inLine(); !slices.Equal(got, []string{a + " 2", b + " 2"}) {
+		t.Errorf("in line %q, want the title's own videos as a download", got)
+	}
+	select {
+	case <-l.WorkReady():
+	default:
+		t.Error("nobody is woken")
+	}
+	unseen("of two titles", one, both, y.Native)
+	unseen("of all", whole, both, y.Native, z.Native, movie.Native)
+	unseen("of the series", whole, both[:1], y.Native, z.Native)
+	unseen("of the films", whole, both[1:], movie.Native)
+	l.must(errors.Join(one.End(ctx, End{}), whole.End(ctx, End{})))
 }

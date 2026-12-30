@@ -53,6 +53,24 @@ func TestConfigCheck(t *testing.T) {
 		"two folders in one": {func(c *mediasource.Config) {
 			c.PathMappings = []mediasource.PathMapping{{From: "/tv", To: "/m"}, {From: "/anime", To: "/m"}}
 		}, "path_mappings[1].to duplicate"},
+		"a folder in another, on both sides alike": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/data", To: "/m"}, {From: "/data/tv", To: "/m/tv"}}
+		}, ""},
+		"a folder in another, the inner one first": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/data/tv", To: "/m/tv"}, {From: "/data", To: "/m"}}
+		}, ""},
+		"a folder in another under another name": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/data", To: "/m"}, {From: "/data/tv", To: "/m/shows"}}
+		}, "path_mappings[1].to duplicate"},
+		"the same, the inner one first": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/data/tv", To: "/m/shows"}, {From: "/data", To: "/m"}}
+		}, "path_mappings[1].to duplicate"},
+		"two folders, one in the other": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/a", To: "/m"}, {From: "/b", To: "/m/sub"}}
+		}, "path_mappings[1].to duplicate"},
+		"two folders that begin alike": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/a", To: "/m"}, {From: "/b", To: "/m2"}}
+		}, ""},
 		"no tag at all": {func(c *mediasource.Config) { c.ExcludeTags = []string{} }, ""},
 		"an empty tag":  {func(c *mediasource.Config) { c.ExcludeTags = []string{" "} }, "exclude_tags[0] malformed"},
 		"a long tag":    {func(c *mediasource.Config) { c.ExcludeTags = []string{long} }, "exclude_tags[0] malformed"},
