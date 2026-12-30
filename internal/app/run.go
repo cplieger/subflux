@@ -287,13 +287,6 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	https.RegisterOnShutdown(func() { // its own waits for the lines that stay open
-		until, stop := context.WithTimeout(context.WithoutCancel(ctx), httpGrace)
-		defer stop()
-		if err := api.Shutdown(until); err != nil {
-			slog.Warn("the live lists did not end in time", "error", errtext.Line(err), "", errtext.Detail(err))
-		}
-	})
 	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, enforcer.hosts.ops.Load, servingCheck(p.health)))
 	if err != nil {
 		return nil, err
@@ -376,7 +369,20 @@ func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, 
 		return nil, nil, err
 	}
 	mux := productMux(api, cfg.Routes)
-	return productServer(handler(m, httpsGate, proxies.live, det, mux)), productServer(handler(m, httpGate, proxies.live, det, mux)), nil
+	https, plain = productServer(handler(m, httpsGate, proxies.live, det, mux)), productServer(handler(m, httpGate, proxies.live, det, mux))
+	grace := httpGrace
+	https.RegisterOnShutdown(func() { endLines(api, grace) })
+	return https, plain, nil
+}
+
+// endLines ends the lines that pages hold open within grace, for which a server's own
+// shutdown waits.
+func endLines(api *httpwire.API, grace time.Duration) {
+	ctx, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+	if err := api.Shutdown(ctx); err != nil {
+		slog.Warn("the live lists did not end in time", "error", errtext.Line(err), "", errtext.Detail(err))
+	}
 }
 
 // productServer is one product port's server over h.

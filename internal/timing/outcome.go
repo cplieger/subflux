@@ -49,12 +49,15 @@ const (
 type Verdict uint8
 
 // The verdicts: Trusted when the pass was skipped, Verified when a gate
-// passed or a user edited the timing, Unverified otherwise (shown to users
-// as "Timing unverified"). The zero Verdict is none.
+// passed or a user edited the timing, DifferentCut when the pass says that the
+// text is for another cut of the video and a person picked it all the same,
+// Unverified otherwise (shown to users as "Timing unverified"). The zero Verdict
+// is none.
 const (
 	Trusted Verdict = iota + 1
 	Verified
 	Unverified
+	DifferentCut
 )
 
 // Outcome records one timing pass. Confidence is finite in [0, 1] and is
@@ -73,7 +76,7 @@ var (
 	actionNames     = []string{"", "skip", "reference", "reference_then_audio", "rigid_reference"}
 	skipReasonNames = []string{"none", "hash", "same_release", "forced", "disabled"}
 	methodNames     = []string{"none", "reference", "audio"}
-	verdictNames    = []string{"", "trusted", "verified", "unverified"}
+	verdictNames    = []string{"", "trusted", "verified", "unverified", "different_cut"}
 )
 
 // MarshalText answers the action's snake_case name and refuses the zero Action.

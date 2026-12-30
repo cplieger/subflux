@@ -244,12 +244,12 @@ func fileRows() []httpwire.Endpoint {
 		jobStart(&httpwire.Endpoint{
 			Name: "candidates.download", Path: "/candidates/download", Access: Right(accounts.RightGetSubtitles),
 			Request: reflect.TypeFor[DownloadRequest](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
-			Summary: "Download a candidate", Description: "Starts a download job for a handle from instances.candidates; a handle starts one download. A resend with the same Idempotency-Key and body answers the same job.",
+			Summary: "Download a candidate", Description: "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. A resend with the same Idempotency-Key and body answers the same job.",
 		}),
 		jobStart(&httpwire.Endpoint{
 			Name: "files.upload", Path: "/instances/{instance}/files/upload", Access: Right(accounts.RightGetSubtitles), MaxBody: uploadBody,
 			Params: reflect.TypeFor[InstanceParams](), Request: reflect.TypeFor[UploadRequest](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
-			Summary: "Upload a subtitle", Description: "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
+			Summary: "Upload a subtitle", Description: "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. It is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
 		}),
 		{
 			Name: "files.get", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup},

@@ -66,7 +66,7 @@ var textCodecs = []textCodec{
 		"MethodNone": timing.MethodNone, "MethodReference": timing.MethodReference, "Audio": timing.Audio,
 	}),
 	codecOf("Verdict", "timing verdict", map[string]timing.Verdict{
-		"Trusted": timing.Trusted, "Verified": timing.Verified, "Unverified": timing.Unverified,
+		"Trusted": timing.Trusted, "Verified": timing.Verified, "Unverified": timing.Unverified, "DifferentCut": timing.DifferentCut,
 	}),
 }
 
