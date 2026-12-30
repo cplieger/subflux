@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -131,19 +130,6 @@ func saveSection(t *testing.T, b *booted, path, key, value string) {
 	if status, doc := sendAPI(t, b, http.MethodPut, path, key, `{"value":`+value+`}`, "If-Match", `"`+tag+`"`); status != http.StatusOK || doc["tag"] == tag {
 		t.Fatalf("PUT %s = %d %v", path, status, doc)
 	}
-}
-
-// names are the further names in the reach section.
-func (b *booted) names(t *testing.T) []string {
-	t.Helper()
-	_, doc := askAPI(t, b, "/api/security/reach", "")
-	value, _ := doc["value"].(map[string]any)
-	names, _ := value["names"].([]any)
-	out := make([]string, len(names))
-	for i, n := range names {
-		out[i], _ = n.(string)
-	}
-	return out
 }
 
 // TestSetupAtHome: a new install is set up from home without a code, unless an
@@ -287,8 +273,11 @@ func TestSecurityCalls(t *testing.T) {
 		t.Errorf("before anybody saved = %v, want empty lists", doc["value"])
 	}
 	saveSection(t, b, "/api/security/reach", "", `{"address":"","names":["subflux.example"],"trusted_proxies":[]}`)
-	if !eventually(func() bool { return slices.Contains(b.names(t), "subflux.example") }) {
-		t.Error("the name is not in force")
+	if !eventually(func() bool {
+		code, _, _ := get(t, bundleClient(t, b), "https://"+b.addr+"/", "subflux.example")
+		return code == http.StatusOK
+	}) {
+		t.Fatal("the name is not in force")
 	}
 	_, reach := askAPI(t, b, "/api/security/reach", "")
 	jar.SetCookies(&url.URL{Scheme: "https", Host: "subflux.example"}, jar.Cookies(&url.URL{Scheme: "https", Host: b.addr}))
