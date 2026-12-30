@@ -203,9 +203,10 @@ var errAsk = errtext.New("a report has to know which files are there")
 
 // storeTitle is one try of report. With paths to ask for it has stored nothing.
 func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, next titleRow, cause WorkCause, there map[string]bool) (changed bool, ask []string, err error) {
+	kept := root.Outcome.Preserved || root.Outcome.Excluded
 	err = s.saveOf(ctx, src, number, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
 		r := &reporting{tx: tx, there: there, src: string(src), now: s.now().UnixMilli()}
-		if root.Outcome.Preserved || root.Outcome.Excluded {
+		if kept {
 			changed, serr = r.preserve(ctx, root, &next)
 		} else {
 			changed, serr = r.replace(ctx, &next)
@@ -213,17 +214,14 @@ func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64
 		if ask = r.ask; len(ask) > 0 {
 			return errAsk
 		}
-		if serr == nil && r.id != 0 && !root.Outcome.Preserved && !root.Outcome.Excluded {
+		if serr == nil && r.id != 0 && !kept {
 			serr = r.putOrders(ctx, root)
 		}
 		if serr == nil && changed {
 			serr = s.countAll(ctx, tx, append(r.beside, r.name, next.Name)...)
 		}
-		if serr != nil {
+		if serr != nil || kept && !changed { // it is read again every few minutes, with nothing new to search
 			return serr
-		}
-		if root.Outcome.Preserved && !changed {
-			return nil // it is read again every few minutes, and nothing new is there to search
 		}
 		return r.enqueue(ctx, cause)
 	})
