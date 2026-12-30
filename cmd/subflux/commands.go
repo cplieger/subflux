@@ -37,7 +37,7 @@ var errUsage = errtext.New("usage")
 // answers its exit code, and false when args[0] is no command's word.
 func command(ctx context.Context, args []string, stdout, stderr io.Writer) (int, bool) {
 	var c adminsock.Command
-	if c.UnmarshalText([]byte(args[0])) != nil {
+	if len(args) == 0 || c.UnmarshalText([]byte(args[0])) != nil {
 		return 0, false
 	}
 	req, err := parse(c, args[1:], stderr)
@@ -67,15 +67,8 @@ func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Req
 		}
 		return req, nil
 	case adminsock.AllowedHosts, adminsock.TrustedProxies:
-		if slices.Equal(args, []string{noneArg}) {
-			return req, nil
-		}
-		for e := range strings.SplitSeq(strings.Join(args, ","), ",") {
-			if e = strings.TrimSpace(e); e != "" {
-				req.List = append(req.List, e)
-			}
-		}
-		if len(req.List) == 0 {
+		req.List = entries(args)
+		if len(req.List) == 0 && !slices.Equal(args, []string{noneArg}) {
 			return nil, errUsage
 		}
 		return req, nil
@@ -91,6 +84,14 @@ func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Req
 		return nil, errUsage
 	}
 	return req, nil
+}
+
+// entries are the entries of a list, written with commas, with spaces or with both.
+func entries(args []string) []string {
+	if slices.Equal(args, []string{noneArg}) {
+		return nil
+	}
+	return strings.FieldsFunc(strings.Join(args, ","), func(r rune) bool { return r == ',' || r == ' ' })
 }
 
 // report writes what q has done.
