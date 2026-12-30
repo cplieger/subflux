@@ -106,8 +106,8 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 // Replaced reports whether a person has put another state in the place of c's
 // databases, by a reset, a restore or the way back, and what was there is still
 // kept. What cannot be read counts as one.
-func (c Config) Replaced() bool {
-	kept, err := sqlitestore.Earlier(c.set())
+func (c Config) Replaced(ctx context.Context) bool {
+	kept, err := sqlitestore.Earlier(ctx, c.set())
 	return err != nil || slices.ContainsFunc(kept, func(p sqlitestore.Past) bool { return p.By != "update" })
 }
 

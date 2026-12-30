@@ -1042,7 +1042,9 @@ func TestDrainsPreferDone(t *testing.T) {
 		{name: "accounts", run: accts.Run},
 		{name: "backups", run: backups.Run},
 		{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }},
-		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, all.library.WriteHealth, st) }},
+		{name: "store health", run: func(ctx context.Context) error {
+			return storeHealth(ctx, all.library.WriteHealth, all.accounts.State, st)
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			exits := make(chan exit, 1)

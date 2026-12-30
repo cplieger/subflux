@@ -301,7 +301,9 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "databases", run: func(ctx context.Context) error {
 			return untilStopped(ctx, store.Stopped(), p.stores.accounts.Stopped())
 		}},
-		{name: "store health", run: func(ctx context.Context) error { return storeHealth(ctx, store.WriteHealth, st) }},
+		{name: "store health", run: func(ctx context.Context) error {
+			return storeHealth(ctx, store.WriteHealth, p.stores.accounts.State, st)
+		}},
 		{name: "trusted proxies", run: proxies.run},
 		{name: "tls certificates", run: tlsConds.run},
 	}
