@@ -691,8 +691,8 @@ type SourceDoc struct {
 	Tags      bool              `json:"tags"`
 	Probed    bool              `json:"probed"` // false until it answered once, with nothing known of the rest
 	// Held are the titles, 100 at most, of the series whose episode order nobody
-	// can tell now, and HeldCount how many there are: subflux keeps what it has of
-	// them, and searches and writes nothing.
+	// can tell now, and HeldCount how many there are: only their new and renumbered
+	// episodes wait.
 	Held      []string `json:"held"`
 	HeldCount Count    `json:"held_count"`
 }
