@@ -245,7 +245,7 @@ func TestFailure(t *testing.T) {
 		r.want("no folder", status.StateFailed, bad)
 		after(30 * time.Minute)
 		r.want("half an hour later", status.StateFailed, bad)
-		if _, failures, on := r.m.read(); failures != 1 || !on || r.failures(filepath.Base(filepath.Dir(r.dir))) != 1 {
+		if _, failures, on := r.m.read(); failures != 1 || !on || r.failures(filepath.Dir(r.dir)) != 1 {
 			t.Errorf("%d failures counted, on %v", failures, on)
 		}
 		if err := os.Remove(r.dir); err != nil {
