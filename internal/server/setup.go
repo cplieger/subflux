@@ -2,9 +2,13 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/clientaddr"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -21,7 +25,7 @@ func (s *server) readiness(ctx context.Context, _ httpwire.Call[none, none, none
 	if err != nil {
 		return wirespec.ReadinessDoc{}, err
 	}
-	doc := wirespec.ReadinessDoc{Languages: wirespec.Missing, Sources: wirespec.Missing, Sites: wirespec.Missing, Address: wirespec.Missing}
+	doc := wirespec.ReadinessDoc{Languages: wirespec.Missing, Sources: wirespec.Missing, Folders: wirespec.Missing, Sites: wirespec.Missing, Address: wirespec.Missing}
 	if len(there.Languages.Targets()) > 0 {
 		doc.Languages = wirespec.Ready
 	}
@@ -33,6 +37,9 @@ func (s *server) readiness(ctx context.Context, _ httpwire.Call[none, none, none
 	for i := range there.Sources {
 		id := there.Sources[i].ID
 		doc.Sources = max(doc.Sources, ready(there.Sources[i].Enabled, condition(snap.Conditions, status.CodeSource, string(id)) != nil, answered(read, id).Probed))
+		if slices.Contains(read.Sources(), id) {
+			doc.Folders = max(doc.Folders, s.takes(ctx, read, id))
+		}
 	}
 	for i := range there.Sites {
 		if id := string(there.Sites[i].ID); there.Sites[i].Enabled {
@@ -40,6 +47,22 @@ func (s *server) readiness(ctx context.Context, _ httpwire.Call[none, none, none
 		}
 	}
 	return doc, nil
+}
+
+// takes says whether any folder of the source id takes a subtitle.
+func (s *server) takes(ctx context.Context, read *mediasource.Set, id media.SourceID) wirespec.Readiness {
+	folders, err := s.foldersOf(ctx, read, id)
+	if err != nil {
+		return wirespec.Waiting
+	}
+	out := wirespec.Missing
+	for i := range folders {
+		if folders[i].State == mediawrite.FolderFound {
+			return wirespec.Ready
+		}
+		out = wirespec.Refused
+	}
+	return out
 }
 
 // ready is the state of one of several parts.

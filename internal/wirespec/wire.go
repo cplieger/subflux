@@ -637,6 +637,7 @@ func (Readiness) Values() []string { return enumtext.Values(readinessNames) }
 type ReadinessDoc struct {
 	Languages Readiness `json:"languages"`
 	Sources   Readiness `json:"sources"`
+	Folders   Readiness `json:"folders"`
 	Sites     Readiness `json:"sites"`
 	Address   Readiness `json:"address"`
 }

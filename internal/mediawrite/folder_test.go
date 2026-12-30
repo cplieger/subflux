@@ -135,6 +135,7 @@ func TestFolderStateStates(t *testing.T) {
 	dir := t.TempDir()
 	up, down, noHandle := filepath.Join(dir, "up"), filepath.Join(dir, "down"), filepath.Join(dir, "nohandle")
 	writeFile(t, filepath.Join(up, "Show", "S01E01.mkv"), "x")
+	writeFile(t, filepath.Join(up, "Locked", "S01E01.mkv"), "x")
 	writeFile(t, filepath.Join(noHandle, "Show", "S01E01.mkv"), "x")
 	var mu sync.Mutex
 	var opened []*os.Root
@@ -155,6 +156,13 @@ func TestFolderStateStates(t *testing.T) {
 			}
 			return r, err
 		}
+		writable := f.Writable
+		f.Writable = func(dir *os.Root, name string) error {
+			if name == "Locked" {
+				return syscall.EROFS
+			}
+			return writable(dir, name)
+		}
 	})
 	run(t, w)
 
@@ -162,6 +170,7 @@ func TestFolderStateStates(t *testing.T) {
 		name, path string
 		want       mediawrite.FolderState
 	}{
+		{"a directory that takes no file", filepath.Join(up, "Locked"), mediawrite.FolderReadOnly},
 		{"outside every root", filepath.Join(dir, "elsewhere"), mediawrite.FolderOutside},
 		{"the root itself", up, mediawrite.FolderFound},
 		{"a directory", filepath.Join(up, "Show"), mediawrite.FolderFound},
@@ -187,7 +196,7 @@ func TestFolderStateStates(t *testing.T) {
 
 func TestFolderStateText(t *testing.T) {
 	t.Parallel()
-	for _, s := range []mediawrite.FolderState{mediawrite.FolderOutside, mediawrite.FolderUnavailable, mediawrite.FolderFound, mediawrite.FolderMissing} {
+	for _, s := range []mediawrite.FolderState{mediawrite.FolderOutside, mediawrite.FolderUnavailable, mediawrite.FolderFound, mediawrite.FolderMissing, mediawrite.FolderReadOnly} {
 		b, err := s.MarshalText()
 		if err != nil {
 			t.Errorf("MarshalText(%d): %v", s, err)
@@ -198,7 +207,7 @@ func TestFolderStateText(t *testing.T) {
 			t.Errorf("%q read back as %d, %v; want %d", b, back, err, s)
 		}
 	}
-	for _, s := range []mediawrite.FolderState{0, mediawrite.FolderMissing + 1} {
+	for _, s := range []mediawrite.FolderState{0, mediawrite.FolderReadOnly + 1} {
 		if b, err := s.MarshalText(); err == nil {
 			t.Errorf("MarshalText(%d) = %q, want a refusal", s, b)
 		}
@@ -211,7 +220,7 @@ func TestFolderStateText(t *testing.T) {
 	}
 	want := map[mediawrite.FolderState]string{
 		mediawrite.FolderOutside: "outside", mediawrite.FolderUnavailable: "unavailable",
-		mediawrite.FolderFound: "found", mediawrite.FolderMissing: "missing",
+		mediawrite.FolderFound: "found", mediawrite.FolderMissing: "missing", mediawrite.FolderReadOnly: "read_only",
 	}
 	for s, text := range want {
 		if b, _ := s.MarshalText(); string(b) != text {

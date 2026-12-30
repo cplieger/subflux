@@ -29,6 +29,7 @@ type fsOps struct {
 	ReadDir         func(dir *os.Root) ([]fs.DirEntry, error)
 	OpenRead        func(dir *os.Root, name string) (*os.File, fs.FileInfo, error)
 	ProbeWrite      func(ctx context.Context, root *os.Root, log *slog.Logger) error
+	Writable        func(dir *os.Root, name string) error
 	DirStat         func(dir *os.Root) (fs.FileInfo, error)
 	CreateStage     func(dir *os.Root, name string) (*os.File, error)
 	Write           func(f *os.File, b []byte) error
@@ -56,6 +57,7 @@ func productionFS(store *statedb.Store) fsOps {
 		ReadDir:         readDir,
 		OpenRead:        filesafe.OpenRegularInRootNoFollow,
 		ProbeWrite:      probeWritable,
+		Writable:        writable,
 		DirStat:         func(dir *os.Root) (fs.FileInfo, error) { return dir.Stat(".") },
 		CreateStage:     createStage,
 		Write:           writeAll,
@@ -155,6 +157,17 @@ func writeAll(f *os.File, b []byte) error {
 func futimens(f *os.File, mtime time.Time) error {
 	tv := unix.NsecToTimeval(mtime.UnixNano())
 	return controlErr(f, func(fd int) error { return unix.Futimes(fd, []unix.Timeval{tv, tv}) })
+}
+
+// writable asks the kernel whether a file can be made in the directory name, and makes
+// none.
+func writable(dir *os.Root, name string) error {
+	f, err := dir.Open(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return controlErr(f, func(fd int) error { return unix.Faccessat(fd, ".", unix.W_OK|unix.X_OK, 0) })
 }
 
 // renameNoReplace renames from to to inside the directory dir has open,

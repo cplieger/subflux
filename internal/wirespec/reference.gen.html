@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="cddfa1080484f4c6">
+<meta name="document-digest" content="979335df8a11c2d8">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -8413,7 +8413,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>What subflux still needs before it finds subtitles.</p>
 <h3 id="opReadinessGet"><code>GET /api/readiness</code> readiness.get</h3>
 <p>What is still missing</p>
-<p>Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.</p>
+<p>Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a folder of it in which subflux can save, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -11181,7 +11181,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSourcesRootFolders"><code>GET /api/sources/{source}/root-folders</code> sources.root_folders</h3>
 <p>A source&#39;s root folders</p>
-<p>The folders the source keeps its titles in, what each is called here, and whether it is there, for its path mappings. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.</p>
+<p>The folders the source keeps its titles in, what each is called here, and whether it is there and takes a file, for its path mappings. Nothing is written to find that out. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -12724,7 +12724,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeFolderState">Shape <code>FolderState</code></h3>
-<p>Type: one of <code>&#34;outside&#34;</code>, <code>&#34;unavailable&#34;</code>, <code>&#34;found&#34;</code>, <code>&#34;missing&#34;</code></p>
+<p>Type: one of <code>&#34;outside&#34;</code>, <code>&#34;unavailable&#34;</code>, <code>&#34;found&#34;</code>, <code>&#34;missing&#34;</code>, <code>&#34;read_only&#34;</code></p>
 <h3 id="shapeHistoryDoc">Shape <code>HistoryDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -13798,6 +13798,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>address</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>folders</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>languages</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>sites</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>sources</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>

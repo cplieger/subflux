@@ -16,19 +16,20 @@ import (
 type FolderState uint8
 
 // The folder states: no configured root contains the folder; its root
-// cannot be opened or the check overran; a directory; absent or not a
-// directory.
+// cannot be opened or the check overran; a directory that takes a file; absent
+// or not a directory; a directory that takes none.
 const (
 	FolderOutside FolderState = iota + 1
 	FolderUnavailable
 	FolderFound
 	FolderMissing
+	FolderReadOnly
 )
 
-var folderText = []string{FolderOutside: "outside", FolderUnavailable: "unavailable", FolderFound: "found", FolderMissing: "missing"}
+var folderText = []string{FolderOutside: "outside", FolderUnavailable: "unavailable", FolderFound: "found", FolderMissing: "missing", FolderReadOnly: "read_only"}
 
-// MarshalText is outside, unavailable, found or missing, refusing any other
-// value.
+// MarshalText is outside, unavailable, found, missing or read_only, refusing any
+// other value.
 func (s FolderState) MarshalText() ([]byte, error) {
 	return enumtext.Marshal(folderText, "folder state", s)
 }
@@ -42,7 +43,7 @@ func (s *FolderState) UnmarshalText(b []byte) error {
 // Values lists the words MarshalText writes.
 func (FolderState) Values() []string { return enumtext.Values(folderText) }
 
-// FolderState checks path with one Lstat through the deepest containing
+// FolderState checks path, and writes nothing there, through the deepest containing
 // root's os.Root (its live handle, else one opened for the call and closed
 // after it) within rootProbeTimeout. Each root runs one check at a time,
 // its open and Lstat included: a call that cannot take the root's slot or
@@ -100,6 +101,9 @@ func (w *Writer) checkFolder(rs *rootState, rel string) FolderState {
 	info, err := w.fs.Lstat(root, rel)
 	switch {
 	case err == nil && info.IsDir():
+		if err := w.fs.Writable(root, rel); denied(err) || errors.Is(err, syscall.EPERM) {
+			return FolderReadOnly
+		}
 		return FolderFound
 	case err == nil, errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return FolderMissing
