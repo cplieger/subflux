@@ -256,7 +256,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return nil, errors.Join(err, accts.Run(canceled(ctx)))
 	}
 	enforcer := &enforcer{
-		stores: p.stores, accounts: accts, level: level, format: first.library.Log.SlogFormat(), alerts: st, wake: make(chan struct{}, 1),
+		stores: p.stores, accounts: accts, level: level, format: first.library.Log.SlogFormat(), alerts: st, wake: make(chan struct{}, 1), applied: make(chan struct{}, 1),
 		hosts: newHostList(certs, &first.signIn.Reach), proxies: proxies, exposure: det,
 		writer: w.live.writer, sources: w.sources, servers: w.servers, engine: w.engine,
 	}
@@ -287,6 +287,13 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
+	https.RegisterOnShutdown(func() { // its own waits for the lines that stay open
+		until, stop := context.WithTimeout(context.WithoutCancel(ctx), httpGrace)
+		defer stop()
+		if err := api.Shutdown(until); err != nil {
+			slog.Warn("the live lists did not end in time", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		}
+	})
 	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, enforcer.hosts.ops.Load, servingCheck(p.health)))
 	if err != nil {
 		return nil, err
@@ -294,6 +301,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	producers := []component{
 		httpProducer([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
 		{name: "settings", run: enforcer.run},
+		{name: "live lists", run: func(ctx context.Context) error { return tellPages(ctx, api, store, st, enforcer.applied) }},
 		{name: "media sources", run: w.scan},
 		{name: "media refresh", run: w.refresher.Run},
 		{name: "media servers", run: w.told.Run},

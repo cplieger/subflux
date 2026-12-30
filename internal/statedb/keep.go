@@ -150,6 +150,18 @@ func (s *Store) countAgain(ctx context.Context, tx *sqlitestore.Tx, name string)
 	return before == after, err
 }
 
+// OnListed calls do after each save that changed what the library or the history
+// lists. It holds up no save, and does not call stop.
+func (s *Store) OnListed(do func(library, history bool)) (stop func()) {
+	return s.db.OnSaved(func(changes []sqlitestore.Change) {
+		library := slices.ContainsFunc(changes, func(c sqlitestore.Change) bool { return c.Kind == changedLibrary || c.Kind == changedVideos })
+		history := slices.ContainsFunc(changes, func(c sqlitestore.Change) bool { return c.Kind == changedHistory })
+		if library || history {
+			do(library, history)
+		}
+	})
+}
+
 // OnWritten calls do with the public names under which subtitles were written,
 // retimed or deleted and the paths of their videos, once that is on the disk. do holds up no save, and does
 // not call stop, which returns when the last call of do has.

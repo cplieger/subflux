@@ -30,5 +30,6 @@ func NewBackups(b *Backups) (*backupapi.Calls, error) {
 	back.RecentAuth = httpwire.RecentFullSignIn // it replaces everything people have made
 	return b.Of.Calls(&backupapi.Config{
 		Section: b.Section, Who: b.Who, Restart: b.Restart, RestartNote: b.Cut, Place: b.Place, Read: see, Make: see, Restore: back,
+		Changes: wirespec.ListBackups,
 	})
 }

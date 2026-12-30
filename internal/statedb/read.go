@@ -242,7 +242,7 @@ func dropTitle(ctx context.Context, tx *sqlitestore.Tx, id int64) (string, error
 			return "", err
 		}
 	}
-	_, err := tx.Changed(ctx, "library", name)
+	_, err := tx.Changed(ctx, changedLibrary, name)
 	return name, err
 }
 

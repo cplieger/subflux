@@ -3,6 +3,7 @@ package statedb
 import (
 	"context"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -26,6 +27,8 @@ func (c Config) backups(dir string, open func() *sqlitestore.Set) backup.Config 
 type Backups struct {
 	b *backup.Backups
 	c backup.Config
+	// calls tell the open pages, once there are any.
+	calls atomic.Pointer[backupapi.Calls]
 }
 
 // Backups answers those of the store of c. dir is the app's own folder for them.
@@ -37,11 +40,18 @@ func (c Config) Backups(dir string, open func() *Store) (*Backups, error) {
 		}
 		return nil
 	})
-	b, err := backup.New(of)
-	if err != nil {
+	out := &Backups{}
+	of.Changed = func() {
+		if calls := out.calls.Load(); calls != nil {
+			calls.Changed()
+		}
+	}
+	var err error
+	if out.b, err = backup.New(of); err != nil {
 		return nil, errtext.Errorf("could not set up the backups: %w", said(err))
 	}
-	return &Backups{b: b, c: of}, nil
+	out.c = of
+	return out, nil
 }
 
 // CarryOut brings back what a person has asked for while subflux ran. It comes before
@@ -60,6 +70,7 @@ func (b *Backups) Calls(c *backupapi.Config) (*backupapi.Calls, error) {
 	if err != nil {
 		return nil, errtext.Errorf("could not build the calls over the backups: %w", err)
 	}
+	b.calls.Store(calls)
 	return calls, nil
 }
 

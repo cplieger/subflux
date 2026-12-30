@@ -120,7 +120,8 @@ Everything subflux does can be seen and done through its API, by a script or by 
 - `instances.candidates` to search every site for one video, with the fit class of each result and why subflux would not take it by itself,
 - `candidates.download` to take one of those results,
 - `files.sync` and `files.timing.save` to correct the timing of a file,
-- `history.list` for every download and search.
+- `history.list` for every download and search,
+- `lists.live` to hear at once when a list has changed. It is one open connection for all lists. `lists.now` says the same once.
 
 ## Rejected credentials
 

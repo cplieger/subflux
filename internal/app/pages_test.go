@@ -1,0 +1,105 @@
+package app
+
+import (
+	"bufio"
+	"maps"
+	"net/http"
+	"net/http/cookiejar"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/wirespec"
+)
+
+const everyList = "/api/lists/now?kind=library&kind=history&kind=setup&kind=status&kind=backups"
+
+// TestPagesHear: after each kind of change the live line has another version of the
+// lists that show it.
+func TestPagesHear(t *testing.T) {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := sourcesBoot(t, nil)
+	b.jar = jar // a person may ask as often as a page does
+	owner(t, b)
+	at := func() map[string]any {
+		_, doc := askAPI(t, b, everyList, "")
+		at, _ := doc["at"].(map[string]any)
+		return at
+	}
+	if got := slices.Sorted(maps.Keys(at())); len(got) != 5 {
+		t.Fatalf("the line tells of %q, want five lists", got)
+	}
+	root := mediasource.Root{
+		Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}, Title: "Dune", Scheme: media.TMDB,
+		External: media.ExternalIDs{TMDB: 438631}, Year: 2021,
+	}
+	key, _ := media.Choose(media.Movie, root.External, media.Numbering{Scheme: media.TMDB})
+	for _, c := range []struct {
+		does string
+		do   func()
+		want string
+	}{
+		{"a source is added", func() { addSource(t, b.Store, "films", "radarr", "http://127.0.0.1:9") }, wirespec.ListSetup},
+		{"the source reports a film", func() {
+			if _, err := b.Store.BeginRead("films", statedb.Scope{}).Report(t.Context(), &root, []mediasource.Item{{Native: "1", Title: "Dune", VideoPath: "/media/Dune.mkv"}}); err != nil {
+				t.Fatal(err)
+			}
+		}, wirespec.ListLibrary},
+		{"a site refuses a subtitle", func() {
+			if err := b.Store.RecordAttempts(t.Context(), []statedb.Download{{At: time.Now(), Items: []media.Key{key}, Refusal: "different_cut"}}); err != nil {
+				t.Fatal(err)
+			}
+		}, wirespec.ListHistory},
+		{"something needs a look", func() { b.Status.Report(status.CodeAdminSocket, "", true, nil) }, wirespec.ListStatus},
+		{"a language is chosen", func() {
+			saveSection(t, b, "/api/settings/languages", "", `{"default":[{"tag":"en","variants":["standard"],"hi_counts":true}],"rules":[],"close_varieties":false}`)
+		}, wirespec.ListSetup},
+		{"a backup is made", func() {
+			if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/make", "", ""); code != http.StatusAccepted {
+				t.Fatalf("a backup = %d %v", code, doc)
+			}
+		}, wirespec.ListBackups},
+	} {
+		before := at()
+		c.do()
+		if !eventually(func() bool { return at()[c.want] != before[c.want] }) {
+			t.Errorf("%s: the list %q stays at %v", c.does, c.want, before[c.want])
+		}
+	}
+}
+
+// TestLiveLineEnds: a page that listens does not hold up the end of subflux.
+func TestLiveLineEnds(t *testing.T) {
+	b := sourcesBoot(t, nil)
+	owner(t, b)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+b.addr+strings.Replace(everyList, "now", "live", 1), http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+apiKey(t, b, access.RightView))
+	client := bundleClient(t, b)
+	client.Timeout = 0
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	lines := bufio.NewScanner(resp.Body)
+	if !lines.Scan() || resp.StatusCode != http.StatusOK {
+		t.Fatalf("the line = %d %q, %v", resp.StatusCode, lines.Text(), lines.Err())
+	}
+	begun := time.Now()
+	b.cancel()
+	if err := b.wait(t); err != nil || time.Since(begun) > httpGrace {
+		t.Errorf("Run = %v after %v, want an end well before the grace of %v", err, time.Since(begun), httpGrace)
+	}
+}

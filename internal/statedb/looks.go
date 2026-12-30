@@ -137,7 +137,7 @@ func (s *Store) settle(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID)
 		if err := s.endLocks(ctx, tx, name, inst); err != nil {
 			return err
 		}
-		if _, err := tx.Changed(ctx, "library", name); err != nil {
+		if _, err := tx.Changed(ctx, changedLibrary, name); err != nil {
 			return err
 		}
 	}
@@ -257,7 +257,7 @@ func (s *Store) setLock(ctx context.Context, tx *sqlitestore.Tx, r *rules, inst 
 		}
 	}
 	for _, name := range names {
-		if _, err := tx.Changed(ctx, "library", name); err != nil {
+		if _, err := tx.Changed(ctx, changedLibrary, name); err != nil {
 			return err
 		}
 	}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="cc55073ff608f3d2">
+<meta name="document-digest" content="b91e47ae8927e8db">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -78,6 +78,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#conceptIfMatch">Tags and If-Match</a></li>
 <li><a href="#conceptResend">Sending a write again</a></li>
 <li><a href="#conceptConditional">Conditional reads</a></li>
+<li><a href="#conceptStreams">Streams and live lists</a></li>
 <li><a href="#conceptTransport">Caching, waits and HTTP versions</a></li>
 <li><a href="#conceptClientAnswers">How the TypeScript client reads an answer</a></li>
 </ul>
@@ -240,6 +241,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opLibraryRootGet"><code>GET /api/library/roots/{root}</code> library.root.get</a></li>
 <li><a href="#opLibraryRoots"><code>GET /api/library/roots</code> library.roots</a></li>
 <li><a href="#opLibraryUnidentified"><code>GET /api/library/unidentified</code> library.unidentified</a></li>
+</ul>
+</li>
+<li><a href="#areaLists">Area <code>lists</code></a>
+<ul>
+<li><a href="#opListsLive"><code>GET /api/lists/live</code> lists.live</a></li>
+<li><a href="#opListsNow"><code>GET /api/lists/now</code> lists.now</a></li>
 </ul>
 </li>
 <li><a href="#areaMediaServers">Area <code>media_servers</code></a>
@@ -460,6 +467,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListSiteDoc">Shape <code>List_SiteDoc</code></a></li>
 <li><a href="#shapeListSourceDoc">Shape <code>List_SourceDoc</code></a></li>
 <li><a href="#shapeListUnidentifiedDoc">Shape <code>List_UnidentifiedDoc</code></a></li>
+<li><a href="#shapeListsWord">Shape <code>ListsWord</code></a></li>
 <li><a href="#shapeLockRequest">Shape <code>LockRequest</code></a></li>
 <li><a href="#shapeLogActorView">Shape <code>LogActorView</code></a></li>
 <li><a href="#shapeLogClassView">Shape <code>LogClassView</code></a></li>
@@ -732,6 +740,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>A write that ended without a success, or whose time is over, did nothing only if every sending got a refusal with <code>no_effect</code> other than <code>idempotency_in_flight</code>. The client then shows the last one. In every other case the write may have run: the client says so, and reads what is there now. The same holds for a write of <code>never</code> after its one sending.</p>
 <h3 id="conceptConditional">Conditional reads</h3>
 <p>A <code>Conditional</code> row is a GET whose 200 carries an <code>ETag</code>, a required header of its 200 in the document. A request whose <code>If-None-Match</code> matches the current entity-tag is answered <code>304 Not Modified</code> with no body (<a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110</a> sections 13.1.2 and 15.4.5). The match is the weak comparison over every field line, and <code>*</code> matches only as the whole field. A 304 carries the <code>ETag</code>, <code>Cache-Control</code>, <code>Vary</code> and <code>Expires</code> its 200 would carry.</p>
+<h3 id="conceptStreams">Streams and live lists</h3>
+<p>A <code>Stream</code> row answers <code>text/event-stream</code>, the <a href="https://html.spec.whatwg.org/multipage/server-sent-events.html">server-sent events</a> format. Its operation&#39;s 200 lists each event it sends under <code>x-events</code>, with the event&#39;s name and the schema of its <code>data</code>, one JSON value. httpwire does not write or check an event: the server&#39;s publisher keeps each event&#39;s <code>data</code> within its schema&#39;s bounds and writes its sets sorted by wire text, repeats dropped.</p>
+<p>A page learns that a list changed by the list&#39;s version. Every 2xx, 404 and 410 of a read that names lists (<code>x-changes</code>) carries <code>List-Version</code>, an <a href="https://www.rfc-editor.org/rfc/rfc9651">RFC 9651</a> dictionary with the version of each, such as <code>tasks=&#34;7KQ2M9XW4RTB.41&#34;</code>, taken before the rows were read. <code>lists.live</code> says at which version each list the client asks for is: when the stream opens, after each change, and at least every 15 seconds. <code>lists.now</code> answers the same once. A client compares the two versions, and reads the list again when they differ. The part of a version before the first dot names the run of the server. When a read has another one than the last word of the stream, that stream leads to a server that is gone, and the client opens a new one. A version says nothing else, and the higher of two is not the newer one. A list missing from what they say may not be read by the caller.</p>
 <h3 id="conceptTransport">Caching, waits and HTTP versions</h3>
 <p>Every answer carries <code>Cache-Control: no-store</code>, refusals, replays and bodiless answers included, whatever a handler set; a stream its producer writes carries <code>Cache-Control: no-store, no-transform</code>, so no compliant proxy transforms its events; one may still buffer them.</p>
 <p>A refusal that carries a wait carries <code>Retry-After</code> in whole seconds, rounded up; the envelope&#39;s <code>retry_after_ms</code> gives the wait in milliseconds, rounded up. Every 429 has one. A <code>Retry-After</code> set in front of the server&#39;s writer, such as by a listener-wide rate limiter, can come with no <code>retry_after_ms</code>. The server&#39;s guide, <a href="https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#answers-and-errors">Answers and errors</a>, says when a refusal carries a wait.</p>
@@ -7745,6 +7756,105 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaLists">
+<h2 id="areaLists">Area <code>lists</code></h2>
+<p>Tells a page when a list it shows has changed, so that it reads the list again.</p>
+<h3 id="opListsLive"><code>GET /api/lists/live</code> lists.live</h3>
+<p>Hear when a list changes</p>
+<p>Says at which version each of the lists is: when the stream opens, after each change, and at least every 15 seconds. A list shown at another version than the one said is read again. A list that is missing may not be read by the caller.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code>, not counted as session activity</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of lists.live</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>kind</code></td><td>query</td><td>yes</td><td>array of string</td><td><code>1</code> to <code>64</code> items; one name=value per element</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of lists.live</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>an event stream (<code>text/event-stream</code>) of the events below</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Events of lists.live</caption>
+<thead>
+<tr><th scope="col">Event</th><th scope="col">Data</th></tr>
+</thead>
+<tbody>
+<tr><td><code>lists</code></td><td><a href="#shapeListsWord"><code>ListsWord</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of lists.live</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a>, <a href="#errors"><code>held_limit</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opListsNow"><code>GET /api/lists/now</code> lists.now</h3>
+<p>Ask at which version lists are</p>
+<p>Answers once what lists.live says, for a client that cannot hold a stream open.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code>, not counted as session activity</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of lists.now</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>kind</code></td><td>query</td><td>yes</td><td>array of string</td><td><code>1</code> to <code>64</code> items; one name=value per element</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of lists.now</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListsWord"><code>ListsWord</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of lists.now</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaMediaServers">
 <h2 id="areaMediaServers">Area <code>media_servers</code></h2>
 <p>The media servers subflux asks to refresh after a write.</p>
@@ -11215,6 +11325,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>file_unreadable</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Give subflux the right to read the file, or make it smaller than 16 MiB.</td></tr>
 <tr><td><code>format_unsupported</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>subflux reads SRT, ASS, SSA and WebVTT only.</td></tr>
 <tr><td><code>forwarded_proto_required</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client&#39;s HTTPS.</td></tr>
+<tr><td><code>held_limit</code></td><td>429</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for an open request or stream to end, then retry.</td></tr>
 <tr><td><code>host_not_allowed</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Add this request&#39;s host name to reach.names, or use a host name it lists.</td></tr>
 <tr><td><code>http11_required</code></td><td>426</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry over HTTP/1.1 or HTTP/2.</td></tr>
 <tr><td><code>idempotency_credential_changed</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This key&#39;s request was made under an earlier sign-in and was answered there. Check whether the action happened before doing it again.</td></tr>
@@ -12748,6 +12859,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListsWord">Shape <code>ListsWord</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ListsWord</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>at</code></td><td>map of string to string or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeLockRequest">Shape <code>LockRequest</code></h3>

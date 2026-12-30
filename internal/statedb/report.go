@@ -313,7 +313,7 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	if err := r.write(ctx, t, digest); err != nil {
 		return false, err
 	}
-	_, err := r.tx.Changed(ctx, "library", cmp.Or(t.Name, r.last))
+	_, err := r.tx.Changed(ctx, changedLibrary, cmp.Or(t.Name, r.last))
 	return true, err
 }
 
@@ -675,6 +675,6 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 	if !changed {
 		return false, nil
 	}
-	_, err := r.tx.Changed(ctx, "library", r.last)
+	_, err := r.tx.Changed(ctx, changedLibrary, r.last)
 	return true, err
 }

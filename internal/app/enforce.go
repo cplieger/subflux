@@ -107,7 +107,8 @@ type enforcer struct {
 	engine   *engines
 	now      atomic.Pointer[stored]
 	wake     chan struct{}
-	format   slogx.Format // the one the process logs in
+	applied  chan struct{} // holds one after a try to put something in force
+	format   slogx.Format  // the one the process logs in
 }
 
 // watch wakes run at every save of settings, sources or media servers, and
@@ -151,6 +152,10 @@ func (e *enforcer) run(ctx context.Context) error {
 		case <-e.wake:
 		}
 		err := e.enforce(ctx)
+		select {
+		case e.applied <- struct{}{}:
+		default:
+		}
 		if err == nil || ctx.Err() != nil {
 			wait = enforceRetryFloor
 			continue
