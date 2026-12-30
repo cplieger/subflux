@@ -12,7 +12,7 @@ import (
 )
 
 // Path is the container's socket, in a directory of its own.
-const Path = "/tmp/subflux-admin/admin.sock"
+const Path = "/run/subflux/admin.sock"
 
 // Listen sets up the socket at path through ownersock.Listen, whose doc says
 // which directories and lock files it refuses, and words a refusal for the

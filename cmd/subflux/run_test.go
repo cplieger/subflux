@@ -38,7 +38,7 @@ func TestMainExitsOneOnRunError(t *testing.T) {
 	if out := stderr.String(); !strings.Contains(out, "address already in use") || strings.Count(out, "\n") != 1 {
 		t.Errorf("stderr %q; want the error on one line", out)
 	}
-	if got.Paths != app.DefaultPaths {
+	if got.Paths != app.PathsFrom(func(string) string { return "" }) {
 		t.Errorf("booted with %+v, want the default paths", got.Paths)
 	}
 	for value, want := range map[string]string{"": ":8375", " 127.0.0.1:9375\t": "127.0.0.1:9375"} {

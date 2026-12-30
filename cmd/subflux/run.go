@@ -19,7 +19,7 @@ import (
 // Test seams: the boot path and the container layout.
 var (
 	runApp = app.Run
-	paths  = app.DefaultPaths
+	paths  = app.PathsFrom(os.Getenv)
 )
 
 // usage lists the commands; each local one calls the admin socket of the

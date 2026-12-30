@@ -73,8 +73,8 @@ func settingsRows() (rows, copies *httpwire.Adapter, _ error) {
 		return nil, nil, err
 	}
 	backups, err := statedb.Config{
-		Dir: "/config/sqlite-live", Keys: seal, Settings: []sqlitestore.Part{sections.All.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), signIn.All.Part()},
-	}.Backups("/config/backups", func() *statedb.Store { return nil })
+		Dir: "/data/sqlite-live", Keys: seal, Settings: []sqlitestore.Part{sections.All.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), signIn.All.Part()},
+	}.Backups("/data/backups", func() *statedb.Store { return nil })
 	if err != nil {
 		return nil, nil, err
 	}

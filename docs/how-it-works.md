@@ -171,7 +171,7 @@ subflux is one static Go program with no Python and no runtime dependencies, on 
 
 The bundled FFmpeg is about 5 MB, plus about 2 MB for ffprobe. It holds decoders for the common video and audio codecs and for SRT, ASS, MOV text, WebVTT, PGS, DVD and DVB subtitles, one x264 encoder for the 360p preview, and no network support. It detects tracks, extracts subtitles and audio and streams the preview.
 
-Your library, the locks, the history and the settings are in one SQLite database in `/config/sqlite-live`, and the accounts are in a second one beside it. The posters your media sources have of their titles are kept in `/config/posters`, up to 256 MB of them. You can delete that folder while subflux is stopped. A write is safe on disk once it returns. The `backup` section makes scheduled copies of the library database. [Database maintenance](database-maintenance.md) says more about both.
+Your library, the locks, the history and the settings are in one SQLite database in `/data/sqlite-live`, and the accounts are in a second one beside it. The posters your media sources have of their titles are kept in `/data/posters`, up to 256 MB of them. You can delete that folder while subflux is stopped. A write is safe on disk once it returns. The `backup` section makes scheduled copies of the library database. [Database maintenance](database-maintenance.md) says more about both.
 
 ## Limits
 

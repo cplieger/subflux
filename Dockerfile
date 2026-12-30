@@ -177,7 +177,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 \
     go build -trimpath -ldflags="-s -w -X github.com/cplieger/subflux/internal/buildinfo.stamped=${BUILD_VERSION}" -o /subflux ./cmd/subflux \
-    && mkdir -p /config-skel
+    && mkdir -p /data-skel /run-skel && chmod 700 /run-skel
 
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY scripts/collect-licenses.sh scripts/
@@ -198,11 +198,13 @@ COPY --from=sources /out/usr/share/licenses /usr/share/licenses
 COPY --from=sources /tmp/subflux-ffmpeg.cdx.json /usr/share/sbom/subflux-ffmpeg.cdx.json
 COPY --from=builder --chmod=755 /subflux /subflux
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
-# Ship an empty, nonroot-owned /config so the image starts standalone (e.g. the
+# Ship an empty, nonroot-owned /data so the image starts standalone (e.g. the
 # CI image smoke test) with no mount; the first start makes its databases
-# there. In production /config is a bind mount. 65532 is the distroless
+# there. In production /data is a bind mount. 65532 is the distroless
 # nonroot uid/gid.
-COPY --from=builder --chown=65532:65532 /config-skel /config
+COPY --from=builder --chown=65532:65532 /data-skel /data
+# The admin socket's folder, which a nonroot user could not make.
+COPY --from=builder --chown=65532:65532 --chmod=700 /run-skel /run/subflux
 USER nonroot:nonroot
 EXPOSE 8373 8374 8375
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \

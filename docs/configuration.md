@@ -4,7 +4,7 @@ This page lists every setting of subflux with its default and its limits, the co
 
 ## Where settings live
 
-subflux keeps its settings in its own database under `/config`. No settings file is read. You change them through the API, until the web page returns. Each setting belongs to a section, and a section is always saved whole.
+subflux keeps its settings in its own database under `/data`. No settings file is read. You change them through the API, until the web page returns. Each setting belongs to a section, and a section is always saved whole.
 
 The examples use the short commands from [Prepare the shell](setup.md#1-prepare-the-shell). Read a section, change the values you want, and send back everything that stands in `value`:
 
@@ -284,6 +284,9 @@ subflux reads these once at its start.
 
 | Variable | Description | Default |
 | --- | --- | --- |
+| `DATA_DIR` | The folder inside the container for everything subflux keeps, as a whole path. Mount your folder at the same path | `/data` |
+| `KEY_PATH` | The file with the key that encrypts stored passwords and API keys, as a whole path. Set it to keep the key apart from the databases, in a folder of its own that only the container user can open | `/data/keys/key` |
+| `ADMIN_SOCKET` | The socket through which the commands below reach the running subflux, in a folder of its own that only the container user can open | `/run/subflux/admin.sock` |
 | `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8373 or 8374 | `:8375` |
 | `HTTPS_PROXY` | The proxy for `https` requests, such as `http://proxy.lan:3128`. It cannot read what goes through it | _(unset)_ |
 | `HTTP_PROXY` | The proxy for `http` requests. It can read them, with the API keys in them, so name your own servers in `NO_PROXY` | _(unset)_ |

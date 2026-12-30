@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -65,17 +66,42 @@ type Paths struct {
 	TLSDir, TrustBundle string
 }
 
-// DefaultPaths are the container layout.
-var DefaultPaths = Paths{
-	Store: "/config/sqlite-live", Backups: "/config/backups", Place: "/backups", Keys: "/config/keys/key", Posters: "/config/posters",
-	Socket: adminsock.Path, TLSDir: "/config/tls", TrustBundle: "/config/tls-public/bundle.pem",
+// The variables that move what subflux keeps, its key file and its admin socket.
+const (
+	dataDirSetting = "DATA_DIR"
+	keyPathSetting = "KEY_PATH"
+	socketSetting  = "ADMIN_SOCKET"
+)
+
+// PathsFrom is the container layout, moved by the variables getenv answers.
+func PathsFrom(getenv func(string) string) Paths {
+	in := func(name string) string { return filepath.Join(cmp.Or(getenv(dataDirSetting), "/data"), name) }
+	return Paths{
+		Store: in("sqlite-live"), Backups: in("backups"), Place: "/backups", Posters: in("posters"),
+		Keys: cmp.Or(getenv(keyPathSetting), in("keys/key")), Socket: cmp.Or(getenv(socketSetting), adminsock.Path),
+		TLSDir: in("tls"), TrustBundle: in("tls-public/bundle.pem"),
+	}
+}
+
+// check refuses a path that would depend on where the process was started.
+func (p *Paths) check() error {
+	for _, c := range []struct{ setting, path string }{{dataDirSetting, p.Store}, {keyPathSetting, p.Keys}} {
+		if !filepath.IsAbs(c.path) {
+			return errtext.Errorf("%s must be a whole path that begins with /", errtext.Own(c.setting))
+		}
+	}
+	return nil
 }
 
 // StoreCommand runs args on the databases while subflux is stopped: check them,
 // make a backup, or bring one back. It answers the exit code.
 func StoreCommand(ctx context.Context, p *Paths, args []string, stdout, stderr io.Writer) int {
+	err := p.check()
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "subflux: "+errtext.Line(err))
+		return 1
+	}
 	s := &stores{}
-	var err error
 	if s.keys, _, err = openKeys(ctx, p.Keys); err == nil {
 		defer func() { _ = s.close() }()
 		var c statedb.Config
@@ -161,6 +187,10 @@ func Run(ctx context.Context, cfg Config) error {
 	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo})
 	if err := checkListenAddrs(cfg.HTTPS, cfg.Plain, cfg.OpsAddr); err != nil {
 		slog.Error("the listener addresses are refused", "error", errtext.Line(err), "", errtext.Detail(err))
+		return err
+	}
+	if err := cfg.Paths.check(); err != nil {
+		slog.Error("the path of what subflux keeps is refused", "error", errtext.Line(err))
 		return err
 	}
 	proxy, err := outboundProxy()

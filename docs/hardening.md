@@ -17,7 +17,7 @@ An owner may do everything. Every other person has only the [rights](#api-keys-a
 
 The first account is the owner. subflux asks for a code before it makes that account, so nobody who finds a new subflux first can take it. `docker exec subflux /subflux admin setup-token` prints the code. It works for one day.
 
-A browser on your own network needs no code. subflux still asks for one when the request comes through a proxy or through the Docker host itself, when `/config` holds a backup or the files of an older version, and after you have reset the accounts.
+A browser on your own network needs no code. subflux still asks for one when the request comes through a proxy or through the Docker host itself, when `/data` holds a backup or the files of an older version, and after you have reset the accounts.
 
 ## Give subflux its address
 
@@ -164,7 +164,7 @@ A person's keys end when their password changes, when they get a temporary passw
 ## What subflux checks
 
 - Each subtitle site's address is checked before every request, so a site cannot make subflux call a service on your network.
-- No password, key or token is ever sent back by the API. The database holds them encrypted with the key in `/config/keys`, and no backup has them.
+- No password, key or token is ever sent back by the API. The database holds them encrypted with the key in `/data/keys`, and no backup has them.
 - An archive that expands far beyond its size is refused.
 - Every answer from an outside service has a size limit and is checked before use.
 
@@ -183,12 +183,10 @@ subflux watches for exposure it can see. When a client with a public address rea
 
 ## A locked-down container
 
-subflux needs no Linux capability and writes only to `/config`, to your media folders and to `/tmp`, where the socket for its commands is. So these lines fit under the service in your `compose.yaml`:
+subflux needs no Linux capability and writes only to `/data`, to your media folders and to `/run/subflux`, where the socket for its commands is. The example `compose.yaml` keeps that folder in memory. So these lines fit under the service beside it:
 
 ```yaml
     read_only: true
-    tmpfs:
-      - /tmp:noexec,nosuid,nodev,size=16m
     cap_drop:
       - ALL
     security_opt:

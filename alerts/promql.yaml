@@ -113,8 +113,8 @@ groups:
         annotations:
           summary: "subflux cannot open or write its database"
           description: >
-            A database in /config does not open, or the last write to one
-            failed and none has succeeded since. The /config volume may be
+            A database in /data does not open, or the last write to one
+            failed and none has succeeded since. The /data volume may be
             full, read-only or failing. The log names the error.
       # Backups are on and none has succeeded for 50 hours, which is two
       # nights, an instance that never made one included, since its
@@ -257,5 +257,5 @@ groups:
           description: >
             Re-issuing the certificate port 8374 serves has failed for 15m, and
             the previous certificate is still served until it expires. Check
-            that the TLS directory under /config is writable and has free space;
+            that the TLS directory under /data is writable and has free space;
             the subflux log names the error.
