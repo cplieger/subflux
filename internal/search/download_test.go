@@ -224,8 +224,8 @@ func TestDownloadCausesClosed(t *testing.T) {
 				return nil
 			}
 		}},
-		{name: "root preserved", want: "order_unavailable", outcome: status.Failed, arrange: func(r *rig, _ *scripted) {
-			r.preserve(show, ep1)
+		{name: "renumbered while its order cannot be read", want: "order_unavailable", outcome: status.Failed, arrange: func(r *rig, _ *scripted) {
+			r.preserve(show, renumbered(ep1))
 		}},
 		{name: "key corrected since the search", want: "instance_unknown", outcome: status.Failed, arrange: func(r *rig, _ *scripted) {
 			corrected := show

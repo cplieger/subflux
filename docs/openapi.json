@@ -43146,6 +43146,7 @@
           "scope": "view"
         },
         "x-changes": [
+          "history",
           "library",
           "setup"
         ]
@@ -47958,6 +47959,7 @@
           "scope": "view"
         },
         "x-changes": [
+          "history",
           "library",
           "setup"
         ]
@@ -48287,6 +48289,7 @@
           "scope": "view"
         },
         "x-changes": [
+          "history",
           "library",
           "setup"
         ]
@@ -48531,6 +48534,7 @@
           "scope": "view"
         },
         "x-changes": [
+          "history",
           "library",
           "setup"
         ]
@@ -48822,6 +48826,7 @@
           "scope": "view"
         },
         "x-changes": [
+          "history",
           "library",
           "setup"
         ]
@@ -50414,6 +50419,7 @@
           "scope": "view"
         },
         "x-changes": [
+          "history",
           "library",
           "setup"
         ]

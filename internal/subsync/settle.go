@@ -26,7 +26,7 @@ const (
 
 // Settle returns r's timing and Verified when its gate passes
 // (referenceGate, or audioGate for audio), else, Unverified, the mapping
-// below names. It answers DifferentCut and ErrDifferentCut beside it when the coverage
+// below names. It answers r's timing, DifferentCut and ErrDifferentCut when the coverage
 // guard finds a cut in the mapping it returns or, for a reference fit, in
 // the fit's own Shape at any confidence. An unmeasured result has no
 // reference to judge against. forced skips the EdgeSpeechMs ground.
@@ -44,7 +44,7 @@ func Settle(r *Result, forced bool, below Fallback) (timing.Timing, timing.Verdi
 	}
 	fitJudged := r.Method != timing.Audio && uncovered(r.Shape, forced)
 	if r.Measured && (fitJudged || uncovered(delivered, forced)) {
-		return tm, timing.DifferentCut, ErrDifferentCut
+		return r.Timing, timing.DifferentCut, ErrDifferentCut // the best there is, whatever its confidence
 	}
 	return tm, v, nil
 }

@@ -585,13 +585,20 @@ func (r *rig) alert(code status.ConditionCode) (condView, bool) {
 	return condView{}, false
 }
 
-// wantHeld checks that the series of titles are named as waiting for an order nobody
-// can tell, which raises no alert.
+// wantHeld checks that the series of titles, in order, are named as waiting for an
+// order nobody can read, and that the condition of their own names the first.
 func (r *rig) wantHeld(t *testing.T, when string, titles ...string) {
 	t.Helper()
 	held := r.scanner.Held(src)
 	if a, raised := r.alert(sourceAlert); raised || !slices.Equal(held, titles) {
-		t.Errorf("%s: held %q, alert %+v, %v; want %q held and no alert", when, held, a, raised, titles)
+		t.Errorf("%s: held %q, source alert %+v, %v; want %q held and no source alert", when, held, a, raised, titles)
+	}
+	var want condView
+	if len(titles) > 0 {
+		want = condView{Series: titles[0], Others: float64(len(titles) - 1)}
+	}
+	if a, raised := r.alert(status.CodeSeriesOrder); raised != (len(titles) > 0) || a != want {
+		t.Errorf("%s: series_order is %+v, %v; want %+v", when, a, raised, want)
 	}
 }
 

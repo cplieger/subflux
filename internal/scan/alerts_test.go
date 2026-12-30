@@ -399,7 +399,7 @@ func TestSourceFailuresNameNoTitleOrPath(t *testing.T) {
 
 // TestExcludedSeriesEndsItsPreservedState: a preserved series whose every
 // episode is then tagged excluded, its order still unreadable, raises no
-// source alert once read and is not retried, and the store keeps its
+// alert once read and is not retried, and the store keeps its
 // episodes, excluded; one with an episode left untagged stays preserved.
 func TestExcludedSeriesEndsItsPreservedState(t *testing.T) {
 	for _, tc := range []struct {

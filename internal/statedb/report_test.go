@@ -364,6 +364,43 @@ func TestReport(t *testing.T) {
 			t.Errorf("videos %q, want the one still listed", got)
 		}
 	})
+	t.Run("only what changed waits for an order that cannot be read", func(t *testing.T) {
+		waiting := func(l library, step string, want ...string) {
+			t.Helper()
+			if got := l.texts("select native from entries where waits = 1 order by native"); !slices.Equal(got, want) {
+				t.Errorf("%s: %q wait, want %q", step, got, want)
+			}
+		}
+		p := x
+		p.Outcome = mediasource.Outcome{Preserved: true}
+		for _, c := range []struct {
+			name string
+			now  []mediasource.Item
+			want []string
+		}{
+			{"nothing changed", []mediasource.Item{ep("1", 1, a), ep("2", 2, b)}, nil},
+			{"a new episode", []mediasource.Item{ep("1", 1, a), ep("2", 2, b), ep("3", 3, c)}, nil},
+			{"renumbered", []mediasource.Item{ep("1", 1, a), ep("2", 3, b)}, []string{"2"}},
+			{"another file", []mediasource.Item{ep("1", 1, c), ep("2", 2, b)}, []string{"1"}},
+			{"gone", []mediasource.Item{ep("2", 2, b)}, []string{"1"}},
+		} {
+			l := start(t)
+			l.report("sonarr", p, c.now...)
+			waiting(l, c.name, c.want...)
+			if l.report("sonarr", p, c.now...) {
+				t.Errorf("%s: the same report again is a change", c.name)
+			}
+			l.report("sonarr", p, ep("1", 1, a), ep("2", 2, b))
+			waiting(l, c.name+", then back")
+			l.report("sonarr", p, c.now...)
+			l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b))
+			waiting(l, c.name+", then read whole")
+		}
+		l := start(t)
+		p.Order = mediasource.Order{ID: "dvd"}
+		l.report("sonarr", p, ep("1", 1, a), ep("2", 2, b))
+		waiting(l, "another order", "1", "2")
+	})
 	t.Run("an order that cannot be read keeps the record", func(t *testing.T) {
 		l := start(t)
 		p := x

@@ -30,7 +30,7 @@ var (
 	// ErrTargetUnconfigured is a tag none of the instance's items targets.
 	ErrTargetUnconfigured = errtext.New("the target is not configured for this item")
 	// ErrOrderUnavailable is an instance whose episode order cannot be
-	// placed now: its root is preserved, or its items name two roots after
+	// placed now: an item of it waits, or its items name two roots after
 	// an id correction a scan has not finished. Its stored file may no
 	// longer be its key's until a scan places it.
 	ErrOrderUnavailable = errtext.New("the episode order of this item cannot be placed now")
