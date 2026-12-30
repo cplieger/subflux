@@ -22,9 +22,9 @@ require (
 	github.com/cplieger/go/storewire v1.0.0-dev.16
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107
-	github.com/cplieger/jellyapi v1.0.0-dev.55
+	github.com/cplieger/jellyapi v1.0.0-dev.56
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
-	github.com/cplieger/plexapi/v4 v4.0.0-dev.68
+	github.com/cplieger/plexapi/v4 v4.0.0-dev.69
 	github.com/cplieger/releasename v1.0.0-dev.8
 	github.com/nwaples/rardecode/v2 v2.4.7
 	github.com/ulikunitz/xz v0.5.18

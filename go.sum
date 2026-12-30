@@ -44,12 +44,12 @@ github.com/cplieger/go/textfold v1.0.0-dev.2 h1:o6d6j0QPWPln7HuVkBlv+KvUp8wnLPcD
 github.com/cplieger/go/textfold v1.0.0-dev.2/go.mod h1:jwHNCuvW8wlPcYijK0ustcylA/qS+bV8VExQ3hRT78c=
 github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107 h1:9YbcECcWn6hrkGI40S5VItvgzmrgR5B1bbs4tkl2cXI=
 github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107/go.mod h1:ubpbnMxdYoH1Ylz+aTwJnVGLZRWrZGTLt9xtWK460RI=
-github.com/cplieger/jellyapi v1.0.0-dev.55 h1:qD8pi/RjZm2EAgrRuzVA/Zha6IqdYelhrLRZ3FT1QXo=
-github.com/cplieger/jellyapi v1.0.0-dev.55/go.mod h1:ZVqFipG+Yt6r+U1aXrxngs+XjD4As3pe4ro1bpNukzw=
+github.com/cplieger/jellyapi v1.0.0-dev.56 h1:gyM1/ALrgxNnVJQ3xpXk8f0Vsf7uQonWThJmKYP+Hrc=
+github.com/cplieger/jellyapi v1.0.0-dev.56/go.mod h1:ZVqFipG+Yt6r+U1aXrxngs+XjD4As3pe4ro1bpNukzw=
 github.com/cplieger/langtag/v3 v3.3.0-dev.16 h1:KzbOOnYkGciuL0NNu1wUbzNmFq4iCIvwGGz8iO3Wr0g=
 github.com/cplieger/langtag/v3 v3.3.0-dev.16/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
-github.com/cplieger/plexapi/v4 v4.0.0-dev.68 h1:VEa3OZuIhB0Au+f9sdE7UetsFXKz+gDi7JP8QrnYVVM=
-github.com/cplieger/plexapi/v4 v4.0.0-dev.68/go.mod h1:k4MlbawU0SMtDBZvthjGUzOUrQMfx4JNVoYGaBmMORc=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.69 h1:arumiyqkGBsOhnKgrcd6tup1nUxovCvHVXjDSsEcZWM=
+github.com/cplieger/plexapi/v4 v4.0.0-dev.69/go.mod h1:k4MlbawU0SMtDBZvthjGUzOUrQMfx4JNVoYGaBmMORc=
 github.com/cplieger/releasename v1.0.0-dev.8 h1:HARpxhJwZ818GfNUrJ/JHfTBRiGVTiSHMFw/au3Znbw=
 github.com/cplieger/releasename v1.0.0-dev.8/go.mod h1:1X5tjAddy6K7iykxXacCiToYJHUQsIUu8eKZBJxiXOY=
 github.com/dlclark/regexp2/v2 v2.19.0 h1:I3BdKLtIdMOgUrGX5MWmUzTtLeZJBYVQUdHTB6m+ArE=
