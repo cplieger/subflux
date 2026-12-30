@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
@@ -133,14 +134,18 @@ func (s *server) foldersOf(ctx context.Context, read *mediasource.Set, id media.
 	if err != nil {
 		return nil, err
 	}
-	out := make([]wirespec.RootFolderDoc, 0, len(folders))
-	for _, remote := range folders {
-		local, err := read.LocalPath(id, remote)
-		if err != nil {
+	out := make([]wirespec.RootFolderDoc, len(folders))
+	for i, remote := range folders {
+		out[i].Remote = remote
+		if out[i].Local, err = read.LocalPath(id, remote); err != nil {
 			return nil, err
 		}
-		out = append(out, wirespec.RootFolderDoc{Remote: remote, Local: local, State: s.Writer.FolderState(ctx, local)})
 	}
+	var wg sync.WaitGroup // a share that hangs costs one wait, however many folders are on it
+	for i := range out {
+		wg.Go(func() { out[i].State = s.Writer.FolderState(ctx, out[i].Local) })
+	}
+	wg.Wait()
 	return out, nil
 }
 
