@@ -17,10 +17,11 @@ import (
 // is now, as if a site offered it today, and puts what it then is in its place. The
 // size tells one video from another, since a copy can have another time. What a
 // person picked, locked or timed stays as it is. A file that cannot be judged waits
-// for the next run. probed is the version whose probe is stored.
-func (e *Engine) refit(ctx context.Context, r *run, probed statedb.VideoStamp, records []statedb.FileRecord) error {
+// for the next run. probed is the version whose probe is stored. It answers whether
+// any was judged.
+func (e *Engine) refit(ctx context.Context, r *run, probed statedb.VideoStamp, records []statedb.FileRecord) (anew bool, err error) {
 	if probed == (statedb.VideoStamp{}) || probed != r.version {
-		return nil
+		return false, nil
 	}
 	for i := range records {
 		rec := &records[i]
@@ -30,17 +31,17 @@ func (e *Engine) refit(ctx context.Context, r *run, probed statedb.VideoStamp, r
 		next, err := e.refitOne(ctx, r, rec)
 		switch {
 		case ctx.Err() != nil:
-			return ctx.Err()
+			return anew, ctx.Err()
 		case errors.Is(err, mediawrite.ErrRootUnavailable):
-			return err
+			return anew, err
 		case err != nil:
 			e.log.Warn("a subtitle could not be judged anew for the video that took the place of its own", "instance", r.inst.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
 			continue
 		}
 		e.log.Info("a subtitle was judged anew, since another video took the place of its own", "instance", r.inst.ID, "language", next.Tag.String(), "timing", next.Provenance.Timing.Verdict)
-		*rec = next
+		*rec, anew = next, true
 	}
-	return nil
+	return anew, nil
 }
 
 // timedByHand reports whether a person set the timing o is of.

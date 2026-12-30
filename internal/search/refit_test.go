@@ -223,3 +223,37 @@ func TestReplacedVideo_triesAgain(t *testing.T) {
 		}
 	})
 }
+
+// TestReplacedVideo_oneFile: what the same search finds takes the place of the
+// subtitle that fits the new video no more.
+func TestReplacedVideo_oneFile(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		r.timing = timing.Config{Sync: true}
+		r.provider("p", "en").answer(nil, cand(1, "en", sameRelease)).serve("ref-en-01", nil, srtBytes)
+		held := verified(rank.Exact)
+		held.Release = "Show.S01E01.720p.HDTV.x264-OTHER"
+		inst := r.seedHeld(textTrack, held, time.Now().Add(-30*day))
+		r.aligner = fits(func(d timing.Decision) error {
+			if d.Action == timing.Skip {
+				return nil
+			}
+			return syncsched.ErrDifferentCut
+		})
+		r.replaceVideo(inst, newSize, textTrack)
+		r.mustRun(inst, statedb.Scan)
+		if rec, _ := r.held(inst); rec.Name != stem(1)+".en.srt" || rec.Provenance.Release != stem(1) || rec.VideoSize != newSize {
+			t.Errorf("beside the new video lies %s of %s for %d bytes, want the new release's alone", rec.Name, rec.Provenance.Release, rec.VideoSize)
+		}
+	})
+}
+
+// fits answers each Align by its decision alone, with the timing as it is.
+type fits func(timing.Decision) error
+
+func (f fits) Align(ctx context.Context, inst statedb.InstanceID, payload []byte, tag language.Tag, d timing.Decision) (syncsched.Aligned, error) {
+	if err := f(d); err != nil {
+		return syncsched.Aligned{}, err
+	}
+	return (&fitter{timing: timing.Identity{}, verdict: timing.Trusted}).Align(ctx, inst, payload, tag, d)
+}

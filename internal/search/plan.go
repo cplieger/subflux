@@ -386,7 +386,11 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 	if err != nil {
 		return errtext.Errorf("could not read instance %d's files: %w", r.inst.ID, err)
 	}
-	if err := e.refit(ctx, r, probe.Stamp, records); err != nil {
+	anew, err := e.refit(ctx, r, probe.Stamp, records)
+	if err == nil && anew { // the listing names each file at the version it had
+		inv, err = e.inventory(ctx, r.inst.ID)
+	}
+	if err != nil {
 		return err
 	}
 	horizon := max(attemptMemory, e.upgradeWindow())
@@ -465,26 +469,36 @@ func (r *run) wantOf(e *Engine, p pair, c statedb.Coverage, held *heldEvidence, 
 	}
 	cur := held.best(p)
 	w := &want{pair: p, cur: &cur}
-	upgradable := c == statedb.Substitute
+	substitute := c == statedb.Substitute
 	if rec := held.supersedable(p); rec != nil {
-		prov := rec.Provenance
-		unverified := prov.Timing.Verdict == timing.Unverified
-		unreferenced := unverified && noReference && prov.Timing.Method == timing.MethodNone
-		rejudged := r.now.Sub(rec.Rejudged) < e.upgradeWindow()
-		switch {
-		case unreferenced && r.cause == statedb.Item:
-			w.gainOrClose, upgradable = true, true
-		case unreferenced && !rejudged:
-			return nil, false
-		case unverified && !unreferenced:
-			w.anyUntried, upgradable = true, true
-		case prov.MachineTranslated:
-			upgradable = true
-		case prov.Fit < rank.Exact && (rejudged || r.withinWindow(e, p)):
-			w.betterFit, upgradable = !upgradable, true
-		}
+		return w, r.upgradable(e, w, rec, substitute, noReference)
 	}
-	return w, upgradable
+	return w, substitute
+}
+
+// upgradable reports whether w, whose best file a run may replace is rec, is
+// searched for, and notes on w what would take its place.
+func (r *run) upgradable(e *Engine, w *want, rec *statedb.FileRecord, substitute, noReference bool) bool {
+	prov := rec.Provenance
+	unverified := prov.Timing.Verdict == timing.Unverified
+	unreferenced := unverified && noReference && prov.Timing.Method == timing.MethodNone
+	rejudged := r.now.Sub(rec.Rejudged) < e.upgradeWindow()
+	switch {
+	case unreferenced && r.cause == statedb.Item:
+		w.gainOrClose = true
+		return true
+	case unreferenced && !rejudged:
+		return false
+	case unverified && !unreferenced:
+		w.anyUntried = true
+		return true
+	case prov.MachineTranslated:
+		return true
+	case prov.Fit < rank.Exact && (rejudged || r.withinWindow(e, w.pair)):
+		w.betterFit = !substitute
+		return true
+	}
+	return substitute
 }
 
 // upgradeWindow is upgrade_window_days.
