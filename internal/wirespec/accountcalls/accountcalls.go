@@ -65,7 +65,7 @@ func Table(ctx context.Context) (t *httpwire.Table, stop func(), err error) {
 
 // settingsRows are the calls of settings nobody has saved, and those over the
 // backups of a store that is not open.
-func settingsRows() (rows, copies *httpwire.Adapter, err error) {
+func settingsRows() (rows, copies *httpwire.Adapter, _ error) {
 	seal := sealed.NewEphemeral()
 	sections, e1 := settings.New(seal, providers.New().Entries)
 	signIn, e2 := accounts.NewSettings(seal)
