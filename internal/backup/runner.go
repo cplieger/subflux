@@ -1,3 +1,4 @@
+// Package backup makes the state store's backups, one every night.
 package backup
 
 import (
@@ -6,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -28,12 +30,11 @@ type metrics interface {
 // Deps is what a Runner works over. Every field but Logger is required;
 // a nil Logger is slog.Default().
 type Deps struct {
-	// Open answers the store's backups, which keep that many nightly ones.
-	Open    func(keep int) (*statedb.Backups, error)
+	Backups *statedb.Backups
 	Status  *status.Store
 	Metrics metrics
-	// Config is the backup section in force, read once per tick.
-	Config func() Config
+	// Settings are those in force, read once per tick.
+	Settings func() backupapi.Settings
 	// SetUp reports whether anybody uses subflux yet: before, there is nothing
 	// to keep, and a backup is taken for the sign of somebody who did.
 	SetUp  func(ctx context.Context) bool
@@ -42,15 +43,11 @@ type Deps struct {
 
 // Runner makes the nightly backups; New builds it and Run drives it.
 type Runner struct {
-	d Deps
-	// backups are those of cfg, nil while there are none: turned off, or their
-	// folder could not be taken.
-	backups *statedb.Backups
-	cfg     Config
 	// ask is when to look for the next backup's time again.
 	ask time.Time
-	// refused is the section whose folder could not be taken, logged once.
-	refused Config
+	d   Deps
+	// settings are those ask was worked out by.
+	settings backupapi.Settings
 }
 
 // New builds a Runner over d.
@@ -78,50 +75,29 @@ func (r *Runner) Run(ctx context.Context) error {
 }
 
 func (r *Runner) check(ctx context.Context) {
-	cfg := r.d.Config()
-	on := cfg.Enabled && r.d.SetUp(ctx)
+	now, set, used := time.Now(), r.d.Settings(), r.d.SetUp(ctx)
+	on := used && set.Nightly > 0
 	r.d.Metrics.SetBackupEnabled(on)
-	if !on {
-		r.backups = nil
-		r.report("")
+	if !used {
 		return
 	}
-	if (r.backups == nil || cfg != r.cfg) && !r.take(ctx, cfg) {
-		return
+	if set != r.settings {
+		r.settings, r.ask = set, time.Time{}
 	}
-	if now := time.Now(); !now.Before(r.ask) {
-		due := r.backups.Due(ctx, now, int(cfg.Hour))
+	if on && !now.Before(r.ask) {
+		due := r.d.Backups.Due(ctx, now, int(set.Hour))
 		if !due.After(now) {
 			r.make(ctx)
-			due = r.backups.Due(ctx, time.Now(), int(cfg.Hour))
+			due = r.d.Backups.Due(ctx, time.Now(), int(set.Hour))
 		}
 		r.ask = now.Add(lookAgain)
 		if due.After(now) && due.Before(r.ask) {
 			r.ask = due
 		}
 	}
-	last, wrong := r.backups.Standing(time.Now())
+	last, wrong := r.d.Backups.Standing(time.Now())
 	r.d.Metrics.SetBackupLastSuccess(last)
 	r.report(wrong)
-}
-
-// take puts cfg in force. A folder that cannot be taken is tried again at the next
-// tick.
-func (r *Runner) take(ctx context.Context, cfg Config) bool {
-	b, err := r.d.Open(int(cfg.Keep))
-	if err == nil {
-		err = b.Place(ctx, cfg.Path)
-	}
-	if err != nil {
-		if ctx.Err() == nil && r.refused != cfg {
-			r.d.Logger.Error("no backup is made", "error", errtext.Line(err), "error_type", errtext.Type(err))
-		}
-		r.backups, r.refused = nil, cfg
-		r.report(status.StateFolderGone)
-		return false
-	}
-	r.backups, r.cfg, r.ask, r.refused = b, cfg, time.Time{}, Config{}
-	return true
 }
 
 func (r *Runner) report(wrong string) {
@@ -143,7 +119,7 @@ func (r *Runner) make(ctx context.Context) {
 	}
 	r.d.Status.Update(j.ID, func(j *status.Job) { j.State = status.Running })
 	r.d.Logger.Info("the backup started", "job", string(j.ID))
-	err = r.backups.Make(jobCtx)
+	err = r.d.Backups.Make(jobCtx)
 	switch {
 	case err == nil:
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome = status.Done, status.Succeeded })

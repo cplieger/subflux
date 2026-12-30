@@ -12,7 +12,7 @@ import (
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
-	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
@@ -73,19 +73,19 @@ type Sections struct {
 	Timing         *settings.Section[timing.Config]
 	PostProcessing *settings.Section[timing.CleanOptions]
 	Embedded       *settings.Section[embedded.Config]
-	Backup         *settings.Section[backup.Config]
+	Backups        *settings.Section[backupapi.Settings]
 	Metadata       *settings.Section[tmdbcatalogue.Metadata]
 	Log            *settings.Section[Log]
 	// Sites are the subtitle sites subflux knows, one section each.
 	Sites []Site
 }
 
-// New puts the sections together. s seals their secrets, sites are the subtitle
-// sites, and storeDir is the folder of the live database.
-func New(s *sealed.Sealer, sites []provider.Entry, storeDir string) (*Sections, error) {
+// New puts the sections together. s seals their secrets, and sites are the subtitle
+// sites.
+func New(s *sealed.Sealer, sites []provider.Entry) (*Sections, error) {
 	c := &Sections{
 		Scan: mediasource.NewScheduleSection(), Languages: language.NewSection(), Search: search.NewSection(), Timing: timing.NewSection(),
-		PostProcessing: mediawrite.NewSection(), Embedded: embedded.NewSection(), Backup: backup.NewSection(storeDir), Metadata: tmdbcatalogue.NewSection(),
+		PostProcessing: mediawrite.NewSection(), Embedded: embedded.NewSection(), Backups: backupapi.Section(), Metadata: tmdbcatalogue.NewSection(),
 		Log: newLogSection(), Sites: make([]Site, len(sites)),
 	}
 	own := make([]settings.Definition, len(sites))
@@ -94,7 +94,7 @@ func New(s *sealed.Sealer, sites []provider.Entry, storeDir string) (*Sections, 
 		own[i] = c.Sites[i].Section
 	}
 	var err error
-	if c.All, err = settings.New("subflux", s, append(own, c.Scan, c.Languages, c.Search, c.Timing, c.PostProcessing, c.Embedded, c.Backup, c.Metadata, c.Log)...); err != nil {
+	if c.All, err = settings.New("subflux", s, append(own, c.Scan, c.Languages, c.Search, c.Timing, c.PostProcessing, c.Embedded, c.Backups, c.Metadata, c.Log)...); err != nil {
 		return nil, errtext.Errorf("could not put the settings together: %w", err)
 	}
 	return c, nil
@@ -108,7 +108,7 @@ type Values struct {
 	Sites          []provider.Config
 	Embedded       embedded.Config
 	Search         search.Config
-	Backup         backup.Config
+	Backups        backupapi.Settings
 	Schedule       mediasource.Schedule
 	PostProcessing timing.CleanOptions
 	Timing         timing.Config
@@ -129,7 +129,7 @@ func (c *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (Values, err
 	v.Timing, _ = get(&r, c.Timing)
 	v.PostProcessing, _ = get(&r, c.PostProcessing)
 	v.Embedded, _ = get(&r, c.Embedded)
-	v.Backup, _ = get(&r, c.Backup)
+	v.Backups, _ = get(&r, c.Backups)
 	v.Log, _ = get(&r, c.Log)
 	if r.err == nil {
 		v.TMDBToken, _, r.err = c.Metadata.Secret(ctx, q, tmdbcatalogue.SecretToken)

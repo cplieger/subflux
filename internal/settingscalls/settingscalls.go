@@ -15,9 +15,9 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	storesettings "github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
-	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
@@ -50,6 +50,8 @@ type Config struct {
 	Who func(ctx context.Context) string
 	// Reaches answers which way of r into subflux would end with next.
 	Reaches func(r *http.Request, next accounts.Reach) Ends
+	// Backups are the calls over the backups, which bring the section with their hour.
+	Backups *backupapi.Calls
 	// Sources and MediaServers take those of an exported file in.
 	Sources, MediaServers storesettings.TakeRows
 }
@@ -87,7 +89,7 @@ func (c *Config) library() settingsapi.Set {
 	of := c.Settings
 	set := settingsapi.Set{
 		Name: "settings", Settings: of.All, File: c.Library,
-		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings),
+		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings), Landed: c.Backups.Apply,
 		Who: c.Who, May: func(ctx context.Context, right string) bool {
 			p, ok := accesswire.Principal(ctx)
 			return ok && p.May(right)
@@ -104,7 +106,7 @@ func (c *Config) library() settingsapi.Set {
 			&settingsapi.Section[embedded.Config, settingsapi.NoSecrets]{Section: of.Embedded, Title: "Subtitles inside a video"},
 			&settingsapi.Section[mediasource.ScheduleSettings, settingsapi.NoSecrets]{Section: of.Scan, Title: "Timetable"},
 			&settingsapi.Section[tmdbcatalogue.Metadata, wirespec.TokenSecret]{Section: of.Metadata, Title: "Episode lists", Rule: c.token},
-			&settingsapi.Section[backup.Config, settingsapi.NoSecrets]{Section: of.Backup, Title: "Backup"},
+			c.Backups.Row(),
 			&settingsapi.Section[settings.Log, settingsapi.NoSecrets]{Section: of.Log, Title: "Log"},
 		},
 	}
@@ -156,7 +158,7 @@ func (c *Config) token(ctx context.Context, q sqlitestore.Queryer, f *settingsap
 
 func (c *Config) security() settingsapi.Set {
 	of := c.SignIn
-	person := httpwire.Access{Class: httpwire.Session, Scope: access.RightUsers, PersonOnly: true, Schemes: []string{accesswire.SchemeSession}}
+	person := wirespec.Admin
 	owner := person
 	owner.Scope, owner.RecentAuth = access.RightOwner, httpwire.RecentFullSignIn
 	still := []errcode.Code{access.CodeRecentAuthRequired, access.CodeRightRequired} // what the save itself finds has ended

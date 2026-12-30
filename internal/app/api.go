@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -25,7 +26,7 @@ import (
 )
 
 // newAPI serves the calls over what the process runs. access admits each caller.
-func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *enforcer, det *clientaddr.Detector) (*httpwire.API, error) {
+func newAPI(ctx context.Context, cfg *Config, p *process, accts *accounts.Service, st *status.Store, w *work, e *enforcer, det *clientaddr.Detector) (*httpwire.API, error) {
 	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: slog.Default()})
 	if err != nil {
 		return nil, errtext.Errorf("could not build the guard of the API: %w", err)
@@ -39,7 +40,17 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 		return nil, errtext.Errorf("could not build the calls for the accounts: %w", err)
 	}
 	store := p.stores.library
+	backups, err := settingscalls.NewBackups(&settingscalls.Backups{
+		Of: p.stores.backups, Section: p.stores.settings.Backups, Who: who, Restart: p.restart, Cut: jobsNow(st), Place: cfg.Paths.Place,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err = backups.Apply(ctx); err != nil {
+		return nil, errtext.Errorf("could not read the settings of the backups: %w", err)
+	}
 	settingsRows, err := settingscalls.New(&settingscalls.Config{
+		Backups:  backups,
 		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Who: who, Reaches: e.proxies.reaches,
 		Library:  func() (*sqlitestore.DB, error) { return store.DB(), nil },
 		Accounts: func() (*sqlitestore.DB, error) { return p.stores.accounts, nil },
@@ -48,7 +59,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 	if err != nil {
 		return nil, err
 	}
-	api, err := httpwire.New(wirespec.Table(calls, settingsRows), server.Bindings(server.Deps{
+	api, err := httpwire.New(wirespec.Table(calls, settingsRows, backups.Adapter()), server.Bindings(server.Deps{
 		Store: store, Status: st, Writer: w.live.writer, Sync: w.aligner, Scan: w.sources.scan, Logger: slog.Default(), Caller: caller,
 		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load, Posters: w.posters,
 		Metadata: p.stores.settings.Metadata, TryToken: func(ctx context.Context, token masked.Secret) error { return tmdb(w.sources.deps, token).Test(ctx) },
@@ -65,6 +76,26 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 		return nil, errtext.Errorf("could not build the API: %w", err)
 	}
 	return api, nil
+}
+
+// jobsNow says how many jobs a restart cuts off.
+func jobsNow(st *status.Store) func(context.Context) (string, error) {
+	return func(context.Context) (string, error) {
+		snap, _ := st.Snapshot()
+		n := 0
+		for i := range snap.Jobs {
+			if snap.Jobs[i].State != status.Done {
+				n++
+			}
+		}
+		switch n {
+		case 0:
+			return "", nil
+		case 1:
+			return "One job is running and is cut off.", nil
+		}
+		return fmt.Sprintf("%d jobs are running and are cut off.", n), nil
+	}
 }
 
 // caller is who sent the request ctx belongs to. Whoever manages people may stop

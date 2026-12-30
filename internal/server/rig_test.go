@@ -114,7 +114,7 @@ func newRig(t *testing.T, roots ...string) *rig {
 	t.Helper()
 	r := &rig{t: t, roots: roots}
 	keys := statedbtest.Keys(t)
-	sections, err := settings.New(keys, []provider.Entry{r.entry()}, "/config/sqlite-live")
+	sections, err := settings.New(keys, []provider.Entry{r.entry()})
 	r.must(err)
 	r.db = statedbtest.OpenWith(t, statedb.Config{
 		Dir: filepath.Join(t.TempDir(), "sqlite-live"), Version: "test", Answer: server.JobAnswer, Keys: keys, Settings: []sqlitestore.Part{sections.All.Part()},

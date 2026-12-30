@@ -3,59 +3,64 @@ package statedb
 import (
 	"context"
 	"io"
-	"path/filepath"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storecmd"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
 )
 
 // backups describes the backups of the store of c. dir is the app's own folder for
 // them, which also says where a person has sent them.
-func (c Config) backups(dir string, keep int, open func() *sqlitestore.Set) backup.Config {
-	each := map[string]backup.Keep{}
-	set := c.set()
-	for _, f := range set.Files {
-		each[f.Name] = backup.Keep{Nightly: keep}
-	}
+func (c Config) backups(dir string, open func() *sqlitestore.Set) backup.Config {
 	return backup.Config{
-		Store: set, Open: open, App: file, Dir: dir, Keep: each,
+		Store: c.set(), Open: open, App: file, Dir: dir,
 		KeyID: func() string { return c.Keys.KeyIDs().Current },
 	}
 }
 
 // Backups are the store's backups.
 type Backups struct {
-	b   *backup.Backups
-	own string
+	b *backup.Backups
+	c backup.Config
 }
 
-// Backups answers those of s, whose own folder is dir, and which keep the keep newest
-// nightly ones.
-func (s *Store) Backups(dir string, keep int) (*Backups, error) {
-	b, err := backup.New(s.config.backups(dir, keep, func() *sqlitestore.Set { return s.set }))
+// Backups answers those of the store of c. dir is the app's own folder for them.
+// open answers the store, nil before it is open.
+func (c Config) Backups(dir string, open func() *Store) (*Backups, error) {
+	of := c.backups(dir, func() *sqlitestore.Set {
+		if s := open(); s != nil {
+			return s.set
+		}
+		return nil
+	})
+	b, err := backup.New(of)
 	if err != nil {
 		return nil, errtext.Errorf("could not set up the backups: %w", said(err))
 	}
-	return &Backups{b: b, own: dir}, nil
+	return &Backups{b: b, c: of}, nil
 }
 
-// Place sends the backups to dir, "" for their own folder. Another one has to be
-// there, so that a share that is not mounted is not taken for it.
-func (b *Backups) Place(ctx context.Context, dir string) error {
-	if dir == "" {
-		dir = b.own
+// CarryOut brings back what a person has asked for while subflux ran. It comes before
+// the store is opened, which then opens whatever came of it: the log and the calls
+// say that.
+func (b *Backups) CarryOut(ctx context.Context) { _ = b.b.CarryOut(ctx) }
+
+// Calls are the calls over b, with what c says of the caller and of subflux.
+func (b *Backups) Calls(c *backupapi.Config) (*backupapi.Calls, error) {
+	c.Backups, c.Open, c.Store, c.Dir, c.SettingsFile = b.b, b.c.Open, b.c.Store, b.c.Dir, file
+	c.Counts = map[string]backupapi.Table{
+		"titles": {File: file, Table: "titles"}, "subtitles": {File: file, Table: "subtitles"}, "locks": {File: file, Table: "locks"},
+		"people": {File: accountsFile, Table: "access_users"},
 	}
-	if at, _ := b.b.List(ctx); filepath.Clean(dir) == filepath.Clean(at.Dir) {
-		return nil
+	calls, err := backupapi.New(*c)
+	if err != nil {
+		return nil, errtext.Errorf("could not build the calls over the backups: %w", err)
 	}
-	if err := b.b.MoveTo(ctx, dir); err != nil {
-		return errtext.Errorf("could not send the backups to their folder: %w", said(err))
-	}
-	return nil
+	return calls, nil
 }
 
 // Due is when the next nightly backup is to be made, at hour in the zone of now. It
@@ -89,5 +94,5 @@ func (b *Backups) Standing(now time.Time) (last time.Time, wrong string) {
 // Command runs what a person asks of the store of c while subflux is stopped: check
 // it, make a backup, or bring one back. dir is the backups' own folder.
 func Command(ctx context.Context, c Config, dir string, args []string, out, errs io.Writer) int {
-	return storecmd.Run(ctx, c.backups(dir, 0, nil), args, out, errs)
+	return storecmd.Run(ctx, c.backups(dir, nil), args, out, errs)
 }

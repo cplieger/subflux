@@ -17,7 +17,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
-	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -27,8 +27,6 @@ import (
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/timing"
 )
-
-const storeDir = "/config/sqlite-live"
 
 type rig struct {
 	*settings.Sections
@@ -47,7 +45,7 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() { _ = keys.Close() })
 	r := &rig{t: t}
-	if r.Sections, err = settings.New(keys.Sealer(), providers.New().Entries, storeDir); err != nil {
+	if r.Sections, err = settings.New(keys.Sealer(), providers.New().Entries); err != nil {
 		t.Fatal(err)
 	}
 	set, err := sqlitestore.Create(t.Context(), sqlitestore.Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test", Files: []sqlitestore.File{{Name: "test", Parts: []sqlitestore.Part{r.All.Part()}}}})
@@ -121,8 +119,8 @@ func TestStartValues(t *testing.T) {
 	if !slices.Equal(v.Embedded.IgnoreCodecs, []string{"pgs", "vobsub"}) {
 		t.Errorf("embedded_subtitles %+v", v.Embedded)
 	}
-	if v.Backup != (backup.Config{Enabled: true, Hour: 2, Keep: 7}) {
-		t.Errorf("backup %+v", v.Backup)
+	if v.Backups != (backupapi.Settings{Hour: 2, Nightly: 7, ByHand: 7, ByKey: 3}) {
+		t.Errorf("backups %+v", v.Backups)
 	}
 	if v.Log.SlogLevel() != slog.LevelInfo || v.Log.Format != "json" || !v.TMDBToken.IsZero() {
 		t.Errorf("log %+v, token %v", v.Log, v.TMDBToken)
@@ -186,11 +184,6 @@ func TestRefusals(t *testing.T) {
 		"embedded_subtitles": {func(v string) string { return save(r, r.Embedded, v, nil) }, map[string]string{
 			`{"ignore_codecs":[]}`:                   "",
 			`{"ignore_codecs":["srt","h264","srt"]}`: "ignore_codecs[1] enum, ignore_codecs[2] duplicate",
-		}},
-		"backup": {func(v string) string { return save(r, r.Backup, v, nil) }, map[string]string{
-			`{"enabled":false,"hour":23,"keep":365,"path":"/mnt/backups"}`: "",
-			`{"hour":24,"keep":0,"path":"backups"}`:                        "hour range, keep range, path malformed",
-			`{"hour":0,"keep":1,"path":"` + storeDir + `/in"}`:             "path malformed",
 		}},
 		"log": {func(v string) string { return save(r, r.Log, v, nil) }, map[string]string{
 			`{"level":"debug","format":"text"}`: "",

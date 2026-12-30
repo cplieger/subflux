@@ -216,16 +216,16 @@ unset secret
 
 The same text sent to `settings/metadata/test` with `api --json @-` tries the token and saves nothing.
 
-## Backup
+## Backups
 
-subflux makes a backup of its databases every night. [Backups](database-maintenance.md#backups) says what is in one and how to bring one back.
+subflux makes a backup of its databases every night. [Backups](database-maintenance.md#backups) says what is in one, how to choose its folder and how to bring one back. Only somebody who may manage users and has signed in within the last 10 minutes can save this section, and never an API key.
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Make a backup every night |
-| `hour` | `2` | The hour, from 0 to 23, in the container's time zone. A backup that was missed is made after the next start |
-| `keep` | `7` | How many nightly backups to keep, from 1 to 365 |
-| `path` | empty | The folder for the backups. Empty means `/config/backups`. Another folder has to exist already, can be a network share, and has to lie outside `/config/sqlite-live` |
+| `hour` | `2` | The hour, from 0 to 23, in the container's time zone. A backup that was missed is made after the next start, and one that failed is tried again after an hour |
+| `nightly` | `7` | How many nightly backups to keep, from 0 to 1000. With `0`, none is made |
+| `by_hand` | `7` | How many backups that people started to keep, from 0 to 1000. With `0`, nobody can start one |
+| `by_key` | `3` | How many backups that an API key started to keep, from 0 to 1000. With `0`, no key can start one |
 
 ## Log
 

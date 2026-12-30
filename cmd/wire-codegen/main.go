@@ -13,10 +13,10 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/subflux/internal/accounts"
-	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
@@ -96,7 +96,7 @@ func registry() wiregen.Registry {
 			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.SiteLogin](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
 		},
 		TSNames: map[wiregen.Type]string{
-			wiregen.TypeRef[backup.Config]():                "BackupSettings",
+			wiregen.TypeRef[backupapi.Settings]():           "BackupSettings",
 			wiregen.TypeRef[embedded.Config]():              "EmbeddedSettings",
 			wiregen.TypeRef[language.Settings]():            "LanguageSettings",
 			wiregen.TypeRef[mediasource.ScheduleSettings](): "ScanSettings",
