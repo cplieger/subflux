@@ -167,7 +167,7 @@ func writable(dir *os.Root, name string) error {
 		return err
 	}
 	defer f.Close()
-	return controlErr(f, func(fd int) error { return unix.Faccessat(fd, ".", unix.W_OK|unix.X_OK, 0) })
+	return controlErr(f, func(fd int) error { return unix.Faccessat(fd, ".", unix.W_OK|unix.X_OK, unix.AT_EACCESS) })
 }
 
 // renameNoReplace renames from to to inside the directory dir has open,

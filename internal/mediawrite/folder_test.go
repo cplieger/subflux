@@ -136,10 +136,11 @@ func TestFolderStateStates(t *testing.T) {
 	up, down, noHandle := filepath.Join(dir, "up"), filepath.Join(dir, "down"), filepath.Join(dir, "nohandle")
 	writeFile(t, filepath.Join(up, "Show", "S01E01.mkv"), "x")
 	writeFile(t, filepath.Join(up, "Locked", "S01E01.mkv"), "x")
+	writeFile(t, filepath.Join(up, "Broken", "S01E01.mkv"), "x")
 	writeFile(t, filepath.Join(noHandle, "Show", "S01E01.mkv"), "x")
 	var mu sync.Mutex
 	var opened []*os.Root
-	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: rootsOf(up, down, noHandle)}, func(f *mediawrite.Faults) {
+	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: rootsOf(up, down, noHandle, "/sys")}, func(f *mediawrite.Faults) {
 		stat, openRoot := f.Stat, f.OpenRoot
 		f.Stat = func(p string) (fs.FileInfo, error) {
 			if p == noHandle {
@@ -158,8 +159,11 @@ func TestFolderStateStates(t *testing.T) {
 		}
 		writable := f.Writable
 		f.Writable = func(dir *os.Root, name string) error {
-			if name == "Locked" {
+			switch name {
+			case "Locked":
 				return syscall.EROFS
+			case "Broken":
+				return syscall.EIO
 			}
 			return writable(dir, name)
 		}
@@ -171,6 +175,8 @@ func TestFolderStateStates(t *testing.T) {
 		want       mediawrite.FolderState
 	}{
 		{"a directory that takes no file", filepath.Join(up, "Locked"), mediawrite.FolderReadOnly},
+		{"a directory nobody can tell of", filepath.Join(up, "Broken"), mediawrite.FolderUnavailable},
+		{"a file system that takes no file", "/sys", mediawrite.FolderReadOnly},
 		{"outside every root", filepath.Join(dir, "elsewhere"), mediawrite.FolderOutside},
 		{"the root itself", up, mediawrite.FolderFound},
 		{"a directory", filepath.Join(up, "Show"), mediawrite.FolderFound},
