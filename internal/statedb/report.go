@@ -222,13 +222,17 @@ func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64
 		if serr != nil {
 			return serr
 		}
+		if root.Outcome.Preserved && !changed {
+			return nil // it is read again every few minutes, and nothing new is there to search
+		}
 		return r.enqueue(ctx, cause)
 	})
 	return changed, ask, err
 }
 
-// hold marks which of the stored entries wait.
-func (r *reporting) hold(ctx context.Context, root *mediasource.Root, t *titleRow) (changed bool, err error) {
+// hold marks which of the stored entries wait: those the source does not show as it
+// did when they were placed, or when nobody could place them.
+func (r *reporting) hold(ctx context.Context, t *titleRow) (changed bool, err error) {
 	type shown struct {
 		native, file, path         string
 		ownSeason, ownEpisode, own int64
@@ -242,18 +246,18 @@ func (r *reporting) hold(ctx context.Context, root *mediasource.Root, t *titleRo
 	}
 	type entry struct {
 		shown
-		id            int64
-		placed, waits bool
+		id    int64
+		waits bool
 	}
 	stored, err := sqlitestore.All(ctx, r.tx, func(rs *sql.Rows) (e entry, err error) {
-		return e, rs.Scan(&e.id, &e.native, &e.file, &e.path, &e.ownSeason, &e.ownEpisode, &e.own, &e.placed, &e.waits)
-	}, `select e.id, e.native, e.file, coalesce(v.path, ''), e.own_season, e.own_episode, e.own_id, e.season >= 0, e.waits
+		return e, rs.Scan(&e.id, &e.native, &e.file, &e.path, &e.ownSeason, &e.ownEpisode, &e.own, &e.waits)
+	}, `select e.id, e.native, e.file, coalesce(v.path, ''), e.own_season, e.own_episode, e.own_id, e.waits
 		from entries e left join videos v on v.id = e.video where e.title = ?`, r.id)
 	if err != nil {
 		return false, err
 	}
 	for _, e := range stored {
-		if waits := root.Outcome.Preserved && (!e.placed || !now[e.shown]); waits != e.waits {
+		if waits := !now[e.shown]; waits != e.waits {
 			changed = true
 			if err := exec(ctx, r.tx, "update entries set waits = ? where id = ?", waits, e.id); err != nil {
 				return false, err
@@ -698,7 +702,7 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 	if err := exec(ctx, r.tx, "update titles set facts = ?, digest = x'', excluded = ? where id = ?", string(facts), t.Excluded, r.id); err != nil {
 		return false, err
 	}
-	changed, herr := r.hold(ctx, root, t)
+	changed, herr := r.hold(ctx, t)
 	if herr != nil {
 		return false, herr
 	}
