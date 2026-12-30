@@ -1,0 +1,224 @@
+package search_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/syncsched"
+	"github.com/cplieger/subflux/internal/timing"
+)
+
+const (
+	heldText  = "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
+	movedText = "1\n00:00:03,000 --> 00:00:04,000\nHello\n"
+)
+
+// fitter answers each Align as told and keeps what it was asked.
+type fitter struct {
+	err      error
+	timing   timing.Timing
+	verdict  timing.Verdict
+	method   timing.Method
+	texts    []string
+	decision timing.Decision
+}
+
+func (f *fitter) Align(_ context.Context, _ statedb.InstanceID, payload []byte, _ language.Tag, d timing.Decision) (syncsched.Aligned, error) {
+	f.texts, f.decision = append(f.texts, string(payload)), d
+	cues, err := timing.ParseCues(payload)
+	if err != nil || f.err != nil && f.verdict == 0 {
+		return syncsched.Aligned{}, f.err
+	}
+	return syncsched.Aligned{Cues: cues, Timing: f.timing, Outcome: timing.Outcome{Decision: d, Method: f.method, Verdict: f.verdict, OffsetMs: timing.OffsetMs(f.timing)}}, f.err
+}
+
+// replaceVideo puts another video in the place of inst's, of size bytes.
+func (r *rig) replaceVideo(inst statedb.InstanceID, size int, tracks []statedb.EmbeddedTrack) {
+	r.t.Helper()
+	path := videoOf(r.t, r.db, inst)
+	b := make([]byte, size)
+	b[0] = 2
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(path, later, later); err != nil {
+		r.t.Fatal(err)
+	}
+	r.storeProbe(inst, path, tracks)
+}
+
+const (
+	sameSize = 256 << 10
+	newSize  = 300 << 10
+)
+
+// held is inst's one record and the text of its file.
+func (r *rig) held(inst statedb.InstanceID) (statedb.FileRecord, string) {
+	r.t.Helper()
+	recs, err := r.db.Files(r.t.Context(), inst)
+	if err != nil || len(recs) != 1 {
+		r.t.Fatalf("Files = %d records, %v, want one", len(recs), err)
+	}
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(videoOf(r.t, r.db, inst)), recs[0].Name))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return recs[0], string(b)
+}
+
+func TestReplacedVideo(t *testing.T) {
+	t.Parallel()
+	other := verified(rank.Exact)
+	other.Release = "Show.S01E01.720p.HDTV.x264-OTHER"
+	for name, c := range map[string]struct {
+		fitter   fitter
+		held     statedb.Provenance
+		text     string
+		verdict  timing.Verdict
+		action   timing.Action
+		fit      rank.Fit
+		searches bool // with a result that fits no better
+	}{
+		"the text fits it": {
+			fitter: fitter{timing: timing.Shift{Ms: 2000}, verdict: timing.Verified, method: timing.MethodReference},
+			held:   other, text: movedText, verdict: timing.Verified, action: timing.ActionReference, fit: rank.Other,
+		},
+		"the text is of its release": {
+			fitter: fitter{timing: timing.Identity{}, verdict: timing.Trusted},
+			held:   verified(rank.Other), text: heldText, verdict: timing.Trusted, action: timing.Skip, fit: rank.SameRelease,
+		},
+		"another cut": {
+			fitter: fitter{err: syncsched.ErrDifferentCut},
+			held:   other, text: heldText, verdict: timing.Unverified, action: timing.ActionReference, fit: rank.Other, searches: true,
+		},
+		"nothing says how it fits": {
+			fitter: fitter{timing: timing.Identity{}, verdict: timing.Unverified},
+			held:   other, text: heldText, verdict: timing.Unverified, action: timing.ActionReference, fit: rank.Other, searches: true,
+		},
+		"the timing failed": {
+			fitter: fitter{err: syncsched.ErrSyncFailed, timing: timing.Identity{}, verdict: timing.Unverified},
+			held:   other, text: heldText, verdict: timing.Unverified, action: timing.ActionReference, fit: rank.Other, searches: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("no better")))
+				inst := r.seedHeld(textTrack, c.held, time.Now().Add(-30*day))
+				r.aligner = &c.fitter
+				r.replaceVideo(inst, newSize, textTrack)
+				got := r.pick(inst, statedb.Scan)
+				rec, text := r.held(inst)
+				if text != c.text {
+					t.Errorf("the file is %q, want %q", text, c.text)
+				}
+				if p := rec.Provenance; p.Timing.Verdict != c.verdict || p.Timing.Decision.Action != c.action || p.Fit != c.fit {
+					t.Errorf("verdict %v by action %v at fit %v, want %v, %v, %v", p.Timing.Verdict, p.Timing.Decision.Action, p.Fit, c.verdict, c.action, c.fit)
+				}
+				if rec.VideoSize != newSize || !rec.Rejudged.Equal(time.Now()) {
+					t.Errorf("made for a video of %d bytes, judged anew at %v, want %d and now", rec.VideoSize, rec.Rejudged, newSize)
+				}
+				if picked := len(got) > 0 && len(pickOf(t, got, "en", language.Standard).Ranked) > 0; picked != c.searches {
+					t.Errorf("a result that fits no better takes its place: %v, want %v", picked, c.searches)
+				}
+				r.pick(inst, statedb.Scan)
+				if want := []string{heldText}; len(c.fitter.texts) != 1 || c.fitter.texts[0] != want[0] {
+					t.Errorf("aligned %q in two runs, want the text as the site had it, once", c.fitter.texts)
+				}
+			})
+		})
+	}
+}
+
+// TestReplacedVideo_nothingToMeasure: without a track to time against, only a
+// release that fits the new video better takes the place of the old one's
+// subtitle, and only while the upgrade window lasts.
+func TestReplacedVideo_nothingToMeasure(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("equal")), cand(1, "en", sameRelease, withRef("closer")))
+		held := verified(rank.Exact)
+		held.Release = "Show.S01E01.720p.HDTV.x264-OTHER"
+		inst := r.seedHeld(nil, held, time.Now().Add(-30*day))
+		r.aligner = &fitter{timing: timing.Identity{}, verdict: timing.Unverified}
+		r.replaceVideo(inst, newSize, nil)
+		for _, when := range []string{"at once", "days later"} {
+			if got := releases(pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard)); len(got) != 1 || got[0] != stem(1) {
+				t.Errorf("%s: ranked %v, want only the release of the new video", when, got)
+			}
+			time.Sleep(3 * day)
+		}
+		time.Sleep(4 * day)
+		asked := p.calls()
+		if got := r.pick(inst, statedb.Scan); len(got) != 0 || p.calls() != asked {
+			t.Errorf("after the upgrade window the scan wants %+v and asked %d times, want nothing", got, p.calls()-asked)
+		}
+	})
+}
+
+func TestReplacedVideo_leavesAlone(t *testing.T) {
+	t.Parallel()
+	picked, timed := verified(rank.Other), verified(rank.Other)
+	picked.Manual = true
+	timed.Timing = timing.Outcome{Verdict: timing.Verified, Method: timing.MethodNone}
+	for name, c := range map[string]struct {
+		held statedb.Provenance
+		size int
+	}{
+		"the same video with another time": {verified(rank.Other), sameSize},
+		"one a person picked":              {picked, newSize},
+		"one a person timed":               {timed, newSize},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.provider("p", "en")
+				inst := r.seedHeld(textTrack, c.held, time.Now().Add(-30*day))
+				before, _ := r.held(inst)
+				f := &fitter{timing: timing.Shift{Ms: 2000}, verdict: timing.Verified, method: timing.MethodReference}
+				r.aligner = f
+				r.replaceVideo(inst, c.size, textTrack)
+				r.pick(inst, statedb.Scan)
+				if rec, text := r.held(inst); text != heldText || rec.Generation != before.Generation || len(f.texts) != 0 {
+					t.Errorf("the file is %q at generation %d after %d alignments, want it as it was", text, rec.Generation, len(f.texts))
+				}
+			})
+		})
+	}
+}
+
+// TestReplacedVideo_triesAgain: what a site offered and the old video refused is
+// tried on the new one.
+func TestReplacedVideo_triesAgain(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, cand(1, "en", otherFit)).serve("ref-en-01", nil, srtBytes)
+		inst := r.seed(show, textTrack, episode(1))[0]
+		r.aligner = &fitter{err: syncsched.ErrDifferentCut}
+		r.mustRun(inst, statedb.Item)
+		r.mustRun(inst, statedb.Item)
+		if n := len(p.fetches()); n != 1 {
+			t.Fatalf("fetched %d times for the first video, want once", n)
+		}
+		if row := r.history(keyOf(t, show, episode(1)))[0]; row.VideoSize != sameSize || row.Refusal != search.RefusalDifferentCut {
+			t.Errorf("the try is for a video of %d bytes with refusal %q", row.VideoSize, row.Refusal)
+		}
+		r.replaceVideo(inst, newSize, textTrack)
+		r.aligner = &fitter{timing: timing.Identity{}, verdict: timing.Verified, method: timing.MethodReference}
+		r.mustRun(inst, statedb.Item)
+		if rec, _ := r.held(inst); len(p.fetches()) != 2 || rec.VideoSize != newSize || rec.Provenance.Provider != "p" {
+			t.Errorf("fetched %d times, holding %+v, want it tried on the new video and saved", len(p.fetches()), rec)
+		}
+		if row := r.history(keyOf(t, show, episode(1)))[0]; !row.Delivered || row.VideoSize != newSize {
+			t.Errorf("the newest try is %+v, want the one saved for the new video", row)
+		}
+	})
+}

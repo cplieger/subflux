@@ -185,10 +185,10 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if r.heldBack(inv.Unwritable || probe.Speechless) {
 		return nil, nil
 	}
+	r.planQuery(probe)
 	if err := r.planWants(ctx, e, inv, probe); err != nil {
 		return nil, err
 	}
-	r.planQuery(probe)
 	if err := r.planAsks(ctx, e); err != nil {
 		return nil, err
 	}
@@ -386,7 +386,10 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 	if err != nil {
 		return errtext.Errorf("could not read instance %d's files: %w", r.inst.ID, err)
 	}
-	horizon := max(attemptMemory, time.Duration(e.cfg.UpgradeWindowDays)*24*time.Hour)
+	if err := e.refit(ctx, r, probe.Stamp, records); err != nil {
+		return err
+	}
+	horizon := max(attemptMemory, e.upgradeWindow())
 	var cov coverage
 	for i := range r.items {
 		it := &r.items[i]
@@ -395,7 +398,7 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(it.key.String()), err)
 		}
 		it.pairs = cov.add(rows)
-		if it.history, err = e.readHistory(ctx, it.key, r.now, horizon); err != nil {
+		if it.history, err = e.readHistory(ctx, it.key, r.now, horizon, r.version.Size); err != nil {
 			return err
 		}
 	}
@@ -467,28 +470,33 @@ func (r *run) wantOf(e *Engine, p pair, c statedb.Coverage, held *heldEvidence, 
 		prov := rec.Provenance
 		unverified := prov.Timing.Verdict == timing.Unverified
 		unreferenced := unverified && noReference && prov.Timing.Method == timing.MethodNone
+		rejudged := r.now.Sub(rec.Rejudged) < e.upgradeWindow()
 		switch {
-		case unreferenced && r.cause != statedb.Item:
-			return nil, false
-		case unreferenced:
+		case unreferenced && r.cause == statedb.Item:
 			w.gainOrClose, upgradable = true, true
-		case unverified:
+		case unreferenced && !rejudged:
+			return nil, false
+		case unverified && !unreferenced:
 			w.anyUntried, upgradable = true, true
 		case prov.MachineTranslated:
 			upgradable = true
-		case prov.Fit < rank.Exact && r.withinWindow(e, p):
+		case prov.Fit < rank.Exact && (rejudged || r.withinWindow(e, p)):
 			w.betterFit, upgradable = !upgradable, true
 		}
 	}
 	return w, upgradable
 }
 
+// upgradeWindow is upgrade_window_days.
+func (e *Engine) upgradeWindow() time.Duration {
+	return time.Duration(e.cfg.UpgradeWindowDays) * 24 * time.Hour
+}
+
 // withinWindow reports whether p was last delivered on any item within
 // upgrade_window_days.
 func (r *run) withinWindow(e *Engine, p pair) bool {
-	window := time.Duration(e.cfg.UpgradeWindowDays) * 24 * time.Hour
 	for i := range r.items {
-		if at, ok := r.items[i].history.delivered[p]; ok && r.now.Sub(at) < window {
+		if at, ok := r.items[i].history.delivered[p]; ok && r.now.Sub(at) < e.upgradeWindow() {
 			return true
 		}
 	}

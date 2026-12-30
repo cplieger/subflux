@@ -27,14 +27,31 @@ import (
 // the version of the video tm was fitted to, zero for whatever is there; with
 // another one in its place it is ErrExpectation. The record keeps the call's
 // httpwire.Attempt, by which the caller knows a save sent again.
-func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome, video statedb.VideoStamp) (_ statedb.FileRecord, err error) {
+func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome, video statedb.VideoStamp) (statedb.FileRecord, error) {
+	return w.retime(ctx, ref, expect, tm, video, func(t *target) statedb.FileRecord { return retimed(t, tm, outcome) })
+}
+
+// Refit is Retime for a record whose video another one has taken the place of:
+// prov, with the facts, the fit and the timing's outcome for the new one, takes
+// the place of the record's.
+func (w *Writer) Refit(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, prov *statedb.Provenance, video statedb.VideoStamp) (statedb.FileRecord, error) {
+	return w.retime(ctx, ref, expect, tm, video, func(t *target) statedb.FileRecord {
+		rec := retimed(t, tm, nil)
+		rec.Provenance, rec.Rejudged = prov, time.Now()
+		return rec
+	})
+}
+
+// retime renders ref's baseline under tm over the file, whose record is then what
+// recordOf says.
+func (w *Writer) retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, video statedb.VideoStamp, recordOf func(*target) statedb.FileRecord) (_ statedb.FileRecord, err error) {
 	defer func() { err = told(err) }()
 	t, rendered, adopt, err := w.retimeInput(ctx, ref, expect, tm, video)
 	if err != nil {
 		return statedb.FileRecord{}, w.refused(ref.inst, err)
 	}
 	defer t.release()
-	rec := retimed(t, tm, outcome)
+	rec := recordOf(t)
 	rec.By = statedb.Seen{}
 	if attempt := httpwire.Attempt(ctx); attempt != "" {
 		rec.By = statedb.Seen{Tag: expect.Version(), Attempt: attempt}

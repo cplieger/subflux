@@ -31,6 +31,12 @@ type FileRecord struct {
 	// By is what the save that made it had seen, when a client can send that one
 	// again.
 	By Seen
+	// VideoSize is the size of the video it was made for, 0 when nobody could read
+	// that one. Files alone answers it.
+	VideoSize int64
+	// Rejudged is when it was judged anew for a video that had taken the place of
+	// that one, zero for never.
+	Rejudged time.Time
 }
 
 // Identity is a file's size, time and content hash as written.
@@ -96,6 +102,8 @@ type recordFacts struct {
 	Ordinal int     `json:",omitempty"`
 	Locked  bool    `json:",omitempty"`
 	By      Seen    `json:",omitzero"`
+	// Rejudged is a time.Time in milliseconds, 0 for the zero one.
+	Rejudged int64 `json:",omitempty"`
 }
 
 // planned is a record as an unfinished write holds it.
@@ -118,6 +126,9 @@ func planOf(rec *FileRecord) (*planned, error) {
 	if rec.Provenance != nil {
 		p.Facts.Origin = new(originOf(rec.Provenance))
 	}
+	if !rec.Rejudged.IsZero() {
+		p.Facts.Rejudged = rec.Rejudged.UnixMilli()
+	}
 	return p, nil
 }
 
@@ -133,6 +144,9 @@ func (p *planned) record(inst InstanceID, name string, generation uint64) (FileR
 	if p.Facts.Origin != nil {
 		r.Provenance = new(p.Facts.Origin.provenance())
 	}
+	if p.Facts.Rejudged != 0 {
+		r.Rejudged = instant(p.Facts.Rejudged)
+	}
 	return r, nil
 }
 
@@ -147,6 +161,7 @@ type plannedTry struct {
 	Run       RunID
 	Attempt   int
 	Instance  InstanceID `json:",omitzero"`
+	VideoSize int64      `json:",omitempty"`
 	Variant   uint8
 	Delivered bool `json:",omitempty"`
 }
@@ -157,7 +172,7 @@ func plannedTries(ds []Download) []plannedTry {
 		d := &ds[i]
 		out[i] = plannedTry{
 			Origin: originOf(&d.Provenance), At: d.At, Target: d.Target, Refusal: d.Refusal, Candidate: d.Candidate, Run: d.Run,
-			Attempt: d.Attempt, Instance: d.Inst, Variant: uint8(d.Variant), Delivered: d.Delivered,
+			Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize, Variant: uint8(d.Variant), Delivered: d.Delivered,
 		}
 	}
 	return out
@@ -166,7 +181,7 @@ func plannedTries(ds []Download) []plannedTry {
 func (t *plannedTry) download(items []media.Key) Download {
 	return Download{
 		Provenance: t.Origin.provenance(), At: t.At, Target: t.Target, Refusal: t.Refusal, Candidate: t.Candidate, Run: t.Run,
-		Attempt: t.Attempt, Inst: t.Instance, Variant: language.Variant(t.Variant), Delivered: t.Delivered, Items: items,
+		Attempt: t.Attempt, Inst: t.Instance, VideoSize: t.VideoSize, Variant: language.Variant(t.Variant), Delivered: t.Delivered, Items: items,
 	}
 }
 
@@ -769,15 +784,18 @@ func (s *Store) Files(ctx context.Context, inst InstanceID) (out []FileRecord, e
 			var name, choice string
 			var sum []byte
 			var turn uint64
-			if e := rs.Scan(&name, &p.Tag, &p.Flags, &sum, &p.Identity.Size, &p.Identity.MtimeNs, &turn, &choice, &p.Timing); e != nil {
+			var video int64
+			if e := rs.Scan(&name, &p.Tag, &p.Flags, &sum, &p.Identity.Size, &p.Identity.MtimeNs, &turn, &choice, &p.Timing, &video); e != nil {
 				return FileRecord{}, e
 			}
 			copy(p.Identity.SHA256[:], sum)
 			if e := json.Unmarshal([]byte(choice), &p.Facts); e != nil {
 				return FileRecord{}, corrupt("a record", e)
 			}
-			return p.record(inst, name, turn)
-		}, "select s.name, s.language, s.flags, s.sum, s.size, s.modified, s.turn, s.choice, s.timing from videos v join subtitles s on s.video = v.path where v.id = ? order by s.name", inst)
+			rec, e := p.record(inst, name, turn)
+			rec.VideoSize = video
+			return rec, e
+		}, "select s.name, s.language, s.flags, s.sum, s.size, s.modified, s.turn, s.choice, s.timing, s.video_size from videos v join subtitles s on s.video = v.path where v.id = ? order by s.name", inst)
 		return rerr
 	})
 	return out, err

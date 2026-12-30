@@ -26,13 +26,13 @@ subflux then compares the result's release name with the video's and grades how 
 
 `search.min_fit` sets the lowest class downloaded automatically, `other` by default, and `search.min_fit_by_target` sets it per language. Results are ranked by language first: the exact language before a close variety, a human-made subtitle before a machine translation, the closest variety, and a subtitle made for the variant before one that only serves it. Fit comes next. Equal results go by frame rate, streaming service and cut, then a single episode before a season pack, then the site's `priority` and name.
 
-The best result is downloaded, timed, cleaned up and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for 30 days. When it had to check a result against the video and could not read the video, it can try that result again after 60 hours, at most 3 times in 30 days.
+The best result is downloaded, timed, cleaned up and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for the same video for 30 days. When it had to check a result against the video and could not read the video, it can try that result again after 60 hours, at most 3 times in 30 days.
 
 A failed download is tried again at the next search when the cause can pass: a timeout, a server error, a host name that did not resolve, a redirect loop or a redirect to a host name that is not valid. A download the site answered as gone, or redirected to plain HTTP or to a local or private address, counts as tried.
 
 An upgrade replaces a subtitle subflux downloaded automatically when a strictly better one appears:
 
-- a higher fit class, within `search.upgrade_window_days` of the download, 7 days by default;
+- a higher fit class, within `search.upgrade_window_days` of the download or of the search that found another video in the file's place, 7 days by default;
 - a human-made subtitle over a machine translation, at any age;
 - the exact language over a close variety;
 - a subtitle with verified timing over one saved as "Timing unverified".
@@ -59,7 +59,7 @@ AnimeTosho and TsukiHime find an anime episode by its AniDB episode, read from [
 
 subflux keys each series and movie by the id its source gives it. When a series or movie loses that id, its subtitles, locks and download history wait until the id returns or the series leaves the source. When another source still reports that id, the locks and history go to it instead. The subtitles subflux wrote stay with their video file. When a series leaves its source, its download history stays and the subtitle files stay on disk.
 
-When the id changes, or an episode is renumbered, and the source still reports the same episode or movie at the same video file, its locks, history and subtitles move to the new id. Locks and history stay under the old id when another series or movie holds the new id, when two episodes would move to one id, or while another source still reports the old id. The subtitles subflux wrote follow the video file either way. A replaced video file keeps the episode's locks and history but not the subtitles subflux wrote for the old file.
+When the id changes, or an episode is renumbered, and the source still reports the same episode or movie at the same video file, its locks, history and subtitles move to the new id. Locks and history stay under the old id when another series or movie holds the new id, when two episodes would move to one id, or while another source still reports the old id. The subtitles subflux wrote follow the video file either way. A video file replaced by one with another name keeps the episode's locks and history but not the subtitles subflux wrote for the old file.
 
 When the source renames a video file and the subtitles beside it, subflux keeps managing the subtitles it wrote under their new names. A managed subtitle renamed or copied any other way is followed when exactly one file beside the video has its content. While two such files could be it, subflux keeps it under its old name until one of them is removed. It also stays under its old name while subflux cannot read a candidate or is still writing beside the video. While the episode waits for its id or for its catalogue to answer, the renamed subtitle keeps its old name and is not listed until it can follow.
 
@@ -103,6 +103,8 @@ Downloaded subtitles rarely match your exact file, so subflux re-times each down
 A timing subflux is confident of is applied and marked verified. A download that fits the video's track too poorly to be the same cut is refused, and the search moves to the next result. One that fits a little better, but not well enough to verify, is saved as it arrived and marked "Timing unverified". The same happens when the video has no usable subtitle track and audio timing is off. Audio timing and an offset of your own are always available through the API.
 
 Downloads matched by file hash or from the same release skip timing, because their timing is already right. Forced subtitles skip it too, because they have too few lines to align. `timing.sync` turns timing off for every download.
+
+A new release can take the place of a video under the same file name. The next search then checks the subtitle subflux saved for the old video against the new one, as it would check a download. A subtitle that fits is saved again with the right timing. When it is of another cut, or nothing in the video confirms its timing, the file stays as it is, is marked "Timing unverified" and can be replaced by a better one. subflux tells another video by its size in bytes, so a file you copy or move keeps its subtitles as they are. A subtitle you picked, uploaded, timed or locked is not touched. You can time it again with `files.sync`.
 
 ## Clean-up
 

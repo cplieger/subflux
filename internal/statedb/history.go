@@ -44,8 +44,10 @@ type Download struct {
 	Inst       InstanceID
 	Run        RunID
 	Candidate  [32]byte
-	Variant    language.Variant
-	Delivered  bool
+	// VideoSize is the size of the video it was tried for, 0 when that is not known.
+	VideoSize int64
+	Variant   language.Variant
+	Delivered bool
 }
 
 // tryFacts is what no query asks of a try, as JSON. The numbers are those of
@@ -56,6 +58,8 @@ type tryFacts struct {
 	Run      RunID
 	Attempt  int
 	Instance InstanceID `json:",omitzero"`
+	// VideoSize is Download's.
+	VideoSize int64 `json:",omitempty"`
 }
 
 // origin is a Provenance as JSON.
@@ -117,7 +121,7 @@ func (s *Store) RecordAttempts(ctx context.Context, ds []Download) error {
 func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 	for i := range ds {
 		d := &ds[i]
-		facts, err := json.Marshal(tryFacts{Form: form, Origin: originOf(&d.Provenance), Run: d.Run, Attempt: d.Attempt, Instance: d.Inst})
+		facts, err := json.Marshal(tryFacts{Form: form, Origin: originOf(&d.Provenance), Run: d.Run, Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize})
 		if err != nil {
 			return errtext.Errorf("a try does not encode: %w", err)
 		}
@@ -190,7 +194,7 @@ func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error
 		}
 		copy(d.Candidate[:], candidate)
 		d.At, d.Target, d.Delivered = instant(when), tagOf(target), state == stateDelivered
-		d.Provenance, d.Run, d.Attempt, d.Inst = f.Origin.provenance(), f.Run, f.Attempt, f.Instance
+		d.Provenance, d.Run, d.Attempt, d.Inst, d.VideoSize = f.Origin.provenance(), f.Run, f.Attempt, f.Instance, f.VideoSize
 		return d, nil
 	}, "select at, candidate, target, variant, state, refusal, facts from history where id = ?", id)
 	if err != nil {

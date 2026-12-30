@@ -41,6 +41,8 @@ var packWhyNot = map[string]WhyNot{
 
 // itemHistory is what one item's download log says to a run.
 type itemHistory struct {
+	// video is the size of the video there is now, 0 when that is not known.
+	video int64
 	// tried holds the attempt keys of the last attemptMemory's
 	// remembered rows.
 	tried map[[32]byte]bool
@@ -59,9 +61,9 @@ type itemHistory struct {
 }
 
 // readHistory reads k's log newest first, a page at a time, until a row is
-// older than horizon before now.
-func (e *Engine) readHistory(ctx context.Context, k media.Key, now time.Time, horizon time.Duration) (itemHistory, error) {
-	h := itemHistory{tried: map[[32]byte]bool{}, delivered: map[pair]time.Time{}, packRefused: map[[32]byte]WhyNot{}, unread: map[[32]byte]int{}, waiting: map[[32]byte]noResultKey{}}
+// older than horizon before now. video is the size of the video there is now.
+func (e *Engine) readHistory(ctx context.Context, k media.Key, now time.Time, horizon time.Duration, video int64) (itemHistory, error) {
+	h := itemHistory{video: video, tried: map[[32]byte]bool{}, delivered: map[pair]time.Time{}, packRefused: map[[32]byte]WhyNot{}, unread: map[[32]byte]int{}, waiting: map[[32]byte]noResultKey{}}
 	for from, more := (statedb.From{}), true; more; {
 		page, err := e.deps.Store.History(ctx, statedb.ItemHistory(k), from, historyPage)
 		if err != nil {
@@ -83,7 +85,7 @@ func (h *itemHistory) add(d *statedb.Download, age, horizon time.Duration) bool 
 	if age > horizon {
 		return false
 	}
-	held := age <= attemptMemory && (remembered(d.Refusal) || d.Refusal == RefusalReferenceUnread && h.unreadHolds(d, age))
+	held := age <= attemptMemory && h.sameVideo(d) && (remembered(d.Refusal) || d.Refusal == RefusalReferenceUnread && h.unreadHolds(d, age))
 	if held {
 		h.tried[d.Candidate] = true
 	}
@@ -96,6 +98,12 @@ func (h *itemHistory) add(d *statedb.Download, age, horizon time.Duration) bool 
 		h.delivered[p] = d.At
 	}
 	return true
+}
+
+// sameVideo reports whether what d says of its candidate holds for the video there
+// is now: a refusal by another video's cut or timing says nothing of this one.
+func (h *itemHistory) sameVideo(d *statedb.Download) bool {
+	return d.Delivered || d.VideoSize == 0 || h.video == 0 || d.VideoSize == h.video
 }
 
 // unreadHolds reports whether d, a row of the given age whose reading of the
