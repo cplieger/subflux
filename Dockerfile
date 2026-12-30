@@ -177,7 +177,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 \
     go build -trimpath -ldflags="-s -w -X github.com/cplieger/subflux/internal/buildinfo.stamped=${BUILD_VERSION}" -o /subflux ./cmd/subflux \
-    && mkdir -p /data-skel /run-skel && chmod 700 /run-skel
+    && mkdir -p /data-skel
 
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY scripts/collect-licenses.sh scripts/
@@ -202,8 +202,6 @@ COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 # mode, and the compose file runs as another user than the image's. The folders
 # subflux makes below it are its user's alone.
 COPY --from=builder --chmod=1777 /data-skel /data
-# The admin socket's folder, which a nonroot user could not make.
-COPY --from=builder --chown=65532:65532 --chmod=700 /run-skel /run/subflux
 USER nonroot:nonroot
 EXPOSE 8373 8374 8375
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \

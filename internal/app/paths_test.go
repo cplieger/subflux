@@ -14,8 +14,8 @@ func TestPathsFrom(t *testing.T) {
 		set                 vars
 		store, keys, socket string
 	}{
-		"nothing_set": {store: "/data/sqlite-live", keys: "/data/keys/key", socket: "/run/subflux/admin.sock"},
-		"folder":      {set: vars{"DATA_DIR": "/srv/state/"}, store: "/srv/state/sqlite-live", keys: "/srv/state/keys/key", socket: "/run/subflux/admin.sock"},
+		"nothing_set": {store: "/data/sqlite-live", keys: "/data/keys/key", socket: "/data/admin/admin.sock"},
+		"folder":      {set: vars{"DATA_DIR": "/srv/state/"}, store: "/srv/state/sqlite-live", keys: "/srv/state/keys/key", socket: "/srv/state/admin/admin.sock"},
 		"all":         {set: vars{"DATA_DIR": "/srv/state", "KEY_PATH": "/srv/key", "ADMIN_SOCKET": "/srv/sock/s"}, store: "/srv/state/sqlite-live", keys: "/srv/key", socket: "/srv/sock/s"},
 	} {
 		t.Run(name, func(t *testing.T) {

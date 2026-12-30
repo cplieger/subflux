@@ -11,9 +11,6 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
-// Path is the container's socket, in a directory of its own.
-const Path = "/run/subflux/admin.sock"
-
 // Listen sets up the socket at path through ownersock.Listen, whose doc says
 // which directories and lock files it refuses, and words a refusal for the
 // operator. logger is ownersock's Config.Logger, which takes its warnings:
@@ -30,14 +27,12 @@ func Listen(path string, logger *slog.Logger) (net.Listener, error) {
 // and lock refusals match, first match first: a symlink swapped in during the
 // lease also matches ErrRaced. ownersock names the refused stage only in its
 // error's text, which subflux does not render, so the words name every place
-// that can fail that way: custody is judged on the directories above the
-// socket's directory too, only the directory is ErrNotDirectory or
+// that can fail that way: only the directory is ErrNotDirectory or
 // ErrParentNotSynced, and only the lock file is ErrNotRegular.
 var listenSentinels = []struct {
 	err   error
 	words errtext.Said
 }{
-	{filesafe.ErrNoCustody, errtext.Say("the admin socket's directory, a directory above it, or its lock file is not under this server's exclusive control")},
 	{filesafe.ErrNotOwned, errtext.Say("another user owns the admin socket's directory or lock file")},
 	{filesafe.ErrSymlinkTarget, errtext.Say("the admin socket's directory or lock file is a symlink")},
 	{filesafe.ErrNotDirectory, errtext.Say("the admin socket's directory is not a directory")},

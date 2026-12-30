@@ -984,11 +984,11 @@ func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 }
 
 func TestSocketSetupFailureDegrades(t *testing.T) {
-	t.Run("a refused socket directory", func(t *testing.T) {
+	t.Run("another file in its place", func(t *testing.T) {
 		logs := &syncBuffer{}
 		b := boot(t, nil, func(c *Config) {
 			c.LogOutput = logs
-			if err := os.Chmod(filepath.Dir(c.Paths.Socket), 0o770); err != nil {
+			if err := os.WriteFile(c.Paths.Socket, []byte("kept"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		})
