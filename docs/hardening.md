@@ -186,7 +186,7 @@ subflux watches for exposure it can see. When a client with a public address rea
 
 ## A locked-down container
 
-subflux needs no Linux capability and writes only to `/data`, to your media folders and to `/run/subflux`, where the socket for its commands is. The example `compose.yaml` keeps that folder in memory. So these lines fit under the service beside it:
+subflux needs no Linux capability and writes only to `/data` and to your media folders. So these lines fit under the service in your `compose.yaml`:
 
 ```yaml
     read_only: true

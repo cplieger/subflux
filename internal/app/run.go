@@ -76,7 +76,7 @@ func PathsFrom(getenv func(string) string) Paths {
 	in := func(name string) string { return filepath.Join(cmp.Or(getenv(dataDirSetting), "/data"), name) }
 	return Paths{
 		Store: in("sqlite-live"), Backups: in("backups"), Place: "/backups", Posters: in("posters"),
-		Keys: cmp.Or(getenv(keyPathSetting), in("keys/key")), Socket: cmp.Or(getenv(socketSetting), adminsock.Path),
+		Keys: cmp.Or(getenv(keyPathSetting), in("keys/key")), Socket: cmp.Or(getenv(socketSetting), in("admin/admin.sock")),
 		TLSDir: in("tls"), TrustBundle: in("tls-public/bundle.pem"),
 	}
 }

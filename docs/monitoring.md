@@ -77,7 +77,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
 | `store` | a database does not open, or a write to the library or to the accounts failed | `SubfluxStoreWriteFailing` |
 | `backup` | something is wrong with the nightly backups. The `state` fact says what: `folder_gone` when the folder you chose for them is not there, such as a share that is not mounted, `failed`, `late` by more than two hours, or `old_stay` when an old backup cannot be removed, so the folder grows | none; `SubfluxBackupStale` pages when no backup succeeds for 50 hours |
-| `admin_socket` | the admin socket could not be opened, mostly because the `tmpfs` line for `/run/subflux` in the example `compose.yaml` is missing | `SubfluxAdminSocketFailed` |
+| `admin_socket` | the admin socket could not be opened, such as in a `/data` that is a folder of macOS or Windows | `SubfluxAdminSocketFailed` |
 | `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
 | `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxProviderDataStale` |

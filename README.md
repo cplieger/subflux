@@ -51,10 +51,6 @@ services:
     # a local disk, or the container restarts in a loop. If .env sets PUID and PGID, use those.
     user: "${PUID:-1000}:${PGID:-1000}"
 
-    # Where the commands of "docker exec subflux /subflux ..." reach the running subflux.
-    tmpfs:
-      - "/run/subflux:size=1m,mode=0700,uid=${PUID:-1000},gid=${PGID:-1000}"
-
     ports:
       # The API over HTTPS. Keep the same number on both sides: the HTTP port's
       # redirect names 8374.

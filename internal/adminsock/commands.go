@@ -1,5 +1,5 @@
 // Package adminsock is the admin socket: the server inside the container,
-// on a Unix socket whose directory custody is the only authority, and the
+// on a Unix socket whose peer check is the only authority, and the
 // client the local commands call it with.
 package adminsock
 
