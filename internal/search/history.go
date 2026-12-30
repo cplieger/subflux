@@ -46,6 +46,8 @@ type itemHistory struct {
 	// tried holds the attempt keys of the last attemptMemory's
 	// remembered rows.
 	tried map[[32]byte]bool
+	// barred holds the attempt keys a person never wants again.
+	barred map[[32]byte]bool
 	// delivered is when each pair was last delivered, within the horizon
 	// the log was read to.
 	delivered map[pair]time.Time
@@ -63,7 +65,14 @@ type itemHistory struct {
 // readHistory reads k's log newest first, a page at a time, until a row is
 // older than horizon before now. video is the size of the video there is now.
 func (e *Engine) readHistory(ctx context.Context, k media.Key, now time.Time, horizon time.Duration, video int64) (itemHistory, error) {
-	h := itemHistory{video: video, tried: map[[32]byte]bool{}, delivered: map[pair]time.Time{}, packRefused: map[[32]byte]WhyNot{}, unread: map[[32]byte]int{}, waiting: map[[32]byte]noResultKey{}}
+	h := itemHistory{video: video, tried: map[[32]byte]bool{}, barred: map[[32]byte]bool{}, delivered: map[pair]time.Time{}, packRefused: map[[32]byte]WhyNot{}, unread: map[[32]byte]int{}, waiting: map[[32]byte]noResultKey{}}
+	barred, err := e.deps.Store.Barred(ctx, k)
+	if err != nil {
+		return itemHistory{}, errtext.Errorf("could not read what is barred for %s: %w", errtext.Own(k.String()), err)
+	}
+	for i := range barred {
+		h.barred[barred[i].Candidate] = true
+	}
 	for from, more := (statedb.From{}), true; more; {
 		page, err := e.deps.Store.History(ctx, statedb.ItemHistory(k), from, historyPage)
 		if err != nil {

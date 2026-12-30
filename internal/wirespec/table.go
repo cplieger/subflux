@@ -185,6 +185,11 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "Give a title back to the rules", Description: "The rules in settings.languages decide again which subtitle languages the title wants. The subtitles that are there stay.",
 		},
 		{
+			Name: "library.take_again", Method: http.MethodPost, Path: "/library/items/{key}/never-again/{id}/take-again", Access: Right(accounts.RightGetSubtitles),
+			Params: reflect.TypeFor[BarredParams](), Owners: storeOwners(),
+			Summary: "Let a search take a subtitle again", Description: "Takes back one bar of files.never_again. The id is that of an entry of never_again in library.item.get. The item is searched at once.",
+		},
+		{
 			Name: "library.poster", Method: http.MethodGet, Path: "/library/roots/{root}/poster", Access: Right(access.RightView), Kind: httpwire.Raw, Conditional: true,
 			ContentTypes: []string{"image/jpeg", "image/png", "image/gif", "image/webp"},
 			Params:       reflect.TypeFor[RootParams](), Codes: []errcode.Code{rootUnknown, "image_not_found", "image_unavailable"}, Owners: storeOwners(),
@@ -289,6 +294,11 @@ func fileRows() []httpwire.Endpoint {
 			Params: reflect.TypeFor[FileParams](),
 			Codes:  []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
+		},
+		{
+			Name: "files.never_again", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/never-again", Access: Right(accounts.RightDeleteSubtitles), IfMatch: true,
+			Params: reflect.TypeFor[FileParams](), Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: append(writeOwners(), storeOwners()...),
+			Summary: "Delete a file for good", Description: "Deletes a subtitle that subflux fetched from a site, as files.delete does, and has no search take it again for the episodes or the movie in this video. subflux looks for another one at once. The bar stays when the video is replaced. A person can still pick the subtitle from the candidates, where why_not says never_again. library.item.get lists the bars in never_again, and library.take_again takes one back.",
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "files.resync", Path: "/files/resync", Access: Right(accounts.RightGetSubtitles), MaxBody: documentBody,

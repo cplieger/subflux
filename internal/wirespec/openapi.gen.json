@@ -787,6 +787,39 @@
         ],
         "type": "string"
       },
+      "BarredDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "provider",
+          "release",
+          "target",
+          "id"
+        ],
+        "type": "object"
+      },
       "CandidateDoc": {
         "additionalProperties": true,
         "properties": {
@@ -1827,6 +1860,51 @@
         ],
         "type": "object"
       },
+      "Envelope.not_fetched": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "not_fetched",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.not_lockable": {
         "additionalProperties": true,
         "properties": {
@@ -2548,6 +2626,15 @@
           "live": {
             "type": "boolean"
           },
+          "never_again": {
+            "items": {
+              "$ref": "#/components/schemas/BarredDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "original_lang": {
             "type": "string"
           },
@@ -2594,6 +2681,7 @@
           "unparsed",
           "writing",
           "embedded",
+          "never_again",
           "item",
           "wanted_by",
           "unwritable",
@@ -8494,7 +8582,8 @@
           "episode_count",
           "order_undetermined",
           "file_undetermined",
-          "reference_unread"
+          "reference_unread",
+          "never_again"
         ],
         "type": "string"
       }
@@ -41498,6 +41587,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "not_barred",
                         "not_found"
                       ]
                     },
@@ -41510,6 +41600,7 @@
             },
             "description": "Not Found",
             "x-error-codes": [
+              "not_barred",
               "not_found"
             ]
           },
@@ -41545,6 +41636,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "account_mismatch"
                       ]
                     },
@@ -41558,6 +41650,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "account_mismatch"
             ]
           },
@@ -43227,6 +43320,397 @@
         ]
       }
     },
+    "/api/instances/{instance}/files/{name}/never-again": {
+      "post": {
+        "description": "Deletes a subtitle that subflux fetched from a site, as files.delete does, and has no search take it again for the episodes or the movie in this video. subflux looks for another one at once. The bar stays when the video is replaced. A person can still pick the subtitle from the candidates, where why_not says never_again. library.item.get lists the bars in never_again, and library.take_again takes one back.",
+        "operationId": "files.never_again",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string",
+              "x-max-bytes": 255,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "timing_invalid",
+                        "if_match_invalid",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "timing_invalid",
+              "if_match_invalid",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "file_missing",
+                        "not_found",
+                        "not_barred",
+                        "invalid_path"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "file_missing",
+              "not_found",
+              "not_barred",
+              "invalid_path"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "video_gone",
+                        "media_denied",
+                        "not_lockable",
+                        "not_fetched",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "video_gone",
+              "media_denied",
+              "not_lockable",
+              "not_fetched",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "file_unreadable",
+                        "outside_root",
+                        "format_unsupported"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "file_unreadable",
+              "outside_root",
+              "format_unsupported"
+            ]
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "if_match_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Required",
+            "x-error-codes": [
+              "if_match_required"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "write_pending",
+                        "media_root_unavailable",
+                        "order_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "write_pending",
+              "media_root_unavailable",
+              "order_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "delete_subtitles"
+            ]
+          },
+          {
+            "key": [
+              "delete_subtitles"
+            ]
+          }
+        ],
+        "summary": "Delete a file for good",
+        "tags": [
+          "files"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "delete_subtitles"
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
     "/api/instances/{instance}/files/{name}/render": {
       "post": {
         "description": "The file's cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from_ms, shifted so the window starts at 0; send the from_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.",
@@ -44713,6 +45197,7 @@
                     "code": {
                       "enum": [
                         "instance_unknown",
+                        "not_barred",
                         "invalid_path",
                         "not_found"
                       ]
@@ -44727,6 +45212,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "instance_unknown",
+              "not_barred",
               "invalid_path",
               "not_found"
             ]
@@ -44763,6 +45249,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "account_mismatch"
                       ]
                     },
@@ -44776,6 +45263,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "account_mismatch"
             ]
           },
@@ -45021,6 +45509,7 @@
                     "code": {
                       "enum": [
                         "instance_unknown",
+                        "not_barred",
                         "invalid_path",
                         "not_found"
                       ]
@@ -45035,6 +45524,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "instance_unknown",
+              "not_barred",
               "invalid_path",
               "not_found"
             ]
@@ -45071,6 +45561,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -45085,6 +45576,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -47818,6 +48310,7 @@
                       "enum": [
                         "item_unknown",
                         "instance_unknown",
+                        "not_barred",
                         "not_found",
                         "invalid_path"
                       ]
@@ -47833,6 +48326,7 @@
             "x-error-codes": [
               "item_unknown",
               "instance_unknown",
+              "not_barred",
               "not_found",
               "invalid_path"
             ]
@@ -47869,6 +48363,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "video_gone",
                         "media_denied",
                         "account_mismatch"
@@ -47884,6 +48379,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "video_gone",
               "media_denied",
               "account_mismatch"
@@ -48038,6 +48534,278 @@
           "library",
           "setup"
         ]
+      }
+    },
+    "/api/library/items/{key}/never-again/{id}/take-again": {
+      "post": {
+        "description": "Takes back one bar of files.never_again. The id is that of an entry of never_again in library.item.get. The item is searched at once.",
+        "operationId": "library.take_again",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_barred",
+                        "invalid_path",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_barred",
+              "invalid_path",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "get_subtitles"
+            ]
+          },
+          {
+            "key": [
+              "get_subtitles"
+            ]
+          }
+        ],
+        "summary": "Let a search take a subtitle again",
+        "tags": [
+          "library"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "get_subtitles"
+        },
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/library/roots": {
@@ -48208,6 +48976,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "not_barred",
                         "not_found"
                       ]
                     },
@@ -48220,6 +48989,7 @@
             },
             "description": "Not Found",
             "x-error-codes": [
+              "not_barred",
               "not_found"
             ]
           },
@@ -48255,6 +49025,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "account_mismatch"
                       ]
                     },
@@ -48268,6 +49039,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "account_mismatch"
             ]
           },
@@ -48473,6 +49245,7 @@
                     "code": {
                       "enum": [
                         "root_unknown",
+                        "not_barred",
                         "invalid_path",
                         "not_found"
                       ]
@@ -48487,6 +49260,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "root_unknown",
+              "not_barred",
               "invalid_path",
               "not_found"
             ]
@@ -48523,6 +49297,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "account_mismatch"
                       ]
                     },
@@ -48536,6 +49311,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "account_mismatch"
             ]
           },
@@ -48742,6 +49518,7 @@
                     "code": {
                       "enum": [
                         "root_unknown",
+                        "not_barred",
                         "invalid_path",
                         "not_found"
                       ]
@@ -48756,6 +49533,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "root_unknown",
+              "not_barred",
               "invalid_path",
               "not_found"
             ]
@@ -48792,6 +49570,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "account_mismatch"
                       ]
                     },
@@ -48805,6 +49584,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "account_mismatch"
             ]
           },
@@ -49017,6 +49797,7 @@
                       "enum": [
                         "root_unknown",
                         "image_not_found",
+                        "not_barred",
                         "invalid_path",
                         "not_found"
                       ]
@@ -49032,6 +49813,7 @@
             "x-error-codes": [
               "root_unknown",
               "image_not_found",
+              "not_barred",
               "invalid_path",
               "not_found"
             ]
@@ -49068,6 +49850,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "account_mismatch"
                       ]
                     },
@@ -49081,6 +49864,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "account_mismatch"
             ]
           },
@@ -49352,6 +50136,7 @@
                       "enum": [
                         "root_unknown",
                         "source_unknown",
+                        "not_barred",
                         "job_unknown",
                         "invalid_path",
                         "not_found"
@@ -49368,6 +50153,7 @@
             "x-error-codes": [
               "root_unknown",
               "source_unknown",
+              "not_barred",
               "job_unknown",
               "invalid_path",
               "not_found"
@@ -49406,6 +50192,7 @@
                       "idempotency_credential_changed": "#/components/schemas/Envelope.idempotency_credential_changed",
                       "idempotency_in_flight": "#/components/schemas/Envelope.idempotency_in_flight",
                       "job_not_cancellable": "#/components/schemas/Envelope.job_not_cancellable",
+                      "not_fetched": "#/components/schemas/Envelope.not_fetched",
                       "not_lockable": "#/components/schemas/Envelope.not_lockable",
                       "source_ambiguous": "#/components/schemas/Envelope.source_ambiguous",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
@@ -49418,6 +50205,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.not_lockable"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.not_fetched"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.job_not_cancellable"
@@ -49442,6 +50232,7 @@
             "x-error-codes": [
               "source_ambiguous",
               "not_lockable",
+              "not_fetched",
               "job_not_cancellable",
               "idempotency_in_flight",
               "idempotency_credential_changed",
@@ -49750,6 +50541,7 @@
                     "code": {
                       "enum": [
                         "root_unknown",
+                        "not_barred",
                         "invalid_path",
                         "not_found"
                       ]
@@ -49764,6 +50556,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "root_unknown",
+              "not_barred",
               "invalid_path",
               "not_found"
             ]
@@ -49800,6 +50593,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -49814,6 +50608,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -50031,6 +50826,7 @@
                     "code": {
                       "enum": [
                         "root_unknown",
+                        "not_barred",
                         "invalid_path",
                         "not_found"
                       ]
@@ -50045,6 +50841,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "root_unknown",
+              "not_barred",
               "invalid_path",
               "not_found"
             ]
@@ -50081,6 +50878,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -50095,6 +50893,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -50338,6 +51137,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "not_barred",
                         "not_found"
                       ]
                     },
@@ -50350,6 +51150,7 @@
             },
             "description": "Not Found",
             "x-error-codes": [
+              "not_barred",
               "not_found"
             ]
           },
@@ -50385,6 +51186,7 @@
                     "code": {
                       "enum": [
                         "not_lockable",
+                        "not_fetched",
                         "account_mismatch"
                       ]
                     },
@@ -50398,6 +51200,7 @@
             "description": "Conflict",
             "x-error-codes": [
               "not_lockable",
+              "not_fetched",
               "account_mismatch"
             ]
           },
@@ -78109,10 +78912,20 @@
       "remediation": "Resend the path exactly as the API documents it, with no empty, \".\" or \"..\" segment, written or percent-encoded, no percent-encoded \"/\" or \"\\\" inside a segment, and every byte but a letter, a digit and -._~!$&'()*+,;=:@ percent-encoded.",
       "status": 400
     },
+    "not_barred": {
+      "no_effect": true,
+      "remediation": "Read the item document: never_again lists what is barred and its ids.",
+      "status": 404
+    },
     "not_configured": {
       "no_effect": true,
       "remediation": "Finish setup in Settings, then retry.",
       "status": 503
+    },
+    "not_fetched": {
+      "no_effect": true,
+      "remediation": "Delete the file instead: subflux did not fetch it from a site, so there is nothing to bar.",
+      "status": 409
     },
     "not_found": {
       "no_effect": true,

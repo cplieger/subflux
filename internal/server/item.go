@@ -39,6 +39,11 @@ func (s *server) item(ctx context.Context, c httpwire.Call[wirespec.ItemParams, 
 	}
 	doc.Root, doc.Item, doc.OriginalLang, doc.AudioLangs = rootDoc(&root), itemRowDoc(row), row.Item.OriginalLang, row.Item.AudioLangs
 	doc.WantedBy = s.wantedBy(&root, &row.Item)
+	barred, err := s.Store.Barred(ctx, row.Key)
+	if err != nil {
+		return doc, err
+	}
+	doc.NeverAgain = each(barred, barredDoc)
 	if row.Inst == 0 {
 		return doc, nil
 	}
@@ -50,6 +55,14 @@ func (s *server) item(ctx context.Context, c httpwire.Call[wirespec.ItemParams, 
 	doc.Live = true
 	err = s.beside(ctx, &doc, row, &active)
 	return doc, err
+}
+
+func barredDoc(b *statedb.Barred) wirespec.BarredDoc {
+	return wirespec.BarredDoc{Since: b.Since, Provider: b.Provider, Release: b.Release, Target: b.Target, ID: wirespec.Count(b.ID)}
+}
+
+func (s *server) takeAgain(ctx context.Context, c httpwire.Call[wirespec.BarredParams, none, none, none]) (none, error) {
+	return none{}, s.Store.Unbar(ctx, c.Params.Key, int64(c.Params.ID))
 }
 
 func copyDoc(r *statedb.ItemRow) wirespec.CopyDoc {

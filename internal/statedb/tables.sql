@@ -181,6 +181,20 @@ create table locks(
   primary key(name, season, episode, target, variant)
 ) strict, without rowid;
 
+-- Subtitles a person never wants again for an episode or film.
+create table never_again(
+  id        integer primary key autoincrement,
+  name      text not null,
+  season    integer not null,
+  episode   integer not null,
+  site      text not null,
+  candidate blob not null,                  -- as history has it
+  release   text not null default '',
+  target    text not null,
+  since     integer not null,
+  unique(name, season, episode, candidate)
+) strict;
+
 -- What a person wants for one title in place of the rules.
 create table title_languages(
   name      text primary key not null,

@@ -412,7 +412,8 @@ func (r *reporting) carry(ctx context.Context, moves []move) error {
 	}
 	mine, err := allowed(mine, func(p place) (bool, error) {
 		return exists(ctx, r.tx, `select 1 from locks where name = ?1 and season = ?2 and episode = ?3
-			 union all select 1 from history_episodes where name = ?1 and season = ?2 and episode = ?3 limit 1`, p.name, p.season, p.episode)
+			 union all select 1 from history_episodes where name = ?1 and season = ?2 and episode = ?3
+			 union all select 1 from never_again where name = ?1 and season = ?2 and episode = ?3 limit 1`, p.name, p.season, p.episode)
 	})
 	if err != nil {
 		return err
@@ -447,6 +448,7 @@ func inTurn[T any](all []T, out, in func(int, T) error) error {
 func (r *reporting) relabel(ctx context.Context, from, to place) error {
 	for _, q := range []string{
 		"update locks set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
+		"update never_again set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
 		"update history_episodes set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
 		"update plan_episodes set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
 		"update waits set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",

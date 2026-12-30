@@ -22,6 +22,7 @@ func (s *server) library() []httpwire.Binding {
 		httpwire.Bind("library.root.get", s.root),
 		httpwire.Bind("library.set_languages", s.setLanguages),
 		httpwire.Bind("library.reset_languages", s.unsetLanguages),
+		httpwire.Bind("library.take_again", s.takeAgain),
 		httpwire.BindProducer("library.poster", s.poster),
 		httpwire.Bind("library.items", s.items),
 		httpwire.Bind("library.item.get", s.item),

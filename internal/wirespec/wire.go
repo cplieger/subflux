@@ -84,6 +84,12 @@ type FileParams struct {
 	Instance statedb.InstanceID `json:"instance"`
 }
 
+// BarredParams names one entry of an item's never_again.
+type BarredParams struct {
+	Key media.Key `json:"key"`
+	ID  Count     `json:"id"`
+}
+
 // JobParams is the {id} path parameter.
 type JobParams struct {
 	ID status.JobID `json:"id"`
@@ -408,6 +414,7 @@ type ItemDoc struct {
 	Unparsed     []string          `json:"unparsed"`
 	Writing      []string          `json:"writing"` // names whose last write has not ended; they are in no other list
 	Embedded     []TrackDoc        `json:"embedded"`
+	NeverAgain   []BarredDoc       `json:"never_again"` // the newest first
 	Item         ItemRowDoc        `json:"item"`
 	WantedBy     language.WantedBy `json:"wanted_by"`           // what decides the languages in item.coverage
 	LengthMs     LengthMs          `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
@@ -417,6 +424,15 @@ type ItemDoc struct {
 	Live       bool `json:"live"`
 	// Unread is why Files and Unparsed are null although Live.
 	Unread Unread `json:"unread,omitempty"`
+}
+
+// BarredDoc is a subtitle that no search takes again for the item.
+type BarredDoc struct {
+	Since    time.Time    `json:"since"`
+	Provider string       `json:"provider"`
+	Release  string       `json:"release"`
+	Target   language.Tag `json:"target"`
+	ID       Count        `json:"id"`
 }
 
 // Unread is why the files beside a video could not be read.

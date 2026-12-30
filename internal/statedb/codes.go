@@ -13,6 +13,8 @@ var Owner = &httpwire.Owner{
 		"ErrStaleConnection": ErrStaleConnection,
 		"ErrCorrupt":         ErrCorrupt,
 		"ErrKeyHeld":         ErrKeyHeld,
+		"ErrNotBarred":       ErrNotBarred,
+		"ErrNotFetched":      ErrNotFetched,
 		"ErrNotLockable":     ErrNotLockable,
 		"ErrLocked":          ErrLocked,
 		"ErrRootPreserved":   ErrRootPreserved,
@@ -35,5 +37,7 @@ var Owner = &httpwire.Owner{
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrNotLockable, Code: "not_lockable"},
+		{Err: ErrNotBarred, Code: "not_barred"},
+		{Err: ErrNotFetched, Code: "not_fetched"},
 	},
 }
