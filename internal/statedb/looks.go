@@ -314,8 +314,21 @@ func (s *Store) NoteRefusal(ctx context.Context, inst InstanceID, tag language.T
 		return errtext.New("the refusal to note is empty")
 	}
 	return s.save(ctx, "note a refusal", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, `insert into refusals (video, target, variant, refusal) select id, ?, ?, ? from videos where id = ?
-			on conflict (video, target, variant) do update set refusal = excluded.refusal`, tag.String(), int(v), refusal, inst)
+		res, err := tx.ExecContext(ctx, `insert into refusals (video, target, variant, refusal) select id, ?, ?, ? from videos where id = ?
+			on conflict (video, target, variant) do update set refusal = excluded.refusal where refusal <> excluded.refusal`, tag.String(), int(v), refusal, inst)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		names, err := namesOf(ctx, tx, inst)
+		for _, name := range names {
+			if err == nil {
+				_, err = tx.Changed(ctx, changedLibrary, name)
+			}
+		}
+		return err
 	})
 }
 

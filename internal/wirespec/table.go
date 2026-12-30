@@ -164,12 +164,12 @@ func setupRows() []httpwire.Endpoint {
 func libraryRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
-			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup}, List: true,
+			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
 			Query: reflect.TypeFor[RootsQuery](), Response: reflect.TypeFor[RootPage](), Owners: storeOwners(),
 			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.",
 		},
 		{
-			Name: "library.root.get", Method: http.MethodGet, Path: "/library/roots/{root}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup},
+			Name: "library.root.get", Method: http.MethodGet, Path: "/library/roots/{root}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory},
 			Params: reflect.TypeFor[RootParams](), Response: reflect.TypeFor[RootDoc](), Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
 			Summary: "One library root", Description: "A series or movie by key, as library.roots lists it.",
 		},
@@ -180,20 +180,20 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "A root's poster", Description: "The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.",
 		},
 		{
-			Name: "library.items", Method: http.MethodGet, Path: "/library/roots/{root}/items", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup}, List: true,
+			Name: "library.items", Method: http.MethodGet, Path: "/library/roots/{root}/items", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
 			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[ItemRowDoc]](),
 			Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
 			Summary: "List a root's items", Description: "The episodes or the movie of one root with coverage per configured target, one page per call.",
 		},
 		{
-			Name: "library.item.get", Method: http.MethodGet, Path: "/library/items/{key}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup},
+			Name: "library.item.get", Method: http.MethodGet, Path: "/library/items/{key}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory},
 			Params: reflect.TypeFor[ItemParams](), Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[ItemDoc](),
 			Codes:   []errcode.Code{"item_unknown", noInstance},
 			Owners:  slices.Concat(storeOwners(), writeOwners()),
 			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
 		},
 		{
-			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup}, List: true,
+			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[UnidentifiedDoc]](), Owners: storeOwners(),
 			Summary: "List unidentified items", Description: "Items a source reports without an external id, which no search can serve, one page per call.",
 		},
@@ -252,7 +252,7 @@ func fileRows() []httpwire.Endpoint {
 			Summary: "Upload a subtitle", Description: "Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.",
 		}),
 		{
-			Name: "files.get", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup},
+			Name: "files.get", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory},
 			Params: reflect.TypeFor[FileParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{fileMissing}, Owners: writeOwners(),
 			Summary: "One subtitle file", Description: "A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.",
 		},
