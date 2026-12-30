@@ -16,6 +16,7 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/ssrf/v2"
+	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
@@ -97,6 +98,7 @@ func (c *Client) get(ctx context.Context, u string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", buildinfo.UserAgent())
 	resp, err := c.http.Do(req) // #nosec G704 -- u is the constant origin plus segments checkSegments accepted
 	if err != nil {
 		return nil, httpclient.LogSafeError(err)

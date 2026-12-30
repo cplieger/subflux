@@ -17,3 +17,9 @@ func Version() string {
 	}
 	return "unknown"
 }
+
+// UserAgent is how subflux names itself to every service it asks that has no other
+// rule.
+func UserAgent() string {
+	return "subflux/" + Version() + " (+https://github.com/cplieger/subflux)"
+}
