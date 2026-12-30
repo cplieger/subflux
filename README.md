@@ -117,7 +117,7 @@ Keep subflux on your own network. If you want to reach it from outside, let the 
 
 An API key can do only what you name when you make it. Give the right `connections` only to somebody you would trust with Sonarr itself, since it can send the stored keys to another address.
 
-The image has no shell and runs as the user in `compose.yaml`. subflux checks each subtitle site's address before it connects. [Security](docs/hardening.md) covers accounts, single sign-on and the rights of a key.
+The image has no shell and runs as the user in `compose.yaml`. subflux checks each subtitle site's address before it connects. [Security](docs/hardening.md) covers accounts, single sign-on and the rights of an API key.
 
 ## Troubleshooting
 
@@ -140,7 +140,7 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 - [Set up subflux with commands](docs/setup.md) takes a new subflux to its first subtitles.
 - [Configuration](docs/configuration.md) lists every setting, variable and command.
 - [How subflux works](docs/how-it-works.md) covers fit classes, timing, credential handling and the limits.
-- [Security](docs/hardening.md) covers accounts, single sign-on, the rights of a key and what the image contains.
+- [Security](docs/hardening.md) covers accounts, single sign-on, the rights of an API key and what the image contains.
 - [HTTPS and reverse proxies](docs/https.md) covers the certificate, and reaching subflux by a name of your own.
 - [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the condition codes each rule pages for.
 - [Database maintenance](docs/database-maintenance.md) covers the files subflux keeps, their backups, and what to do when one cannot be opened.

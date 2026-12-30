@@ -631,7 +631,7 @@ func TestRigSocketAfterUncleanExit(t *testing.T) {
 		t.Fatalf("the stale socket is gone before boot: %v", err)
 	}
 	Start(t, Options{Mutate: func(c *app.Config) { c.Paths.Socket = path }})
-	if reply, err := adminsock.Call(t.Context(), path, &adminsock.Request{Command: adminsock.Store}); err != nil || reply.Inspection == nil {
+	if reply, err := adminsock.Call(t.Context(), path, &adminsock.Request{Command: adminsock.StoreStatus}); err != nil || reply.Inspection == nil {
 		t.Errorf("store over the rebound socket = %+v, %v; want an inspection", reply, err)
 	}
 }

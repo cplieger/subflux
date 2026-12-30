@@ -9,9 +9,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -19,7 +22,7 @@ import (
 )
 
 // The socket's read bounds, the HTTP port's; it has no write timeout, since
-// store --verify runs as long as the store is large.
+// store-status --verify runs as long as the store is large.
 const (
 	maxBody           = 4 << 10
 	readTimeout       = 10 * time.Second
@@ -31,9 +34,11 @@ type inspector interface {
 	Inspect(ctx context.Context, verify bool) (statedb.Inspection, error)
 }
 
-// reach is how subflux is reached, for the day nobody reaches it any more.
+// reach is how subflux is reached, for the day a wrong entry keeps everybody out. Each
+// takes a list whole.
 type reach interface {
-	ResetReach(ctx context.Context) error
+	AllowHosts(ctx context.Context, names []string) error
+	TrustProxies(ctx context.Context, proxies []string) error
 }
 
 type rootCerts interface {
@@ -135,14 +140,16 @@ func decode(w http.ResponseWriter, r *http.Request) (Request, error) {
 
 func (s *Server) run(ctx context.Context, req *Request) (Reply, error) {
 	switch req.Command {
-	case Store:
+	case StoreStatus:
 		in, err := s.deps.Store.Inspect(ctx, req.Verify)
 		if err != nil {
 			return Reply{}, &inspectError{err}
 		}
 		return Reply{Inspection: &in}, nil
-	case Reach:
-		return Reply{}, s.deps.Reach.ResetReach(ctx)
+	case AllowedHosts:
+		return Reply{}, s.deps.Reach.AllowHosts(ctx, req.List)
+	case TrustedProxies:
+		return Reply{}, s.deps.Reach.TrustProxies(ctx, req.List)
 	case Fingerprint:
 		return s.fingerprints(""), nil
 	case StageRoot, ActivateRoot:
@@ -224,6 +231,25 @@ func inspected(err error) (string, bool) {
 	return errtext.Line(e), true
 }
 
+// entriesRefused names the entries of a list that is refused by their places.
+func entriesRefused(err error) (string, bool) {
+	fields, ok := errors.AsType[errcode.FieldErrors](err)
+	if !ok {
+		return "", false
+	}
+	var at []string
+	for _, f := range fields {
+		_, i, _ := strings.Cut(strings.TrimSuffix(f.Path, "]"), "[")
+		if n, err := strconv.Atoi(i); err == nil {
+			at = append(at, strconv.Itoa(n+1))
+		}
+	}
+	if len(at) == 0 {
+		return "the list is too long, so nothing is changed", true
+	}
+	return "nothing is changed, since the list cannot hold its entry " + strings.Join(at, ", "), true
+}
+
 const codeBadRequest = "bad_request"
 
 var refusals = []refusal{
@@ -231,6 +257,7 @@ var refusals = []refusal{
 	{own(errMalformed), codeBadRequest, http.StatusBadRequest, slog.LevelInfo},
 	{own(errUnknownCommand), "unknown_command", http.StatusBadRequest, slog.LevelInfo},
 	{own(errFingerprintMalformed), codeBadRequest, http.StatusBadRequest, slog.LevelInfo},
+	{entriesRefused, "invalid_request", http.StatusBadRequest, slog.LevelInfo},
 	{rootRefused, "root_refused", http.StatusConflict, slog.LevelWarn},
 	{inspected, "inspect_failed", http.StatusInternalServerError, slog.LevelError},
 }

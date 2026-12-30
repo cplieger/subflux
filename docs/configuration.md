@@ -313,12 +313,13 @@ These commands ask the running subflux. Run each with `docker exec subflux /subf
 | `admin reset-second-factor <user>` | Deletes the authenticator app and the recovery code of somebody who lost them, and signs them out |
 | `admin relink-oidc <user>` | Removes the link to an account at the single sign-on provider that is lost, and prints a temporary password. It takes the same two options |
 | `admin create-key [<user>] --label <text> --right <name>...` | Prints a new API key of an owner. Name the owner if there are several. [API keys](hardening.md#api-keys-and-their-rights) lists the rights |
-| `reach reset` | Empties `names` and `trusted_proxies`, for the day a wrong one keeps everybody out. The address stays |
-| `store [--verify]` | Prints the counts and sizes of the library database, as [Looking at the database](database-maintenance.md#looking-at-the-database) describes |
-| `fingerprint` | Prints the fingerprints of the local root and of the certificate that port 8374 serves |
-| `stage-root` | Makes a new local root beside the one in use, the first step of [Rotating the root](https.md#rotating-the-root) |
-| `activate-root <fingerprint>` | Puts that new root in use |
+| `admin allowed-hosts <name>,...` | Puts these host names in the place of the ones in `names`, for the day nobody can open subflux to change them there. `none` empties the list. The address stays |
+| `admin trusted-proxies <address>,...` | Does the same for the addresses and networks in `trusted_proxies` |
+| `admin store-status [--verify]` | Prints the counts and sizes of the library database, as [Looking at the database](database-maintenance.md#looking-at-the-database) describes |
+| `admin fingerprint` | Prints the fingerprints of the local root and of the certificate that port 8374 serves |
+| `admin stage-root` | Makes a new local root beside the one in use, the first step of [Rotating the root](https.md#rotating-the-root) |
+| `admin activate-root <fingerprint>` | Puts that new root in use |
 
-A password, code or key is all that a command prints to the standard output. What to do with it goes to the error output, so a script can write `key=$(docker exec …)`. A refusal says why and changes nothing.
+A password, a code or an API key is all that a command prints to the standard output. What to do with it goes to the error output, so a script can write `key=$(docker exec …)`. A refusal says why and changes nothing.
 
 `store check`, `store backup`, `store backups`, `store restore`, `store back`, `store confirm` and `store reset` work while subflux is stopped. [Database maintenance](database-maintenance.md) shows how to run them.

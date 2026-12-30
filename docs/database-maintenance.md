@@ -126,10 +126,9 @@ If the disk fails in the middle of a save, nobody can know whether that save is 
 
 ## Looking at the database
 
-`subflux store` asks the running subflux for the library database's counts and sizes. Run it with `docker exec subflux /subflux store`.
+`docker exec subflux /subflux admin store-status` asks the running subflux for the library database's counts and sizes. It changes nothing.
 
-- `subflux store` reads the counts and sizes and changes nothing.
-- `subflux store --verify` also reads the whole file for damage and counts the missing subtitles of every title again. On a large library this takes a while.
+With `--verify` it also reads the whole file for damage and counts the missing subtitles of every title again. On a large library this takes a while.
 
 It prints one JSON object, with no name, stored value or secret in it:
 

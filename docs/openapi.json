@@ -8603,7 +8603,7 @@
       },
       "session": {
         "in": "cookie",
-        "name": "__Host-sfx_session",
+        "name": "__Host-subflux_session",
         "type": "apiKey"
       }
     }

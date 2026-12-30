@@ -17,13 +17,14 @@ import (
 	"testing"
 
 	"github.com/cplieger/access/accessadmin"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 )
 
 func TestCommandWords(t *testing.T) {
-	want := []string{"store", "reach", "fingerprint", "stage-root", "activate-root"}
+	want := []string{"store-status", "allowed-hosts", "trusted-proxies", "fingerprint", "stage-root", "activate-root"}
 	if got := Words(); !slices.Equal(got, want) {
 		t.Errorf("Words() = %v, want %v", got, want)
 	}
@@ -86,7 +87,13 @@ func (f *fakes) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (f *fakes) ResetReach(context.Context) error { return f.record("reach") }
+func (f *fakes) AllowHosts(_ context.Context, names []string) error {
+	return f.record("hosts %v", names)
+}
+
+func (f *fakes) TrustProxies(_ context.Context, proxies []string) error {
+	return f.record("proxies %v", proxies)
+}
 
 // The fake's root, serving and candidate fingerprints: 0x0a, 0x0b and
 // 0x0c, each then zeros.
@@ -222,7 +229,8 @@ func TestServerRunsEachCommand(t *testing.T) {
 		req  Request
 		call string
 	}{
-		{Request{Command: Reach}, "reach"},
+		{Request{Command: AllowedHosts, List: []string{"nas.lan"}}, "hosts [nas.lan]"},
+		{Request{Command: TrustedProxies}, "proxies []"},
 		{Request{Command: StageRoot}, "stage"},
 		{Request{Command: ActivateRoot, Fingerprint: FingerprintText(fakeCandidate)}, "activate " + FingerprintText(fakeCandidate)},
 	} {
@@ -259,7 +267,7 @@ func TestServerStorePassesVerify(t *testing.T) {
 	f := &fakes{}
 	path, _ := served(t, f)
 	for _, verify := range []bool{false, true} {
-		reply, err := Call(t.Context(), path, &Request{Command: Store, Verify: verify})
+		reply, err := Call(t.Context(), path, &Request{Command: StoreStatus, Verify: verify})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -275,7 +283,7 @@ func TestServerStorePassesVerify(t *testing.T) {
 func TestServerRefusals(t *testing.T) {
 	t.Run("a backend failure is internal and logged", func(t *testing.T) {
 		path, rec := served(t, &fakes{err: errtext.New("disk on fire")})
-		_, err := Call(t.Context(), path, &Request{Command: Reach})
+		_, err := Call(t.Context(), path, &Request{Command: TrustedProxies})
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "internal_error" || strings.Contains(e.Message, "disk") {
 			t.Errorf("Call: %v, want an internal Error naming no cause", err)
 		}
@@ -283,16 +291,28 @@ func TestServerRefusals(t *testing.T) {
 			t.Error("the cause was not logged")
 		}
 	})
+	t.Run("a list with entries it cannot hold is answered with their places", func(t *testing.T) {
+		for want, fields := range map[string]errcode.FieldErrors{
+			"entry 2, 4": {{Path: "names[1]", Code: errcode.FieldMalformed}, {Path: "names[3]", Code: errcode.FieldMalformed}},
+			"too long":   {{Path: "names", Code: errcode.FieldRange}},
+		} {
+			path, _ := served(t, &fakes{err: errtext.Errorf("no save: %w", fields)})
+			_, err := Call(t.Context(), path, &Request{Command: AllowedHosts, List: []string{"a", "b"}})
+			if e, ok := errors.AsType[*Error](err); !ok || e.Code != "invalid_request" || !strings.Contains(e.Message, want) {
+				t.Errorf("Call: %v, want invalid_request with %q", err, want)
+			}
+		}
+	})
 	t.Run("a panicking command is httpserver's internal_error", func(t *testing.T) {
 		path, _ := served(t, &fakes{panics: true})
-		_, err := Call(t.Context(), path, &Request{Command: Reach})
+		_, err := Call(t.Context(), path, &Request{Command: TrustedProxies})
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "internal_error" || e.Message != "internal error" {
 			t.Errorf("Call: %v, want the Recoverer's internal_error envelope", err)
 		}
 	})
 	t.Run("a store refusal is answered with its text", func(t *testing.T) {
 		path, rec := served(t, &fakes{err: errtext.New("could not verify the state store: no activation is in force yet")})
-		_, err := Call(t.Context(), path, &Request{Command: Store, Verify: true})
+		_, err := Call(t.Context(), path, &Request{Command: StoreStatus, Verify: true})
 		if e, ok := errors.AsType[*Error](err); !ok || e.Code != "inspect_failed" || !strings.Contains(e.Message, "no activation") {
 			t.Errorf("Call: %v, want inspect_failed naming the cause", err)
 		}
@@ -304,7 +324,7 @@ func TestServerRefusals(t *testing.T) {
 		f := &fakes{}
 		h := New(Deps{Accounts: f, Reach: f, Store: f, Logger: slog.New(slog.DiscardHandler)}).handler()
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"command":"reach"}`)))
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"command":"trusted-proxies"}`)))
 		var e Error
 		if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil || w.Code != http.StatusForbidden || e.Code != "peer_unverified" || len(f.calls) != 0 {
 			t.Errorf("status %d body %s calls %d, want 403 peer_unverified and no call", w.Code, w.Body, len(f.calls))
@@ -328,7 +348,7 @@ func TestServerRefusals(t *testing.T) {
 	t.Run("a body at 4 KiB is read", func(t *testing.T) {
 		f := &fakes{}
 		path, _ := served(t, f)
-		const body = `{"command":"reach"}`
+		const body = `{"command":"trusted-proxies"}`
 		status, _ := post(t, path, body+strings.Repeat(" ", 4<<10-len(body)))
 		if calls, _ := f.take(); status != http.StatusOK || len(calls) != 1 {
 			t.Errorf("status %d calls %d, want 200 and one call", status, len(calls))

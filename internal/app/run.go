@@ -16,9 +16,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
@@ -200,7 +198,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	ctx, restart := context.WithCancel(ctx)
 	defer restart()
-	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths), posters: cfg.Paths.Posters}
+	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: holdsBackups(cfg.Paths.Backups), posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
@@ -223,7 +221,7 @@ type process struct {
 	providers *providers.Table
 	stores    *stores
 	orders    func(masked.Secret) []mediasource.OrderCatalogue
-	// copied says that an older subflux has left a copy of what it kept.
+	// copied says that there is a copy of what another subflux kept.
 	copied bool
 	// posters is the folder of the titles' pictures.
 	posters string
@@ -581,19 +579,10 @@ func authClient(proxy proxyFunc) *http.Client {
 	return httpclient.New(authHTTPTimeout, httpclient.WithProxy(proxy))
 }
 
-// olderCopy reports whether p holds what people have left in it: backups, or a
-// file of a version that kept its data and settings beside the databases' folder.
-// What cannot be read counts as one.
-func olderCopy(p *Paths) bool {
-	backups, err := os.ReadDir(p.Backups)
-	if len(backups) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return true
-	}
-	beside, err := os.ReadDir(filepath.Dir(p.Store))
-	return err != nil && !errors.Is(err, fs.ErrNotExist) || slices.ContainsFunc(beside, func(e fs.DirEntry) bool {
-		n := e.Name()
-		return strings.Contains(n, ".bolt") || strings.Contains(n, ".db") || strings.HasPrefix(n, "config.y")
-	})
+// holdsBackups reports whether dir has something in it. What cannot be read counts.
+func holdsBackups(dir string) bool {
+	found, err := os.ReadDir(dir)
+	return len(found) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist)
 }
 
 // stopOnError is err joined with stop's error when err is set, for a defer

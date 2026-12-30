@@ -443,6 +443,7 @@ func TestWhoALoginServiceLeavesOut(t *testing.T) {
 	if n, against := r.judgeSingleSignOn(other); n != 1 || against != nil {
 		t.Errorf("another login service: %d, %q; want 1", n, against)
 	}
+	r.must(r.account.ApplySSO(t.Context(), account.OutOfBand("test"), account.SSOForLinked))
 	off := on
 	off.Enabled = false
 	if _, against := r.saveSingleSignOn(off, secret); !slices.Equal(against, found{"enabled", string(CodeSingleSignOnInUse)}) {
@@ -536,10 +537,6 @@ func TestALateLoginService(t *testing.T) {
 	}
 	up.Store(1)
 	wait("it is not used once it answers", func() bool { return r.sso.ready(&v) != nil })
-	wait("linked people still come by a password", func() bool {
-		mode, chosen, err := r.account.SSO(t.Context())
-		return err == nil && chosen && mode == account.SSOForLinked
-	})
 }
 
 func TestSingleSignOnNeedsAnAddress(t *testing.T) {
@@ -559,8 +556,8 @@ func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 	if p == nil {
 		t.Fatal("no login service")
 	}
-	if mode, set, err := r.account.SSO(t.Context()); err != nil || !set || mode != account.SSOForLinked {
-		t.Errorf("how it is used: %v, %v, %v; want for linked people alone", mode, set, err)
+	if mode, set, err := r.account.SSO(t.Context()); err != nil || set || mode != account.SSOAlongside {
+		t.Errorf("how it is used: %v, %v, %v; want beside the password, chosen by nobody", mode, set, err)
 	}
 	if r.inForceNow(); r.sso.ready(r.values.Load()) != p {
 		t.Error("each save asks the login service anew")
@@ -572,9 +569,9 @@ func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 		t.Errorf("%d secrets to keep out of the log, want the client's", len(got))
 	}
 	// What an owner has chosen since stays.
-	r.must(r.account.ApplySSO(t.Context(), account.OutOfBand("test"), account.SSOAlongside))
+	r.must(r.account.ApplySSO(t.Context(), account.OutOfBand("test"), account.SSOForLinked))
 	r.inForceNow()
-	if mode, _, err := r.account.SSO(t.Context()); err != nil || mode != account.SSOAlongside {
+	if mode, _, err := r.account.SSO(t.Context()); err != nil || mode != account.SSOForLinked {
 		t.Errorf("how it is used after an owner's choice: %v, %v", mode, err)
 	}
 }

@@ -46,14 +46,14 @@ The answer begins with `{"signed_in":`.
 
 ## 3. Create an API key
 
-The commands below sign in with a key, which may change the settings and the connections but not the accounts.
+The commands below sign in with an API key, which may change the settings and the connections but not the accounts.
 
 ```bash
 key=$(docker exec subflux /subflux admin create-key --label setup \
   --right view --right settings --right connections)
 ```
 
-subflux shows a key only once, and the variable is gone when you close the shell. You can always make another one.
+subflux shows an API key only once, and the variable is gone when you close the shell. You can always make another one.
 
 ## 4. Choose your languages
 

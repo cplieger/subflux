@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,16 +17,17 @@ import (
 
 const (
 	fingerprintArg = "<fingerprint>"
-	resetArg       = "reset"
+	noneArg        = "none" // an empty list
 )
 
 // commandUsage is each local command's argument line.
 var commandUsage = map[adminsock.Command]string{
-	adminsock.Store:        "[--verify]",
-	adminsock.Reach:        resetArg,
-	adminsock.Fingerprint:  "",
-	adminsock.StageRoot:    "",
-	adminsock.ActivateRoot: fingerprintArg,
+	adminsock.StoreStatus:    "[--verify]",
+	adminsock.AllowedHosts:   "<name>,...|" + noneArg,
+	adminsock.TrustedProxies: "<address or network>,...|" + noneArg,
+	adminsock.Fingerprint:    "",
+	adminsock.StageRoot:      "",
+	adminsock.ActivateRoot:   fingerprintArg,
 }
 
 // errUsage is a command line its parser refused.
@@ -40,14 +42,14 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	}
 	req, err := parse(c, args[1:], stderr)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, strings.TrimSpace("usage: subflux "+c.String()+" "+commandUsage[c]))
+		_, _ = fmt.Fprintln(stderr, strings.TrimSpace("usage: subflux admin "+c.String()+" "+commandUsage[c]))
 		return 2, true
 	}
 	reply, err := adminsock.Call(ctx, paths.Socket, req)
 	if err != nil {
 		return fail(stderr, err), true
 	}
-	report(c, &reply, stdout)
+	report(req, &reply, stdout)
 	return 0, true
 }
 
@@ -55,7 +57,7 @@ func command(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Request, error) {
 	req := &adminsock.Request{Command: c}
 	switch c {
-	case adminsock.Store:
+	case adminsock.StoreStatus:
 		fs := flag.NewFlagSet(c.String(), flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		fs.Usage = func() {}
@@ -64,8 +66,16 @@ func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Req
 			return nil, errUsage
 		}
 		return req, nil
-	case adminsock.Reach:
-		if !slices.Equal(args, []string{resetArg}) {
+	case adminsock.AllowedHosts, adminsock.TrustedProxies:
+		if slices.Equal(args, []string{noneArg}) {
+			return req, nil
+		}
+		for e := range strings.SplitSeq(strings.Join(args, ","), ",") {
+			if e = strings.TrimSpace(e); e != "" {
+				req.List = append(req.List, e)
+			}
+		}
+		if len(req.List) == 0 {
 			return nil, errUsage
 		}
 		return req, nil
@@ -83,15 +93,18 @@ func parse(c adminsock.Command, args []string, stderr io.Writer) (*adminsock.Req
 	return req, nil
 }
 
-// report writes c's answer.
-func report(c adminsock.Command, r *adminsock.Reply, stdout io.Writer) {
-	switch c {
-	case adminsock.Store:
+// report writes what q has done.
+func report(q *adminsock.Request, r *adminsock.Reply, stdout io.Writer) {
+	list := strings.Join(q.List, ", ")
+	switch q.Command {
+	case adminsock.StoreStatus:
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r.Inspection)
-	case adminsock.Reach:
-		_, _ = fmt.Fprintln(stdout, "subflux answers for its address and its bare address alone, and trusts no proxy")
+	case adminsock.AllowedHosts:
+		_, _ = fmt.Fprintln(stdout, "subflux answers for its address, for every IP address of its host and for "+cmp.Or(list, "no other name"))
+	case adminsock.TrustedProxies:
+		_, _ = fmt.Fprintln(stdout, "subflux trusts "+cmp.Or(list, "no proxy"))
 	case adminsock.Fingerprint, adminsock.StageRoot, adminsock.ActivateRoot:
 		_, _ = fmt.Fprintln(stdout, "root: "+r.Fingerprints.Root)
 		_, _ = fmt.Fprintln(stdout, "serving: "+r.Fingerprints.Serving)

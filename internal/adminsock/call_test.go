@@ -40,7 +40,7 @@ func TestCallKeepsRefusalToWireShape(t *testing.T) {
 			go func() { _ = srv.Serve(l) }()
 			t.Cleanup(func() { _ = srv.Close() })
 
-			_, err = adminsock.Call(t.Context(), path, &adminsock.Request{Command: adminsock.Reach})
+			_, err = adminsock.Call(t.Context(), path, &adminsock.Request{Command: adminsock.TrustedProxies})
 			e, ok := errors.AsType[*adminsock.Error](err)
 			switch {
 			case tc.wantCode == "":

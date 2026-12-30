@@ -362,21 +362,37 @@ func TestIgnoredFormatsFollowSaves(t *testing.T) {
 	}
 }
 
-// ResetReach takes the names and the proxies away and leaves the address.
-func TestResetReach(t *testing.T) {
+// TestReachFromTheServer: each command changes its own list alone, and one with an entry
+// that cannot be there changes nothing.
+func TestReachFromTheServer(t *testing.T) {
 	all := openAll(t, testPaths(t, t.TempDir()))
 	t.Cleanup(func() { _ = all.close() })
-	all.reach(t, accounts.Reach{Address: "https://subflux.example", Names: []string{"nas.lan"}, TrustedProxies: []string{"192.0.2.7"}})
-	if err := all.ResetReach(t.Context()); err != nil {
+	was := accounts.Reach{Address: "https://subflux.example", Names: []string{"nas.lan"}, TrustedProxies: []string{"192.0.2.7"}}
+	all.reach(t, was)
+	holds := func(want accounts.Reach) {
+		t.Helper()
+		now, err := all.read(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := now.signIn.Reach; got.Address != want.Address || !slices.Equal(got.Names, want.Names) || !slices.Equal(got.TrustedProxies, want.TrustedProxies) {
+			t.Errorf("reached by %+v, want %+v", got, want)
+		}
+	}
+	if err := all.TrustProxies(t.Context(), []string{"192.0.2.8", "0.0.0.0/0"}); err == nil {
+		t.Error("everybody is trusted as a proxy")
+	}
+	holds(was)
+	if err := all.TrustProxies(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
-	now, err := all.read(t.Context())
-	if err != nil {
+	was.TrustedProxies = nil
+	holds(was)
+	if err := all.AllowHosts(t.Context(), []string{"box.lan", "subflux"}); err != nil {
 		t.Fatal(err)
 	}
-	if r := now.signIn.Reach; r.Address != "https://subflux.example" || len(r.Names)+len(r.TrustedProxies) != 0 {
-		t.Errorf("after the reset: %+v, want the address alone", r)
-	}
+	was.Names = []string{"box.lan", "subflux"}
+	holds(was)
 }
 
 // TestStartRefusals: a start that cannot go on says what a person can do.

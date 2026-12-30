@@ -57,7 +57,13 @@ func (f *socketFake) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusInternalServerError)
 }
 
-func (f *socketFake) ResetReach(context.Context) error { return f.record("reach") }
+func (f *socketFake) AllowHosts(_ context.Context, names []string) error {
+	return f.record("hosts %v", names)
+}
+
+func (f *socketFake) TrustProxies(_ context.Context, proxies []string) error {
+	return f.record("proxies %v", proxies)
+}
 
 func (f *socketFake) Inspect(_ context.Context, verify bool) (statedb.Inspection, error) {
 	f.mu.Lock()
@@ -127,21 +133,34 @@ func jsonError(t *testing.T, stderr string) adminsock.Error {
 	return e
 }
 
-func TestReachReset(t *testing.T) {
+// TestReachLists: each command takes its list whole, however it is written, and says what
+// is in force.
+func TestReachLists(t *testing.T) {
 	f := &socketFake{}
 	fakeSocket(t, f)
-	code, out, errOut := cli(t, "reach", "reset")
-	if calls, _ := f.take(); code != 0 || errOut != "" || !strings.Contains(out, "trusts no proxy") || !slices.Equal(calls, []string{"reach"}) {
-		t.Errorf("exit %d, stdout %q, stderr %q, calls %q; want 0, what is left, and one reset", code, out, errOut, calls)
+	for _, c := range []struct {
+		args       []string
+		call, says string
+	}{
+		{[]string{"allowed-hosts", "nas.lan,subflux:8374"}, "hosts [nas.lan subflux:8374]", "for nas.lan, subflux:8374"},
+		{[]string{"allowed-hosts", "nas.lan", "subflux"}, "hosts [nas.lan subflux]", "for nas.lan, subflux"},
+		{[]string{"allowed-hosts", "none"}, "hosts []", "no other name"},
+		{[]string{"trusted-proxies", "172.18.0.2, 2001:db8::/64"}, "proxies [172.18.0.2 2001:db8::/64]", "trusts 172.18.0.2, 2001:db8::/64"},
+		{[]string{"trusted-proxies", "none"}, "proxies []", "trusts no proxy"},
+	} {
+		code, out, errOut := cli(t, append([]string{"admin"}, c.args...)...)
+		if calls, _ := f.take(); code != 0 || errOut != "" || !strings.Contains(out, c.says) || !slices.Equal(calls, []string{c.call}) {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q, calls %q; want 0, %q and %q", c.args, code, out, errOut, calls, c.says, c.call)
+		}
 	}
 	f.set(func(f *socketFake) { f.err = errtext.New("disk on fire") })
-	code, out, errOut = cli(t, "reach", "reset")
+	code, out, errOut := cli(t, "admin", "trusted-proxies", "none")
 	if e := jsonError(t, errOut); code != 1 || e.Code != "internal_error" || out != "" {
-		t.Errorf("a failed reset: exit %d, stdout %q, error %+v", code, out, e)
+		t.Errorf("a failed save: exit %d, stdout %q, error %+v", code, out, e)
 	}
 }
 
-// TestAdminCommands: `subflux admin` is access's own, over the same socket.
+// TestAdminCommands: the commands for the accounts are access's own, over the same socket.
 func TestAdminCommands(t *testing.T) {
 	f := &socketFake{}
 	fakeSocket(t, f)
@@ -151,7 +170,7 @@ func TestAdminCommands(t *testing.T) {
 	if calls, _ := f.take(); !slices.Equal(calls, []string{"accounts"}) {
 		t.Errorf("calls = %q, want access's handler asked", calls)
 	}
-	if code, _, errOut := cli(t, "admin", "no-such-command"); code != 2 || !strings.Contains(errOut, "temporary-password") {
+	if code, _, errOut := cli(t, "admin", "no-such-command"); code != 2 || !strings.Contains(errOut, "temporary-password") || !strings.Contains(errOut, "trusted-proxies") {
 		t.Errorf("an unknown one: exit %d, stderr %q; want 2 with the list", code, errOut)
 	}
 }
@@ -159,7 +178,7 @@ func TestAdminCommands(t *testing.T) {
 func TestFingerprintCommandPrintsBothLines(t *testing.T) {
 	fakeSocket(t, &socketFake{})
 	zeros := strings.Repeat(":00", 31)
-	code, out, errOut := cli(t, "fingerprint")
+	code, out, errOut := cli(t, "admin", "fingerprint")
 	if want := "root: 0A" + zeros + "\nserving: 0B" + zeros + "\n"; code != 0 || out != want || errOut != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
 	}
@@ -172,11 +191,11 @@ func TestRootCommandsPrintFingerprints(t *testing.T) {
 	f := &socketFake{}
 	fakeSocket(t, f)
 	zeros := strings.Repeat(":00", 31)
-	code, out, errOut := cli(t, "stage-root")
+	code, out, errOut := cli(t, "admin", "stage-root")
 	if want := "root: 0A" + zeros + "\nserving: 0B" + zeros + "\ncandidate: 0C" + zeros + "\n"; code != 0 || out != want || errOut != "" {
 		t.Errorf("stage-root: exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
 	}
-	code, out, errOut = cli(t, "activate-root", "0c"+zeros)
+	code, out, errOut = cli(t, "admin", "activate-root", "0c"+zeros)
 	if want := "root: 0A" + zeros + "\nserving: 0B" + zeros + "\n"; code != 0 || out != want || errOut != "" {
 		t.Errorf("activate-root: exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
 	}
@@ -189,7 +208,7 @@ func TestCommandsWithoutSocketFail(t *testing.T) {
 	prev := paths
 	paths.Socket = filepath.Join(t.TempDir(), "absent.sock")
 	t.Cleanup(func() { paths = prev })
-	code, _, errOut := cli(t, "fingerprint")
+	code, _, errOut := cli(t, "admin", "fingerprint")
 	if e := jsonError(t, errOut); code != 1 || !strings.Contains(e.Message, "is subflux running") {
 		t.Errorf("exit %d, error %+v", code, e)
 	}
@@ -197,13 +216,16 @@ func TestCommandsWithoutSocketFail(t *testing.T) {
 
 func TestEachWordDispatches(t *testing.T) {
 	for _, w := range adminsock.Words() {
-		code, out, errOut := cli(t, w, "--no-such-flag")
-		if code != 2 || out != "" || !strings.Contains(errOut, "usage: subflux "+w) {
+		code, out, errOut := cli(t, "admin", w, "--no-such-flag")
+		if takesList := w == "allowed-hosts" || w == "trusted-proxies"; takesList {
+			continue // where it is an entry the server refuses
+		}
+		if code != 2 || out != "" || !strings.Contains(errOut, "usage: subflux admin "+w) {
 			t.Errorf("%s --no-such-flag: exit %d, stdout %q, stderr %q; want 2 with its own usage", w, code, out, errOut)
 		}
 	}
-	for _, args := range [][]string{{"reach"}, {"reach", "x"}, {"reach", "reset", "x"}, {"fingerprint", "x"}, {"stage-root", "x"}, {"activate-root"}, {"activate-root", "a", "b"}} {
-		if code, _, _ := cli(t, args...); code != 2 {
+	for _, args := range [][]string{{"allowed-hosts"}, {"trusted-proxies", " , "}, {"fingerprint", "x"}, {"stage-root", "x"}, {"activate-root"}, {"activate-root", "a", "b"}} {
+		if code, _, _ := cli(t, append([]string{"admin"}, args...)...); code != 2 {
 			t.Errorf("%q: exit %d, want 2", args, code)
 		}
 	}
@@ -216,8 +238,8 @@ func TestStoreCommandPassesVerify(t *testing.T) {
 		args []string
 		want bool
 	}{
-		{[]string{"store"}, false},
-		{[]string{"store", "--verify"}, true},
+		{[]string{"admin", "store-status"}, false},
+		{[]string{"admin", "store-status", "--verify"}, true},
 	} {
 		code, out, errOut := cli(t, c.args...)
 		if code != 0 {
@@ -285,7 +307,7 @@ func TestStoreCommandRestores(t *testing.T) {
 func TestStoreCommandPrintsInspection(t *testing.T) {
 	st := statedbtest.Open(t)
 	serveSocket(t, adminsock.Deps{Accounts: http.NotFoundHandler(), Store: st})
-	code, out, errOut := cli(t, "store")
+	code, out, errOut := cli(t, "admin", "store-status")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}

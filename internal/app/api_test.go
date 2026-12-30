@@ -139,11 +139,10 @@ func saveSection(t *testing.T, b *booted, path, key, value string) {
 }
 
 // TestSetupAtHome: a new install is set up from home without a code, unless an
-// older subflux has left its people behind.
+// backup is there, which may hold people.
 func TestSetupAtHome(t *testing.T) {
 	for name, left := range map[string]string{
-		"a new one": "", "an older store": "subflux.bolt", "older accounts": "accounts.bolt", "a copy an update made": "subflux.bolt.old", "a much older store": "subflux.db",
-		"older settings": "config.yaml", "a backup": filepath.Join("backups", "library-1.db"),
+		"a new one": "", "a backup": filepath.Join("backups", "library-1.db"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := boot(t, nil, func(c *Config) {
@@ -256,7 +255,10 @@ func TestSetupAfterReset(t *testing.T) {
 		asked(t, boot(t, nil, func(c *Config) { c.Paths = paths }))
 	})
 	t.Run("only a library is left", func(t *testing.T) {
-		asked(t, boot(t, func(s *stores) { statedbtest.AddSources(t, s.library, "tv") }, nil))
+		b := boot(t, func(s *stores) { statedbtest.AddSources(t, s.library, "tv") }, nil)
+		if _, state := askAPI(t, b, "/api/auth/state", ""); state["setup_token_required"] != false {
+			t.Errorf("%v, want no code asked for at home", state)
+		}
 	})
 }
 
@@ -326,7 +328,7 @@ func TestAPI(t *testing.T) {
 		code            string
 	}{
 		{"nobody", "/api/readiness", "", http.StatusUnauthorized, "auth_required"},
-		{"a key that is none", "/api/readiness", "sfx_nothing", http.StatusUnauthorized, "auth_key_invalid"},
+		{"a key that is none", "/api/readiness", "subflux_nothing", http.StatusUnauthorized, "auth_key_invalid"},
 		{"a key without the right", "/api/reach/exposure", view, http.StatusForbidden, "auth_right_required"},
 		{"a source there is not", "/api/sources/tv", apiKey(t, b, access.RightView, access.RightConnections), http.StatusNotFound, "source_unknown"},
 		{"the description, for everybody", "/api/openapi.json", "", http.StatusOK, ""},

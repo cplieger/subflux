@@ -583,7 +583,7 @@ Answers whether the backup is made. The app knows the last twenty attempts until
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -622,7 +622,7 @@ Replaces all data of the app with that of an earlier state, as bringing a backup
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -669,7 +669,7 @@ Answers the folders that can hold the backups, by name, whether each lies on the
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -703,7 +703,7 @@ Begins a backup and answers the name of the attempt. Read that attempt until it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -745,7 +745,7 @@ Sends the backups to another folder from now on. Those that are there already st
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -792,7 +792,7 @@ Answers what an update, a restore or a reset has replaced, until when it is kept
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -825,7 +825,7 @@ Replaces all data of the app with that of the backup. The app starts again for i
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -872,7 +872,7 @@ Answers each backup with when, why and by whom it was made, how much is in it, w
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -905,7 +905,7 @@ Deletes a backup with all its files, for good.
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -949,7 +949,7 @@ Answers when the last good one was made, whether one is being made, what is wron
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -982,7 +982,7 @@ Takes back a wish for a backup or an earlier state that waits because the app ha
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -1029,7 +1029,7 @@ Starts a download job for a handle from instances.candidates; a handle starts on
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1192,7 +1192,7 @@ The file byte for byte as it lies beside the video, to be saved under its name. 
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of files.content
 
@@ -1231,7 +1231,7 @@ Some programs write a language in a way that a media server reads as another one
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -1275,7 +1275,7 @@ Removes the file while the version sent as If-Match still names it, else 412 sta
 
 Access\: an API key with scope `delete_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `delete_subtitles` or `key` (HTTP bearer) with scope `delete_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `delete_subtitles` or `key` (HTTP bearer) with scope `delete_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `file_missing` then means done
 
@@ -1319,7 +1319,7 @@ A file beside a video as library.item.get lists it, with the version a change of
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of files.get
 
@@ -1357,7 +1357,7 @@ Deletes a subtitle that subflux fetched from a site, as files.delete does, and h
 
 Access\: an API key with scope `delete_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `delete_subtitles` or `key` (HTTP bearer) with scope `delete_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `delete_subtitles` or `key` (HTTP bearer) with scope `delete_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -1401,7 +1401,7 @@ The file's cues under a proposed timing, as WebVTT for the 10-minute preview win
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -1447,7 +1447,7 @@ Starts one job that syncs each listed file and writes only verified results. A f
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1496,7 +1496,7 @@ Starts, or returns, a sync job that tries to find a timing for the file and leav
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1547,7 +1547,7 @@ Moves the cues of one subtitle file as you say, sending the file's version as If
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
@@ -1595,7 +1595,7 @@ Starts a download job that delivers a subtitle file or archive you send for one 
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1648,7 +1648,7 @@ Delivery and refusal attempts, newest first, for the whole library, one root or 
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of history.list
 
@@ -1690,7 +1690,7 @@ Asks the providers for one target and answers up to 50 ranked candidates, each w
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -1734,7 +1734,7 @@ Asks every configured media server which subtitles it lists beside this video an
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of instances.labels
 
@@ -1769,7 +1769,7 @@ Ten minutes of the video as fragmented MP4 from from\_ms, its timestamps startin
 
 Access\: an API key with scope `watch`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `watch` or `key` (HTTP bearer) with scope `watch`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `watch` or `key` (HTTP bearer) with scope `watch`
 
 Parameters of instances.preview
 
@@ -1808,7 +1808,7 @@ Starts a search job for every configured target this video lacks.
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -1853,7 +1853,7 @@ Sets the manual lock on one target and variant of every item of a video file at 
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -1902,7 +1902,7 @@ Writes the timing jobs.proposal shows into its file, for the job's starter, send
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -1945,7 +1945,7 @@ Asks a running job to stop; its starter or an admin may. Answers 200 with the jo
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -1984,7 +1984,7 @@ A job's state, progress and outcome, live or from its record, kept 24 hours afte
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of jobs.get
 
@@ -2019,7 +2019,7 @@ Every unfinished job, newest started first, a page at a time, at the published b
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of jobs.list
 
@@ -2055,7 +2055,7 @@ The timing and outcome a finished files.sync job proposes, for its starter, kept
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Parameters of jobs.proposal
 
@@ -2094,7 +2094,7 @@ The targets with their variants and English names, and the close-variety switch.
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of languages.get
 
@@ -2126,7 +2126,7 @@ The root, the item, its languages, every subtitle file with provenance, timing, 
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.item.get
 
@@ -2164,7 +2164,7 @@ The episodes or the movie of one root with coverage per configured target, one p
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.items
 
@@ -2201,7 +2201,7 @@ The picture its media source has of a series or movie. subflux keeps a copy and 
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.poster
 
@@ -2239,7 +2239,7 @@ Starts a scan job for this root. A root with one owning source needs no source p
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -2285,7 +2285,7 @@ The rules in settings.languages decide again which subtitle languages the title 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -2323,7 +2323,7 @@ A series or movie by key, as library.roots lists it.
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.root.get
 
@@ -2357,7 +2357,7 @@ Series and movies by title, one page per call. Every condition narrows the list\
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.roots
 
@@ -2399,7 +2399,7 @@ The series or movie wants these subtitle languages alone, whatever the rules in 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -2441,7 +2441,7 @@ Takes back one bar of files.never\_again. The id is that of an entry of never\_a
 
 Access\: an API key with scope `get_subtitles`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -2480,7 +2480,7 @@ Items a source reports without an external id, which no search can serve, one pa
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of library.unidentified
 
@@ -2520,7 +2520,7 @@ Says at which version each of the lists is\: when the stream opens, after each c
 
 Access\: an API key with scope `view`, not counted as session activity
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of lists.live
 
@@ -2561,7 +2561,7 @@ Answers once what lists.live says, for a client that cannot hold a stream open.
 
 Access\: an API key with scope `view`, not counted as session activity
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of lists.now
 
@@ -2600,7 +2600,7 @@ Stores a Plex or Jellyfin, which subflux asks to look again at each video it wri
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -2648,7 +2648,7 @@ Forgets the media server. Nothing changes in its library.
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `media_server_unknown` then means done
 
@@ -2692,7 +2692,7 @@ Everything about one media server but its key, of which it says whether it is th
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Parameters of media\_servers.get
 
@@ -2729,7 +2729,7 @@ Each configured media server with its type and its media\_server condition.
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of media\_servers.list
 
@@ -2767,7 +2767,7 @@ Saves the media server whole; without an api\_key the stored one stays, also und
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
@@ -2815,7 +2815,7 @@ Reads the library folders of the media server you describe and says whether subf
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -2863,7 +2863,7 @@ Why requests from public addresses count as a danger, and since when\: they came
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Answers of reach.exposure
 
@@ -2895,7 +2895,7 @@ Says of each part of the setup, in the order they are needed, whether it is ther
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of readiness.get
 
@@ -2927,7 +2927,7 @@ Answers who changed which fields and when, newest first. It never has a value. I
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -2970,7 +2970,7 @@ Answers one JSON file with every section, and the tables of the app that belong 
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3007,7 +3007,7 @@ Takes a file that this app has written, all of it or nothing, in place of what i
 
 Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3056,7 +3056,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3092,7 +3092,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3145,7 +3145,7 @@ Takes what security.reach.save takes and saves nothing. It answers which fields 
 
 Access\: a signed-in session with scope `owner`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3194,7 +3194,7 @@ Answers each section that the caller may read, without its values\: whether anyb
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3230,7 +3230,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3266,7 +3266,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3319,7 +3319,7 @@ Takes what security.sign\_in.save takes and saves nothing. It answers which fiel
 
 Access\: a signed-in session with scope `owner`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3368,7 +3368,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3404,7 +3404,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3457,7 +3457,7 @@ Takes what security.single\_sign\_on.save takes and saves nothing. It answers wh
 
 Access\: a signed-in session with scope `owner`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `owner`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3510,7 +3510,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `users`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users` or `key` (HTTP bearer) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users` or `key` (HTTP bearer) with scope `users`
 
 Adapter\: `settingsapi`
 
@@ -3545,7 +3545,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3598,7 +3598,7 @@ Takes what settings.backups.save takes and saves nothing. It answers which field
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
@@ -3647,7 +3647,7 @@ Answers who changed which fields and when, newest first. It never has a value. I
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3689,7 +3689,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3724,7 +3724,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3776,7 +3776,7 @@ Takes what settings.embedded\_subtitles.save takes and saves nothing. It answers
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3824,7 +3824,7 @@ Answers one JSON file with every section, and the tables of the app that belong 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3860,7 +3860,7 @@ Takes a file that this app has written, all of it or nothing, in place of what i
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3908,7 +3908,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3943,7 +3943,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3995,7 +3995,7 @@ Takes what settings.languages.save takes and saves nothing. It answers which fie
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4043,7 +4043,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4078,7 +4078,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4130,7 +4130,7 @@ Takes what settings.log.save takes and saves nothing. It answers which fields th
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4178,7 +4178,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4213,7 +4213,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4265,7 +4265,7 @@ Takes what settings.metadata.save takes and saves nothing. It answers which fiel
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4313,7 +4313,7 @@ Asks TMDB whether it takes the token and says so. Saves nothing. A token you lea
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -4359,7 +4359,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4394,7 +4394,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4446,7 +4446,7 @@ Takes what settings.post\_processing.save takes and saves nothing. It answers wh
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4494,7 +4494,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4529,7 +4529,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4581,7 +4581,7 @@ Takes what settings.scan.save takes and saves nothing. It answers which fields t
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4629,7 +4629,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4664,7 +4664,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4716,7 +4716,7 @@ Takes what settings.search.save takes and saves nothing. It answers which fields
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4764,7 +4764,7 @@ Answers each section that the caller may read, without its values\: whether anyb
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4799,7 +4799,7 @@ Answers the section as it is, with the tag for its next save. Of each secret it 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4834,7 +4834,7 @@ Saves the section whole and answers it as it is then. A secret that is left out 
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4886,7 +4886,7 @@ Takes what settings.timing.save takes and saves nothing. It answers which fields
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -4938,7 +4938,7 @@ Everything about one site but its secrets, of which it says how each is. Send ta
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Parameters of sites.get
 
@@ -4977,7 +4977,7 @@ Every site subflux knows, switched on or off, what a login there takes, whether 
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of sites.list
 
@@ -5015,7 +5015,7 @@ Saves the site whole. A secret that is left out or empty stays, and clear remove
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
@@ -5064,7 +5064,7 @@ Signs in at the site as you describe it and says whether that works. Saves nothi
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -5115,7 +5115,7 @@ Stores a Sonarr or Radarr and starts to read it at once, without waiting for it\
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -5163,7 +5163,7 @@ Forgets the source and takes the titles only it has out of the library; only\_he
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag, and `source_unknown` then means done
 
@@ -5207,7 +5207,7 @@ Everything about one source but its API key, of which it says whether it is ther
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Parameters of sources.get
 
@@ -5244,7 +5244,7 @@ Each configured source with its type, what it can do for each kind of title, and
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Parameters of sources.list
 
@@ -5282,7 +5282,7 @@ The folders the source keeps its titles in, what each is called here, and whethe
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Parameters of sources.root\_folders
 
@@ -5317,7 +5317,7 @@ Saves the source whole; without an api\_key the stored one stays, also under ano
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
@@ -5366,7 +5366,7 @@ Starts a full scan job of one source.
 
 Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
 
@@ -5411,7 +5411,7 @@ Asks the source you describe who it is and says whether subflux can work with it
 
 Access\: an API key with scope `connections`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -5459,7 +5459,7 @@ Every condition code status.get may name, with its subject, level, urgency, fact
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of status.codes.all
 
@@ -5487,7 +5487,7 @@ The newest 50 jobs, newest started first, with the count of all that have not en
 
 Access\: an API key with scope `view`
 
-Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
 Answers of status.get
 

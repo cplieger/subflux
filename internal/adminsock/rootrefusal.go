@@ -60,9 +60,9 @@ func rootReasonWords(r httpserver.RootRefusalReason) (errtext.Said, bool) {
 	case httpserver.RootCandidateUnreadable:
 		return errtext.Say("the staged candidate root, root.candidate.pem, does not load"), true
 	case httpserver.RootFingerprintUnknown:
-		return errtext.Say("no candidate root is staged and the fingerprint is not the live root's; run stage-root first"), true
+		return errtext.Say("no candidate root is staged and the fingerprint is not the live root's; run admin stage-root first"), true
 	case httpserver.RootFingerprintNotStaged:
-		return errtext.Say("the fingerprint is not the staged candidate root's; give the candidate line stage-root prints"), true
+		return errtext.Say("the fingerprint is not the staged candidate root's; give the candidate line admin stage-root prints"), true
 	case httpserver.RootFileNotLive:
 		return errtext.Say("root.pem holds another root than the one subflux serves; put back your copy of root.pem whose fingerprint the live field names"), true
 	case httpserver.RootStatesDisagree:

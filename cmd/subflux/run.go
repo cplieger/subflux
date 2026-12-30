@@ -26,15 +26,14 @@ var (
 // subflux running in this container, but for those that need it stopped.
 var usage = func() string {
 	var b strings.Builder
-	b.WriteString("usage: subflux [health | <command>]\ncommands:")
+	b.WriteString("usage: subflux [health | <command>]\nwhile subflux runs:")
+	for _, v := range accessadmin.Verbs() {
+		b.WriteString(strings.TrimRight("\n  admin "+v.Name+" "+v.Args, " "))
+	}
 	for _, w := range adminsock.Words() {
 		var c adminsock.Command
 		_ = c.UnmarshalText([]byte(w))
-		b.WriteString(strings.TrimRight("\n  "+w+" "+commandUsage[c], " "))
-	}
-	b.WriteString("\nfor the accounts:")
-	for _, v := range accessadmin.Verbs() {
-		b.WriteString(strings.TrimRight("\n  admin "+v.Name+" "+v.Args, " "))
+		b.WriteString(strings.TrimRight("\n  admin "+w+" "+commandUsage[c], " "))
 	}
 	b.WriteString("\nwhile subflux is stopped:\n  store help|check|backup|backups|restore|back|confirm|reset")
 	return b.String()
@@ -57,14 +56,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stdout, usage)
 		return 0
 	}
-	if args[0] == "admin" {
-		return accessadmin.Run(ctx, accessadmin.Command{Program: "subflux", Socket: paths.Socket, Args: args[1:], Stdout: stdout, Stderr: stderr})
-	}
-	if len(args) > 1 && args[0] == adminsock.Store.String() && !strings.HasPrefix(args[1], "-") {
-		return app.StoreCommand(ctx, &paths, args[1:], stdout, stderr)
-	}
-	if code, ok := command(ctx, args, stdout, stderr); ok {
-		return code
+	if len(args) > 1 {
+		switch rest := args[1:]; {
+		case args[0] == "store":
+			return app.StoreCommand(ctx, &paths, rest, stdout, stderr)
+		case args[0] == "admin" && accessadmin.Has(rest[0]):
+			return accessadmin.Run(ctx, accessadmin.Command{Program: "subflux", Socket: paths.Socket, Args: rest, Stdout: stdout, Stderr: stderr})
+		case args[0] == "admin":
+			if code, ok := command(ctx, rest, stdout, stderr); ok {
+				return code
+			}
+		}
 	}
 	_, _ = fmt.Fprintln(stderr, usage)
 	return 2

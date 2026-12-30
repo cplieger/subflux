@@ -26,7 +26,7 @@ func FingerprintText(fp [sha256.Size]byte) string {
 
 // errFingerprintMalformed is an ActivateRoot fingerprint not in
 // FingerprintText's form.
-var errFingerprintMalformed = errtext.New("the fingerprint is not 32 hex pairs joined by colons, the form stage-root prints")
+var errFingerprintMalformed = errtext.New("the fingerprint is not 32 hex pairs joined by colons, the form admin stage-root prints")
 
 // parseFingerprint reads s in FingerprintText's form, in either case.
 func parseFingerprint(s string) ([sha256.Size]byte, error) {

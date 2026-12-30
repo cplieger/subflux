@@ -17,7 +17,7 @@ An owner may do everything. Every other person has only the [rights](#api-keys-a
 
 The first account is the owner. subflux asks for a code before it makes that account, so nobody who finds a new subflux first can take it. `docker exec subflux /subflux admin setup-token` prints the code. It works for one day.
 
-A browser on your own network needs no code. subflux still asks for one when the request comes through a proxy or through the Docker host itself, when `/data` holds a backup or the files of an older version, and after you have reset the accounts.
+A browser on your own network needs no code. subflux still asks for one when the request comes through a proxy or through the Docker host itself, when there is a backup in `/data/backups`, and after you have reset the accounts.
 
 ## Give subflux its address
 
@@ -79,7 +79,7 @@ You have 10 minutes for the changes, and then you sign in again. `rm -r "$signin
 
 Each name also goes into the certificate that port 8374 serves, so it needs letters, digits, hyphens and dots alone. A new certificate is made at once, with no restart.
 
-A save that would drop the name you are using at that moment is refused with `name_in_use`. One that would stop trusting the proxy you came through is refused with `proxy_in_use`. An owner always has a password, and it works at the IP address too, so no save here can lock an owner out. If a wrong value keeps everybody out all the same, `docker exec subflux /subflux reach reset` empties `names` and `trusted_proxies`, and the IP address always works.
+A save that would drop the name you are using at that moment is refused with `name_in_use`. One that would stop trusting the proxy you came through is refused with `proxy_in_use`. An owner always has a password, and it works at the IP address too, so no save here can lock an owner out. If a wrong value keeps everybody out all the same, `docker exec subflux /subflux admin trusted-proxies none` empties that list, `admin allowed-hosts` does the same for the names, and the IP address always works.
 
 ## When somebody cannot sign in
 
@@ -128,23 +128,23 @@ END
 unset secret
 ```
 
-- Somebody who is linked to the provider signs in only that way. The owner keeps their password and passkeys, as the way back in when the provider fails.
+- Somebody who is linked to the provider can sign in either way, by the provider or as before.
 - With `allowed_groups`, only people whose `groups` claim holds one of the names can sign in. subflux then also asks the provider for the `groups` scope, so the provider has to know it. The names must match exactly.
 - With `auto_provision`, a person in one of those groups gets an account at their first sign-in, which may only look. Without it, somebody signs in this way once their account is linked.
 - Somebody you take out of the group is refused at their next sign-in. Their session ends within 24 hours, and their API keys go on working. Disable their account in subflux to end everything at once.
 - subflux asks the provider in the background. When it does not answer, everything else goes on, and single sign-on works within 30 seconds once the provider is back.
 
-**To switch single sign-on off,** first let the people who are linked to it use their passwords and passkeys again. A save with `enabled` set to `false` is refused with `single_sign_on_in_use` until then:
+**To let linked people in by the provider alone,** say so once. An owner keeps their password and passkeys, as the way back in when the provider fails:
 
 ```bash
-person --json '{"mode": "alongside"}' "$url/auth/sso/apply"
+person --json '{"mode": "for_linked"}' "$url/auth/sso/apply"
 ```
 
-That is also how you allow both ways while single sign-on stays on. subflux keeps your choice. Whoever has neither a password nor a passkey needs a [temporary password](#when-somebody-cannot-sign-in) afterwards.
+With `alongside` in its place, both ways work again. Do that before you switch single sign-on off, since a save with `enabled` set to `false` is refused with `single_sign_on_in_use` until then. Whoever has neither a password nor a passkey needs a [temporary password](#when-somebody-cannot-sign-in) afterwards.
 
 ## API keys and their rights
 
-A key may do only what you name when you make it, on the server with `admin create-key` or as a signed-in person through the API.
+An API key may do only what you name when you make it, on the server with `admin create-key` or as a signed-in person through the API.
 
 | Right | What it allows |
 | --- | --- |
@@ -155,11 +155,14 @@ A key may do only what you name when you make it, on the server with `admin crea
 | `settings` | The languages, the timetable, the timing and the other settings beside the connections, and starting a full scan or a backup |
 | `connections` | The addresses and keys of the media sources, the media servers and the subtitle sites |
 
-People can have two more, `users` and `api_keys`. A key never gets them, so a stolen key cannot make itself another account or another key.
+Two more are for programs that manage people or API keys. Give them to an API key only for that, through the API, since `admin create-key` refuses them:
+
+- `users` creates, changes and removes people and their invitations. An API key with it reaches no owner and nobody who has `users` themselves, gives nobody that right, and gives no right that it lacks.
+- `api_keys` makes, renames and ends API keys of the person it belongs to. None of them can do more or lasts longer than the API key that made it.
 
 **Give `connections` only to somebody you would trust with Sonarr itself.** A stored key goes along when the address of its entry changes, so whoever may change an address can have the key sent to a server of their own.
 
-A person's keys end when their password changes, when they get a temporary password, and when their account is disabled.
+A person's API keys end when their password changes, when they get a temporary password, and when their account is disabled.
 
 ## What subflux checks
 

@@ -1007,7 +1007,7 @@ func TestSocketSetupFailureDegrades(t *testing.T) {
 		if hasCondition(b.Status, status.CodeAdminSocket) {
 			t.Error("admin_socket raised with the socket set up")
 		}
-		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{Command: adminsock.Store})
+		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{Command: adminsock.StoreStatus})
 		if err != nil || reply.Inspection == nil {
 			t.Errorf("store over the socket = %+v, %v; want an inspection", reply, err)
 		}
