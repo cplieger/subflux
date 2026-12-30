@@ -232,6 +232,17 @@ groups:
             For 15m the media server could not be set up, could not be
             reached, could not be used with subflux's folders, or failed a
             refresh. Check its address, its credentials and its library paths.
+      - alert: SubfluxTrustedProxiesUnverifiable
+        expr: subflux_condition{code="trusted_proxies_unverifiable"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot check its trusted proxies"
+          description: >
+            subflux cannot read or watch the host's default gateway addresses,
+            so it cannot leave them out of a listed network, and it trusts no
+            network in trusted_proxies. The subflux log names the error.
       # The root lasts ten years and nothing replaces it automatically, so this
       # pages once, 90 days ahead, with time to rotate it and re-trust it.
       - alert: SubfluxTLSRootExpiring

@@ -58,7 +58,6 @@ func TestAlertRules(t *testing.T) {
 			"host_list_refused":                        "never raised: a save and a start check every name",
 			"host_setting_refused":                     "never raised: a save and a start check every name",
 			"trusted_proxies_refused":                  "never raised: a save and a start check every entry",
-			"trusted_proxies_unverifiable":             "never raised: each entry is one address",
 		},
 		Released: map[string]string{
 			"SubfluxTargetDown":                 "",
@@ -82,7 +81,7 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxSourceOverlapping":          "removed: two sources may list the same videos",
 			"SubfluxMediaServerUnusable":        "",
 			"SubfluxTrustedProxyRefused":        "removed: a save refuses such an entry",
-			"SubfluxTrustedProxiesUnverifiable": "removed: a save refuses a network, and only a network was in doubt",
+			"SubfluxTrustedProxiesUnverifiable": "",
 			"SubfluxTLSRootExpiring":            "",
 			"SubfluxTLSReissueFailing":          "",
 			"SubfluxConditionActive": "removed: split into one rule per code, SubfluxConfigNotLive, SubfluxAdminSocketFailed, " +

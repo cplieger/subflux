@@ -15,7 +15,22 @@ tests:
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="series_order",id="sonarr"}'
         values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="a",code="trusted_proxies_unverifiable"}'
+        values: '1x30'
     alert_rule_test:
+      - eval_time: 14m
+        alertname: SubfluxTrustedProxiesUnverifiable
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxTrustedProxiesUnverifiable
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: trusted_proxies_unverifiable}
+            exp_annotations:
+              summary: subflux cannot check its trusted proxies
+              description: >
+                subflux cannot read or watch the host's default gateway addresses,
+                so it cannot leave them out of a listed network, and it trusts no
+                network in trusted_proxies. The subflux log names the error.
       - eval_time: 14m
         alertname: SubfluxSettingRefused
         exp_alerts: []
