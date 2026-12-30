@@ -344,7 +344,7 @@ func connectionRows() []httpwire.Endpoint {
 		{
 			Name: "sources.delete", Method: http.MethodDelete, Path: sourcePath, IfMatch: true, Gone: sourceUnknown, Access: Right(access.RightConnections),
 			Params: source, Codes: []errcode.Code{sourceUnknown}, Owners: connectionOwners(),
-			Summary: "Remove a source", Description: "Forgets the source and takes the titles only it has out of the library; only_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept for 30 days, in case the source comes back.",
+			Summary: "Remove a source", Description: "Forgets the source and takes the titles only it has out of the library; only_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept, and counts again when a source has them again.",
 		},
 		{
 			Name: "sources.test", Method: http.MethodPost, Path: "/sources/test", Access: Right(access.RightConnections),
