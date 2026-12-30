@@ -37,7 +37,7 @@ An upgrade replaces a subtitle subflux downloaded automatically when a strictly 
 - the exact language over a close variety;
 - a subtitle with verified timing over one saved as "Timing unverified".
 
-A subtitle you downloaded or uploaded by hand, a locked one and a file subflux did not write are never replaced.
+A subtitle you downloaded or uploaded by hand, one whose timing you set yourself, a locked one and a file subflux did not write are never replaced.
 
 ## Languages
 
@@ -104,7 +104,7 @@ A timing subflux is confident of is applied and marked verified. A download that
 
 Downloads matched by file hash or from the same release skip timing, because their timing is already right. Forced subtitles skip it too, because they have too few lines to align. `timing.sync` turns timing off for every download.
 
-A new release can take the place of a video under the same file name. The next search then checks the subtitle subflux saved for the old video against the new one, as it would check a download. A subtitle that fits is saved again with the right timing. When it is of another cut, or nothing in the video confirms its timing, the file stays as it is, is marked "Timing unverified" and can be replaced by a better one. subflux tells another video by its size in bytes, so a file you copy or move keeps its subtitles as they are. A subtitle you picked, uploaded, timed or locked is not touched. You can time it again with `files.sync`.
+A new release can take the place of a video under the same file name. The next search then measures the subtitle subflux saved for the old video against the new one. A subtitle that fits is saved again with the right timing. When it is of another cut, or nothing in the video confirms its timing, the file stays as it is, is marked "Timing unverified" and can be replaced by a better one. subflux tells another video by its size in bytes, so a file you copy or move keeps its subtitles as they are. A subtitle you picked, uploaded, timed or locked is not touched. You can time it again with `files.sync`.
 
 ## Clean-up
 

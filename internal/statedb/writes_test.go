@@ -73,7 +73,7 @@ func TestDeliver(t *testing.T) {
 	l.must(l.PutEmbedded(ctx, id, VideoProbe{Stamp: stamp}))
 	l.must(l.NoteRefusal(ctx, id, tag("en"), language.Standard, "different_cut"))
 	d := l.delivery(a, "a.en.srt", 1, e1)
-	d.Record.Locked, d.Record.Rejudged = true, instant(5)
+	d.Record.Locked, d.Record.Rejudged, d.Record.VideoSize = true, instant(5), 8
 	d.Attempts = append(d.Attempts, Download{At: d.Attempts[0].At, Target: tag("en"), Items: []media.Key{e1}, Inst: id, Refusal: "different_cut", VideoSize: 9})
 	l.must(l.BeginDeliver(ctx, a, d))
 	if got, found, err := l.PendingDeliverOf(ctx, id, "a.en.srt"); !found || err != nil || !reflect.DeepEqual(got, d) {
@@ -88,7 +88,7 @@ func TestDeliver(t *testing.T) {
 	l.must(l.EndDeliver(ctx, id, "a.en.srt", true))
 	l.must(l.EndDeliver(ctx, id, "a.en.srt", true))
 	want := d.Record
-	want.Generation, want.VideoSize = 1, stamp.Size
+	want.Generation = 1
 	if files, err := l.Files(ctx, id); err != nil || !reflect.DeepEqual(files, []FileRecord{want}) {
 		t.Errorf("ours:\n%+v, %v; want\n%+v", files, err, want)
 	}

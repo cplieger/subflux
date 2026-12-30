@@ -491,8 +491,12 @@ func (r *rig) deliver(inst statedb.InstanceID, key media.Key, name string, tag l
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	video, err := os.Stat(in.VideoPath)
+	if err != nil {
+		r.t.Fatal(err)
+	}
 	rec := statedb.FileRecord{
-		Inst: inst, Name: name, Tag: tag, Flags: flags, Timing: timing.Identity{}, Provenance: &prov,
+		Inst: inst, Name: name, Tag: tag, Flags: flags, Timing: timing.Identity{}, Provenance: &prov, VideoSize: video.Size(),
 		Identity: statedb.Identity{Size: info.Size(), MtimeNs: info.ModTime().UnixNano(), SHA256: sha256.Sum256([]byte(content))},
 	}
 	d := statedb.PendingDeliver{Record: rec, Baseline: cues, Attempts: []statedb.Download{{

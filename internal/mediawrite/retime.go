@@ -52,7 +52,7 @@ func (w *Writer) retime(ctx context.Context, ref FileRef, expect Expectation, tm
 	}
 	defer t.release()
 	rec := recordOf(t)
-	rec.By = statedb.Seen{}
+	rec.By, rec.VideoSize = statedb.Seen{}, t.video
 	if attempt := httpwire.Attempt(ctx); attempt != "" {
 		rec.By = statedb.Seen{Tag: expect.Version(), Attempt: attempt}
 	}
@@ -94,7 +94,7 @@ func (w *Writer) retimeInput(ctx context.Context, ref FileRef, expect Expectatio
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	err = sameVideo(t.l, filepath.Base(t.b.rel), video)
+	t.video, err = sameVideo(t.l, filepath.Base(t.b.rel), video)
 	var rendered []byte
 	var adopt *timing.Cues
 	if err == nil {

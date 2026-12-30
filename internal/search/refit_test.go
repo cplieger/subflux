@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -91,9 +92,17 @@ func TestReplacedVideo(t *testing.T) {
 			fitter: fitter{timing: timing.Shift{Ms: 2000}, verdict: timing.Verified, method: timing.MethodReference},
 			held:   other, text: movedText, verdict: timing.Verified, action: timing.ActionReference, fit: rank.Other,
 		},
-		"the text is of its release": {
-			fitter: fitter{timing: timing.Identity{}, verdict: timing.Trusted},
+		"the text is of its release, and nothing measures it": {
+			fitter: fitter{timing: timing.Identity{}, verdict: timing.Unverified},
 			held:   verified(rank.Other), text: heldText, verdict: timing.Trusted, action: timing.Skip, fit: rank.SameRelease,
+		},
+		"the text is of its release and fits": {
+			fitter: fitter{timing: timing.Shift{Ms: 2000}, verdict: timing.Verified, method: timing.MethodReference},
+			held:   verified(rank.Other), text: movedText, verdict: timing.Verified, action: timing.ActionReference, fit: rank.SameRelease,
+		},
+		"the name of its release is an older video's": {
+			fitter: fitter{err: syncsched.ErrDifferentCut},
+			held:   verified(rank.Other), text: heldText, verdict: timing.Unverified, action: timing.ActionReference, fit: rank.SameRelease, searches: true,
 		},
 		"another cut": {
 			fitter: fitter{err: syncsched.ErrDifferentCut},
@@ -165,29 +174,63 @@ func TestReplacedVideo_nothingToMeasure(t *testing.T) {
 	})
 }
 
+// TestReplacedVideo_noTiming: with timing switched off nothing is measured, and the
+// timing there is stays.
+func TestReplacedVideo_noTiming(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		r.provider("p", "en")
+		held := verified(rank.Other)
+		held.Release = "Show.S01E01.720p.HDTV.x264-OTHER"
+		inst := r.seedHeld(textTrack, held, time.Now().Add(-30*day))
+		rec, _ := r.held(inst)
+		moved := timing.Outcome{Verdict: timing.Verified, Method: timing.MethodReference, OffsetMs: 2000}
+		if _, err := r.writer.Retime(t.Context(), mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, timing.Shift{Ms: 2000}, &moved, statedb.VideoStamp{}); err != nil {
+			t.Fatal(err)
+		}
+		r.aligner = &fitter{timing: timing.Identity{}, verdict: timing.Trusted}
+		r.replaceVideo(inst, newSize, textTrack)
+		r.pick(inst, statedb.Scan)
+		if rec, text := r.held(inst); text != movedText || rec.VideoSize != newSize || rec.Provenance.Timing.OffsetMs != 2000 {
+			t.Errorf("the file is %q for %d bytes at offset %d, want its earlier timing for the new video", text, rec.VideoSize, rec.Provenance.Timing.OffsetMs)
+		}
+	})
+}
+
 func TestReplacedVideo_leavesAlone(t *testing.T) {
 	t.Parallel()
 	picked, timed := verified(rank.Other), verified(rank.Other)
 	picked.Manual = true
 	timed.Timing = timing.Outcome{Verdict: timing.Verified, Method: timing.MethodNone}
 	for name, c := range map[string]struct {
-		held statedb.Provenance
-		size int
+		held   statedb.Provenance
+		size   int
+		locked bool
 	}{
-		"the same video with another time": {verified(rank.Other), sameSize},
-		"one a person picked":              {picked, newSize},
-		"one a person timed":               {timed, newSize},
+		"the same video with another time": {held: verified(rank.Other), size: sameSize},
+		"one a person picked":              {held: picked, size: newSize},
+		"one a person timed":               {held: timed, size: newSize},
+		"one of a locked language":         {held: verified(rank.Other), size: newSize, locked: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			inRig(t, "en", func(t *testing.T, r *rig) {
-				r.provider("p", "en")
-				inst := r.seedHeld(textTrack, c.held, time.Now().Add(-30*day))
+				r.provider("p", "en").answer(nil, cand(1, "en", sameRelease)).serve("ref-en-01", nil, srtBytes)
+				inst := r.seedHeld(textTrack, c.held, time.Now())
+				if c.locked {
+					if err := r.db.SetLock(t.Context(), inst, mustTag("en"), language.Standard, true); err != nil {
+						t.Fatal(err)
+					}
+				}
 				before, _ := r.held(inst)
 				f := &fitter{timing: timing.Shift{Ms: 2000}, verdict: timing.Verified, method: timing.MethodReference}
 				r.aligner = f
 				r.replaceVideo(inst, c.size, textTrack)
-				r.pick(inst, statedb.Scan)
+				if c.size == newSize {
+					r.mustRun(inst, statedb.Scan)
+				} else {
+					r.pick(inst, statedb.Scan)
+				}
 				if rec, text := r.held(inst); text != heldText || rec.Generation != before.Generation || len(f.texts) != 0 {
 					t.Errorf("the file is %q at generation %d after %d alignments, want it as it was", text, rec.Generation, len(f.texts))
 				}
@@ -233,17 +276,23 @@ func TestReplacedVideo_oneFile(t *testing.T) {
 		r.provider("p", "en").answer(nil, cand(1, "en", sameRelease)).serve("ref-en-01", nil, srtBytes)
 		held := verified(rank.Exact)
 		held.Release = "Show.S01E01.720p.HDTV.x264-OTHER"
-		inst := r.seedHeld(textTrack, held, time.Now().Add(-30*day))
+		item := episode(1)
+		inst := r.seed(show, textTrack, item)[0]
+		r.deliver(inst, keyOf(t, show, item), stem(1)+".en.1.srt", mustTag("en"), language.Flags{}, held, language.Standard, time.Now().Add(-30*day))
 		r.aligner = fits(func(d timing.Decision) error {
 			if d.Action == timing.Skip {
 				return nil
 			}
 			return syncsched.ErrDifferentCut
 		})
+		dir := filepath.Dir(videoOf(t, r.db, inst))
 		r.replaceVideo(inst, newSize, textTrack)
 		r.mustRun(inst, statedb.Scan)
 		if rec, _ := r.held(inst); rec.Name != stem(1)+".en.srt" || rec.Provenance.Release != stem(1) || rec.VideoSize != newSize {
 			t.Errorf("beside the new video lies %s of %s for %d bytes, want the new release's alone", rec.Name, rec.Provenance.Release, rec.VideoSize)
+		}
+		if files, err := filepath.Glob(filepath.Join(dir, "*.srt")); err != nil || len(files) != 1 {
+			t.Errorf("the folder has %q, %v; want one subtitle", files, err)
 		}
 	})
 }
