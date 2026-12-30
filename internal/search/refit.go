@@ -13,19 +13,19 @@ import (
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// refit judges each of records that was made for another video than the one there
+// refit judges each file of r's that was made for another video than the one there
 // is now, as if a site offered it today, and puts what it then is in its place. The
 // size tells one video from another, since a copy can have another time. What a
-// person picked, locked or timed stays as it is. A file that cannot be judged waits
-// for the next run. probed is the version whose probe is stored. It answers whether
-// any was judged.
-func (e *Engine) refit(ctx context.Context, r *run, probed statedb.VideoStamp, records []statedb.FileRecord) (anew bool, err error) {
+// person picked, timed or locked stays as it is, a file of a locked pair too. A file
+// that cannot be judged waits for the next run. probed is the version whose probe is
+// stored. It answers whether any was judged.
+func (e *Engine) refit(ctx context.Context, r *run, probed statedb.VideoStamp, locked map[pair]bool) (anew bool, err error) {
 	if probed == (statedb.VideoStamp{}) || probed != r.version {
 		return false, nil
 	}
-	for i := range records {
-		rec := &records[i]
-		if rec.VideoSize == 0 || rec.VideoSize == r.version.Size || !supersedableRecord(rec) || timedByHand(&rec.Provenance.Timing) {
+	for i := range r.held.records {
+		rec := &r.held.records[i]
+		if rec.VideoSize == 0 || rec.VideoSize == r.version.Size || !supersedableRecord(rec) || r.held.lockedBy(rec, locked) {
 			continue
 		}
 		next, err := e.refitOne(ctx, r, rec)
@@ -44,13 +44,18 @@ func (e *Engine) refit(ctx context.Context, r *run, probed statedb.VideoStamp, r
 	return anew, nil
 }
 
-// timedByHand reports whether a person set the timing o is of.
-func timedByHand(o *timing.Outcome) bool {
-	return o.Method == timing.MethodNone && o.Verdict == timing.Verified
+// lockedBy reports whether rec serves a pair of locked.
+func (h *heldEvidence) lockedBy(rec *statedb.FileRecord, locked map[pair]bool) bool {
+	for p, is := range locked {
+		if _, serves := h.serves(p, rec.Tag, rec.Flags); is && serves {
+			return true
+		}
+	}
+	return false
 }
 
-// refitOne aligns rec's text with the video there is now. With nothing that says
-// how it fits, the file stays to the byte, and its timing is unverified.
+// refitOne measures rec's text against the video there is now. With nothing that says
+// how it fits, the file stays to the byte.
 func (e *Engine) refitOne(ctx context.Context, r *run, rec *statedb.FileRecord) (statedb.FileRecord, error) {
 	ref, expect := mediawrite.RefOf(*rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}
 	held, err := e.deps.Writer.Current(ctx, ref, expect)
@@ -70,15 +75,22 @@ func (e *Engine) refitOne(ctx context.Context, r *run, rec *statedb.FileRecord) 
 		variant = language.Forced
 	}
 	plan := timing.Plan(prov.Facts, variant, e.timing)
-	a, err := e.deps.Aligner.Align(ctx, r.inst.ID, text, rec.Tag, plan)
+	measured := plan
+	if plan.Skip == timing.SameRelease { // a source names the new release later than its file is there
+		measured = timing.Plan(rank.Facts{}, variant, e.timing)
+	}
+	a, err := e.deps.Aligner.Align(ctx, r.inst.ID, text, rec.Tag, measured)
 	switch {
 	case errors.Is(err, syncsched.ErrDifferentCut):
-		a.Outcome = timing.Outcome{Decision: plan, Method: timing.MethodReference, Verdict: timing.Unverified}
+		a.Outcome = timing.Outcome{Decision: measured, Method: timing.MethodReference, Verdict: timing.Unverified}
 	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):
 		return statedb.FileRecord{}, err
+	case plan.Action == timing.Skip && a.Outcome.Method == timing.MethodNone:
+		a.Outcome = timing.Outcome{Decision: plan, Verdict: timing.Trusted}
 	}
-	if prov.Timing = a.Outcome; prov.Timing.Verdict == timing.Unverified {
-		a.Timing, prov.Timing.OffsetMs = rec.Timing, timing.OffsetMs(rec.Timing)
+	if v := a.Outcome.Verdict; v == timing.Unverified || v == timing.Trusted && plan.Skip != timing.SameRelease {
+		a.Timing, a.Outcome.OffsetMs = rec.Timing, timing.OffsetMs(rec.Timing)
 	}
+	prov.Timing = a.Outcome
 	return e.deps.Writer.Refit(ctx, ref, expect, a.Timing, &prov, r.version)
 }

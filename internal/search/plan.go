@@ -386,19 +386,12 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 	if err != nil {
 		return errtext.Errorf("could not read instance %d's files: %w", r.inst.ID, err)
 	}
-	anew, err := e.refit(ctx, r, probe.Stamp, records)
-	if err == nil && anew { // the listing names each file at the version it had
-		inv, err = e.inventory(ctx, r.inst.ID)
-	}
-	if err != nil {
-		return err
-	}
 	horizon := max(attemptMemory, e.upgradeWindow())
 	var cov coverage
 	for i := range r.items {
 		it := &r.items[i]
-		rows, err := e.deps.Store.Coverage(ctx, r.inst.ID, it.key)
-		if err != nil {
+		var rows []statedb.CoverageRow
+		if rows, err = e.deps.Store.Coverage(ctx, r.inst.ID, it.key); err != nil {
 			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(it.key.String()), err)
 		}
 		it.pairs = cov.add(rows)
@@ -407,6 +400,13 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 		}
 	}
 	r.held = heldEvidence{policy: e.policy, records: records, inv: inv, tracks: probe.Tracks}
+	anew, err := e.refit(ctx, r, probe.Stamp, cov.locked)
+	if err == nil && anew { // the listing names each file at the version it had
+		r.held.inv, err = e.inventory(ctx, r.inst.ID)
+	}
+	if err != nil {
+		return err
+	}
 	// No text track to align against and no audio fallback: an Unverified
 	// file timed by nothing stays unverified whatever a scan fetches.
 	noReference := !e.timing.AudioFallback && !slices.ContainsFunc(probe.Tracks, func(t statedb.EmbeddedTrack) bool {
@@ -527,9 +527,10 @@ type heldEvidence struct {
 }
 
 // supersedableRecord reports whether rec is a file a run may replace:
-// managed, delivered automatically and not locked.
+// managed, delivered automatically, not locked and not timed by a person.
 func supersedableRecord(rec *statedb.FileRecord) bool {
-	return rec.Provenance != nil && !rec.Provenance.Manual && !rec.Locked
+	p := rec.Provenance
+	return p != nil && !p.Manual && !rec.Locked && (p.Timing.Method != timing.MethodNone || p.Timing.Verdict != timing.Verified)
 }
 
 // serves grades tag for p's target when flags serve p's variant, and
@@ -589,7 +590,7 @@ func (h *heldEvidence) supersedable(p pair) *statedb.FileRecord {
 }
 
 // settled reports whether a file no run replaces serves p as Exact: a
-// user's file, an adopted one, or a manual or locked delivery. Such a file
+// user's file, an adopted one, or a manual, hand-timed or locked delivery. Such a file
 // covers the pair for good (C9).
 func (h *heldEvidence) settled(p pair) bool {
 	exact := func(tag language.Tag, f language.Flags) bool {
