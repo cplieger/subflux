@@ -138,27 +138,23 @@ func saveSection(t *testing.T, b *booted, path, key, value string) {
 	}
 }
 
-// TestSetupAtHome: a new install is set up from home without a code, unless an
-// backup is there, which may hold people.
+// TestSetupAtHome: a new install is set up from home without a code, until a backup is
+// there, which may hold people. It may be put there while subflux waits.
 func TestSetupAtHome(t *testing.T) {
-	for name, left := range map[string]string{
-		"a new one": "", "a backup": filepath.Join("backups", "library-1.db"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			b := boot(t, nil, func(c *Config) {
-				if left == "" {
-					return
-				}
-				at := filepath.Join(filepath.Dir(c.Paths.Store), left)
-				if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte("old"), 0o600)); err != nil {
-					t.Fatal(err)
-				}
-			})
-			_, state := askAPI(t, b, "/api/auth/state", "")
-			if got, want := state["setup_token_required"], left != ""; got != want {
-				t.Errorf("setup_token_required = %v, want %v", got, want)
-			}
-		})
+	b := boot(t, nil, nil)
+	asks := func() any {
+		_, state := askAPI(t, b, "/api/auth/state", "")
+		return state["setup_token_required"]
+	}
+	if got := asks(); got != false {
+		t.Errorf("a new one: setup_token_required = %v", got)
+	}
+	at := filepath.Join(b.paths.Backups, "library-1.db")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte("old"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if got := asks(); got != true {
+		t.Errorf("beside a backup: setup_token_required = %v", got)
 	}
 }
 

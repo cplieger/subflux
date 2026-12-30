@@ -83,7 +83,7 @@ func PathsFrom(getenv func(string) string) Paths {
 
 // check refuses a path that would depend on where the process was started.
 func (p *Paths) check() error {
-	for _, c := range []struct{ setting, path string }{{dataDirSetting, p.Store}, {keyPathSetting, p.Keys}} {
+	for _, c := range []struct{ setting, path string }{{dataDirSetting, p.Store}, {keyPathSetting, p.Keys}, {socketSetting, p.Socket}} {
 		if !filepath.IsAbs(c.path) {
 			return errtext.Errorf("%s must be a whole path that begins with /", errtext.Own(c.setting))
 		}
@@ -201,11 +201,10 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	ctx, restart := context.WithCancel(ctx)
 	defer restart()
-	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: holdsBackups(cfg.Paths.Backups), posters: cfg.Paths.Posters}
+	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, backups: cfg.Paths.Backups, posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
-	p.copied = p.copied || p.stores.leftBehind
 	sv, err := serve(ctx, &cfg, p)
 	if err != nil {
 		slog.Error("could not start", "error", errtext.Line(err), "", errtext.Detail(err))
@@ -224,8 +223,8 @@ type process struct {
 	providers *providers.Table
 	stores    *stores
 	orders    func(masked.Secret) []mediasource.OrderCatalogue
-	// copied says that there is a copy of what another subflux kept.
-	copied bool
+	// backups is the folder of the backups in which another subflux may have left some.
+	backups string
 	// posters is the folder of the titles' pictures.
 	posters string
 	// restart begins the drain, for Docker to start the container again.
@@ -614,7 +613,7 @@ func newAccounts(ctx context.Context, p *process, m *obs.Metrics, trusted func()
 		Keys:      p.stores.keys.Sealer(),
 		Resolver:  func() clientaddr.Resolver { return clientaddr.New(trusted()) },
 		Forwarder: httpserver.NewForwarderCheck().IsForwarder,
-		Copy:      func(context.Context) bool { return p.copied },
+		Copy:      func(context.Context) bool { return p.stores.leftBehind || holdsBackups(p.backups) },
 		Metrics:   m,
 		Breach:    authClient(p.proxy),
 		OIDC:      authClient(p.proxy),
