@@ -156,15 +156,32 @@ func allowed[P comparable](moves []shift[P], taken func(P) (bool, error)) ([]shi
 		}
 		occupied[m.to] = t
 	}
-	for {
-		leaving := make(map[P]bool, len(moves))
-		for _, m := range moves {
-			leaving[m.from] = true
-		}
-		kept := slices.DeleteFunc(slices.Clone(moves), func(m shift[P]) bool { return occupied[m.to] && !leaving[m.to] })
-		if len(kept) == len(moves) {
-			return kept, nil
-		}
-		moves = kept
+	leaving, endsAt := make(map[P]int, len(moves)), make(map[P]int, len(moves)) // how many leave a place, and which move ends there
+	for i, m := range moves {
+		leaving[m.from]++
+		endsAt[m.to] = i
 	}
+	stopped := make([]bool, len(moves))
+	var stop []int
+	for i, m := range moves {
+		if occupied[m.to] && leaving[m.to] == 0 {
+			stop = append(stop, i)
+		}
+	}
+	for len(stop) > 0 {
+		i := stop[len(stop)-1]
+		stop, stopped[i] = stop[:len(stop)-1], true
+		from := moves[i].from
+		leaving[from]--
+		if next, ok := endsAt[from]; ok && leaving[from] == 0 && occupied[from] && !stopped[next] {
+			stop = append(stop, next)
+		}
+	}
+	var kept []shift[P]
+	for i, m := range moves {
+		if !stopped[i] {
+			kept = append(kept, m)
+		}
+	}
+	return kept, nil
 }
