@@ -294,10 +294,11 @@ func realCatalogueOutcomes(t *testing.T, withIDs bool) {
 			k := airedKey(t, aired, e.ID)
 			item, found, err := statedbtest.ItemRow(t.Context(), r.db, k)
 			stored := item.Item
-			series, _, _ := r.db.Root(t.Context(), k.Root())
-			sr := series.Root
-			if err != nil || !found || stored.Native != mediasource.NativeID(fmt.Sprint(e.ID)) || !sr.Outcome.Preserved {
-				t.Errorf("store holds %v: %q, found %v, err %v, root preserved %v; want episode %d kept under a preserved root", k, stored.Native, found, err, sr.Outcome.Preserved, e.ID)
+			if err != nil || !found || stored.Native != mediasource.NativeID(fmt.Sprint(e.ID)) {
+				t.Errorf("store holds %v: %q, found %v, err %v; want episode %d kept", k, stored.Native, found, err, e.ID)
+			}
+			if waits := e.ID == shindig || e.ID == safe; stored.Waits != waits {
+				t.Errorf("episode %d waits: %v, want %v, since the source swapped two", e.ID, stored.Waits, waits)
 			}
 		}
 		if ev, found := evidenceOf(t, r.db); !found || !ev.Bound.Catalogue.Fetched.Equal(first.Bound.Catalogue.Fetched) || ev.Held != nil {

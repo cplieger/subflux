@@ -253,7 +253,7 @@ func (r *reporting) hold(ctx context.Context, root *mediasource.Root, t *titleRo
 		return false, err
 	}
 	for _, e := range stored {
-		if waits := root.Outcome.Preserved && !(e.placed && now[e.shown]); waits != e.waits {
+		if waits := root.Outcome.Preserved && (!e.placed || !now[e.shown]); waits != e.waits {
 			changed = true
 			if err := exec(ctx, r.tx, "update entries set waits = ? where id = ?", waits, e.id); err != nil {
 				return false, err
@@ -702,20 +702,28 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 	if herr != nil {
 		return false, herr
 	}
-	changed = changed || before != r.facts.Preserved
+	tagged, terr := r.exclude(ctx, t)
+	if terr != nil || !changed && !tagged && before == r.facts.Preserved {
+		return false, terr
+	}
+	_, err := r.tx.Changed(ctx, changedLibrary, r.last)
+	return true, err
+}
+
+// exclude has the stored entries follow what t's tags leave out.
+func (r *reporting) exclude(ctx context.Context, t *titleRow) (bool, error) {
+	changed := false
 	for i := range t.Entries {
 		e := &t.Entries[i]
 		res, err := r.tx.ExecContext(ctx, "update entries set excluded = ? where title = ? and native = ? and excluded <> ?", e.Excluded, r.id, e.Native, e.Excluded)
 		if err != nil {
 			return false, err
 		}
-		if n, err := res.RowsAffected(); err != nil || n > 0 {
-			changed = true
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, err
 		}
+		changed = changed || n > 0
 	}
-	if !changed {
-		return false, nil
-	}
-	_, err := r.tx.Changed(ctx, changedLibrary, r.last)
-	return true, err
+	return changed, nil
 }
