@@ -19,7 +19,7 @@ rules: only, digest, generation, counted
 sites: site, off_since, off_reason, off_key, used, used_day, paused_until
 sources: id, kind, url, public_url, enabled, paths, exclude_tags, api_key = NULL, key_number, tag, tag_from, attempt, number, proof, pending, cursor, cursor_kinds, read_whole
 storewire_answers: call, expires_at, credential, request, status, code, run_id, content_type, etag, location, retry_after_ms, body
-subtitles: id, folder, name, video, language, flags, target, variant, sum, size, modified, turn, video_size, video_modified, video_file, site, candidate, release, choice, timing, saved_at
+subtitles: id, folder, name, video, language, flags, target, variant, sum, size, modified, turn, video_size, site, candidate, release, choice, timing, saved_at
 titles: id, source, kind, native, name, name_last, name_since, reason, title, sorted, search, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at, other_install
 videos: id, path, handle, release
 waits: name, season, episode, site, target, times, not_before

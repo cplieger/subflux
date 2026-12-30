@@ -45806,7 +45806,7 @@
         }
       },
       "post": {
-        "description": "Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.",
+        "description": "Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. One that does not answer is stored all the same, so try it with media_servers.test first. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.",
         "operationId": "media_servers.create",
         "parameters": [
           {
@@ -68628,7 +68628,7 @@
         }
       },
       "post": {
-        "description": "Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. The name you give it as id stays, and there can be 16 sources.",
+        "description": "Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. One that does not answer is stored all the same, so try it with sources.test first. The name you give it as id stays, and there can be 16 sources.",
         "operationId": "sources.create",
         "parameters": [
           {
