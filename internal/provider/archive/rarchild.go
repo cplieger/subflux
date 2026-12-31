@@ -126,7 +126,7 @@ func lower(what int, soft, hard uint64) error {
 	if err := syscall.Getrlimit(what, &has); err != nil {
 		return err
 	}
-	return syscall.Setrlimit(what, &syscall.Rlimit{Cur: min(soft, has.Max), Max: min(hard, has.Max)})
+	return syscall.Setrlimit(what, &syscall.Rlimit{Cur: min(soft, has.Cur), Max: min(hard, has.Max)})
 }
 
 // addressSpace is what the process has mapped.
