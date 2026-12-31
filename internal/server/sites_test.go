@@ -51,7 +51,7 @@ func TestSiteTest(t *testing.T) {
 	if got := try(`"api_key":"k"`); got.OK || got.Reason != wirespec.TestLogin {
 		t.Errorf("without its password: %+v", got)
 	}
-	if got := try(`"api_key":"k","password":"pw"`); !got.OK || r.signedIn.Password.Reveal() != "pw" || r.signedIn.Username != "me" {
+	if got := try(`"api_key":"k","password":"pw"`); !got.OK || r.signedIn.Load().Password.Reveal() != "pw" || r.signedIn.Load().Username != "me" {
 		t.Errorf("a whole login: %+v", got)
 	}
 	r.siteRefuses = provider.Fail(provider.Auth, errtext.Say("the login was refused"))

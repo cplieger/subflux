@@ -206,6 +206,6 @@ COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 COPY --from=builder --chmod=1777 /data-skel /data
 USER nonroot:nonroot
 EXPOSE 8373 8374 8375
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=15s \
     CMD ["/subflux", "health"]
 ENTRYPOINT ["/subflux"]
