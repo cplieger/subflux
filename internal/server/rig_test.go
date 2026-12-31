@@ -303,20 +303,20 @@ func (r *rig) serverKinds() []mediaserver.AdapterKind {
 	for kind, holds := range map[string]bool{"plex": true, "jellyfin": false} {
 		all = append(all, mediaserver.AdapterKind{Type: kind, New: func(c mediaserver.Config, _ mediasource.Deps) (mediaserver.Adapter, error) {
 			r.askedServer.Store(&c)
-			return labeller{folder: r.media, holds: holds, fail: r.serverFails}, nil
+			return labeller{folder: r.media, holds: holds, fail: &r.serverFails}, nil
 		}})
 	}
 	return all
 }
 
 type labeller struct {
-	fail   error
+	fail   *error
 	folder string
 	holds  bool
 }
 
 func (l labeller) Folders(context.Context) ([]mediaserver.Folder, error) {
-	return []mediaserver.Folder{{Path: mediaserver.ServerText(l.folder), Library: "1"}}, l.fail
+	return []mediaserver.Folder{{Path: mediaserver.ServerText(l.folder), Library: "1"}}, *l.fail
 }
 
 func (labeller) Refresh(context.Context, mediaserver.Target) error { return nil }

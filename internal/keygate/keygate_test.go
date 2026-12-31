@@ -80,9 +80,11 @@ func TestRefusedKey(t *testing.T) {
 		if kept, _ := store.Disables(t.Context(), "server/source/sonarr:b"); len(kept) != 0 {
 			t.Errorf("%d records are left", len(kept))
 		}
-		k.Close()
-		if sent, _ := ask(k, nil); sent {
-			t.Error("sent after its end")
+		store.Fail(errors.New("the store is gone"))
+		k = bound("sonarr-c", secret)
+		sent, err := ask(k, nil)
+		if unsent, ok := errors.AsType[*keygate.NotSentError](err); sent || !ok || !unsent.Unread {
+			t.Errorf("with a store nobody can read: sent %v, %v; want it said", sent, err)
 		}
 	})
 }
@@ -99,7 +101,6 @@ func TestNoGates(t *testing.T) {
 			t.Errorf("Call = %v", err)
 		}
 	}
-	k.Close()
 	if err := gates.Forget(t.Context(), "source", "a", masked.NewSecret("a-key")); err != nil {
 		t.Error(err)
 	}

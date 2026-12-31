@@ -94,12 +94,18 @@ func (g *Gates) Forget(ctx context.Context, kind, id string, key masked.Secret) 
 type NotSentError struct {
 	// Until is when the key is tried again, zero when somebody has to save or test it.
 	Until time.Time
+	// Unread says that nobody knows whether the key was refused before, since the store
+	// cannot be read.
+	Unread bool
 }
 
 func (e *NotSentError) Error() string { return e.Said().String() }
 
 // Said names no time, which is in the condition.
 func (e *NotSentError) Said() errtext.Said {
+	if e.Unread {
+		return errtext.Say("subflux cannot read whether the key was refused before, so it does not send it")
+	}
 	if e.Until.IsZero() {
 		return errtext.Say("the key was refused three times, so it is not sent any more: save or test the connection to try it again")
 	}
@@ -116,16 +122,25 @@ func Waits(err error) bool {
 	return ok && e.KeyRefused()
 }
 
+// Refused reports whether err is a refused key, which one that nobody can read the state
+// of is not.
+func Refused(err error) bool {
+	unsent, ok := errors.AsType[*NotSentError](err)
+	return Waits(err) && (!ok || !unsent.Unread)
+}
+
 // Call runs call, and does not while the key waits.
 func (k *Key) Call(ctx context.Context, call func() error) error {
 	if k == nil {
 		return call()
 	}
 	err := k.bound.Call(ctx, callgate.Held, func(context.Context) error { return call() })
-	if r, ok := errors.AsType[*callgate.RefusedError](err); ok {
-		return &NotSentError{Until: r.Until}
+	r, ok := errors.AsType[*callgate.RefusedError](err)
+	if !ok {
+		return err
 	}
-	return err
+	st := k.bound.State()
+	return &NotSentError{Until: r.Until, Unread: st.Code != callgate.StateCredentialDisabled && st.Status == 0}
 }
 
 // RetryAt is when a refused key is tried again, zero for one that is not refused or not
@@ -138,11 +153,4 @@ func (k *Key) RetryAt() time.Time {
 		return st.Until
 	}
 	return time.Time{}
-}
-
-// Close ends the calls of k.
-func (k *Key) Close() {
-	if k != nil {
-		k.bound.Release()
-	}
 }

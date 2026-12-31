@@ -331,16 +331,21 @@ func (a *answer) probe(p *Probe) *SourceError {
 
 // firstProbe probes src until a good probe is published, the first retry
 // after probeRetryFloor and each later one after twice the last wait, at most
-// probeMaxAge, since before a good probe no call can succeed to start one.
+// probeMaxAge, since before a good probe no call can succeed to start one. A refused key
+// is tried as soon as its wait is over.
 // A good answer a later-started failed probe outdated does not end it.
 func (s *Set) firstProbe(src *source) {
 	wait := probeRetryFloor
 	for {
-		_ = s.runProbe(s.ctx, src, src.probe.begin())
+		err := s.runProbe(s.ctx, src, src.probe.begin())
 		if s.ctx.Err() != nil || src.probe.snapshot().Probed {
 			return
 		}
-		if httpclient.SleepCtx(s.ctx, wait) != nil {
+		next := wait
+		if se, ok := errors.AsType[*SourceError](err); ok && !se.RetryAt.IsZero() {
+			next = time.Until(se.RetryAt)
+		}
+		if httpclient.SleepCtx(s.ctx, next) != nil {
 			return
 		}
 		wait = min(wait*2, probeMaxAge)

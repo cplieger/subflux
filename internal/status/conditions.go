@@ -93,6 +93,7 @@ const (
 
 	StateSetupFailed   = "setup_failed"
 	StateUnreachable   = "unreachable"
+	StateKeyRefused    = CauseCredentials
 	StateLate          = "late"
 	StateFailed        = "failed"
 	StateFolderGone    = "folder_gone"
@@ -217,8 +218,12 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactState, Kind: health.FactText,
-				Values:  []string{StateSetupFailed, StateUnreachable, StateUnusable, StateRefreshFailed},
-				Meaning: "The media server could not be set up, cannot be reached, cannot be used with subflux's folders, or failed a refresh.",
+				Values:  []string{StateSetupFailed, StateUnreachable, StateKeyRefused, StateUnusable, StateRefreshFailed},
+				Meaning: "The media server could not be set up, cannot be reached, has refused the key, cannot be used with subflux's folders, or failed a refresh.",
+			},
+			{
+				Name: FactRetryAt, Kind: health.FactInstant, Optional: true,
+				Meaning: "When a refused key is sent again. Absent once it was refused three times: then somebody has to save or test the media server.",
 			},
 		},
 		Meaning: "A media server cannot be reached or refuses subflux.",

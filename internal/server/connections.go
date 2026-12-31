@@ -176,11 +176,23 @@ func (s *server) testSource(ctx context.Context, c httpwire.Call[none, none, wir
 		return wirespec.TestDoc{Reason: sourceReason(failed.Cause), Message: mediasource.PublicText(&mediasource.SourceError{Cause: failed.Cause, Detail: failed.Detail}).String()}, nil
 	}
 	if err == nil {
-		if r, _, serr := s.Store.Source(ctx, cfg.ID); serr == nil && r.URL == cfg.URL { // elsewhere it says nothing about the saved one
-			err = s.Outbound.Keys.Forget(ctx, mediasource.KeyKind, string(cfg.ID), cfg.APIKey)
-		}
+		err = s.sourceAnswers(ctx, cfg)
 	}
 	return wirespec.TestDoc{OK: err == nil}, err
+}
+
+// sourceAnswers lets the source of c be asked again, since it takes c's key. A test at
+// another address says nothing about the saved one.
+func (s *server) sourceAnswers(ctx context.Context, c *mediasource.Config) error {
+	r, _, err := s.Store.Source(ctx, c.ID)
+	if err != nil || r.URL != c.URL {
+		return nil //nolint:nilerr // a connection that is not saved yet
+	}
+	if err := s.Outbound.Keys.Forget(ctx, mediasource.KeyKind, string(c.ID), c.APIKey); err != nil {
+		return err
+	}
+	s.Sources().Renew()
+	return nil
 }
 
 // wrongToTest is what keeps a connection from being tried: what is wrong with
@@ -304,12 +316,25 @@ func (s *server) testServer(ctx context.Context, c httpwire.Call[none, none, wir
 	if err != nil {
 		return doc, err
 	}
-	if r, serr := s.Store.MediaServer(ctx, cfg.ID); serr == nil && r.URL == cfg.URL {
-		if err := s.Outbound.Keys.Forget(ctx, mediaserver.KeyKind, cfg.ID, cfg.APIKey); err != nil {
-			return doc, err
-		}
+	if err := s.serverAnswers(ctx, cfg); err != nil {
+		return doc, err
 	}
 	return wirespec.TestDoc{OK: true, Message: folders.Text()}, nil
+}
+
+// serverAnswers is sourceAnswers for a media server.
+func (s *server) serverAnswers(ctx context.Context, c *mediaserver.Config) error {
+	r, err := s.Store.MediaServer(ctx, c.ID)
+	if err != nil || r.URL != c.URL {
+		return nil //nolint:nilerr // a connection that is not saved yet
+	}
+	if err := s.Outbound.Keys.Forget(ctx, mediaserver.KeyKind, c.ID, c.APIKey); err != nil {
+		return err
+	}
+	if active, ok := s.Active(); ok {
+		active.Servers.Ask(c.ID)
+	}
+	return nil
 }
 
 func serverReason(e *mediaserver.ServerError) wirespec.TestReason {

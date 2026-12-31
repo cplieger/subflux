@@ -310,7 +310,6 @@ func (s *Set) Close() {
 	s.closed = true
 	s.cancel()
 	for _, src := range s.byID {
-		src.key.Close()
 		src.roots.mu.Lock()
 		if src.roots.cancel != nil {
 			src.roots.cancel()

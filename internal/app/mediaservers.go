@@ -62,7 +62,7 @@ func (m *mediaServers) apply(ctx context.Context, rows []statedb.ServerRow) erro
 	m.set.Store(set)
 	m.rows = rows
 	for _, id := range saved {
-		go func() { _ = set.Ping(context.WithoutCancel(ctx), id) }() // the set reports it, and its end ends it
+		set.Ask(id)
 	}
 	return endCalls(ctx, prev)
 }

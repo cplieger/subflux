@@ -14,14 +14,22 @@ import (
 // Store is a callgate.DisableStore whose hash of a key is the key.
 type Store struct {
 	kept map[string][]callgate.Record
+	err  error
 	mu   sync.Mutex
+}
+
+// Fail makes every read of the records answer err.
+func (s *Store) Fail(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.err = err
 }
 
 // Disables answers the records of server.
 func (s *Store) Disables(_ context.Context, server string) ([]callgate.Record, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.kept[server]), nil
+	return slices.Clone(s.kept[server]), s.err
 }
 
 // PutDisable keeps r.

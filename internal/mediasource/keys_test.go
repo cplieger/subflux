@@ -1,8 +1,11 @@
 package mediasource_test
 
 import (
+	"context"
 	"errors"
 	"log/slog"
+	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -51,6 +54,52 @@ func TestRefusedKeyIsNotSentAgain(t *testing.T) {
 			if _, err := set.Probe(t.Context(), "films"); causeOf(t, err) != mediasource.Unreachable {
 				t.Fatalf("Probe of one that is down = %v", err)
 			}
+		}
+		f.Fail("Probe", nil)
+		set.Close() // a save replaced it, and a scan goes on with it
+		if err := set.Rescan(t.Context(), "films", mediasource.NativeRef{ID: "1", Kind: media.Movie}); keygate.Waits(err) {
+			t.Errorf("Rescan under the replaced set = %v, want its key sent", err)
+		}
+	})
+}
+
+// TestFirstProbeKeepsToTheWait: a source whose key is refused from the start is asked at
+// once, when each wait is over, and then no more until the key is saved or tested.
+func TestFirstProbeKeepsToTheWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start, refused := time.Now(), true
+		var mu sync.Mutex
+		var at []time.Duration
+		s := &script{caps: allCaps, probe: func(context.Context) error {
+			mu.Lock()
+			defer mu.Unlock()
+			at = append(at, time.Since(start))
+			if refused {
+				return &mediasource.SourceError{Cause: mediasource.Unauthorized}
+			}
+			return nil
+		}}
+		log, key := slog.New(slog.DiscardHandler), masked.NewSecret("a-key")
+		gates := keygate.New(&keygatetest.Store{}, log)
+		set, err := mediasource.NewSet([]mediasource.AdapterKind{scriptKind("script", s)}, []mediasource.Config{{ID: "src", Type: "script", APIKey: key}}, mediasource.Deps{Logger: log, Keys: gates}, sourcetest.TVDBPlaces())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer set.Close()
+		time.Sleep(24 * time.Hour)
+		mu.Lock()
+		if want := []time.Duration{0, 5 * time.Minute, 35 * time.Minute}; !slices.Equal(at, want) {
+			t.Errorf("asked at %v, want %v", at, want)
+		}
+		refused = false
+		mu.Unlock()
+		if err := gates.Forget(t.Context(), mediasource.KeyKind, "src", key); err != nil {
+			t.Fatal(err)
+		}
+		set.Renew()
+		synctest.Wait()
+		if snap, _ := set.Snapshot("src"); !snap.Probed {
+			t.Error("not probed at once after the key was tested")
 		}
 	})
 }

@@ -96,7 +96,11 @@ func (a *answer) guard(ctx context.Context, call func() error) error {
 // *SourceError, or one with no Cause, is Protocol.
 func (a *answer) adapterError(err error) *SourceError {
 	if unsent, ok := errors.AsType[*keygate.NotSentError](err); ok {
-		return &SourceError{Source: a.src.id, Op: a.op, Cause: Unauthorized, Err: unsent, Detail: errtext.Line(unsent), RetryAt: unsent.Until}
+		out := &SourceError{Source: a.src.id, Op: a.op, Cause: Unauthorized, Err: unsent, Detail: errtext.Line(unsent), RetryAt: unsent.Until}
+		if unsent.Unread {
+			out.Cause = Unreachable
+		}
+		return out
 	}
 	var se *SourceError
 	if !errors.As(err, &se) || se == nil {

@@ -72,12 +72,13 @@ type Set struct {
 
 // server is one entry; adapter is nil when its New failed with newErr.
 type server struct {
-	adapter Adapter
-	key     *keygate.Key
-	newErr  *ServerError
-	cfg     Config
-	conn    evidence // the setup and folder-read results
-	failure evidence // the unresolved refresh failure
+	adapter    Adapter
+	key        *keygate.Key
+	newErr     *ServerError
+	cfg        Config
+	conn       evidence           // the setup and folder-read results
+	failure    evidence           // the unresolved refresh failure
+	stopAsking context.CancelFunc // ends the pings of Ask, nil before the first
 }
 
 // KeyKind is the kind of server that a media server is to mediasource.Deps.Keys.
@@ -89,6 +90,7 @@ type connKind int
 const (
 	connClear connKind = iota
 	connFailed
+	connRefused // the server has refused the key
 	connUncertain
 	connSetup
 	// connRead is a read whose roots were not known: it shows the server
@@ -99,9 +101,10 @@ const (
 // evidence is one kind of a server's condition evidence: its state, ""
 // when clear, and the sequence number of the call that set it.
 type evidence struct {
-	state string
-	seq   uint64
-	kind  connKind
+	retryAt time.Time // when a refused key is sent again
+	state   string
+	seq     uint64
+	kind    connKind
 }
 
 // NewSet builds each entry's adapter over deps, roots and dir being what
@@ -201,14 +204,22 @@ func (s *Set) takeOver() {
 	for _, id := range s.ids {
 		srv := s.byID[id]
 		if old, ok := carried[id]; ok && srv.newErr == nil && sameConfig(&old.cfg, &srv.cfg) {
-			if old.conn.kind != connSetup && old.conn.seq > srv.conn.seq {
-				srv.conn = old.conn
-			}
-			if old.failure.seq > srv.failure.seq {
-				srv.failure = old.failure
-			}
+			srv.carry(old)
 		}
 		s.reconcileLocked(id, srv)
+		if srv.conn.kind == connRefused {
+			s.askLocked(id, srv)
+		}
+	}
+}
+
+// carry takes what is newer of old's evidence over.
+func (srv *server) carry(old *server) {
+	if old.conn.kind != connSetup && old.conn.seq > srv.conn.seq {
+		srv.conn = old.conn
+	}
+	if old.failure.seq > srv.failure.seq {
+		srv.failure = old.failure
 	}
 }
 
@@ -296,6 +307,14 @@ func (c *call) fail(op string, err error) error {
 	return out
 }
 
+// failedAs is what a failed folder read says of the connection.
+func failedAs(err error) connKind {
+	if keygate.Refused(err) {
+		return connRefused
+	}
+	return connFailed
+}
+
 // reportable is whether a result of this call may change evidence: the
 // caller's cancellation says nothing about the server.
 func (c *call) reportable() bool { return !errors.Is(c.ctx.Err(), context.Canceled) }
@@ -310,7 +329,7 @@ func (c *call) folders(report bool) (*resolution, error) {
 	if err != nil {
 		err = c.fail("folder read", err)
 		if report && c.reportable() {
-			c.s.applyConn(c, connFailed)
+			c.s.applyConn(c, failedAs(err))
 		}
 		return nil, err
 	}
@@ -444,6 +463,39 @@ func (s *Set) Ping(ctx context.Context, server string) error {
 	return nil
 }
 
+// Ask pings server in the background, for its condition, and again whenever a refused key
+// is sent once more. It ends with the Set, or when it is called again.
+func (s *Set) Ask(server string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if srv := s.byID[server]; srv != nil {
+		s.askLocked(server, srv)
+	}
+}
+
+func (s *Set) askLocked(id string, srv *server) {
+	if s.closing {
+		return
+	}
+	if srv.stopAsking != nil {
+		srv.stopAsking()
+	}
+	life, stop := context.WithCancel(s.life)
+	srv.stopAsking = stop
+	s.calls.Go(func() {
+		defer stop()
+		for {
+			ctx, cancel := context.WithTimeout(life, pingServerTimeout)
+			err := s.Ping(ctx, id)
+			cancel()
+			at := srv.key.RetryAt()
+			if !keygate.Waits(err) || at.IsZero() || httpclient.SleepCtx(life, time.Until(at)) != nil {
+				return
+			}
+		}
+	})
+}
+
 // Skipped records that the server sink gave up on a video of server after
 // its attempts, err being the last error, as the entry's unresolved refresh
 // failure. It sends no request.
@@ -559,6 +611,8 @@ func (s *Set) applyConn(c *call, kind connKind) {
 	switch kind {
 	case connFailed:
 		srv.conn = evidence{kind: kind, seq: c.seq, state: status.StateUnreachable}
+	case connRefused:
+		srv.conn = evidence{kind: kind, seq: c.seq, state: status.StateKeyRefused, retryAt: srv.key.RetryAt()}
 	case connUncertain:
 		srv.conn = evidence{kind: kind, seq: c.seq, state: status.StateUnusable}
 	default:
@@ -597,6 +651,9 @@ func (s *Set) reconcileLocked(id string, srv *server) {
 	state := srv.state()
 	if state != "" {
 		facts.SetText(status.FactState, health.Text(state))
+	}
+	if !srv.conn.retryAt.IsZero() {
+		facts.SetInstant(status.FactRetryAt, srv.conn.retryAt)
 	}
 	s.alerts.Report(status.CodeMediaServer, id, state != "", facts)
 }

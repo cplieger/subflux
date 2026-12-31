@@ -612,7 +612,7 @@ func TestFoldersReadPerCall(t *testing.T) {
 func TestErrorTextNeutral(t *testing.T) {
 	const local = localMedia + "/movies/Probe Movie (2020)/Probe Movie (2020).mkv"
 	for _, k := range realKinds() {
-		for _, code := range []int{http.StatusServiceUnavailable, http.StatusUnauthorized} {
+		for code, state := range map[int]string{http.StatusServiceUnavailable: status.StateUnreachable, http.StatusUnauthorized: status.StateKeyRefused} {
 			t.Run(fmt.Sprintf("%s %d", k.name, code), func(t *testing.T) {
 				f := newFakeServer(t, k)
 				f.serveRoute(foldersRoute(k), load(t, k.folders))
@@ -642,7 +642,7 @@ func TestErrorTextNeutral(t *testing.T) {
 				if got := r.labels(t, local); got.Err != readFailed {
 					t.Errorf("Labels answered %+v, want %q", got, readFailed)
 				}
-				r.wantAlert(t, status.StateUnreachable)
+				r.wantAlert(t, state)
 
 				// The folder read answers; the requests after it fail.
 				f.fail = func(asked string) int {

@@ -3,10 +3,13 @@ package server_test
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
@@ -223,6 +226,11 @@ func TestTestedKeyIsSentAgain(t *testing.T) {
 		return keygate.Waits(k.Call(t.Context(), func() error { return nil }))
 	}
 	_ = k.Call(t.Context(), func() error { return &mediasource.SourceError{Cause: mediasource.Unauthorized} })
+	probedAt := func() time.Time {
+		snap, _ := r.working.Snapshot(sonarr)
+		return snap.ProbedAt
+	}
+	before := probedAt()
 	for _, c := range []struct {
 		address string
 		want    bool
@@ -234,6 +242,41 @@ func TestTestedKeyIsSentAgain(t *testing.T) {
 		}
 		if waits() != c.want {
 			t.Errorf("after a test at %s the key waits: %v, want %v", c.address, !c.want, c.want)
+		}
+		for end := time.Now().Add(5 * time.Second); !c.want && probedAt().Equal(before); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the source was not asked again within 5 s")
+			}
+		}
+	}
+}
+
+// TestTestedServerIsAsked: a test that passes at the stored address asks the media server
+// at once, so that its condition ends.
+func TestTestedServerIsAsked(t *testing.T) {
+	r := newRig(t)
+	r.serverFails = mediaserver.Classified(mediaserver.CauseStatus, http.StatusUnauthorized, true, errStranger{})
+	r.active.Servers = r.servers(r.status)
+	r.active.Servers.Activate()
+	_ = r.active.Servers.Ping(t.Context(), "plex")
+	wrong := func() bool {
+		snap, _ := r.status.Snapshot()
+		return slices.ContainsFunc(snap.Conditions, func(c health.Condition) bool { return c.ID == "plex" })
+	}
+	if !wrong() {
+		t.Fatal("no condition for a refused key")
+	}
+	r.serverFails = nil
+	var doc wirespec.TestDoc
+	if status, e := r.call("media_servers.create", http.MethodPost, "/api/media-servers", `{"id":"plex","api_key":"typed",`+films+`}`, nil, "Idempotency-Key", key(4)); status != http.StatusCreated {
+		t.Fatalf("add = %d %s", status, e.Code)
+	}
+	if status, e := r.call("media_servers.test", http.MethodPost, "/api/media-servers/test", `{"id":"plex",`+films+`}`, &doc); status != http.StatusOK || !doc.OK {
+		t.Fatalf("test = %d %s %+v", status, e.Code, doc)
+	}
+	for end := time.Now().Add(5 * time.Second); wrong(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the condition stands 5 s after a test that passed")
 		}
 	}
 }

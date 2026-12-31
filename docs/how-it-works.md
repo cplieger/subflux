@@ -145,7 +145,7 @@ A disabled site raises an alert in `status.get` that stays until it is cleared, 
 
 Switching the site off clears its alert, and switching it back on with the same credentials disables it again. A rate-limit answer is not a rejection. It pauses only the operation that hit it, a search or a download, for as long as the site's `Retry-After` header says, or 10 minutes. YIFY Subtitles, SubX, TVsubtitles.net and MovieSubtitles.org pause whole, as [Backing off](#backing-off) says.
 
-A key that Sonarr, Radarr, Plex or Jellyfin rejects is treated the same: 5 minutes, 30 minutes, then never again by itself, also after a restart. While a source waits, its condition has the time of the next try in `retry_at`. Saving or testing the connection sends the key again at once. A subtitle that a server should hear of waits meanwhile. Only a `401` counts as a rejected key: with a `403` the server denies one call.
+A key that Sonarr, Radarr, Plex or Jellyfin rejects is treated the same: 5 minutes, 30 minutes, then never again by itself, also after a restart. While a source or a media server waits, its condition has the time of the next try in `retry_at`. Saving or testing the connection sends the key again at once. A subtitle that a server should hear of waits meanwhile. Only a `401` counts as a rejected key: with a `403` the server denies one call.
 
 Saving settings restarts search with them. A search in progress stops and runs again under the new settings. A manual download in progress ends as interrupted, so start it again.
 
