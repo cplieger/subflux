@@ -40,6 +40,9 @@ func TestBackupCalls(t *testing.T) {
 	if _, state := askAPI(t, b, "/api/backups/state", key); state["time_zone"] != "Europe/Paris" {
 		t.Errorf("the hour of the backups is one in %v, want the zone just saved", state["time_zone"])
 	}
+	if _, now := askAPI(t, b, "/api/status", key); now["time_zone"] != "Europe/Paris" {
+		t.Errorf("the status says the zone %v, want the one just saved", now["time_zone"])
+	}
 	for path, body := range map[string]string{"PUT /api/settings/backups": `{"value":{"hour":3,"nightly":8,"by_hand":7,"by_key":3}}`, "POST /api/backups/move": `{"folder":""}`} {
 		method, path, _ := strings.Cut(path, " ")
 		if code, doc := sendAPI(t, b, method, path, key, body, "If-Match", `"0"`); code != http.StatusForbidden || doc["code"] != "person_required" {
