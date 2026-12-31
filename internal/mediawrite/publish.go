@@ -98,7 +98,7 @@ type modeUse struct {
 // its rename could see replace its file.
 func (m *publishModes) first(log *slog.Logger, p *staged, mode publishMode) {
 	m.mu.Lock()
-	k := modeUse{dev: p.dirID.dev, mode: mode}
+	k := modeUse{dev: p.dev, mode: mode}
 	seen := m.seen[k]
 	if m.seen == nil {
 		m.seen = map[modeUse]bool{}
@@ -112,5 +112,5 @@ func (m *publishModes) first(log *slog.Logger, p *staged, mode publishMode) {
 	if mode == modeChecked {
 		level = slog.LevelWarn
 	}
-	log.Log(context.Background(), level, "write.publish.chosen", "way", modeText[mode], "device", p.dirID.dev)
+	log.Log(context.Background(), level, "write.publish.chosen", "way", modeText[mode], "device", p.dev)
 }

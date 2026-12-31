@@ -70,10 +70,13 @@ type Engine struct {
 	// running the Item runs that took some.
 	waiters map[statedb.InstanceID][]*waiter
 	running map[statedb.InstanceID]*itemRun
-	handles handleStore
-	kept    keptPayloads
-	next    func(ctx context.Context, limit int) ([]statedb.Work, error)
-	policy  language.Policy
+	// withdrawn are the instances whose last SearchNow job was cancelled before a run
+	// took it.
+	withdrawn map[statedb.InstanceID]bool
+	handles   handleStore
+	kept      keptPayloads
+	next      func(ctx context.Context, limit int) ([]statedb.Work, error)
+	policy    language.Policy
 	// providers are the enabled ones, by priority then id.
 	providers []bound
 	cfg       Config
@@ -119,7 +122,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 		gate: keylock.New(cmp.Compare[statedb.InstanceID]), done: make(chan struct{}, 1),
 		inFlight: map[statedb.InstanceID]bool{}, leftSince: map[statedb.InstanceID]bool{}, retries: map[statedb.InstanceID]*retry{},
 		jobs: map[status.JobID]context.CancelFunc{}, slots: make(chan struct{}, itemRunsInFlight),
-		waiters: map[statedb.InstanceID][]*waiter{}, running: map[statedb.InstanceID]*itemRun{},
+		waiters: map[statedb.InstanceID][]*waiter{}, running: map[statedb.InstanceID]*itemRun{}, withdrawn: map[statedb.InstanceID]bool{},
 		handles: newHandleStore(), kept: newKeptPayloads(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver, openArchive: func(ctx context.Context, data []byte) (pack, error) { return archive.Open(ctx, data) },
 	}
 	e.run = e.work

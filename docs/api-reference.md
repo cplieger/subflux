@@ -1334,7 +1334,7 @@ Errors of files.delete
 
 Delete up to 500 subtitle files
 
-Deletes each listed file that is still the version its caller saw, and says of each what happened\: no error for a deleted one, else the code files.delete refuses it with, such as stale\_version or file\_missing. One that is refused stops no other.
+Deletes each listed file that is still the version its caller saw, and says of each what happened\: no error for a deleted one, else the code files.delete refuses it with, such as stale\_version or file\_missing, or internal\_error when something went wrong that the log names. One that is refused stops no other.
 
 Access\: an API key with scope `delete_subtitles`
 
@@ -2049,7 +2049,7 @@ Errors of jobs.cancel
 
 The files of a sync of many
 
-What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept\: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, or the code of what went wrong. Any other job has no files.
+What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept\: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.
 
 Access\: an API key with scope `view`
 

@@ -3,7 +3,11 @@ package search_test
 import (
 	"context"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -113,4 +117,99 @@ func TestSearchManyStops(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestSearchManyGoesOn: a video whose folder is away does not hold up the others. It
+// stays queued for the day the folder is back.
+func TestSearchManyGoesOn(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		insts := r.seed(show, nil, ep1, episode(2))
+		if err := r.db.AckWork(t.Context(), r.due()); err != nil {
+			t.Fatal(err)
+		}
+		e := r.engine()
+		search.WrapRun(e, func(search.RunFunc) search.RunFunc {
+			return func(_ context.Context, w statedb.Work) error {
+				if w.Inst == insts[0] {
+					return mediawrite.ErrRootUnavailable
+				}
+				return nil
+			}
+		})
+		defer r.drain(e)()
+		got := r.settled(r.searchMany(e, insts...).ID)
+		if got.Outcome != status.Partial || got.Done != 2 || got.Cause.String() != "write_failed" {
+			t.Errorf("the job ends %+v, want Partial with 2 done, write_failed", got)
+		}
+		if n := r.queued(); n != 1 {
+			t.Errorf("%d videos stay queued, want the one whose folder is away", n)
+		}
+	})
+}
+
+// TestSearchNowGivenUp: a job ends when the search it waits for is given up.
+func TestSearchNowGivenUp(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		inst := r.seed(show, nil, ep1)[0]
+		e := r.engine()
+		search.WrapRun(e, func(search.RunFunc) search.RunFunc {
+			return func(context.Context, statedb.Work) error { return mediawrite.ErrRootUnavailable }
+		})
+		defer r.drain(e)()
+		j := r.searchNow(e, inst)
+		time.Sleep(23 * time.Hour)
+		if got, _, _ := r.st.Get(t.Context(), j.ID); got.State == status.Done {
+			t.Fatalf("the job ends %+v while its search still waits", got)
+		}
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+		if got, _, _ := r.st.Get(t.Context(), j.ID); got.Outcome != status.Failed {
+			t.Errorf("the job is %+v once its search is given up, want Failed", got)
+		}
+	})
+}
+
+// TestWithdrawnSearch: a search cancelled while it waits for its turn does not begin.
+func TestWithdrawnSearch(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		var eps []mediasource.Item
+		for n := range 5 {
+			eps = append(eps, episode(n+1))
+		}
+		insts := r.seed(show, nil, eps...)
+		if err := r.db.AckWork(t.Context(), r.due()); err != nil {
+			t.Fatal(err)
+		}
+		e := r.engine()
+		release := make(chan struct{})
+		begun := make(chan statedb.InstanceID, 10)
+		search.WrapRun(e, func(search.RunFunc) search.RunFunc {
+			return func(_ context.Context, w statedb.Work) error {
+				begun <- w.Inst
+				<-release
+				return nil
+			}
+		})
+		defer r.drain(e)()
+		var last status.Job
+		for _, inst := range insts { // the first four take every place there is
+			last = r.searchNow(e, inst)
+			synctest.Wait()
+		}
+		if err := r.st.Cancel(last.ID, status.Caller{Owner: owner}); err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		close(begun)
+		for inst := range begun {
+			if inst == insts[4] {
+				t.Error("the cancelled search began")
+			}
+		}
+	})
 }

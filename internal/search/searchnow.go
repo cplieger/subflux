@@ -68,6 +68,7 @@ func (e *Engine) await(ctx context.Context, inst statedb.InstanceID, w *waiter, 
 	drained, cancelled := e.draining, w.cancelled
 	if !drained && !cancelled {
 		e.waiters[inst] = append(e.waiters[inst], w)
+		delete(e.withdrawn, inst)
 	}
 	e.mu.Unlock()
 	if cancelled {
@@ -120,6 +121,16 @@ func (e *Engine) takeWaiters(ctx context.Context, w statedb.Work) (context.Conte
 	rctx, cancel := context.WithCancel(ctx)
 	e.running[w.Inst] = &itemRun{cancel: cancel, waiters: ws}
 	return rctx, cancel
+}
+
+// wasWithdrawn reports whether w was queued for SearchNow jobs alone that were all
+// cancelled before it began.
+func (e *Engine) wasWithdrawn(w statedb.Work) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	was := w.Cause == statedb.Item && e.withdrawn[w.Inst]
+	delete(e.withdrawn, w.Inst)
+	return was
 }
 
 // runEnded is the jobs still waiting on inst's run that just returned.
@@ -175,6 +186,9 @@ func (e *Engine) cancelWaiter(inst statedb.InstanceID, w *waiter) {
 	e.waiters[inst] = slices.DeleteFunc(e.waiters[inst], func(x *waiter) bool { return x == w })
 	if len(e.waiters[inst]) == 0 {
 		delete(e.waiters, inst)
+	}
+	if len(e.waiters[inst]) == 0 && e.running[inst] == nil {
+		e.withdrawn[inst] = true
 	}
 	if ir := e.running[inst]; ir != nil && slices.Contains(ir.waiters, w) {
 		ir.waiters = slices.DeleteFunc(ir.waiters, func(x *waiter) bool { return x == w })

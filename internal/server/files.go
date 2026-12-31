@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
@@ -196,8 +197,9 @@ func (s *server) deleteFiles(ctx context.Context, c httpwire.Call[none, none, wi
 			continue
 		}
 		refusal, ok := refusalOf(why, mediawrite.Owner)
-		if !ok { // what no caller can do anything about ends the call, as it ends files.delete
-			return doc, why
+		if !ok { // the caller hears of those before it, and the log why
+			s.log().Error("subtitle.file.undeleted", "instance_id", f.Ref.InstanceID, "file", f.Ref.Name, "error", errtext.Line(why), "", errtext.Detail(why))
+			refusal = &httpwire.Error{Code: httpwire.CodeInternalError}
 		}
 		doc.Files[i].Error = refusal.Code
 	}

@@ -125,11 +125,14 @@ func TestUnwritableDirSkipsProviderCalls(t *testing.T) {
 			t.Error("an instance in another folder lists unwritable")
 		}
 
-		if err := os.Chmod(show, 0o750); err != nil {
-			t.Fatal(err)
+		// Another program adds a file, which says nothing of subflux's own rights.
+		writeFile(t, filepath.Join(show, "poster.jpg"), "picture")
+		if !unwritable(ids[0]) {
+			t.Error("a file somebody else added ended the refusal")
 		}
+		time.Sleep(5*time.Minute + time.Second)
 		if unwritable(ids[0]) || unwritable(ids[1]) {
-			t.Error("a chmod of the folder left it unwritable")
+			t.Error("the folder that takes files lists unwritable after the next look")
 		}
 
 		if err := store.AckWork(t.Context(), nextWork(t, store)); err != nil { // that of a new library

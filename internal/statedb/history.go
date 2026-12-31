@@ -121,6 +121,15 @@ func (s *Store) RecordAttempts(ctx context.Context, ds []Download) error {
 	return s.save(ctx, "record the tries", func(ctx context.Context, tx *sqlitestore.Tx) error { return addTries(ctx, tx, ds) })
 }
 
+// kindOf is that of items, which one video holds; a try without any counts as one for
+// episodes.
+func kindOf(items []media.Key) media.Kind {
+	if len(items) > 0 && !items[0].IsEpisode() {
+		return media.Movie
+	}
+	return media.Episode
+}
+
 func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 	for i := range ds {
 		d := &ds[i]
@@ -132,9 +141,9 @@ func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 		if d.Delivered {
 			state = stateDelivered
 		}
-		id, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into history (at, site, candidate, release, target, variant, state, refusal, by_hand, path, facts)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce((select path from videos where id = ?), ''), ?) returning id`,
-			d.At.UnixMilli(), d.Provenance.Provider, d.Candidate[:], d.Provenance.Release, d.Target.String(), int(d.Variant), state, d.Refusal, d.Provenance.Manual, d.Inst, string(facts))
+		id, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into history (at, kind, site, candidate, release, target, variant, state, refusal, by_hand, path, facts)
+			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce((select path from videos where id = ?), ''), ?) returning id`,
+			d.At.UnixMilli(), int(kindOf(d.Items)), d.Provenance.Provider, d.Candidate[:], d.Provenance.Release, d.Target.String(), int(d.Variant), state, d.Refusal, d.Provenance.Manual, d.Inst, string(facts))
 		if err != nil {
 			return err
 		}
@@ -220,10 +229,14 @@ func (f *HistoryFilter) list() *list {
 		and("h.target = ?", f.Target.String())
 	}
 	if f.Kind != 0 {
-		and("exists (select 1 from history_episodes e where e.try = h.id and (e.season = ?) = ?)", noPlace, f.Kind == media.Movie)
+		and("h.kind = ?", int(f.Kind))
 	}
-	if f.Season != nil {
-		and("exists (select 1 from history_episodes e where e.try = h.id and e.season = ?)", *f.Season)
+	switch {
+	case f.Season == nil:
+	case f.at.name != "":
+		and("h.id in (select try from history_episodes where name = ? and season = ?)", f.at.name, *f.Season)
+	default:
+		and("h.id in (select try from history_episodes where season = ?)", *f.Season)
 	}
 	if state := map[TryResult]int{TryDelivered: stateDelivered, TryRefused: stateRefused}[f.Result]; state != 0 {
 		and("h.state = ?", state)

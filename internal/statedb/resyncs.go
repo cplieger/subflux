@@ -26,7 +26,8 @@ type ResyncFile struct {
 }
 
 // ResyncEnd is how a sync of many files ended for one of them. Result is
-// ResyncDone, ResyncStopped, or the code of what kept it from being saved.
+// ResyncDone, resyncStopped, resyncContinued for one another job goes on with, or the
+// code of what kept it from being saved.
 type ResyncEnd struct {
 	Result     string
 	OffsetMs   int64
@@ -35,8 +36,9 @@ type ResyncEnd struct {
 
 // The results that are no code of a refusal.
 const (
-	ResyncDone    = "synced"
-	ResyncStopped = "stopped"
+	ResyncDone      = "synced"
+	resyncStopped   = "stopped"
+	resyncContinued = "continued"
 )
 
 // ResyncedFile is a file of a sync of many, Result being "" while it is to be done.
@@ -47,7 +49,7 @@ type ResyncedFile struct {
 }
 
 func keepResync(ctx context.Context, tx *sqlitestore.Tx, job status.JobID, r *Resync) error {
-	if err := exec(ctx, tx, "delete from resync_files where job = ? and result = ''", string(r.Replaces)); err != nil {
+	if err := exec(ctx, tx, "update resync_files set result = ? where job = ? and result = ''", resyncContinued, string(r.Replaces)); err != nil {
 		return err
 	}
 	for i := range r.Files {
@@ -71,7 +73,7 @@ func (s *Store) Resynced(ctx context.Context, job status.JobID, place int, end R
 // through.
 func (s *Store) ForgetResync(ctx context.Context, job status.JobID) error {
 	return s.save(ctx, "forget the files of a sync", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "update resync_files set result = ? where job = ? and result = ''", ResyncStopped, string(job))
+		return exec(ctx, tx, "update resync_files set result = ? where job = ? and result = ''", resyncStopped, string(job))
 	})
 }
 

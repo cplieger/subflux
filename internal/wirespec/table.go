@@ -326,7 +326,7 @@ func fileRows() []httpwire.Endpoint {
 		{
 			Name: "files.delete_many", Method: http.MethodPost, Path: "/files/delete-many", Access: Right(accounts.RightDeleteSubtitles), MaxBody: documentBody,
 			Request: reflect.TypeFor[DeleteFilesRequest](), Response: reflect.TypeFor[DeletedFilesDoc](), Owners: writeOwners(),
-			Summary: "Delete up to 500 subtitle files", Description: "Deletes each listed file that is still the version its caller saw, and says of each what happened: no error for a deleted one, else the code files.delete refuses it with, such as stale_version or file_missing. One that is refused stops no other.",
+			Summary: "Delete up to 500 subtitle files", Description: "Deletes each listed file that is still the version its caller saw, and says of each what happened: no error for a deleted one, else the code files.delete refuses it with, such as stale_version or file_missing, or internal_error when something went wrong that the log names. One that is refused stops no other.",
 		},
 		{
 			Name: "files.correct_name", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/correct-name", Access: Right(accounts.RightGetSubtitles), IfMatch: true,
@@ -369,7 +369,7 @@ func jobRows() []httpwire.Endpoint {
 		{
 			Name: "jobs.files", Method: http.MethodGet, Path: "/jobs/{id}/files", Access: Right(access.RightView), Changes: []string{ListStatus},
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobFilesDoc](), Owners: slices.Concat(statusOwners(), storeOwners()),
-			Summary: "The files of a sync of many", Description: "What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, or the code of what went wrong. Any other job has no files.",
+			Summary: "The files of a sync of many", Description: "What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.",
 		},
 		{
 			Name: "jobs.proposal", Method: http.MethodGet, Path: "/jobs/{id}/proposal", Access: Right(accounts.RightGetSubtitles),

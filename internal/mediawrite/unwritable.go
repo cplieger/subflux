@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,22 +27,6 @@ const unwritableSize = 4096
 // dirKey is a video directory: a root-relative path under one root.
 type dirKey struct{ root, dir string }
 
-// dirID is a directory as fstat sees it; a chmod, chown or replacement
-// changes it, and with it what the directory refuses.
-type dirID struct {
-	ctimeNs        int64
-	dev, ino       uint64
-	mode, uid, gid uint32
-}
-
-func dirIDOf(info fs.FileInfo) (dirID, bool) {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		return dirID{}, false
-	}
-	return dirID{ctimeNs: st.Ctim.Nano(), dev: st.Dev, ino: st.Ino, mode: st.Mode, uid: st.Uid, gid: st.Gid}, true
-}
-
 func denied(err error) bool {
 	return errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EROFS)
 }
@@ -49,7 +34,6 @@ func denied(err error) bool {
 type unwritableEntry struct {
 	// waiting are the videos whose search was held back for it.
 	waiting map[statedb.InstanceID]bool
-	id      dirID
 	seq     uint64 // record order, so eviction never ties on a coarse clock
 }
 
@@ -68,9 +52,9 @@ func newUnwritableDirs(alerts Alerts) *unwritableDirs {
 	return &unwritableDirs{alerts: alerts, dirs: map[dirKey]*unwritableEntry{}}
 }
 
-// record remembers that k, as id, refused a file for inst, dropping the oldest entry
-// past unwritableSize; false when k was remembered already.
-func (u *unwritableDirs) record(k dirKey, id dirID, inst statedb.InstanceID) (fresh bool) {
+// record remembers that k refused a file for insts, dropping the oldest entry past
+// unwritableSize; false when k was remembered already.
+func (u *unwritableDirs) record(k dirKey, insts ...statedb.InstanceID) (fresh bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.seq++
@@ -79,7 +63,10 @@ func (u *unwritableDirs) record(k dirKey, id dirID, inst statedb.InstanceID) (fr
 		e, fresh = &unwritableEntry{waiting: map[statedb.InstanceID]bool{}}, true
 		u.dirs[k] = e
 	}
-	e.id, e.seq, e.waiting[inst] = id, u.seq, true
+	e.seq = u.seq
+	for _, inst := range insts {
+		e.waiting[inst] = true
+	}
 	if len(u.dirs) > unwritableSize {
 		delete(u.dirs, slices.MinFunc(slices.Collect(maps.Keys(u.dirs)), func(a, b dirKey) int { return cmp.Compare(u.dirs[a].seq, u.dirs[b].seq) }))
 	}
@@ -87,25 +74,28 @@ func (u *unwritableDirs) record(k dirKey, id dirID, inst statedb.InstanceID) (fr
 	return fresh
 }
 
-// holds reports whether k is remembered as id, and that inst waits for it then.
-func (u *unwritableDirs) holds(k dirKey, id dirID, inst statedb.InstanceID) (known, same bool) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	e := u.dirs[k]
-	if e == nil || e.id != id {
-		return e != nil, false
-	}
-	e.waiting[inst] = true
-	return true, true
-}
-
-// forget drops k and answers the videos that waited for it, false when it was not
-// remembered.
-func (u *unwritableDirs) forget(k dirKey) ([]statedb.InstanceID, bool) {
+// holds reports whether k is remembered; inst waits for it then.
+func (u *unwritableDirs) holds(k dirKey, inst statedb.InstanceID) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	e := u.dirs[k]
 	if e == nil {
+		return false
+	}
+	e.waiting[inst] = true
+	return true
+}
+
+// always is a seq past every refusal's.
+const always = math.MaxUint64
+
+// forget drops k, unless it refused a file again after seq, and answers the videos
+// that waited for it; false when nothing was dropped.
+func (u *unwritableDirs) forget(k dirKey, seq uint64) ([]statedb.InstanceID, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	e := u.dirs[k]
+	if e == nil || e.seq > seq {
 		return nil, false
 	}
 	delete(u.dirs, k)
@@ -124,8 +114,8 @@ func (u *unwritableDirs) forgetRoot(root string) {
 	}
 }
 
-// of are the directories under root.
-func (u *unwritableDirs) of(root string) (out []dirKey) {
+// of are the directories under root, and the seq of the newest refusal.
+func (u *unwritableDirs) of(root string) (out []dirKey, seq uint64) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for k := range u.dirs {
@@ -133,7 +123,7 @@ func (u *unwritableDirs) of(root string) (out []dirKey) {
 			out = append(out, k)
 		}
 	}
-	return out
+	return out, u.seq
 }
 
 // tellLocked names the folder that is first by its path, so the condition holds still
@@ -157,28 +147,31 @@ func (u *unwritableDirs) tellLocked() {
 
 // refusedBy notes that the folder k refused s's stage with err.
 func (w *Writer) refusedBy(k dirKey, s *staged, err error) {
-	if w.unwritable.record(k, s.dirID, s.l.inst) {
+	if w.unwritable.record(k, s.l.inst) {
 		w.log.Error("write.folder.refused", "detail", "no subtitle can be saved in the folder of this video; subflux tries it again every 5 minutes",
 			"instance_id", s.l.inst, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 
-// takesAgain has the videos that waited for the folder k searched, if it had refused a
-// file.
-func (w *Writer) takesAgain(ctx context.Context, k dirKey) {
-	insts, was := w.unwritable.forget(k)
+// takesAgain has the videos that waited for the folder k searched, which has taken a
+// file after the refusal seq. While they cannot be queued, the folder counts as
+// refusing, so the next look tries again.
+func (w *Writer) takesAgain(ctx context.Context, k dirKey, seq uint64) {
+	insts, was := w.unwritable.forget(k, seq)
 	if !was {
 		return
 	}
-	w.log.Info("write.folder.recovered", "videos", len(insts))
 	if err := w.store.EnqueueWork(context.WithoutCancel(ctx), insts, statedb.Scan); err != nil {
-		w.log.Warn("write.folder.unqueued", "detail", "the videos of a folder that takes files again wait for the next scan", "error", errtext.Line(err), "", errtext.Detail(err))
+		w.unwritable.record(k, insts...)
+		w.log.Warn("write.folder.unqueued", "detail", "the folder takes files again, but its videos could not be queued for a search", "error", errtext.Line(err), "", errtext.Detail(err))
+		return
 	}
+	w.log.Info("write.folder.recovered", "videos", len(insts))
 }
 
 // tryFolders writes into each folder under root that has refused a file.
 func (w *Writer) tryFolders(ctx context.Context, path string, log *slog.Logger) {
-	folders := w.unwritable.of(path)
+	folders, seq := w.unwritable.of(path)
 	if len(folders) == 0 {
 		return
 	}
@@ -189,7 +182,7 @@ func (w *Writer) tryFolders(ctx context.Context, path string, log *slog.Logger) 
 	defer func() { _ = root.Close() }()
 	for _, k := range folders {
 		if ctx.Err() == nil && w.takesFiles(ctx, root, k.dir, log) {
-			w.takesAgain(ctx, k)
+			w.takesAgain(ctx, k, seq)
 		}
 	}
 }

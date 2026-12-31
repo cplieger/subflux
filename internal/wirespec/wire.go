@@ -214,7 +214,7 @@ type JobFilesDoc struct {
 }
 
 // JobFileDoc is how a sync ended for one file: synced, stopped before it was its turn,
-// or the code of what kept it from being saved, such as unverified; waiting while it is
+// continued when the job was cut off and another goes on with it, or the code of what kept it from being saved, such as unverified; waiting while it is
 // to be done. OffsetMs and Confidence are what was measured, absent when nothing was.
 type JobFileDoc struct {
 	Result     string     `json:"result"`

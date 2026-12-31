@@ -107,15 +107,7 @@ func (w *Writer) list(ctx context.Context, inst statedb.InstanceID, opts ListOpt
 	if err := w.reconcile(ctx, l, drop); err != nil {
 		return Inventory{}, err
 	}
-	if info, err := w.fs.DirStat(l.dir); err == nil {
-		if id, ok := dirIDOf(info); ok {
-			k := dirKey{root: b.state.path, dir: l.dirRel}
-			known, same := w.unwritable.holds(k, id, l.inst)
-			if inv.Unwritable = same; known && !same {
-				w.takesAgain(ctx, k)
-			}
-		}
-	}
+	inv.Unwritable = w.unwritable.holds(dirKey{root: b.state.path, dir: l.dirRel}, l.inst)
 	return inv, nil
 }
 

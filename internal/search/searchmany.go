@@ -11,7 +11,8 @@ import (
 
 // SearchMany starts one ItemScan job of scope that searches each of insts in turn, as
 // SearchNow does. It ends Succeeded when every search did, Failed when every one failed,
-// else Partial, with the cause of the first that did not succeed. Stopping it ends the search under
+// else Partial, with the cause of the first that did not succeed. One whose folder is
+// away counts as failed, and stays queued until the folder is back. Stopping it ends the search under
 // way and starts no other; what a drained engine leaves is enqueued, and the job
 // settles Interrupted.
 func (e *Engine) SearchMany(ctx context.Context, owner int64, scope string, insts []statedb.InstanceID) (status.Job, error) {

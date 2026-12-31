@@ -138,16 +138,20 @@ func checkSite(f settings.Findings, v *Site, login Login, options bool) {
 	case v.Username != "" && (!login.user() || len(v.Username) > maxUsername || !utf8.ValidString(v.Username) || strings.ContainsFunc(v.Username, textsafe.IsUnsafeSingleLine)):
 		f.Refuse(fieldUsername, errcode.FieldMalformed, fieldUsername)
 	}
-	if len(v.Languages) > maxLanguages {
-		f.RefuseRange(fieldLanguages, errcode.Range{Min: new(int64(0)), Max: new(int64(maxLanguages)), Of: errcode.RangeItems}, fieldLanguages)
-	}
-	for i, l := range v.Languages {
-		if slices.Contains(v.Languages[:i], l) {
-			f.Refuse(fmt.Sprintf("%s[%d]", fieldLanguages, i), errcode.FieldDuplicate, fieldLanguages)
-		}
-	}
+	checkLanguages(f, v.Languages)
 	if !options && v.Options != (Options{}) {
 		f.Refuse(fieldOptions, errcode.FieldMalformed, fieldOptions)
+	}
+}
+
+func checkLanguages(f settings.Findings, ls []language.Tag) {
+	if len(ls) > maxLanguages {
+		f.RefuseRange(fieldLanguages, errcode.Range{Min: new(int64(0)), Max: new(int64(maxLanguages)), Of: errcode.RangeItems}, fieldLanguages)
+	}
+	for i, l := range ls {
+		if slices.Contains(ls[:i], l) {
+			f.Refuse(fmt.Sprintf("%s[%d]", fieldLanguages, i), errcode.FieldDuplicate, fieldLanguages)
+		}
 	}
 }
 
