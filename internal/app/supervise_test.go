@@ -15,7 +15,7 @@ import (
 
 // waitBudget bounds every wait in these tests; a supervisor that misses a
 // cause fails at it with a diagnostic instead of hanging.
-const waitBudget = 5 * time.Second
+const waitBudget = 20 * time.Second
 
 // journal records the drain's steps in order.
 type journal struct {

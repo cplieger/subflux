@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,12 +101,12 @@ type rig struct {
 	roots   []string             // the folders the settings name
 	found   []provider.Candidate // what the subtitle site finds
 	// asked and askedServer are the last source and media server that were built.
-	asked       *mediasource.Config
-	askedServer *mediaserver.Config
+	asked       atomic.Pointer[mediasource.Config]
+	askedServer atomic.Pointer[mediaserver.Config]
 	serverFails error
 	unread      []media.SourceID // whose folders nobody knows yet
 	// signedIn is the last login the site was built with, siteRefuses what it answers.
-	signedIn    provider.Account
+	signedIn    atomic.Pointer[provider.Account]
 	siteRefuses error
 	logs        *capture.Recorder // what the calls log
 	// tried is the TMDB token that was tried last, and tokenRefused what TMDB says.
@@ -225,7 +226,7 @@ func (r *rig) sourceKinds() []mediasource.AdapterKind {
 		if !c.APIKey.IsZero() && c.APIKey.Reveal() == "bad" {
 			return nil, errtext.New("no key looks like this")
 		}
-		r.asked = &c
+		r.asked.Store(&c)
 		return r.source, nil
 	}}}
 }
@@ -248,7 +249,7 @@ func (r *rig) entry() provider.Entry {
 		ID: "asite", Summary: "A site the test builds.", Hosts: []string{"api.example.test"}, Languages: language.MustProviderMap(provider.WirePairs("en", "en")), Credit: provider.Credit{Text: "Found by A Site", URL: "https://example.test/"},
 		Login: provider.PasswordLogin,
 		New: func(_ provider.Client, a provider.Account) provider.Adapter {
-			r.signedIn = a
+			r.signedIn.Store(&a)
 			return site{&r.found, &r.siteRefuses}
 		},
 	}
@@ -296,7 +297,7 @@ func (r *rig) serverKinds() []mediaserver.AdapterKind {
 	var all []mediaserver.AdapterKind
 	for kind, holds := range map[string]bool{"plex": true, "jellyfin": false} {
 		all = append(all, mediaserver.AdapterKind{Type: kind, New: func(c mediaserver.Config, _ mediasource.Deps) (mediaserver.Adapter, error) {
-			r.askedServer = &c
+			r.askedServer.Store(&c)
 			return labeller{folder: r.media, holds: holds, fail: r.serverFails}, nil
 		}})
 	}
