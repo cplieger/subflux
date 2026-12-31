@@ -35,6 +35,8 @@ type Deps struct {
 	Metrics metrics
 	// Settings are those in force, read once per tick.
 	Settings func() backupapi.Settings
+	// Zone is the time zone that the hour in Settings is in, read once per tick.
+	Zone func(ctx context.Context) *time.Location
 	// SetUp reports whether anybody uses subflux yet: before, there is nothing
 	// to keep, and a backup is taken for the sign of somebody who did.
 	SetUp  func(ctx context.Context) bool
@@ -46,7 +48,8 @@ type Runner struct {
 	// ask is when to look for the next backup's time again.
 	ask time.Time
 	d   Deps
-	// settings are those ask was worked out by.
+	// zone and settings are those ask was worked out by.
+	zone     string
 	settings backupapi.Settings
 }
 
@@ -75,20 +78,20 @@ func (r *Runner) Run(ctx context.Context) error {
 }
 
 func (r *Runner) check(ctx context.Context) {
-	now, set, used := time.Now(), r.d.Settings(), r.d.SetUp(ctx)
+	now, set, used := time.Now().In(r.d.Zone(ctx)), r.d.Settings(), r.d.SetUp(ctx)
 	on := used && set.Nightly > 0
 	r.d.Metrics.SetBackupEnabled(on)
 	if !used {
 		return
 	}
-	if set != r.settings {
-		r.settings, r.ask = set, time.Time{}
+	if set != r.settings || now.Location().String() != r.zone {
+		r.settings, r.zone, r.ask = set, now.Location().String(), time.Time{}
 	}
-	if on && !now.Before(r.ask) {
+	if !now.Before(r.ask) {
 		due := r.d.Backups.Due(ctx, now, int(set.Hour))
 		if !due.After(now) {
-			r.make(ctx)
-			due = r.d.Backups.Due(ctx, time.Now(), int(set.Hour))
+			r.night(ctx, on)
+			due = r.d.Backups.Due(ctx, time.Now().In(now.Location()), int(set.Hour))
 		}
 		r.ask = now.Add(lookAgain)
 		if due.After(now) && due.Before(r.ask) {
@@ -106,6 +109,18 @@ func (r *Runner) report(wrong string) {
 		facts.SetText(status.FactState, health.Text(wrong))
 	}
 	r.d.Status.Report(status.CodeBackup, "", wrong != "", facts)
+}
+
+// night makes the backup. With the backups off it is the nightly look at the databases
+// alone, whose findings the store's state holds.
+func (r *Runner) night(ctx context.Context, on bool) {
+	if on {
+		r.make(ctx)
+		return
+	}
+	if err := r.d.Backups.Make(ctx); err != nil && ctx.Err() == nil {
+		r.d.Logger.Warn("could not look through the databases", "error", errtext.Line(err), "error_type", errtext.Type(err))
+	}
 }
 
 // make makes one backup and records it as a SystemOwner Backup job.
@@ -130,6 +145,6 @@ func (r *Runner) make(ctx context.Context) {
 	default:
 		r.d.Metrics.IncBackupFailure()
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, errtext.Of(err) })
-		r.d.Logger.Error("the backup failed; it is tried again in an hour", "job", string(j.ID), "error", errtext.Line(err), "error_type", errtext.Type(err))
+		r.d.Logger.Error("the backup failed; it is tried again in 15 minutes", "job", string(j.ID), "error", errtext.Line(err), "error_type", errtext.Type(err))
 	}
 }

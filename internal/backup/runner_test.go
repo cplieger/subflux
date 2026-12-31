@@ -13,9 +13,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/go/core/slogx/capture"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/subflux/internal/settingscalls"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
@@ -65,6 +69,10 @@ type rig struct {
 	logs    []*capture.Recorder
 	mu      sync.Mutex
 	set     backupapi.Settings
+	zone    *time.Location
+	calls   *backupapi.Calls
+	section *settings.Section[backupapi.Settings]
+	db      *statedb.Store
 	dir     string
 	cancel  context.CancelFunc
 	done    chan error
@@ -74,20 +82,46 @@ type rig struct {
 func newRig(t *testing.T, set backupapi.Settings) *rig {
 	t.Helper()
 	dir := t.TempDir()
-	r := &rig{t: t, m: &gauges{}, dir: filepath.Join(dir, "backups"), set: set}
+	r := &rig{t: t, m: &gauges{}, dir: filepath.Join(dir, "backups"), zone: time.UTC, section: backupapi.Section()}
 	c := statedb.Config{Dir: filepath.Join(dir, "sqlite-live"), Version: "test", Keys: statedbtest.Keys(t)}
-	db := statedbtest.OpenWith(t, c)
-	var err error
-	if r.backups, err = c.Backups(r.dir, func() *statedb.Store { return db }); err != nil {
+	all, err := settings.New("subflux", c.Keys, r.section)
+	if err != nil {
 		t.Fatal(err)
 	}
+	c.Settings, c.Accounts = []sqlitestore.Part{all.Part()}, []sqlitestore.Part{accessdb.Part()}
+	r.db = statedbtest.OpenWith(t, c)
+	if r.backups, err = c.Backups(r.dir, func() *statedb.Store { return r.db }); err != nil {
+		t.Fatal(err)
+	}
+	r.calls, err = settingscalls.NewBackups(&settingscalls.Backups{
+		Of: r.backups, Section: r.section, Who: func(context.Context) string { return "" }, Restart: func() {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.save(set)
 	if r.st, err = status.New(t.Context(), statustest.NewMemPersister()); err != nil {
 		t.Fatal(err)
 	}
 	return r
 }
 
+// save saves set as a person does, and the library hears how many stay.
 func (r *rig) save(set backupapi.Settings) {
+	r.t.Helper()
+	err := r.db.DB().Save(r.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := r.section.Change(ctx, tx, "somebody", func(s *backupapi.Settings) error {
+			*s = set
+			return nil
+		})
+		return err
+	})
+	if err == nil {
+		err = r.calls.Apply(r.t.Context())
+	}
+	if err != nil {
+		r.t.Fatal(err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.set = set
@@ -99,13 +133,25 @@ func (r *rig) settings() backupapi.Settings {
 	return r.set
 }
 
+func (r *rig) moveTo(zone *time.Location) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.zone = zone
+}
+
+func (r *rig) in(context.Context) *time.Location {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.zone
+}
+
 // start runs a runner over the rig until stop, and waits for its first check.
 func (r *rig) start() {
 	r.t.Helper()
 	logger, rec := capture.New()
 	r.logs = append(r.logs, rec)
 	run := backup.New(backup.Deps{
-		Backups: r.backups, Status: r.st, Metrics: r.m, Settings: r.settings, Logger: logger, SetUp: func(context.Context) bool { return !r.unused.Load() },
+		Backups: r.backups, Status: r.st, Metrics: r.m, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool { return !r.unused.Load() },
 	})
 	ctx, cancel := context.WithCancel(r.t.Context())
 	r.cancel, r.done = cancel, make(chan error, 1)
@@ -126,9 +172,9 @@ func after(d time.Duration) {
 	synctest.Wait()
 }
 
-// in are the backups in dir.
-func (r *rig) in(dir string) int {
-	made, err := filepath.Glob(filepath.Join(dir, "subflux-*.db"))
+// copies are the backups in dir, without those of the accounts.
+func (r *rig) copies(dir string) int {
+	made, err := filepath.Glob(filepath.Join(dir, "subflux-2*.db"))
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -179,8 +225,8 @@ func TestOneEveryNight(t *testing.T) {
 		r := newRig(t, nightly)
 		r.start()
 		r.want("the first start, with none of last night", "", ok)
-		if last, _, on := r.m.read(); r.in(r.dir) != 1 || last.IsZero() || !on {
-			t.Errorf("%d backups, the last %v, on %v", r.in(r.dir), last, on)
+		if last, _, on := r.m.read(); r.copies(r.dir) != 1 || last.IsZero() || !on {
+			t.Errorf("%d backups, the last %v, on %v", r.copies(r.dir), last, on)
 		}
 		after(24 * time.Hour)
 		r.want("a day later", "", ok, ok)
@@ -197,6 +243,24 @@ func TestOneEveryNight(t *testing.T) {
 	})
 }
 
+// TestHourOfTheZone: the hour is one of the zone that is saved, from the next minute on.
+func TestHourOfTheZone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, nightly)
+		r.moveTo(time.FixedZone("ahead", 60*60)) // 2:00 there is 1:00 in UTC
+		r.start()
+		r.want("the first start", "", ok)
+		after(59 * time.Minute)
+		r.want("1:59 there", "", ok)
+		after(2 * time.Minute)
+		r.want("2:01 there", "", ok, ok)
+		r.moveTo(time.FixedZone("behind", -60*60)) // 2:00 there is 3:00 in UTC
+		after(119 * time.Minute)                   // 3:00 in UTC
+		r.want("another zone, at its hour", "", ok, ok, ok)
+		r.stop()
+	})
+}
+
 // TestNothingToKeepYet: before somebody has set subflux up no backup is made, which
 // the next start would take for theirs.
 func TestNothingToKeepYet(t *testing.T) {
@@ -206,7 +270,7 @@ func TestNothingToKeepYet(t *testing.T) {
 		r.start()
 		after(25 * time.Hour)
 		r.want("a day with nobody in it", "")
-		if n := r.in(r.dir); n != 0 {
+		if n := r.copies(r.dir); n != 0 {
 			t.Errorf("%d backups of nothing", n)
 		}
 		r.unused.Store(false)
@@ -234,7 +298,7 @@ func TestTurnedOff(t *testing.T) {
 }
 
 // TestFailure: a backup that cannot be made is said and counted, tried again after
-// an hour, and tells nobody where the folder is.
+// 15 minutes, and tells nobody where the folder is.
 func TestFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, nightly)
@@ -244,16 +308,16 @@ func TestFailure(t *testing.T) {
 		r.start()
 		defer r.stop()
 		r.want("no folder", status.StateFailed, bad)
-		after(30 * time.Minute)
-		r.want("half an hour later", status.StateFailed, bad)
-		if _, failures, on := r.m.read(); failures != 1 || !on || r.failures(filepath.Base(filepath.Dir(r.dir))) != 1 {
+		after(14 * time.Minute)
+		r.want("14 minutes later", status.StateFailed, bad)
+		if _, failures, on := r.m.read(); failures != 1 || !on || r.failures(filepath.Dir(r.dir)) != 1 {
 			t.Errorf("%d failures counted, on %v", failures, on)
 		}
 		if err := os.Remove(r.dir); err != nil {
 			t.Fatal(err)
 		}
-		after(31 * time.Minute)
-		r.want("an hour later, with the folder", "", bad, ok)
+		after(2 * time.Minute)
+		r.want("16 minutes later, with the folder", "", bad, ok)
 	})
 }
 
