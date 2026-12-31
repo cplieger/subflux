@@ -54,6 +54,124 @@
         ],
         "type": "object"
       },
+      "ActivityEntryView": {
+        "additionalProperties": true,
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "browser_id": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "former_name": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "key_id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "key_suffix": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "new_browser": {
+            "type": "boolean"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "passkey_id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "session_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user_agent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "occurred_at",
+          "kind",
+          "seq"
+        ],
+        "type": "object"
+      },
+      "ActivityView": {
+        "additionalProperties": true,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntryView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "failed_tries": {
+            "items": {
+              "$ref": "#/components/schemas/FailedTriesView"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "failed_tries"
+        ],
+        "type": "object"
+      },
       "AddedDoc": {
         "additionalProperties": true,
         "properties": {
@@ -205,11 +323,20 @@
           "failed": {
             "$ref": "#/components/schemas/BackupTrouble"
           },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/Fault"
+            },
+            "type": "array"
+          },
           "run": {
             "maxLength": 255,
             "type": "string",
             "x-max-bytes": 255,
             "x-min-bytes": 1
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Imported"
           }
         },
         "required": [
@@ -238,6 +365,12 @@
             "type": "string",
             "x-max-bytes": 255,
             "x-min-bytes": 1
+          },
+          "wish": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64,
+            "x-min-bytes": 16
           }
         },
         "required": [
@@ -280,6 +413,12 @@
             "type": "string",
             "x-max-bytes": 255,
             "x-min-bytes": 1
+          },
+          "wish": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64,
+            "x-min-bytes": 16
           }
         },
         "required": [
@@ -387,9 +526,9 @@
           "older",
           "damaged",
           "foreign",
-          "others_can_change",
           "today_unreadable",
           "no_room",
+          "folder_gone",
           "withdrawn",
           "failed"
         ],
@@ -440,13 +579,6 @@
           "files"
         ],
         "type": "object"
-      },
-      "BackupReaders": {
-        "enum": [
-          "others",
-          "unknown"
-        ],
-        "type": "string"
       },
       "BackupRefused": {
         "enum": [
@@ -519,6 +651,12 @@
             "type": "string",
             "x-max-bytes": 255,
             "x-min-bytes": 1
+          },
+          "wish": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64,
+            "x-min-bytes": 16
           }
         },
         "required": [
@@ -628,6 +766,12 @@
       "BackupRuns": {
         "additionalProperties": true,
         "properties": {
+          "others_can_change": {
+            "type": "boolean"
+          },
+          "others_can_read": {
+            "type": "boolean"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/BackupRun"
@@ -643,7 +787,9 @@
         },
         "required": [
           "runs",
-          "same_disk"
+          "same_disk",
+          "others_can_change",
+          "others_can_read"
         ],
         "type": "object"
       },
@@ -749,9 +895,6 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
-          "readers": {
-            "$ref": "#/components/schemas/BackupReaders"
-          },
           "restart_note": {
             "type": "string"
           },
@@ -759,6 +902,9 @@
             "format": "date-time",
             "maxLength": 35,
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "time_zone": {
             "type": "string"
           }
         },
@@ -774,6 +920,9 @@
           "not_kept",
           "folder_gone",
           "no_room",
+          "damaged",
+          "refused",
+          "unknown",
           "failed"
         ],
         "type": "string"
@@ -786,6 +935,46 @@
           "unknown"
         ],
         "type": "string"
+      },
+      "BrowserView": {
+        "additionalProperties": true,
+        "properties": {
+          "current": {
+            "type": "boolean"
+          },
+          "first_used": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_ip": {
+            "type": "string"
+          },
+          "last_used": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "signed_in": {
+            "type": "boolean"
+          },
+          "user_agent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_used",
+          "last_used",
+          "id",
+          "signed_in",
+          "current"
+        ],
+        "type": "object"
       },
       "CandidateDoc": {
         "additionalProperties": true,
@@ -2169,6 +2358,28 @@
         ],
         "type": "object"
       },
+      "FailedTriesView": {
+        "additionalProperties": true,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "count",
+          "locked"
+        ],
+        "type": "object"
+      },
       "Fault": {
         "additionalProperties": true,
         "properties": {
@@ -2320,6 +2531,34 @@
           "missing"
         ],
         "type": "string"
+      },
+      "General": {
+        "additionalProperties": true,
+        "properties": {
+          "time_zone": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64
+          }
+        },
+        "required": [
+          "time_zone"
+        ],
+        "type": "object"
+      },
+      "GeneralInput": {
+        "additionalProperties": false,
+        "properties": {
+          "time_zone": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64
+          }
+        },
+        "required": [
+          "time_zone"
+        ],
+        "type": "object"
       },
       "HistoryDoc": {
         "additionalProperties": true,
@@ -3414,6 +3653,9 @@
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "username": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -3460,10 +3702,16 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "browser_id": {
+            "type": "string"
+          },
           "class": {
             "type": "string"
           },
           "detail": {
+            "type": "string"
+          },
+          "former_name": {
             "type": "string"
           },
           "ip": {
@@ -3479,6 +3727,9 @@
           },
           "method": {
             "type": "string"
+          },
+          "new_browser": {
+            "type": "boolean"
           },
           "occurred_at": {
             "format": "date-time",
@@ -3518,13 +3769,13 @@
             "type": "string",
             "x-max-bytes": 32
           },
-          "trusted": {
-            "type": "boolean"
-          },
           "user_id": {
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "username": {
+            "type": "string"
           }
         },
         "required": [
@@ -3536,6 +3787,13 @@
           "seq"
         ],
         "type": "object"
+      },
+      "LogOrder": {
+        "enum": [
+          "-seq",
+          "seq"
+        ],
+        "type": "string"
       },
       "LogSettings": {
         "additionalProperties": true,
@@ -3592,6 +3850,9 @@
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "name": {
+            "type": "string"
           },
           "user": {
             "maximum": 9007199254740991,
@@ -3696,32 +3957,12 @@
         "properties": {},
         "type": "object"
       },
-      "MethodLockView": {
-        "additionalProperties": true,
-        "properties": {
-          "method": {
-            "type": "string"
-          },
-          "trusted": {
-            "type": "boolean"
-          },
-          "untrusted": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "method",
-          "untrusted",
-          "trusted"
-        ],
-        "type": "object"
-      },
       "MethodsView": {
         "additionalProperties": true,
         "properties": {
           "locks": {
             "items": {
-              "$ref": "#/components/schemas/MethodLockView"
+              "type": "string"
             },
             "type": [
               "array",
@@ -4849,44 +5090,6 @@
         ],
         "type": "object"
       },
-      "RootCountsDoc": {
-        "additionalProperties": true,
-        "properties": {
-          "locked": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "missing": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "movies": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "series": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "substitute": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "series",
-          "movies",
-          "missing",
-          "substitute",
-          "locked"
-        ],
-        "type": "object"
-      },
       "RootDoc": {
         "additionalProperties": true,
         "properties": {
@@ -4989,7 +5192,24 @@
         "additionalProperties": true,
         "properties": {
           "counts": {
-            "$ref": "#/components/schemas/RootCountsDoc"
+            "additionalProperties": {
+              "additionalProperties": {
+                "maximum": 999999999999999,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": "object"
+          },
+          "counts_more": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "items": {
             "items": {
@@ -5027,7 +5247,9 @@
       "RootSort": {
         "enum": [
           "title",
-          "missing"
+          "-title",
+          "missing",
+          "-missing"
         ],
         "type": "string"
       },
@@ -5163,6 +5385,33 @@
           },
           "value": {
             "$ref": "#/components/schemas/EmbeddedSettingsInput"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "Save_General_NoSecrets": {
+        "additionalProperties": false,
+        "properties": {
+          "clear": {
+            "items": {
+              "maxLength": 64,
+              "type": "string",
+              "x-max-bytes": 64,
+              "x-min-bytes": 1
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "secrets": {
+            "$ref": "#/components/schemas/NoSecrets"
+          },
+          "value": {
+            "$ref": "#/components/schemas/GeneralInput"
           }
         },
         "required": [
@@ -5622,6 +5871,21 @@
       "Sections": {
         "additionalProperties": true,
         "properties": {
+          "missing": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "sections": {
             "items": {
               "$ref": "#/components/schemas/SectionState"
@@ -5633,7 +5897,8 @@
           }
         },
         "required": [
-          "sections"
+          "sections",
+          "missing"
         ],
         "type": "object"
       },
@@ -5977,6 +6242,9 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "browser_id": {
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "maxLength": 35,
@@ -6047,6 +6315,33 @@
         "required": [
           "ticket",
           "password"
+        ],
+        "type": "object"
+      },
+      "SettingsOf": {
+        "additionalProperties": false,
+        "properties": {
+          "agreed": {
+            "items": {
+              "maxLength": 300,
+              "type": "string",
+              "x-max-bytes": 300,
+              "x-min-bytes": 1
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "run": {
+            "maxLength": 255,
+            "type": "string",
+            "x-max-bytes": 255,
+            "x-min-bytes": 1
+          }
+        },
+        "required": [
+          "run"
         ],
         "type": "object"
       },
@@ -6799,6 +7094,9 @@
           "oidc_provider": {
             "type": "string"
           },
+          "owner_passwords_only": {
+            "type": "boolean"
+          },
           "passkey_login": {
             "type": "boolean"
           },
@@ -6810,6 +7108,9 @@
           },
           "registration": {
             "type": "string"
+          },
+          "restored": {
+            "type": "boolean"
           },
           "secure": {
             "type": "boolean"
@@ -6836,6 +7137,8 @@
           "password_length",
           "setup_required",
           "setup_token_required",
+          "restored",
+          "owner_passwords_only",
           "passkeys",
           "passkey_login",
           "secure",
@@ -7932,6 +8235,44 @@
         ],
         "type": "object"
       },
+      "View_General": {
+        "additionalProperties": true,
+        "properties": {
+          "invalid": {
+            "items": {
+              "$ref": "#/components/schemas/Fault"
+            },
+            "type": "array"
+          },
+          "offered": {
+            "$ref": "#/components/schemas/General"
+          },
+          "saved": {
+            "$ref": "#/components/schemas/Saved"
+          },
+          "secrets": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SecretState"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/General"
+          }
+        },
+        "required": [
+          "value",
+          "tag",
+          "secrets"
+        ],
+        "type": "object"
+      },
       "View_LanguageSettings": {
         "additionalProperties": true,
         "properties": {
@@ -8382,6 +8723,21 @@
           "reference_unread"
         ],
         "type": "string"
+      },
+      "Withdraw": {
+        "additionalProperties": false,
+        "properties": {
+          "asked": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asked"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -8573,6 +8929,334 @@
           "class": "public"
         },
         "x-adapter": "document"
+      }
+    },
+    "/api/auth/activity": {
+      "get": {
+        "description": "Answers a page of what happened on the account, and the tries to sign in that failed.",
+        "operationId": "auth.activity",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 128,
+                "type": "string",
+                "x-max-bytes": 128,
+                "x-min-bytes": 1
+              },
+              "maxItems": 128,
+              "minItems": 0,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LogOrder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seq_from",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seq_to",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "bad_query",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "bad_query",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "person_required",
+                        "auth_https_required",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "person_required",
+              "auth_https_required",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Answers a page of what happened on the account, and the tries to sign in that failed",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie"
+            ]
+          },
+          "bad_query": {
+            "listed": [
+              "log_kind",
+              "log_limit",
+              "log_range"
+            ]
+          }
+        }
       }
     },
     "/api/auth/admin/apikeys": {
@@ -12294,6 +12978,1640 @@
         "x-shown-once": true
       }
     },
+    "/api/auth/browsers": {
+      "get": {
+        "description": "Lists the browsers the account knows, since the person has signed in on them.",
+        "operationId": "auth.browsers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BrowserView"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "person_required",
+                        "auth_https_required",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "person_required",
+              "auth_https_required",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Lists the browsers the account knows, since the person has signed in on them",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie"
+            ]
+          }
+        }
+      }
+    },
+    "/api/auth/browsers/forget-others": {
+      "post": {
+        "description": "Ends every session of the account but the current one, and forgets every browser but its own.",
+        "operationId": "auth.browsers.forget_others",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. The adapter access reads it where this row acts on the session or the API key of the request: a write by a signed-in session must name its account, a key none, and another account is refused account_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_recent_auth_required",
+                        "person_required",
+                        "auth_https_required",
+                        "auth_cross_origin",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "auth_recent_auth_required",
+              "person_required",
+              "auth_https_required",
+              "auth_cross_origin",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch",
+                        "wire_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch",
+              "wire_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Ends every session of the account but the current one, and forgets every browser but its own",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "step_up"
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie",
+              "session_gone"
+            ]
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/auth/browsers/{id}": {
+      "delete": {
+        "description": "Forgets one of the account's browsers and ends its sessions.",
+        "operationId": "auth.browsers.delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string",
+              "x-max-bytes": 32,
+              "x-min-bytes": 32
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. The adapter access reads it where this row acts on the session or the API key of the request: a write by a signed-in session must name its account, a key none, and another account is refused account_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "person_required",
+                        "auth_https_required",
+                        "auth_cross_origin",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "person_required",
+              "auth_https_required",
+              "auth_cross_origin",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch",
+                        "wire_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch",
+              "wire_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Forgets one of the account's browsers and ends its sessions",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie",
+              "session_gone"
+            ]
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/auth/invite/passkey/begin": {
+      "post": {
+        "description": "Starts the passkey registration that accepts an invite without a password, unless the request's Origin header names another page.",
+        "operationId": "auth.invite.passkey.begin",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. The adapter access reads it where this row acts on the session or the API key of the request: a write by a signed-in session must name its account, a key none, and another account is refused account_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CeremonyResponse"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "bad_body",
+                        "invalid_body",
+                        "bad_query",
+                        "auth_passkeys_unavailable",
+                        "auth_origin_refused",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "bad_body",
+              "invalid_body",
+              "bad_query",
+              "auth_passkeys_unavailable",
+              "auth_origin_refused",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_token_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_token_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_https_required",
+                        "auth_forbidden",
+                        "auth_cross_origin",
+                        "auth_sso_only",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "auth_https_required",
+              "auth_forbidden",
+              "auth_cross_origin",
+              "auth_sso_only",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "wire_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "wire_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [],
+        "summary": "Starts the passkey registration that accepts an invite without a password, unless the request's Origin header names another page",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "public"
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-reasons": {
+          "auth_forbidden": {
+            "listed": [
+              "single_owner"
+            ],
+            "open": true
+          },
+          "auth_origin_refused": {
+            "listed": [
+              "host_not_covered",
+              "insecure_scheme",
+              "ip_host",
+              "no_origin",
+              "not_allowlisted"
+            ]
+          },
+          "bad_body": {
+            "listed": [
+              "body",
+              "malformed_json",
+              "trailing_data"
+            ]
+          },
+          "bad_query": {
+            "listed": [
+              "token_in_query"
+            ]
+          },
+          "invalid_body": {
+            "listed": [
+              "body",
+              "unknown_field"
+            ]
+          },
+          "unsupported_media_type": {
+            "listed": [
+              "content_type"
+            ]
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/auth/invite/passkey/finish": {
+      "post": {
+        "description": "Finishes the passkey registration that accepts an invite and answers the session.",
+        "operationId": "auth.invite.passkey.finish",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Auth-Ceremony",
+            "required": true,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string",
+              "x-max-bytes": 4096,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Auth-Trusted-Device",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. The adapter access reads it where this row acts on the session or the API key of the request: a write by a signed-in session must name its account, a key none, and another account is refused account_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationResponseJSON"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedInResponse"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "bad_body",
+                        "invalid_body",
+                        "auth_passkeys_unavailable",
+                        "auth_not_discoverable",
+                        "auth_registration_failed",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "bad_body",
+              "invalid_body",
+              "auth_passkeys_unavailable",
+              "auth_not_discoverable",
+              "auth_registration_failed",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_token_invalid",
+                        "auth_ceremony_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_token_invalid",
+              "auth_ceremony_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_https_required",
+                        "auth_forbidden",
+                        "auth_cross_origin",
+                        "auth_sso_only",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "auth_https_required",
+              "auth_forbidden",
+              "auth_cross_origin",
+              "auth_sso_only",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "wire_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "wire_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [],
+        "summary": "Finishes the passkey registration that accepts an invite and answers the session",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "public"
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-reasons": {
+          "auth_forbidden": {
+            "listed": [
+              "single_owner"
+            ],
+            "open": true
+          },
+          "bad_body": {
+            "listed": [
+              "body",
+              "malformed_json",
+              "trailing_data"
+            ]
+          },
+          "invalid_body": {
+            "listed": [
+              "body"
+            ]
+          },
+          "unsupported_media_type": {
+            "listed": [
+              "content_type"
+            ]
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
     "/api/auth/invite/password": {
       "post": {
         "description": "Accepts an invite with a password and answers a session or a pending sign-in.",
@@ -12432,6 +14750,7 @@
                       "enum": [
                         "auth_https_required",
                         "auth_forbidden",
+                        "auth_password_owner_only",
                         "auth_cross_origin",
                         "auth_sso_only",
                         "host_not_allowed",
@@ -12450,6 +14769,7 @@
             "x-error-codes": [
               "auth_https_required",
               "auth_forbidden",
+              "auth_password_owner_only",
               "auth_cross_origin",
               "auth_sso_only",
               "host_not_allowed",
@@ -17016,6 +19336,7 @@
                       "enum": [
                         "auth_https_required",
                         "auth_forbidden",
+                        "auth_password_owner_only",
                         "auth_cross_origin",
                         "host_not_allowed",
                         "loopback_only",
@@ -17033,6 +19354,7 @@
             "x-error-codes": [
               "auth_https_required",
               "auth_forbidden",
+              "auth_password_owner_only",
               "auth_cross_origin",
               "host_not_allowed",
               "loopback_only",
@@ -17785,7 +20107,7 @@
     },
     "/api/auth/oidc/callback": {
       "get": {
-        "description": "Completes a flow the identity provider sent back and redirects into the app. It tells the page how that went by `oidc` in the query of the address: `confirmed`, `link`, `not_linked`, `stepped_up`. It tells the page how that went by `auth_error` in the query of the address: `auth_session_expired`, `auth_invalid_credentials`, `auth_recent_auth_required`, `person_required`, `auth_https_required`, `auth_forbidden`, `rate_limited`, `accounts_unavailable`, `auth_mixed_credentials`, `auth_second_factor_required`, `auth_token_invalid`, `auth_identity_taken`, `auth_already_linked`, `auth_oidc_unavailable`, `auth_oidc_failed`, `auth_oidc_state_lost`, `not_found`, `method_not_allowed`.",
+        "description": "Completes a flow the identity provider sent back and redirects into the app. It tells the page how that went by `oidc` in the query of the address: `confirmed`, `link`, `not_linked`, `stepped_up`. It tells the page how that went by `auth_error` in the query of the address: `auth_session_expired`, `auth_invalid_credentials`, `auth_recent_auth_required`, `person_required`, `auth_https_required`, `auth_forbidden`, `rate_limited`, `accounts_unavailable`, `auth_mixed_credentials`, `auth_token_invalid`, `auth_identity_taken`, `auth_already_linked`, `auth_oidc_unavailable`, `auth_oidc_failed`, `auth_oidc_state_lost`, `not_found`, `method_not_allowed`.",
         "operationId": "auth.oidc.callback",
         "parameters": [
           {
@@ -17904,7 +20226,6 @@
                         "person_required",
                         "auth_https_required",
                         "auth_forbidden",
-                        "auth_second_factor_required",
                         "host_not_allowed",
                         "loopback_only",
                         "cross_origin_refused"
@@ -17923,7 +20244,6 @@
               "person_required",
               "auth_https_required",
               "auth_forbidden",
-              "auth_second_factor_required",
               "host_not_allowed",
               "loopback_only",
               "cross_origin_refused"
@@ -18100,16 +20420,6 @@
               "token_invalid"
             ],
             "open": true
-          },
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
-          "auth_second_factor_required": {
-            "listed": [
-              "oidc_assurance"
-            ]
           },
           "auth_session_expired": {
             "listed": [
@@ -18546,7 +20856,6 @@
                         "person_required",
                         "auth_https_required",
                         "auth_forbidden",
-                        "auth_second_factor_required",
                         "auth_cross_origin",
                         "host_not_allowed",
                         "loopback_only",
@@ -18566,7 +20875,6 @@
               "person_required",
               "auth_https_required",
               "auth_forbidden",
-              "auth_second_factor_required",
               "auth_cross_origin",
               "host_not_allowed",
               "loopback_only",
@@ -18772,16 +21080,6 @@
           "auth_oidc_failed": {
             "listed": [
               "confirm_required"
-            ]
-          },
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
-          "auth_second_factor_required": {
-            "listed": [
-              "oidc_assurance"
             ]
           },
           "auth_session_expired": {
@@ -19027,14 +21325,7 @@
           "class": "public"
         },
         "x-adapter": "access",
-        "x-admitted-by": "access",
-        "x-reasons": {
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          }
-        }
+        "x-admitted-by": "access"
       }
     },
     "/api/auth/oidc/pending/create-account": {
@@ -19175,7 +21466,6 @@
                       "enum": [
                         "auth_https_required",
                         "auth_forbidden",
-                        "auth_second_factor_required",
                         "auth_cross_origin",
                         "host_not_allowed",
                         "loopback_only",
@@ -19193,7 +21483,6 @@
             "x-error-codes": [
               "auth_https_required",
               "auth_forbidden",
-              "auth_second_factor_required",
               "auth_cross_origin",
               "host_not_allowed",
               "loopback_only",
@@ -19415,16 +21704,6 @@
               "confirm_required"
             ]
           },
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
-          "auth_second_factor_required": {
-            "listed": [
-              "oidc_assurance"
-            ]
-          },
           "auth_username_invalid": {
             "listed": [
               "disallowed_character",
@@ -19595,7 +21874,6 @@
                       "enum": [
                         "auth_https_required",
                         "auth_forbidden",
-                        "auth_second_factor_required",
                         "auth_cross_origin",
                         "host_not_allowed",
                         "loopback_only",
@@ -19613,7 +21891,6 @@
             "x-error-codes": [
               "auth_https_required",
               "auth_forbidden",
-              "auth_second_factor_required",
               "auth_cross_origin",
               "host_not_allowed",
               "loopback_only",
@@ -19832,16 +22109,6 @@
           "auth_oidc_failed": {
             "listed": [
               "confirm_required"
-            ]
-          },
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
-          "auth_second_factor_required": {
-            "listed": [
-              "oidc_assurance"
             ]
           },
           "bad_body": {
@@ -20200,11 +22467,6 @@
         "x-adapter": "access",
         "x-admitted-by": "access",
         "x-reasons": {
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
           "bad_body": {
             "listed": [
               "body",
@@ -20594,11 +22856,6 @@
             ],
             "open": true
           },
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
           "bad_body": {
             "listed": [
               "body",
@@ -20974,11 +23231,6 @@
           "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
         },
         "x-reasons": {
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
           "auth_session_expired": {
             "listed": [
               "old_cookie"
@@ -21280,13 +23532,6 @@
         },
         "x-adapter": "access",
         "x-admitted-by": "access",
-        "x-reasons": {
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          }
-        },
         "x-resend": {
           "by": "never"
         }
@@ -21624,11 +23869,6 @@
         "x-adapter": "access",
         "x-admitted-by": "access",
         "x-reasons": {
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
           "bad_body": {
             "listed": [
               "body",
@@ -21997,11 +24237,6 @@
           "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
         },
         "x-reasons": {
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
           "auth_session_expired": {
             "listed": [
               "old_cookie",
@@ -24472,6 +26707,7 @@
                         "auth_recent_auth_required",
                         "person_required",
                         "auth_https_required",
+                        "auth_password_owner_only",
                         "auth_cross_origin",
                         "auth_sso_only",
                         "host_not_allowed",
@@ -24491,6 +26727,7 @@
               "auth_recent_auth_required",
               "person_required",
               "auth_https_required",
+              "auth_password_owner_only",
               "auth_cross_origin",
               "auth_sso_only",
               "host_not_allowed",
@@ -27436,10 +29673,7 @@
             "name": "sort",
             "required": false,
             "schema": {
-              "maxLength": 4,
-              "type": "string",
-              "x-max-bytes": 4,
-              "x-min-bytes": 3
+              "$ref": "#/components/schemas/LogOrder"
             }
           },
           {
@@ -27801,6 +30035,291 @@
               "log_range"
             ]
           }
+        }
+      }
+    },
+    "/api/auth/session/present": {
+      "post": {
+        "description": "Reports that a page of the current session is open in front of its person, which counts as a use of it.",
+        "operationId": "auth.session.present",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. The adapter access reads it where this row acts on the session or the API key of the request: a write by a signed-in session must name its account, a key none, and another account is refused account_mismatch. Where nobody is known yet, such as at a sign-in, it is ignored.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_mixed_credentials",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "auth_mixed_credentials",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "x-error-codes": [
+              "auth_required",
+              "auth_session_expired",
+              "auth_invalid_credentials",
+              "auth_key_invalid"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "person_required",
+                        "auth_https_required",
+                        "auth_cross_origin",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "person_required",
+              "auth_https_required",
+              "auth_cross_origin",
+              "host_not_allowed",
+              "loopback_only",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch",
+                        "wire_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch",
+              "wire_mismatch"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "accounts_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "accounts_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Reports that a page of the current session is open in front of its person, which counts as a use of it",
+        "tags": [
+          "auth"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true
+        },
+        "x-adapter": "access",
+        "x-admitted-by": "access",
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-reasons": {
+          "auth_session_expired": {
+            "listed": [
+              "old_cookie"
+            ]
+          }
+        },
+        "x-resend": {
+          "by": "never"
         }
       }
     },
@@ -30099,11 +32618,6 @@
               "single_owner"
             ]
           },
-          "auth_oidc_unavailable": {
-            "listed": [
-              "oidc_multi_factor_unset"
-            ]
-          },
           "auth_recent_auth_required": {
             "listed": [
               "full_sign_in"
@@ -31885,6 +34399,7 @@
                       "enum": [
                         "person_required",
                         "auth_https_required",
+                        "auth_password_owner_only",
                         "auth_second_factor_required",
                         "auth_cross_origin",
                         "auth_sso_only",
@@ -31904,6 +34419,7 @@
             "x-error-codes": [
               "person_required",
               "auth_https_required",
+              "auth_password_owner_only",
               "auth_second_factor_required",
               "auth_cross_origin",
               "auth_sso_only",
@@ -36634,7 +39150,7 @@
     },
     "/api/backups/attempts/{attempt}": {
       "get": {
-        "description": "Answers whether the backup is made. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made.",
+        "description": "Answers whether the backup is made, or its settings are back. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made, and the history of the settings what was changed.",
         "operationId": "backups.attempts.get",
         "parameters": [
           {
@@ -36789,7 +39305,6 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -36808,7 +39323,6 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -37484,7 +39998,6 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -37503,12 +40016,34 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
               "backup_other_app",
               "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
             ]
           },
           "500": {
@@ -37611,7 +40146,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
             ]
           }
         ],
@@ -37620,16 +40160,10 @@
           "backups"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
-          "recent_auth": "full_sign_in",
-          "scope": "users"
+          "class": "scoped",
+          "scope": "settings"
         },
-        "x-adapter": "backupapi",
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        }
+        "x-adapter": "backupapi"
       }
     },
     "/api/backups/make": {
@@ -37798,7 +40332,6 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -37818,7 +40351,6 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -38149,7 +40681,6 @@
                         "backup_running",
                         "backup_folder_gone",
                         "backup_folder_closed",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -38170,7 +40701,6 @@
               "backup_running",
               "backup_folder_gone",
               "backup_folder_closed",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -38223,6 +40753,29 @@
             "description": "Unsupported Media Type",
             "x-error-codes": [
               "unsupported_media_type"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
             ]
           },
           "500": {
@@ -38325,7 +40878,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
             ]
           }
         ],
@@ -38334,17 +40892,11 @@
           "backups"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
-          "recent_auth": "full_sign_in",
-          "scope": "users"
+          "class": "scoped",
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        },
         "x-resend": {
           "by": "never"
         }
@@ -38492,7 +41044,6 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -38511,7 +41062,6 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -39187,7 +41737,6 @@
                       "enum": [
                         "backup_folder_gone",
                         "backup_running",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -39206,7 +41755,6 @@
             "x-error-codes": [
               "backup_folder_gone",
               "backup_running",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -39532,7 +42080,6 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -39552,7 +42099,6 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -39685,9 +42231,391 @@
         }
       }
     },
+    "/api/backups/settings": {
+      "post": {
+        "description": "Begins to bring back the settings of a backup and answers the name of the attempt. Read that attempt until it has ended. The data of today stays, and the app goes on running. What belongs to this installation, such as its address, stays, and the values of the backup are offered. A backup has no secrets, so the attempt names those that a person has to type. It asks for the rights that bringing in a file of settings asks for.",
+        "operationId": "backups.settings",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsOf"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupAttempt"
+                }
+              }
+            },
+            "description": "Accepted",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "invalid_body",
+                        "bad_body",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "invalid_body",
+              "bad_body",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "right_missing",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "right_missing",
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "backup_unknown",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "backup_unknown",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "backup_running",
+                        "backup_folder_gone",
+                        "backup_not_agreed",
+                        "backup_newer",
+                        "backup_damaged",
+                        "backup_other_app",
+                        "backup_older",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "backup_running",
+              "backup_folder_gone",
+              "backup_not_agreed",
+              "backup_newer",
+              "backup_damaged",
+              "backup_other_app",
+              "backup_older",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_damaged",
+                        "store_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "store_damaged",
+              "store_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "users"
+            ]
+          }
+        ],
+        "summary": "Bring back the settings of a backup alone",
+        "tags": [
+          "backups"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "full_sign_in",
+          "scope": "users"
+        },
+        "x-adapter": "backupapi",
+        "x-max-body-bytes": 65536,
+        "x-person-only": {
+          "actions": [],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
     "/api/backups/state": {
       "get": {
-        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, and how the last way back went.",
+        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.",
         "operationId": "backups.state",
         "responses": {
           "200": {
@@ -39827,7 +42755,6 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -39846,7 +42773,6 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -40002,7 +42928,7 @@
     },
     "/api/backups/withdraw": {
       "post": {
-        "description": "Takes back a wish for a backup or an earlier state that waits because the app has not started again. Without one it does nothing.",
+        "description": "Takes back a wish for a backup or an earlier state that waits because the app has not started again. It names the one it means, and is refused when that one does not wait any more.",
         "operationId": "backups.withdraw",
         "parameters": [
           {
@@ -40028,6 +42954,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Withdraw"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {
             "description": "No Content",
@@ -40053,6 +42989,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "bad_body",
+                        "invalid_body",
                         "idempotency_key_unsupported",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -40067,6 +43005,8 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "bad_body",
+              "invalid_body",
               "idempotency_key_unsupported",
               "non_canonical_path",
               "forwarded_proto_required"
@@ -40159,7 +43099,6 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
-                        "backup_not_agreed",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -40179,13 +43118,58 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
-              "backup_not_agreed",
               "backup_newer",
               "backup_older",
               "backup_damaged",
               "backup_other_app",
               "wire_mismatch",
               "account_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
             ]
           },
           "500": {
@@ -40303,6 +43287,7 @@
           "scope": "users"
         },
         "x-adapter": "backupapi",
+        "x-max-body-bytes": 65536,
         "x-person-only": {
           "actions": [],
           "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
@@ -47927,7 +50912,7 @@
     },
     "/api/library/roots": {
       "get": {
-        "description": "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.",
+        "description": "Series and movies by title, one page per call. Every condition narrows the list: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice.",
         "operationId": "library.roots",
         "parameters": [
           {
@@ -47961,7 +50946,8 @@
             "schema": {
               "maxLength": 256,
               "type": "string",
-              "x-max-bytes": 256
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
             }
           },
           {
@@ -48252,6 +51238,10 @@
           "history",
           "library",
           "setup"
+        ],
+        "x-searches": [
+          "title",
+          "alt_titles"
         ]
       }
     },
@@ -53778,7 +56768,7 @@
     },
     "/api/security/export": {
       "get": {
-        "description": "Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section.",
+        "description": "Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.",
         "operationId": "security.export",
         "responses": {
           "200": {
@@ -54105,7 +57095,7 @@
     },
     "/api/security/import": {
       "post": {
-        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.",
+        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.",
         "operationId": "security.import",
         "parameters": [
           {
@@ -55727,7 +58717,7 @@
     },
     "/api/security/sections": {
       "get": {
-        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.",
+        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.",
         "operationId": "security.sections",
         "responses": {
           "200": {
@@ -58745,12 +61735,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           },
           {
             "key": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -58760,7 +61750,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "settingsapi"
       },
@@ -58874,6 +61864,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "right_missing",
+                        "person_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -58889,6 +61881,8 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "right_missing",
+              "person_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -59083,6 +62077,29 @@
               "if_match_required"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -59183,7 +62200,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
             ]
           }
         ],
@@ -59192,10 +62214,8 @@
           "settings"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
-          "recent_auth": "full_sign_in",
-          "scope": "users"
+          "class": "scoped",
+          "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-check": {
@@ -59203,7 +62223,9 @@
         },
         "x-max-body-bytes": 65536,
         "x-person-only": {
-          "actions": [],
+          "actions": [
+            "keep_fewer_backups"
+          ],
           "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
         },
         "x-resend": {
@@ -59312,6 +62334,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "right_missing",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -59327,6 +62350,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "right_missing",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -59498,6 +62522,29 @@
               "settings_file_foreign"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -59598,7 +62645,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
             ]
           }
         ],
@@ -59607,16 +62659,11 @@
           "settings"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
-          "scope": "users"
+          "class": "scoped",
+          "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        },
         "x-resend": {
           "by": "never"
         }
@@ -61238,7 +64285,7 @@
     },
     "/api/settings/export": {
       "get": {
-        "description": "Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section.",
+        "description": "Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.",
         "operationId": "settings.export",
         "responses": {
           "200": {
@@ -61586,9 +64633,1253 @@
         "x-adapter": "settingsapi"
       }
     },
+    "/api/settings/general": {
+      "get": {
+        "description": "Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.",
+        "operationId": "settings.general.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/View_General"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "settings_file_foreign"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "settings_file_foreign"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_damaged",
+                        "store_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "store_damaged",
+              "store_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
+            ]
+          }
+        ],
+        "summary": "Read the settings General",
+        "tags": [
+          "settings"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "settings"
+        },
+        "x-adapter": "settingsapi"
+      },
+      "put": {
+        "description": "Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.",
+        "operationId": "settings.general.save",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Save_General_NoSecrets"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/View_General"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "invalid_body",
+                        "bad_body",
+                        "if_match_invalid",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "invalid_body",
+              "bad_body",
+              "if_match_invalid",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "secret_in_the_open",
+                        "settings_file_foreign"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "secret_in_the_open",
+              "settings_file_foreign"
+            ]
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "if_match_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Required",
+            "x-error-codes": [
+              "if_match_required"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_damaged",
+                        "store_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "store_damaged",
+              "store_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
+            ]
+          }
+        ],
+        "summary": "Save the settings General",
+        "tags": [
+          "settings"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "settings"
+        },
+        "x-adapter": "settingsapi",
+        "x-check": {
+          "operation": "settings.general.save.check"
+        },
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "tag"
+        }
+      }
+    },
+    "/api/settings/general/check": {
+      "post": {
+        "description": "Takes what settings.general.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.",
+        "operationId": "settings.general.save.check",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Save_General_NoSecrets"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checked"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "invalid_body",
+                        "bad_body",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "invalid_body",
+              "bad_body",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "secret_in_the_open",
+                        "settings_file_foreign"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "secret_in_the_open",
+              "settings_file_foreign"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_damaged",
+                        "store_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "store_damaged",
+              "store_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
+            ]
+          }
+        ],
+        "summary": "Check settings.general.save",
+        "tags": [
+          "settings"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "settings"
+        },
+        "x-adapter": "settingsapi",
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
     "/api/settings/import": {
       "post": {
-        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.",
+        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.",
         "operationId": "settings.import",
         "parameters": [
           {
@@ -69927,7 +74218,7 @@
     },
     "/api/settings/sections": {
       "get": {
-        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.",
+        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.",
         "operationId": "settings.sections",
         "responses": {
           "200": {
@@ -76831,9 +81122,14 @@
       "title": "Request bodies"
     },
     {
-      "description": "A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 50 when absent). Its answer is:\n\n```json\n{\"items\": [{\"id\": \"j1\"}, {\"id\": \"j2\"}], \"offset\": 2, \"total\": 5, \"next_cursor\": \"...\", \"prev_cursor\": \"...\"}\n```\n\n`offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.\n\nA cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.\n\n[`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.\n",
+      "description": "A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 50 when absent). Its answer is:\n\n```json\n{\"items\": [{\"id\": \"j1\"}, {\"id\": \"j2\"}], \"offset\": 2, \"total\": 5, \"next_cursor\": \"...\", \"prev_cursor\": \"...\"}\n```\n\n`offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.\n\nA cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's and `counts` as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.\n\n[`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.\n",
       "id": "paging",
       "title": "Pages"
+    },
+    {
+      "description": "Every list that can be searched, sorted or counted takes the same query parameters. Each operation names those that it has.\n\n- **`q`** is what a person types, 1 to 256 bytes. Each word of it has to stand somewhere in the fields that `x-searches` names, as a part of a word too, in any order. Case, accents and apostrophes make no difference: `pokemon` finds \"Pokémon\", and `oceans` finds \"Ocean's\". What stands in double quotes is one piece: `\"no restarts\" january`. An operation without `x-searches` says in its description how it finds.\n- **`sort`** is the name of an order. It goes up, and with `-` in front of it down: `title` is A to Z, `-updated` is the newest first. Without it a list has the first order that the parameter lists. `match` has the best hits of `q` first. A list that has it takes it on its own while there is a `q`, and without one it is the first other order.\n- **A filter** that takes several values has its name repeated: `state=open&state=merged` finds both. Yes and no are `true` and `false`, and a filter that is left out filters nothing.\n- **From and to** end in `_from` and `_to`, and both include the value they name: `updated_from=2026-12-28T00:00:00Z`.\n- **`counts=true`** asks for the numbers behind the filters. `counts.state.open` is how many rows there would be with `state=open` in place of the filter `state` that was sent, while everything else stays. Of a filter with more than 100 values the most frequent are counted, and `counts_more` names it. The numbers of one filter need not add up to `total`, since a row can have several values. A client that wants the numbers alone sends `limit=1`.\n\nA cursor belongs to its `q`, `sort` and filters. With others it answers `cursor_invalid`, so a client that changes one of them reads from the first page. `counts` can differ between two pages.\n",
+      "id": "searching",
+      "title": "Searching, sorting and counting a list"
     },
     {
       "description": "A `Keyed` row requires one `Idempotency-Key` field line holding one quoted string of 22 to 255 base64url characters ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) section 5; a UUID passes), with any spaces or tabs around it. The server checks the key's spelling and length alone. It checks the key after the path's empty and dot-segment values, the media type, the body's size and JSON form and `If-Match`, so a request one of those refuses gets that refusal first, or `wire_mismatch` when this API does not serve the version it names, and before any lookup. The path, query, headers and body are read into the row's types only once the lookup lets the request run. A missing key answers `idempotency_key_required`. A key outside that grammar, or more than one `Idempotency-Key` field line, answers `idempotency_key_invalid`. Any other row refuses the header with `idempotency_key_unsupported`, but for a row with `x-admitted-by`, which gives a resend no protection and may ignore the header. A key is held per row and key, and its record carries a digest of the admitting principal's kind and credential, which every lookup compares, so one principal never replays another's answer.\n\nA resend with the same key is looked up as any request is. Under another credential than the record's it gets `idempotency_credential_changed`. Under the same credential, the same request gets the kept answer with the `Wire-Version` it names and its own `X-Request-Id`, and another request gets `idempotency_key_reused`. Two requests are the same when their path values, `Wire-Version`, declared headers as sent, the headers the guard reads for the row, `If-Match` tag and JSON body's bytes are, and, on a row that declares a query, their query parameters as parsed. A body spelled another way (member order, whitespace, `1` or `1.0e0`) or an optional member sent as its zero value makes another request, so a resend sends the bytes it sent first. The parsed query ignores the order of its names and how a value is percent-escaped, keeps the order of one name's values, and sorts a list the row declares as a set with its repeats dropped. A query that does not parse compares as its raw bytes. A row that declares no query ignores the query. A refusal of the first run is its answer too, so after it a new try takes a new key. Only a refusal with `no_effect` that says in `retry_after_ms` when to come back is not kept: the same key runs again.\n\nA request that reaches the key's claim while another on its row and key is looked up or run gets `idempotency_in_flight` (409) at once and runs nothing. Its `retry_after_ms` is always present: the time left of the first request's run budget, at least 1 ms. A request past either cap on keyed requests in flight, 1,000 per credential and 10,000 overall, answers `idempotency_store_full` before the claim, a resend included.\n\nA run's budget is the server's `WriteTimeout`, else 2 minutes. A kept answer replays until the key's lookup time, rounded up to a whole millisecond, plus the run's budget and the row's window, cut to whole milliseconds; the operation's `x-idempotency` gives the window as `window_s` in whole seconds, rounded down. A run whose outcome the server cannot establish answers `outcome_unknown`, as the error envelope describes. A resend under the key is then looked up as any request is: a live record answers by the rules above, and an empty slot runs the request once more, unless this API no longer serves the version it names (`wire_mismatch`).\n",
@@ -77015,6 +81311,11 @@
       "remediation": "Passkeys are not available.",
       "status": 400
     },
+    "auth_password_owner_only": {
+      "no_effect": true,
+      "remediation": "Only the owner may use a password here.",
+      "status": 403
+    },
     "auth_password_rejected": {
       "no_effect": true,
       "remediation": "The password is not allowed.",
@@ -77171,7 +81472,7 @@
     "backup_unknown": {
       "adapter": "backupapi",
       "no_effect": true,
-      "remediation": "Read the list of the backups again.",
+      "remediation": "Read the list and the state of the backups again.",
       "status": 404
     },
     "bad_body": {
