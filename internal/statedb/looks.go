@@ -319,7 +319,8 @@ func (s *Store) NoteRefusal(ctx context.Context, inst InstanceID, tag language.T
 		if err != nil {
 			return err
 		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil || n == 0 {
 			return err
 		}
 		names, err := namesOf(ctx, tx, inst)
