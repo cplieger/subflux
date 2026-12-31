@@ -45,7 +45,7 @@ func (l Log) SlogFormat() slogx.Format {
 
 func newLogSection() *settings.Section[Log] {
 	return &settings.Section[Log]{
-		Name:    "log",
+		Name: "log", Local: true,
 		Default: func() Log { return Log{Level: "info", Format: "json"} },
 		Check: func(f settings.Findings, l Log) {
 			if _, ok := logLevels[l.Level]; !ok {

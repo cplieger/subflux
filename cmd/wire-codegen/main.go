@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/cplieger/access/accesshttp"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
@@ -84,6 +85,7 @@ func registry() wiregen.Registry {
 	return wiregen.Registry{
 		OpenAPI: wiregen.OpenAPIInfo{Title: "subflux"},
 		Enums: []wiregen.EnumRef{
+			wiregen.StringEnum[accesswire.LogOrder](),
 			wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
 			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](),
 			wiregen.TextEnum[language.Class](), wiregen.TextEnum[language.Closeness](), wiregen.TextEnum[language.Variant](),
