@@ -390,9 +390,9 @@ func TestHistoryPages(t *testing.T) {
 		l.must(l.RecordAttempts(ctx, []Download{{Target: tag("en"), Items: []media.Key{k}, Attempt: i}}))
 	}
 	for what, c := range map[string]struct {
-		scope HistoryScope
+		scope HistoryFilter
 		want  []int
-	}{"all": {HistoryScope{}, []int{4, 3, 2, 1, 0}}, "the series": {RootHistory(e1.Root()), []int{4, 3, 2, 1, 0}}, "an episode": {ItemHistory(e1), []int{4, 2, 0}}} {
+	}{"all": {HistoryFilter{}, []int{4, 3, 2, 1, 0}}, "the series": {RootHistory(e1.Root()), []int{4, 3, 2, 1, 0}}, "an episode": {ItemHistory(e1), []int{4, 2, 0}}} {
 		var got []int
 		for _, d := range everyPage(t, func(from From) (Page[Download], error) { return l.History(ctx, c.scope, from, 2) }) {
 			got = append(got, d.Attempt)
@@ -412,7 +412,7 @@ func TestListLimits(t *testing.T) {
 	for what, list := range map[string]func(From, int) error{
 		"titles":              func(f From, n int) error { _, err := l.Roots(ctx, RootFilter{}, f, n); return err },
 		"episodes":            func(f From, n int) error { _, err := l.Items(ctx, key(t, "tvdb-1", 1).Root(), f, n); return err },
-		"history":             func(f From, n int) error { _, err := l.History(ctx, HistoryScope{}, f, n); return err },
+		"history":             func(f From, n int) error { _, err := l.History(ctx, HistoryFilter{}, f, n); return err },
 		"those with no place": func(f From, n int) error { _, err := l.Unidentified(ctx, f, n); return err },
 	} {
 		for limit, ok := range map[int]bool{-1: false, 0: false, 1: true, 500: true, 501: false} {

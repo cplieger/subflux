@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"time"
 
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/enumtext"
@@ -195,16 +196,73 @@ type SyncRequest struct {
 	Method  SyncMethod `json:"method"`
 }
 
-// ResyncFile is one file of a resync batch with the state the caller saw.
-type ResyncFile struct {
-	Version Version    `json:"version"`
-	Ref     FileRefDoc `json:"ref"`
+// FileAt is one of many files, in the version its caller saw.
+type FileAt struct {
+	Tag Version    `json:"tag"`
+	ID  FileRefDoc `json:"id"`
 }
 
-// ResyncRequest syncs a batch of files by Method.
+// ResyncRequest syncs many files by Method.
 type ResyncRequest struct {
-	Files  ResyncFiles `json:"files"`
-	Method SyncMethod  `json:"method"`
+	Items  FilesAt    `json:"items"`
+	Method SyncMethod `json:"method"`
+}
+
+// JobFilesDoc are the files of a sync of many, in its order.
+type JobFilesDoc struct {
+	Files []JobFileDoc `json:"files"`
+}
+
+// JobFileDoc is how a sync ended for one file: synced, stopped before it was its turn,
+// continued when the job was cut off and another goes on with it, or the code of what kept it from being saved, such as unverified; waiting while it is
+// to be done. OffsetMs and Confidence are what was measured, absent when nothing was.
+type JobFileDoc struct {
+	Result     string     `json:"result"`
+	File       FileRefDoc `json:"file"`
+	OffsetMs   ShiftMs    `json:"offset_ms,omitempty"`
+	Confidence float64    `json:"confidence,omitempty"`
+}
+
+// DeleteFilesRequest names the files to delete.
+type DeleteFilesRequest struct {
+	Items FilesAt `json:"items"`
+}
+
+// DeletedFilesDoc says of each file asked for whether it was deleted, in their order.
+type DeletedFilesDoc struct {
+	Items []DeletedFileDoc `json:"items"`
+}
+
+// DeletedFileDoc is a file, and why it was not deleted when it was not.
+type DeletedFileDoc struct {
+	Error *RefusalDoc `json:"error"`
+	ID    FileRefDoc  `json:"id"`
+}
+
+// RefusalDoc is what the call for one of many would have been refused with.
+type RefusalDoc struct {
+	Code    errcode.Code `json:"code"`
+	Message string       `json:"message"`
+}
+
+// ItemFilesDoc are the subtitles of one video of a title: Files beside it, and
+// Embedded the tracks in it, null while nobody has looked. Unread is why Files is null.
+type ItemFilesDoc struct {
+	Key      media.Key          `json:"key"`
+	Files    []FileDoc          `json:"files"`
+	Embedded []TrackDoc         `json:"embedded"`
+	Instance statedb.InstanceID `json:"instance"`
+	Unread   Unread             `json:"unread,omitempty"`
+}
+
+// SeasonQuery chooses one season of a title.
+type SeasonQuery struct {
+	Season *Count `json:"season,omitempty"`
+}
+
+// LackingDoc is how many videos lack a subtitle that no person has locked.
+type LackingDoc struct {
+	Videos Count `json:"videos"`
 }
 
 // ExternalIDsDoc is media.ExternalIDs; a zero id is absent.
@@ -239,6 +297,10 @@ type RootDoc struct {
 	Year       Count              `json:"year,omitempty"`
 	Kind       media.Kind         `json:"kind"`
 	HasHistory bool               `json:"has_history"`
+	Excluded   bool               `json:"excluded"` // by a tag of its source, so nothing is searched for it
+	// OriginalLang is the language it was made in, which the rules for the audio try
+	// first; absent when no source says it.
+	OriginalLang language.Tag `json:"original_lang,omitzero"`
 	// OwnLanguages are those a person wants for this title alone; null while the
 	// rules decide.
 	OwnLanguages []language.Wanted `json:"own_languages"`
@@ -361,6 +423,7 @@ type FileDoc struct {
 	// BetterName is what files.correct_name would call the file, absent when every
 	// media server reads its name.
 	BetterName string `json:"better_name,omitempty"`
+	SizeBytes  Serial `json:"size_bytes,omitempty"`
 }
 
 // TrackDoc is one subtitle track embedded in a video.
@@ -418,6 +481,7 @@ type ItemDoc struct {
 	Writing      []string          `json:"writing"` // names whose last write has not ended; they are in no other list
 	Embedded     []TrackDoc        `json:"embedded"`
 	NeverAgain   []BarredDoc       `json:"never_again"` // the newest first
+	Waits        []WaitDoc         `json:"waits"`
 	Item         ItemRowDoc        `json:"item"`
 	WantedBy     language.WantedBy `json:"wanted_by"`           // what decides the languages in item.coverage
 	LengthMs     LengthMs          `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
@@ -436,6 +500,15 @@ type BarredDoc struct {
 	Release  string       `json:"release"`
 	Target   language.Tag `json:"target"`
 	ID       Count        `json:"id"`
+}
+
+// WaitDoc is a site that had nothing for the item in Target the last Times times it
+// was asked, so that a search by itself asks it again from NextAt on.
+type WaitDoc struct {
+	NextAt time.Time    `json:"next_at"`
+	Site   SiteID       `json:"site"`
+	Target language.Tag `json:"target"`
+	Times  Count        `json:"times"`
 }
 
 // Unread is why the files beside a video could not be read.
@@ -589,11 +662,25 @@ type CandidateList struct {
 	Until     time.Time           `json:"until"`
 	Items     []CandidateDoc      `json:"items"`
 	Providers []ProviderAnswerDoc `json:"providers"`
+	Total     Count               `json:"total"` // of what was found; items are the best 50 of it
 }
 
 // AttemptRefusal is a history row's refusal: search.WhyNot's spellings or
 // one of search's Refusal constants, "" for a delivered or staged attempt.
 type AttemptRefusal string
+
+// CompareQuery names a video's release and a subtitle's.
+type CompareQuery struct {
+	Kind     *media.Kind `json:"kind,omitempty"` // an episode without it
+	Video    UploadName  `json:"video"`
+	Subtitle UploadName  `json:"subtitle"`
+}
+
+// CompareDoc is how the two fit, and the facts that say so.
+type CompareDoc struct {
+	Facts FactsDoc `json:"facts"`
+	Fit   rank.Fit `json:"fit"`
+}
 
 // ExposureDoc is why public clients' requests count as exposure, and since
 // when.
@@ -698,6 +785,9 @@ type SourceDoc struct {
 	// episodes wait.
 	Held      []string `json:"held"`
 	HeldCount Count    `json:"held_count"`
+	// NextScanAt is when its next full scan begins by itself, absent while one is due
+	// or running, and for a source that is off.
+	NextScanAt time.Time `json:"next_scan_at,omitzero"`
 }
 
 // RootFoldersDoc is the folders a media source reports.

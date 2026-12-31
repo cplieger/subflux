@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -81,6 +82,19 @@ func TestResumeGoesOnWithWhatIsLeft(t *testing.T) {
 	}
 	if j := r.wait(t, next); j.Scope != string(job.ID) || !ended(&j, status.Partial, "stale_version") || j.Total != 2 || j.Done != 2 || j.Owner != owner {
 		t.Errorf("the job after the restart: %+v, want Partial with one changed file, 2 of 2, the first job as scope", j)
+	}
+	var results []string
+	for _, id := range []status.JobID{job.ID, next} {
+		files, err := r.store.ResyncedFiles(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			results = append(results, f.Result)
+		}
+	}
+	if want := []string{"continued", "continued", "stale_version", "synced"}; !slices.Equal(results[1:], want) {
+		t.Errorf("the files of the two jobs ended %q, want %q after the first", results, want)
 	}
 	if got, _ := r.current(t, third); got.Timing != (timing.Shift{Ms: 700}) {
 		t.Errorf("the third file's timing %#v, want Shift{700}", got.Timing)

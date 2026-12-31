@@ -178,6 +178,7 @@ Every site is off until you switch it on with `save sites/<name>`. `api "$url/si
 | `enabled` | `false` | Whether subflux searches the site |
 | `priority` | `0` | From 0 to 100. Among equally good results, the site with the lower number wins |
 | `username` | empty | Your account name, for the two sites that ask for one |
+| `languages[]` | `[]` | Ask the site only for these of your languages, such as `["fr"]`, at most 32. Empty asks it for all that it has |
 | `options.use_hash` | `true` on OpenSubtitles | Match by the video's file hash, which is exact when OpenSubtitles knows the file |
 | `options.include_ai_translated` | `false` | Also take subtitles from OpenSubtitles' own AI translation |
 | `options.include_machine_translated` | `false` | Also take older machine-translated uploads |

@@ -41,6 +41,7 @@ var (
 type Results struct {
 	Candidates []Annotated
 	Providers  []ProviderAnswer
+	Total      int // of what was found, Candidates being the best of it
 }
 
 // Annotated is one candidate of a manual search: Automatic when automation
@@ -125,7 +126,7 @@ func (e *Engine) Candidates(ctx context.Context, owner int64, inst statedb.Insta
 	if cerr := ctx.Err(); cerr != nil {
 		return Results{}, cerr
 	}
-	ranked := e.annotate(target, variants, r.offers(answers))
+	ranked, total := e.annotate(target, variants, r.offers(answers))
 	hs := make([]*held, len(ranked))
 	for i, j := range ranked {
 		hs[i] = heldOf(r, target, variants, j)
@@ -134,7 +135,7 @@ func (e *Engine) Candidates(ctx context.Context, owner int64, inst statedb.Insta
 	if ierr != nil {
 		return Results{}, ierr
 	}
-	out := Results{Candidates: make([]Annotated, len(ranked)), Providers: provs}
+	out := Results{Candidates: make([]Annotated, len(ranked)), Providers: provs, Total: total}
 	for i, j := range ranked {
 		c := j.cand
 		out.Candidates[i] = Annotated{
@@ -231,6 +232,10 @@ func (e *Engine) askAll(ctx context.Context, r *run, target language.Tag) ([]ans
 			provs[i] = ProviderAnswer{Provider: b.entry.ID, Answer: NotAsked, Cause: cause}
 			continue
 		}
+		if !b.takes(target) {
+			provs[i] = ProviderAnswer{Provider: b.entry.ID, Answer: NotAsked, Cause: "it is set to other languages"}
+			continue
+		}
 		if len(a.langs) == 0 {
 			provs[i] = ProviderAnswer{Provider: b.entry.ID, Answer: NotAsked, Cause: "its language map has no tag for " + target.String()}
 			continue
@@ -287,8 +292,8 @@ func answerOf(ctx context.Context, budget time.Time, id provider.ProviderID, cou
 // annotate keeps the offers 8.3's manual checks pass for target, each
 // judged for the first of variants its flags serve, at most maxCandidates
 // in rank order; one automation would take but for the pack it refused
-// carries that refusal as its WhyNot.
-func (e *Engine) annotate(target language.Tag, variants []language.Variant, offers []*offer) []*judged {
+// carries that refusal as its WhyNot. total is how many there were.
+func (e *Engine) annotate(target language.Tag, variants []language.Variant, offers []*offer) (best []*judged, total int) {
 	var kept []*judged
 	for _, o := range offers {
 		i := slices.IndexFunc(variants, o.cand.Flags.Serves)
@@ -303,7 +308,7 @@ func (e *Engine) annotate(target language.Tag, variants []language.Variant, offe
 		}
 	}
 	slices.SortStableFunc(kept, compareRank)
-	return kept[:min(len(kept), maxCandidates)]
+	return kept[:min(len(kept), maxCandidates)], len(kept)
 }
 
 // heldOf is j's handle content.

@@ -19,8 +19,15 @@ const causeInstanceUnknown = "instance_unknown"
 // await then settles the job Cancelled instead of registering it.
 type waiter struct {
 	id        status.JobID
+	told      chan ran // where the end of the run goes for a job of many, nil for a job of its own
 	done      bool
 	cancelled bool
+}
+
+// ran is how the run a waiter waited for ended.
+type ran struct {
+	outcome status.Outcome
+	cause   status.Cause
 }
 
 // itemRun is a running Item run and the SearchNow jobs it settles; cancel
@@ -61,6 +68,7 @@ func (e *Engine) await(ctx context.Context, inst statedb.InstanceID, w *waiter, 
 	drained, cancelled := e.draining, w.cancelled
 	if !drained && !cancelled {
 		e.waiters[inst] = append(e.waiters[inst], w)
+		delete(e.withdrawn, inst)
 	}
 	e.mu.Unlock()
 	if cancelled {
@@ -113,6 +121,16 @@ func (e *Engine) takeWaiters(ctx context.Context, w statedb.Work) (context.Conte
 	rctx, cancel := context.WithCancel(ctx)
 	e.running[w.Inst] = &itemRun{cancel: cancel, waiters: ws}
 	return rctx, cancel
+}
+
+// wasWithdrawn reports whether w was queued for SearchNow jobs alone that were all
+// cancelled before it began.
+func (e *Engine) wasWithdrawn(w statedb.Work) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	was := w.Cause == statedb.Item && e.withdrawn[w.Inst]
+	delete(e.withdrawn, w.Inst)
+	return was
 }
 
 // runEnded is the jobs still waiting on inst's run that just returned.
@@ -169,6 +187,9 @@ func (e *Engine) cancelWaiter(inst statedb.InstanceID, w *waiter) {
 	if len(e.waiters[inst]) == 0 {
 		delete(e.waiters, inst)
 	}
+	if len(e.waiters[inst]) == 0 && e.running[inst] == nil {
+		e.withdrawn[inst] = true
+	}
 	if ir := e.running[inst]; ir != nil && slices.Contains(ir.waiters, w) {
 		ir.waiters = slices.DeleteFunc(ir.waiters, func(x *waiter) bool { return x == w })
 		if len(ir.waiters) == 0 {
@@ -201,15 +222,19 @@ func (e *Engine) settleRun(ws []*waiter, rep runReport) {
 // settleWaiters settles each of ws not yet settled with outcome and cause.
 func (e *Engine) settleWaiters(ws []*waiter, o status.Outcome, cause status.Cause) {
 	e.mu.Lock()
-	var ids []status.JobID
+	var ended []*waiter
 	for _, w := range ws {
 		if !w.done && w.id != "" {
 			w.done = true
-			ids = append(ids, w.id)
+			ended = append(ended, w)
 		}
 	}
 	e.mu.Unlock()
-	for _, id := range ids {
-		e.end(id, o, cause)
+	for _, w := range ended {
+		if w.told != nil {
+			w.told <- ran{o, cause}
+			continue
+		}
+		e.end(w.id, o, cause)
 	}
 }

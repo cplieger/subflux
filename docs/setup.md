@@ -104,7 +104,7 @@ These two need no account. Gestdown has subtitles for TV, and YIFY Subtitles for
 ```bash
 for site in gestdown yifysubtitles; do
   save "sites/$site" <<'END'
-{"value": {"enabled": true, "priority": 0, "username": "",
+{"value": {"enabled": true, "priority": 0, "username": "", "languages": [],
   "options": {"use_hash": false, "include_ai_translated": false, "include_machine_translated": false}}}
 END
 done
@@ -118,7 +118,7 @@ read -rsp 'API key from subdl.com: ' secret; echo
 
 ```bash
 save sites/subdl <<END
-{"value": {"enabled": true, "priority": 0, "username": "",
+{"value": {"enabled": true, "priority": 0, "username": "", "languages": [],
   "options": {"use_hash": false, "include_ai_translated": false, "include_machine_translated": false}},
  "secrets": {"api_key": $(json "$secret")}}
 END

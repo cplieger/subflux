@@ -26,24 +26,32 @@ func deferrable(err error) bool {
 		errors.Is(err, mediawrite.ErrExpectation) || errors.Is(err, mediawrite.ErrOrderUnavailable)
 }
 
+// deferredFor is the code of what err, a deferrable one, waits for.
+func deferredFor(err error) string {
+	if errors.Is(err, mediawrite.ErrOrderUnavailable) {
+		return causeOrderUnavailable
+	}
+	return causeWriteFailed
+}
+
 // deferRow makes w's row due rescheduleAfter from now, the store keeping
 // its first deferral across restarts, and acknowledges it once that is
-// rescheduleFor old. A row re-enqueued meanwhile stays as queued.
-func (e *Engine) deferRow(ctx context.Context, w statedb.Work, cause error) error {
+// rescheduleFor old, which is over. A row re-enqueued meanwhile stays as queued.
+func (e *Engine) deferRow(ctx context.Context, w statedb.Work, cause error) (over bool, _ error) {
 	now := time.Now()
 	first, deferred, err := e.deps.Store.DeferWork(ctx, w, now.Add(rescheduleAfter))
 	switch {
 	case err != nil:
-		return errtext.Errorf("could not defer instance %d's search: %w", w.Inst, err)
+		return false, errtext.Errorf("could not defer instance %d's search: %w", w.Inst, err)
 	case !deferred:
-		return nil
+		return false, nil
 	case now.Sub(first) < rescheduleFor:
 		e.log.Info("search.run.deferred", "instance_id", w.Inst, "until", now.Add(rescheduleAfter), "error", errtext.Line(cause), "", errtext.Detail(cause))
-		return nil
+		return false, nil
 	}
 	if err := e.deps.Store.AckWork(ctx, []statedb.Work{w}); err != nil {
-		return errtext.Errorf("could not acknowledge instance %d's search work: %w", w.Inst, err)
+		return false, errtext.Errorf("could not acknowledge instance %d's search work: %w", w.Inst, err)
 	}
 	e.log.Info("search.run.given_up", "detail", "the search run is given up, deferred since its first deferral", "instance_id", w.Inst, "first_deferral", first, "error", errtext.Line(cause), "", errtext.Detail(cause))
-	return nil
+	return true, nil
 }

@@ -99,7 +99,7 @@ func (l library) made(name string, e int, path string) {
 	l.t.Helper()
 	mark := fmt.Sprintf("%s-%d", name, e)
 	l.exec("insert into locks values(?, 1, ?, ?, 0, 0, '')", name, e, mark)
-	l.exec("insert into history(at, site, target, variant, state, facts, release) values(0, 's', 'en', 0, 3, '{}', ?)", mark)
+	l.exec("insert into history(at, kind, site, target, variant, state, facts, release) values(0, 1, 's', 'en', 0, 3, '{}', ?)", mark)
 	l.exec("insert into history_episodes select ?, 1, ?, max(id) from history", name, e)
 	l.exec("insert into waits values(?, 1, ?, ?, 'en', 1, 0)", name, e, mark)
 	if path != "" {

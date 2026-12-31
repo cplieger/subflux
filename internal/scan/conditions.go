@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -178,6 +179,21 @@ func (s *Scanner) Held(src media.SourceID) []string {
 		}
 	}
 	return nil
+}
+
+// Next is when src's next whole pass is due, zero for a source that is not read and
+// while one is due now.
+func (s *Scanner) Next(src media.SourceID) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.loops[src]
+	if l == nil {
+		return time.Time{}
+	}
+	if at := time.UnixMilli(l.nextWhole.Load()).UTC(); at.After(time.Now()) {
+		return at
+	}
+	return time.Time{}
 }
 
 // heldConditions are the retry set's preserved roots, in ref order, with

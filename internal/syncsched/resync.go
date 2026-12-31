@@ -112,21 +112,22 @@ func (a *Aligner) resync(ctx context.Context, r *statedb.Resync, running func())
 	applied, done, cause := 0, 0, ""
 	for i := range r.Files {
 		f := &r.Files[i]
-		skipped := a.resyncFile(ctx, f, method, running)
-		if ctx.Err() != nil && skipped != "" {
+		end := a.resyncFile(ctx, f, method, running)
+		synced := end.Result == statedb.ResyncDone
+		if ctx.Err() != nil && !synced {
 			break
 		}
-		if skipped != "" && a.writer.Away(ctx, f.Inst) {
+		if !synced && a.writer.Away(ctx, f.Inst) {
 			cause = causeRootAway
 			continue
 		}
-		a.noted(r.Job, a.store.Resynced(kept, r.Job, f.Place))
+		a.noted(r.Job, a.store.Resynced(kept, r.Job, f.Place, end))
 		done++
 		a.progress(r.Job, done)
-		if skipped == "" {
+		if synced {
 			applied++
 		} else if cause == "" {
-			cause = skipped
+			cause = end.Result
 		}
 	}
 	if ctx.Err() != nil && done < len(r.Files) {
@@ -163,39 +164,42 @@ func (a *Aligner) noted(job status.JobID, err error) {
 	}
 }
 
-// resyncFile aligns and applies one file, answering the cause it was
-// skipped for, "" when it applied.
-func (a *Aligner) resyncFile(ctx context.Context, f *statedb.ResyncFile, method timing.Method, running func()) string {
+// resyncFile aligns and applies one file and answers how that ended.
+func (a *Aligner) resyncFile(ctx context.Context, f *statedb.ResyncFile, method timing.Method, running func()) statedb.ResyncEnd {
 	// A file skipped before its pass still counts as the job's work.
 	defer running()
+	skipped := func(cause string) statedb.ResyncEnd { return statedb.ResyncEnd{Result: cause} }
 	ref, err := mediawrite.DecodeRef(f.Inst, f.Name)
 	if err != nil {
-		return causeOf(err)
+		return skipped(causeOf(err))
 	}
 	expect, err := a.writer.Expected(ctx, ref, f.Version)
 	if err != nil {
-		return causeOf(err)
+		return skipped(causeOf(err))
 	}
 	timed, err := a.writer.Current(ctx, ref, expect)
 	if err != nil {
-		return causeOf(err)
+		return skipped(causeOf(err))
 	}
 	if method == timing.Audio && timed.Rigid {
-		return causeDifferentCut
+		return skipped(causeDifferentCut)
 	}
 	p := passOf(ref, &timed, method, originBatch, running)
 	r, err := a.runPass(ctx, classBatch, &p)
 	switch {
 	case err != nil:
-		return causeOf(err)
+		return skipped(causeOf(err))
 	case r.fit.Method == timing.MethodNone:
-		return emptyCause(&r, method)
-	case r.verdict != timing.Verified:
-		return causeUnverified
+		return skipped(emptyCause(&r, method))
 	}
 	o := r.outcome(decisionOf(&timed))
-	if _, err := a.writer.Retime(ctx, ref, expect, r.timing, &o, r.video); err != nil {
-		return writeCause(err)
+	end := statedb.ResyncEnd{Result: causeUnverified, OffsetMs: o.OffsetMs, Confidence: o.Confidence}
+	if r.verdict != timing.Verified {
+		return end
 	}
-	return ""
+	if _, err := a.writer.Retime(ctx, ref, expect, r.timing, &o, r.video); err != nil {
+		return skipped(writeCause(err))
+	}
+	end.Result = statedb.ResyncDone
+	return end
 }

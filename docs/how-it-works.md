@@ -24,7 +24,7 @@ subflux then compares the result's release name with the video's and grades how 
 4. `other`: anything else.
 5. `conflict`: a different cut, such as an extended edition, or a cam or screener against a retail release. A conflicting result is never downloaded automatically.
 
-`search.min_fit` sets the lowest class downloaded automatically, `other` by default, and `search.min_fit_by_target` sets it per language. Results are ranked by language first: the exact language before a close variety, a human-made subtitle before a machine translation, the closest variety, and a subtitle made for the variant before one that only serves it. Fit comes next. Equal results go by frame rate, streaming service and cut, then a single episode before a season pack, then the site's `priority` and name.
+`search.min_fit` sets the lowest class downloaded automatically, `other` by default, and `search.min_fit_by_target` sets it per language. Results are ranked by language first: the exact language before a close variety, a human-made subtitle before a machine translation, the closest variety, and a subtitle made for the variant before one that only serves it. Fit comes next. `releases.compare` grades two names you give it in the same way. Equal results go by frame rate, streaming service and cut, then a single episode before a season pack, then the site's `priority` and name.
 
 The best result is downloaded, timed, cleaned up and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for the same video for 30 days. When it had to check a result against the video and could not read the video, it can try that result again after 60 hours, at most 3 times in 30 days.
 
@@ -43,7 +43,7 @@ A subtitle you downloaded or uploaded by hand, one whose timing you set yourself
 
 Four things can say which subtitle languages a video gets, and the first that applies decides alone: the languages of the title itself, a rule for one of its tags in Sonarr or Radarr, a rule for its audio, and the default.
 
-Rules for the audio are keyed on the audio track. You map each detected audio language to the subtitle languages you want. Japanese audio can get different subtitles than English audio, for example. Each target can ask for the `standard`, `forced` or `hi` variant. A hearing-impaired subtitle the video already has counts as having the language, unless the target says `hi_counts: false` or asks for `hi` itself. Each target can also have its own minimum fit in `search.min_fit_by_target`. The default covers files that no rule fits.
+Rules for the audio are keyed on the audio track. You map each detected audio language to the subtitle languages you want. Japanese audio can get different subtitles than English audio, for example. Each target can ask for the `standard`, `forced` or `hi` variant. A site can be set to some of your languages, and is then asked for no other. A hearing-impaired subtitle the video already has counts as having the language, unless the target says `hi_counts: false` or asks for `hi` itself. Each target can also have its own minimum fit in `search.min_fit_by_target`. The default covers files that no rule fits.
 
 A rule for a tag applies to every episode of a tagged series and to a tagged movie. When two sources list the same title, the tags of both count, also while one of them is switched off. subflux reads the tags with the library, so a new tag in Sonarr or Radarr counts after the next scan.
 
@@ -79,13 +79,13 @@ Coverage counts the text and picture-based subtitle tracks already inside the vi
 
 ## Backing off
 
-When a site answers that it has nothing for an episode in a language, automatic searches do not ask it again for that episode and language for 7 days. Each further empty answer doubles the wait, up to 2,190 hours, about 3 months. Once 3 other episodes of a season are waiting on a site, the season's other episodes stop asking it too, except a new one. A site that finds something ends the wait, and so does another video file for the episode or film.
+When a site answers that it has nothing for an episode in a language, automatic searches do not ask it again for that episode and language for 7 days. Each further empty answer doubles the wait, up to 2,190 hours, about 3 months. Once 3 other episodes of a season are waiting on a site, the season's other episodes stop asking it too, except a new one. A site that finds something ends the wait, and so does another video file for the episode or film. `library.item.get` lists in `waits` which site is asked again when.
 
 New episodes and films are asked for more often, because most subtitles appear in the first days. For 3 weeks after the air date, a site with nothing is asked again after 6 hours and then once a day. For an episode without an air date and for a film, the 3 weeks begin when the video file was written. A film that came out before last year is never new.
 
 A site that has nothing better than a subtitle already saved is asked again in the next full scan, at most once a day, while `search.upgrade_window_days` lasts. This applies when only a better fit is looked for. A machine translation, a close variety or a subtitle with unverified timing follows the longer waits above.
 
-A site that fails 5 times within 10 minutes, by timing out, refusing the connection or answering with a server error, rests from automatic searches for an hour. Manual searches still ask it. A rate-limit answer pauses the search or the download that hit it for as long as the site's `Retry-After` header says, or 10 minutes, and at most 24 hours. YIFY Subtitles, SubX, TVsubtitles.net and MovieSubtitles.org, the four sites read without an API, are paused whole instead: a 403, 429 or 503 answer to a search, a download or the connection test pauses that site's searches, downloads and connection test for at least an hour, longer when `Retry-After` says so, and at most 24 hours. A `robots.txt` that answers with a server error or cannot be reached holds that host for an hour: searches, downloads and the connection test send it nothing, under any API key, and saving settings keeps the hold unless the save removes the site. A restart clears it. A 429 answer to `robots.txt` pauses the whole site like any other 429.
+A site that fails 5 times within 10 minutes, by timing out, refusing the connection or answering with a server error, rests from automatic searches for an hour. Manual searches still ask it, and `sites.resume` ends the rest at once. A rate-limit answer pauses the search or the download that hit it for as long as the site's `Retry-After` header says, or 10 minutes, and at most 24 hours. YIFY Subtitles, SubX, TVsubtitles.net and MovieSubtitles.org, the four sites read without an API, are paused whole instead: a 403, 429 or 503 answer to a search, a download or the connection test pauses that site's searches, downloads and connection test for at least an hour, longer when `Retry-After` says so, and at most 24 hours. A `robots.txt` that answers with a server error or cannot be reached holds that host for an hour: searches, downloads and the connection test send it nothing, under any API key, and saving settings keeps the hold unless the save removes the site. A restart clears it. A 429 answer to `robots.txt` pauses the whole site like any other 429.
 
 ## How the sites are read
 
@@ -127,10 +127,11 @@ When subflux saves or removes a series' or movie's subtitle files, it asks its s
 Everything subflux does can be seen and done through its API, by a script or by a person. This version has no web page. It returns in a later version, on top of the same calls. The [API reference](api-reference.md) lists them, such as:
 
 - `library.items` for every show and movie with what it has and what it lacks in each language,
+- `library.search` to search a season or a whole series at once,
 - `instances.candidates` to search every site for one video, with the fit class of each result and why subflux would not take it by itself,
 - `candidates.download` to take one of those results,
 - `files.sync` and `files.timing.save` to correct the timing of a file,
-- `history.list` for every download and search,
+- `history.list` for every download and search, by a word, a language, a site and more,
 - `lists.live` to hear at once when a list has changed. It is one open connection for all lists. `lists.now` says the same once.
 
 ## Rejected credentials
@@ -148,20 +149,18 @@ Saving settings restarts search with them. A search in progress stops and runs a
 
 ## Media folders that cannot be written
 
-subflux saves subtitles next to the media, so a read-only media folder prevents any subtitle from being saved. It checks each folder by writing and deleting a small hidden file:
+subflux saves subtitles next to the media, so it needs to write there. It finds out in two ways:
 
-- in each media root before a full scan,
-- in the folder a single-item scan, an import or a manual download writes into, before it starts,
-- in a folder where a save just failed,
-- every 5 minutes in a folder found unwritable.
+- **A whole media root.** Every 5 minutes subflux looks whether it can be read. At its start and after a failed save it also writes and deletes a small hidden file in it. A root that refuses counts as unavailable, as the next section says.
+- **One folder of it.** When a folder refuses a subtitle while the rest of its root takes files, subflux remembers that folder. It writes a small hidden file into it every 5 minutes until that works, and nothing else ends the refusal but a subtitle that was saved there.
 
-When subtitles cannot be written in a folder, subflux stops searching for and downloading subtitles there. It raises an alert in `status.get` naming the folder and the error. It resumes once a write test there succeeds. subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
+While a folder refuses, subflux searches nothing by itself for the videos in it, so no download is wasted. You can still search by hand. `status.get` shows the condition `media_folder`, which names the folder and says how many more there are. The log has one ERROR line for each folder, and the `SubfluxMediaUnwritable` alert rule fires after 5 minutes. Once the folder takes files again, the condition ends and its videos are searched.
 
-While such a folder stays unwritable, later imports from the same source also wait, whatever folder they land in. That includes the other imports reported in the same check. None is lost. They are processed in order once the folder recovers, and the next full scan covers healthy folders meanwhile. A waiting import is also released once it no longer needs a subtitle there. That happens when you tag its series with one of its source's `sources[].exclude_tags`, or when you delete its video. subflux checks it again at most 5 minutes plus one `change_interval_ms` after its last check.
+subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
 
 ## Missing and unmounted media
 
-A video counts as deleted only when it is missing from a media root that is present, readable and not empty. An unmounted share usually looks like an empty root. If the root is missing or empty, or a file check fails or takes over 10 seconds, subflux keeps the subtitle records and manual locks. It also holds new imports there, shows an alert and checks again every 5 minutes. The alert names the root by a short id, eight hex digits derived from its path, such as `3f2a9c1b`, not by its path. The log line `a media root is unavailable` adds the source setting the root comes from, such as `sonarr path mapping 2`. The `SubfluxMediaUnavailable` alert rule fires once that has lasted 5 minutes.
+A video counts as deleted only when it is missing from a media root that is present, readable and not empty. An unmounted share usually looks like an empty root. If the root is missing or empty, or a file check fails or takes over 10 seconds, subflux keeps the subtitle records and manual locks. It also holds new imports there, shows an alert and checks again every 5 minutes. The alert names the root by a short id, eight hex digits derived from its path, such as `3f2a9c1b`, not by its path. The log line `media_root.folder.unavailable` adds the source setting the root comes from, such as `sonarr path mapping 2`. The `SubfluxMediaUnavailable` alert rule fires once that has lasted 5 minutes.
 
 Give each mounted share its own media root, as its own root folder in the source's app or its own `sources[].path_mappings` entry, so an unmounted one shows up as an empty root.
 

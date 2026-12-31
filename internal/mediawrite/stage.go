@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"syscall"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -43,9 +44,8 @@ type staged struct {
 	bytes   []byte
 	sum     [32]byte
 	mtimeNs int64
-	dirID   dirID
+	dev     uint64 // of the directory
 	op      statedb.Op
-	haveDir bool
 }
 
 // openStaged opens s's directory descriptor and reads its fstat.
@@ -56,7 +56,9 @@ func (w *Writer) openStaged(s *staged) error {
 	}
 	s.dirFile = f
 	if info, err := w.fs.DirStat(s.l.dir); err == nil {
-		s.dirID, s.haveDir = dirIDOf(info)
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			s.dev = st.Dev
+		}
 	}
 	return nil
 }
@@ -137,12 +139,12 @@ func (w *Writer) stage(ctx context.Context, b *borrowed, s *staged) (string, err
 	}
 	if err != nil {
 		err = w.writeErr(ctx, b, err)
-		if denied(err) && !errors.Is(err, ErrRootUnavailable) && s.haveDir {
-			w.unwritable.record(key, s.dirID, time.Now())
+		if denied(err) && !errors.Is(err, ErrRootUnavailable) {
+			w.refusedBy(key, s, err)
 		}
 		return "", w.abandon(ctx, s, "", errtext.Errorf("could not create the stage of the subtitle: %w", err))
 	}
-	w.unwritable.clear(key)
+	w.takesAgain(ctx, key, always)
 	if err := w.fill(s, f); err != nil {
 		return "", w.abandon(ctx, s, stage, errtext.Errorf("could not write the stage of the subtitle: %w", w.writeErr(ctx, b, err)))
 	}

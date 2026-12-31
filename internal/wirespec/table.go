@@ -138,6 +138,7 @@ var areas = []httpwire.Area{
 	{Name: "library", Description: "The series and movies the sources report, their items and coverage."},
 	{Name: "instances", Description: "One video file: its searches, candidates, preview and manual locks."},
 	{Name: "history", Description: "The record of subtitle deliveries and refusals."},
+	{Name: "releases", Description: "Release names, as a search reads them."},
 	{Name: "candidates", Description: "Subtitles a manual search found, downloaded by handle."},
 	{Name: "files", Description: "Subtitle files beside a video: upload, timing, sync and deletion."},
 	{Name: "status", Description: "The published state: jobs, conditions and provider health."},
@@ -166,7 +167,7 @@ func libraryRows() []httpwire.Endpoint {
 		{
 			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true, Searches: []string{"title", "alt_titles"},
 			Query: reflect.TypeFor[RootsQuery](), Response: reflect.TypeFor[RootPage](), Owners: storeOwners(),
-			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice.",
+			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. sort=first_shown is by the day a series was first shown and by the year of a movie, so sort=-first_shown lists the newest first. A title whose place in that order changes between two pages can be left out or come twice. With counts=true, missing_subtitles is how many subtitles lack in all the titles these conditions leave.",
 		},
 		{
 			Name: "library.root.get", Method: http.MethodGet, Path: "/library/roots/{root}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory},
@@ -197,16 +198,32 @@ func libraryRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "library.items", Method: http.MethodGet, Path: "/library/roots/{root}/items", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
-			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[ItemRowDoc]](),
+			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[ItemsQuery](), Response: reflect.TypeFor[httpwire.List[ItemRowDoc]](),
 			Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
-			Summary: "List a root's items", Description: "The episodes or the movie of one root with coverage per configured target, one page per call.",
+			Summary: "List a root's items", Description: "The episodes or the movie of one root, or of one season of it, with coverage per configured target, one page per call.",
 		},
+		{
+			Name: "library.files", Method: http.MethodGet, Path: "/library/roots/{root}/files", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
+			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[ItemsQuery](), Response: reflect.TypeFor[httpwire.List[ItemFilesDoc]](),
+			Codes: []errcode.Code{rootUnknown}, Owners: slices.Concat(storeOwners(), writeOwners()),
+			Summary: "List a root's subtitle files", Description: "The subtitle files beside each video of one root, or of one season of it, and the tracks inside it, as library.item.get lists them, one page of videos per call. It reads the folders, so a page takes longer than one of library.items. When the files of a video cannot be read, unread says why and the rest is answered.",
+		},
+		{
+			Name: "library.lacking", Method: http.MethodGet, Path: "/library/roots/{root}/lacking", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory},
+			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[SeasonQuery](), Response: reflect.TypeFor[LackingDoc](), Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
+			Summary: "Count the videos a search would ask for", Description: "How many videos of this root, or of one season of it, lack a subtitle that no person has locked: those that library.search searches.",
+		},
+		jobStart(&httpwire.Endpoint{
+			Name: "library.search", Path: "/library/roots/{root}/search", Access: Right(accounts.RightGetSubtitles),
+			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[SeasonQuery](), Codes: []errcode.Code{rootUnknown, notConfigured}, Owners: slices.Concat(storeOwners(), searchOwners()),
+			Summary: "Search a season's or a title's missing subtitles now", Description: "Starts one job that searches every video of this root, or of one season of it, that lacks a subtitle, one after the other. It goes on without a page, jobs.cancel stops it, and done and total say how far it is. library.lacking counts the videos before. A site may have a daily limit, which a long series can use up. When nothing is missing, the job ends at once.",
+		}),
 		{
 			Name: "library.item.get", Method: http.MethodGet, Path: "/library/items/{key}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory},
 			Params: reflect.TypeFor[ItemParams](), Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[ItemDoc](),
 			Codes:   []errcode.Code{"item_unknown", noInstance},
 			Owners:  slices.Concat(storeOwners(), writeOwners()),
-			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
+			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered. waits names each site that had nothing the last time and from when on a search by itself asks it again; a search by hand asks it at any time.",
 		},
 		{
 			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
@@ -231,9 +248,14 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "Lock or unlock a target", Description: "Sets the manual lock on one target and variant of every item of a video file at once; a locked target is never searched or replaced. Setting the same value twice changes nothing.",
 		},
 		{
-			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), Changes: []string{ListHistory}, List: true,
+			Name: "releases.compare", Method: http.MethodGet, Path: "/releases/compare", Access: Right(access.RightView),
+			Query: reflect.TypeFor[CompareQuery](), Response: reflect.TypeFor[CompareDoc](),
+			Summary: "Compare two release names", Description: "How well a subtitle's release name fits a video's, as a search grades it, with each fact it goes by. It asks no site and needs no video. A search can know more than the names: a file hash that matches makes any of them exact, and the frame rate counts when a site gives it.",
+		},
+		{
+			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), Changes: []string{ListHistory}, List: true, Searches: []string{"title", "alt_titles", "release"},
 			Query: reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[httpwire.List[HistoryDoc]](), Owners: storeOwners(),
-			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.",
+			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.",
 		},
 	}
 }
@@ -302,6 +324,11 @@ func fileRows() []httpwire.Endpoint {
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
 		},
 		{
+			Name: "files.delete_many", Method: http.MethodPost, Path: "/files/delete-many", Access: Right(accounts.RightDeleteSubtitles), MaxBody: documentBody,
+			Request: reflect.TypeFor[DeleteFilesRequest](), Response: reflect.TypeFor[DeletedFilesDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody}, Owners: writeOwners(),
+			Summary: "Delete up to 500 subtitle files", Description: "Deletes each listed file whose tag is still the version its caller saw, and says of each in its order what happened: no error for a deleted one, else the code and the message files.delete refuses it with, such as stale_version or file_missing, or internal_error when something went wrong that the log names. One that is refused stops no other.",
+		},
+		{
 			Name: "files.correct_name", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/correct-name", Access: Right(accounts.RightGetSubtitles), IfMatch: true,
 			Params: reflect.TypeFor[FileParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Correct a file's name", Description: "Some programs write a language in a way that a media server reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken, or rename_unsafe on a share that cannot promise that. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.",
@@ -313,8 +340,8 @@ func fileRows() []httpwire.Endpoint {
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "files.resync", Path: "/files/resync", Access: Right(accounts.RightGetSubtitles), MaxBody: documentBody,
-			Request: reflect.TypeFor[ResyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
-			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
+			Request: reflect.TypeFor[ResyncRequest](), Codes: []errcode.Code{httpwire.CodeInvalidBody, notConfigured}, Owners: syncOwners(),
+			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at items. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
 		}),
 	}
 }
@@ -338,6 +365,11 @@ func jobRows() []httpwire.Endpoint {
 			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: Right(access.RightView), Changes: []string{ListStatus},
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobDoc](), Owners: statusOwners(),
 			Summary: "One job", Description: "A job's state, progress and outcome, live or from its record, kept 24 hours after the job ends.",
+		},
+		{
+			Name: "jobs.files", Method: http.MethodGet, Path: "/jobs/{id}/files", Access: Right(access.RightView), Changes: []string{ListStatus},
+			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobFilesDoc](), Owners: slices.Concat(statusOwners(), storeOwners()),
+			Summary: "The files of a sync of many", Description: "What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.",
 		},
 		{
 			Name: "jobs.proposal", Method: http.MethodGet, Path: "/jobs/{id}/proposal", Access: Right(accounts.RightGetSubtitles),

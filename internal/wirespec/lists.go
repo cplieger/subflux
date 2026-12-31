@@ -12,6 +12,12 @@ type ListQuery struct {
 	httpwire.Page
 }
 
+// ItemsQuery pages the episodes of a title, or of one of its seasons.
+type ItemsQuery struct {
+	Season *Count `json:"season,omitempty"`
+	httpwire.Page
+}
+
 // RootsQuery chooses titles and pages them. Status chooses the titles of which some
 // video lacks a subtitle, has only a close one, or has one a person locked, in
 // Target when that is given.
@@ -28,28 +34,38 @@ type RootsQuery struct {
 // RootSort is the order of titles.
 type RootSort string
 
-// The orders: by title, and by how many subtitles a title lacks.
+// The orders beside the title: by how many subtitles one lacks, and by the day a series was
+// first shown, a film by its year.
 const (
-	SortTitle   = "title"
-	SortMissing = "missing"
+	SortMissing    = "missing"
+	SortFirstShown = "first_shown"
 )
 
 // Values lists the orders.
-func (RootSort) Values() []string { return httpwire.Orders(SortTitle, SortMissing) }
+func (RootSort) Values() []string { return httpwire.Orders("title", SortMissing, SortFirstShown) }
 
 // Bytes bounds a RootSort.
 func (RootSort) Bytes() (lo, hi int) { return 1, 16 }
 
-// RootPage is a page of titles.
+// RootPage is a page of titles. MissingSubtitles is how many subtitles lack in all the
+// query chooses, when it asked for the counts.
 type RootPage struct {
 	httpwire.List[RootDoc]
 	httpwire.Counted
+	MissingSubtitles *Count `json:"missing_subtitles,omitempty"`
 }
 
-// HistoryQuery pages the history of one root, one item or the whole library.
+// HistoryQuery chooses tries and pages them: those of one root, one item or the
+// whole library.
 type HistoryQuery struct {
-	Root *media.RootKey `json:"root,omitempty"`
-	Item *media.Key     `json:"item,omitempty"`
+	Root   *media.RootKey     `json:"root,omitempty"`
+	Item   *media.Key         `json:"item,omitempty"`
+	Season *Count             `json:"season,omitempty"`
+	Kind   *media.Kind        `json:"kind,omitempty"`
+	Target *language.Tag      `json:"target,omitempty"`
+	Result *statedb.TryResult `json:"result,omitempty"`
+	Q      httpwire.Search    `json:"q,omitempty"`
+	Site   *SiteID            `json:"site,omitempty"`
 	httpwire.Page
 }
 

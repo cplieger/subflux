@@ -17,7 +17,7 @@ func rootDoc(r *statedb.RootRow) wirespec.RootDoc {
 	return wirespec.RootDoc{
 		Key: r.Key, Kind: r.Root.Native.Kind, Source: r.Source, Title: r.Root.Title, Year: wirespec.Count(r.Root.Year), Link: r.Root.Link,
 		AltTitles: r.Root.AltTitles, External: externalDoc(r.Root.External), Counts: each(r.Counts, countDoc), HasHistory: r.HasHistory,
-		OwnLanguages: r.Own, TagLabels: append([]string{}, r.Labels...),
+		OwnLanguages: r.Own, OriginalLang: r.Original, Excluded: r.Excluded, TagLabels: append([]string{}, r.Labels...),
 	}
 }
 
@@ -112,7 +112,7 @@ func each[T, D any](rows []T, doc func(*T) D) []D {
 func fileDoc(f *mediawrite.Found, rec *statedb.FileRecord) wirespec.FileDoc {
 	d := wirespec.FileDoc{
 		Ref: wirespec.FileRefDoc{InstanceID: f.File.Inst(), Name: wirespec.FileName(f.Name)}, Tag: f.Tag,
-		TagName: language.EnglishName(f.Tag), Flags: wirespec.FlagsDoc(f.Flags), Ordinal: wirespec.Count(f.Ordinal), Managed: f.Managed, BetterName: f.Better,
+		TagName: language.EnglishName(f.Tag), Flags: wirespec.FlagsDoc(f.Flags), Ordinal: wirespec.Count(f.Ordinal), Managed: f.Managed, BetterName: f.Better, SizeBytes: wirespec.Serial(f.Size), //nolint:gosec // G115: a file is no smaller than nothing
 	}
 	if f.Expect == (mediawrite.Expectation{}) {
 		d.Unreadable = true

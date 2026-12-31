@@ -265,6 +265,7 @@ create index plan_episodes_place on plan_episodes(name, season, episode);
 create table history(
   id        integer primary key autoincrement,
   at        integer not null,
+  kind      integer not null default 0,     -- media.Kind: 1 of episodes, 2 of a film; 0 of a lock that ended
   site      text not null,
   candidate blob,
   release   text not null default '',
@@ -278,6 +279,8 @@ create table history(
 ) strict;
 create index history_at on history(at);
 
+-- What a filter asks of a try, so that counting reads no whole row.
+create index history_shown on history(site, target, state, kind);
 create table history_episodes(
   name    text not null,
   season  integer not null,
@@ -335,5 +338,8 @@ create table resync_files(
   video   integer not null,
   name    text not null,
   version text not null,                    -- the file its caller saw
+  result  text not null default '',         -- how it ended, '' while it is to be done
+  moved   integer not null default 0,       -- by how many ms, and how certain that is
+  certain real not null default 0,
   primary key(job, place)
 ) strict, without rowid;

@@ -90,7 +90,7 @@ func TestAlertRules(t *testing.T) {
 				"SubfluxJobRecordsUnsaved, SubfluxSubtitleWritesWaiting, SubfluxProviderDataStale, SubfluxSourceDegraded " +
 				"and SubfluxMediaServerUnusable",
 			"SubfluxProviderCredentialsRejected": "SubfluxProviderUnusable",
-			"SubfluxMediaUnwritable":             "removed: each video's write problem is reported on its own; the root level is SubfluxMediaUnavailable",
+			"SubfluxMediaUnwritable":             "",
 		},
 	})
 }

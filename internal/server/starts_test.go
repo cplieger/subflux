@@ -64,9 +64,10 @@ func startable(t *testing.T) (*rig, map[string]start) {
 		"candidates.download": {body: `{"handle":"` + string(found.Items[0].Handle) + `","variant":"standard"}`, target: "/api/candidates/download"},
 		"files.upload":        {body: `{"name":"mine.srt","target":"en","variant":"standard","item":"tvdb-1-s01e01","bytes":"` + base64.StdEncoding.EncodeToString([]byte(dialogue(0))) + `"}`, target: inst + "/files/upload"},
 		"files.sync":          {body: `{"version":"` + string(file.Version) + `","method":"reference"}`, target: inst + "/files/" + name + "/sync"},
-		"files.resync":        {body: `{"files":[{"version":"` + string(file.Version) + `","ref":{"instance_id":` + string(must(json.Marshal(rows[0].Inst))) + `,"name":"` + name + `"}}],"method":"audio"}`, target: "/api/files/resync"},
+		"files.resync":        {body: `{"items":[{"tag":"` + string(file.Version) + `","id":{"instance_id":` + string(must(json.Marshal(rows[0].Inst))) + `,"name":"` + name + `"}}],"method":"audio"}`, target: "/api/files/resync"},
 		"instances.search":    {target: inst + "/search"},
 		"library.rescan":      {target: "/api/library/roots/tvdb-1/rescan"},
+		"library.search":      {target: "/api/library/roots/tvdb-1/search?season=1"},
 		"sources.scan":        {target: "/api/sources/sonarr/scan"},
 	}
 }
@@ -76,7 +77,7 @@ func startable(t *testing.T) (*rig, map[string]start) {
 func TestStarts(t *testing.T) {
 	kinds := map[string]status.Kind{
 		"candidates.download": status.Download, "files.upload": status.Download, "files.sync": status.Sync, "files.resync": status.Sync,
-		"instances.search": status.ItemScan, "library.rescan": status.ItemScan, "sources.scan": status.Scan,
+		"instances.search": status.ItemScan, "library.search": status.ItemScan, "library.rescan": status.ItemScan, "sources.scan": status.Scan,
 	}
 	for row, kind := range kinds {
 		t.Run(row, func(t *testing.T) {

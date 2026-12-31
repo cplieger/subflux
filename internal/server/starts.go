@@ -25,6 +25,7 @@ func (s *server) starts() []httpwire.Binding {
 		httpwire.Bind("files.resync", s.resync),
 		httpwire.Bind("instances.search", s.searchNow),
 		httpwire.Bind("library.rescan", s.rescan),
+		httpwire.Bind("library.search", s.searchTitle),
 		httpwire.Bind("sources.scan", s.scan),
 	}
 }
@@ -67,6 +68,18 @@ func (s *server) searchNow(ctx context.Context, c httpwire.Call[wirespec.Instanc
 	return started(active.Search.SearchNow(ctx, s.Caller(ctx).Owner, c.Params.Instance))
 }
 
+func (s *server) searchTitle(ctx context.Context, c httpwire.Call[wirespec.RootParams, wirespec.SeasonQuery, none, none]) (doc wirespec.JobDoc, err error) {
+	active, ok := s.Active()
+	if !ok {
+		return doc, errNotConfigured()
+	}
+	insts, err := s.lackingOf(ctx, c.Params.Root, c.Query.Season)
+	if err != nil {
+		return doc, err
+	}
+	return started(active.Search.SearchMany(ctx, s.Caller(ctx).Owner, c.Params.Root.String(), insts))
+}
+
 func (s *server) propose(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, wirespec.SyncRequest, none]) (doc wirespec.JobDoc, err error) {
 	if _, ok := s.Active(); !ok {
 		return doc, errNotConfigured()
@@ -82,13 +95,16 @@ func (s *server) resync(ctx context.Context, c httpwire.Call[none, none, wirespe
 	if _, ok := s.Active(); !ok {
 		return doc, errNotConfigured()
 	}
-	files := make([]syncsched.Target, len(c.Body.Files))
-	for i, f := range c.Body.Files {
-		ref, err := mediawrite.DecodeRef(f.Ref.InstanceID, string(f.Ref.Name))
+	if err := eachOnce(c.Body.Items); err != nil {
+		return doc, err
+	}
+	files := make([]syncsched.Target, len(c.Body.Items))
+	for i, f := range c.Body.Items {
+		ref, err := mediawrite.DecodeRef(f.ID.InstanceID, string(f.ID.Name))
 		if err != nil {
 			return doc, err
 		}
-		files[i] = syncsched.Target{File: ref, Version: string(f.Version)}
+		files[i] = syncsched.Target{File: ref, Version: string(f.Tag)}
 	}
 	return started(s.Sync.Resync(ctx, syncsched.ResyncRequest{Files: files, Owner: s.Caller(ctx).Owner, Method: c.Body.Method.Timing()}))
 }

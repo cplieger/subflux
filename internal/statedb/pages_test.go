@@ -142,7 +142,7 @@ func TestPagesWhileTheListChanges(t *testing.T) {
 			l.report("sonarr", series("lost3", 0), ep("e3", 1, "/tv/lost3.mkv"))
 		}, []string{"e1", "e2", "e3", "e4", "e5"}},
 		"history": {func(f From) ([]string, From, bool, error) {
-			p, err := l.History(ctx, HistoryScope{}, f, 2)
+			p, err := l.History(ctx, HistoryFilter{}, f, 2)
 			next, more := p.Next()
 			return namesOfRows(p.Rows, func(d Download) string { return fmt.Sprint(d.Attempt) }), next, more, err
 		}, func() { l.tried(6, key(t, "tvdb-1", 1)); l.exec("delete from history where id = 4") }, []string{"5", "4", "3", "2", "1"}},

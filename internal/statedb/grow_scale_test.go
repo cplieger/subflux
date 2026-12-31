@@ -40,7 +40,7 @@ func (l library) pass(src string, titles []title) time.Duration {
 // triedAll puts a try on every episode there is.
 func (l library) triedAll() {
 	l.t.Helper()
-	l.exec("insert into history(at, site, target, variant, state, facts) select id, 'all', 'en', 0, 3, '{}' from entries")
+	l.exec("insert into history(at, kind, site, target, variant, state, facts) select id, 1, 'all', 'en', 0, 3, '{}' from entries")
 	l.exec("insert into history_episodes select t.name, e.season, e.episode, h.id from history h join entries e on e.id = h.at join titles t on t.id = e.title where h.site = 'all' and t.name is not null")
 }
 

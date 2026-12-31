@@ -24,13 +24,15 @@ func TestSites(t *testing.T) {
 	if got.Value.Enabled || got.Secrets["password"] != "not_set" || got.Tag == "" {
 		t.Errorf("one nobody has set up = %+v", got)
 	}
-	body := `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","priority":3,"enabled":true},"secrets":{"password":"pw","api_key":"k"}}`
+	body := `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","languages":[],"priority":3,"enabled":true},"secrets":{"password":"pw","api_key":"k"}}`
 	status, e := r.call("sites.save", http.MethodPut, "/api/sites/asite", body, &got, "If-Match", `"`+got.Tag+`"`)
 	if status != http.StatusOK || !got.Value.Enabled || got.Secrets["password"] != "usable" || got.Saved == nil || got.Saved.By != "somebody" {
 		t.Fatalf("save = %d %s %+v", status, e.Code, got)
 	}
 	at, fields := r.refusedAt("sites.save", http.MethodPut, "/api/sites/asite", strings.Replace(body, `"priority":3`, `"priority":101`, 1), "If-Match", `"`+got.Tag+`"`)
 	wantField(t, "a priority too high", at, fields, "value.priority range")
+	at, fields = r.refusedAt("sites.save", http.MethodPut, "/api/sites/asite", strings.Replace(body, `"languages":[]`, `"languages":["fr","fr"]`, 1), "If-Match", `"`+got.Tag+`"`)
+	wantField(t, "a language twice", at, fields, "value.languages[1] duplicate")
 	if status, e := r.call("sites.get", http.MethodGet, "/api/sites/other", "", nil); status != http.StatusNotFound || e.Code != "site_unknown" {
 		t.Errorf("one there is not = %d %s", status, e.Code)
 	}
@@ -40,7 +42,7 @@ func TestSiteTest(t *testing.T) {
 	r := newRig(t)
 	try := func(secrets string) (doc wirespec.TestDoc) {
 		t.Helper()
-		body := `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","priority":0,"enabled":false},"secrets":{` + secrets + `}}`
+		body := `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","languages":[],"priority":0,"enabled":false},"secrets":{` + secrets + `}}`
 		if status, e := r.call("sites.test", http.MethodPost, "/api/sites/asite/test", body, &doc); status != http.StatusOK {
 			t.Fatalf("test = %d %s %+v", status, e.Code, e.Fields)
 		}

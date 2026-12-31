@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -30,6 +31,12 @@ type retry struct {
 // run settles the SearchNow jobs registered before it started, but a
 // deferred or drained run keeps them for the next.
 func (e *Engine) runRow(ctx context.Context, w statedb.Work) {
+	if e.wasWithdrawn(w) { // as a run that is cancelled ends
+		if err := e.finish(ctx, w, time.Now().Add(newInitial)); err != nil {
+			e.failed(ctx, w, err)
+		}
+		return
+	}
 	rctx, cancel := e.takeWaiters(ctx, w)
 	defer cancel()
 	rep, err := e.gated(rctx, w)
@@ -46,8 +53,13 @@ func (e *Engine) runRow(ctx context.Context, w statedb.Work) {
 		e.settleRun(ws, rep)
 		err = e.finish(ctx, w, rep.again)
 	case deferrable(err):
-		e.keepWaiters(w.Inst, ws)
-		err = e.deferRow(ctx, w, err)
+		cause := errtext.Code(deferredFor(err))
+		var over bool
+		over, err = e.deferRow(ctx, w, err)
+		// A job of many goes on with its next video.
+		many := func(w *waiter) bool { return over || w.told != nil }
+		e.settleWaiters(slices.DeleteFunc(slices.Clone(ws), func(w *waiter) bool { return !many(w) }), status.Failed, cause)
+		e.keepWaiters(w.Inst, slices.DeleteFunc(ws, many))
 	default:
 		e.settleWaiters(ws, status.Failed, status.Cause{})
 	}

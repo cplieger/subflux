@@ -28,6 +28,10 @@ func TestRootFilter(t *testing.T) {
 	}
 	movie("4", "Amélie", 4)
 	movie("5", "Zorro", 5)
+	for title, day := range map[string]string{"La casa de papel": "2017-05-02", "Dark": "2017-12-01"} {
+		l.exec("update entries set aired = ? where title = (select id from titles where title = ?)", day, title)
+	}
+	l.exec("update titles set year = case title when 'Amélie' then 2001 else 2019 end where kind = 2")
 	has := func(path string, langs ...string) {
 		var files []LocalFile
 		for _, lang := range langs {
@@ -56,8 +60,11 @@ func TestRootFilter(t *testing.T) {
 		"what lacks anything":                  {RootFilter{Standing: StandsMissing}, []string{"Amélie", "Dark", "La casa de papel"}},
 		"what a person locked":                 {RootFilter{Standing: StandsLocked}, []string{"Zorro"}},
 		"what has only a close language":       {RootFilter{Standing: StandsSubstitute}, nil},
-		"those that lack most first":           {RootFilter{ByMissing: true, Down: true}, []string{"Dark", "La casa de papel", "Amélie", "Zorro"}},
-		"those of the series that lack French": {RootFilter{Kind: media.Episode, Standing: StandsMissing, Target: tag("fr"), ByMissing: true, Down: true}, []string{"Dark", "La casa de papel"}},
+		"those that lack most first":           {RootFilter{By: ByMissing, Down: true}, []string{"Dark", "La casa de papel", "Amélie", "Zorro"}},
+		"from the end of the alphabet":         {RootFilter{Down: true}, []string{"Zorro", "La casa de papel", "Dark", "Amélie"}},
+		"the newest first":                     {RootFilter{By: ByFirstShown, Down: true}, []string{"Zorro", "Dark", "La casa de papel", "Amélie"}},
+		"the oldest first":                     {RootFilter{By: ByFirstShown}, []string{"Amélie", "La casa de papel", "Dark", "Zorro"}},
+		"those of the series that lack French": {RootFilter{Kind: media.Episode, Standing: StandsMissing, Target: tag("fr"), By: ByMissing, Down: true}, []string{"Dark", "La casa de papel"}},
 	} {
 		t.Run(what, func(t *testing.T) {
 			var got []string
@@ -72,7 +79,7 @@ func TestRootFilter(t *testing.T) {
 
 	t.Run("the counts leave out their own choice", func(t *testing.T) {
 		got, err := l.CountRoots(ctx, RootFilter{Kind: media.Movie, Standing: StandsMissing})
-		if want := (RootCounts{Series: 2, Movies: 1, Missing: 1, Locked: 1}); err != nil || got != want {
+		if want := (RootCounts{Series: 2, Movies: 1, Missing: 1, Locked: 1, Subtitles: 1}); err != nil || got != want {
 			t.Errorf("%+v, %v; want %+v", got, err, want)
 		}
 	})

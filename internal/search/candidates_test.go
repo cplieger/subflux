@@ -263,8 +263,8 @@ func TestCandidatesAtMostMax(t *testing.T) {
 		}
 		r.provider("p", "en").answer(nil, cands...)
 		inst := r.seed(show, nil, ep1)[0]
-		if got := r.candidates(r.engine(), inst, "en"); len(got.Candidates) != search.MaxCandidates {
-			t.Errorf("%d candidates, want %d", len(got.Candidates), search.MaxCandidates)
+		if got := r.candidates(r.engine(), inst, "en"); len(got.Candidates) != search.MaxCandidates || got.Total != search.MaxCandidates+10 {
+			t.Errorf("%d candidates of %d, want %d of %d", len(got.Candidates), got.Total, search.MaxCandidates, search.MaxCandidates+10)
 		}
 	})
 }

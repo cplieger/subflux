@@ -42,6 +42,7 @@ Version\: `1.0`
   - [`GET /api/instances/{instance}/files/{name}/content` files.content](#get-apiinstancesinstancefilesnamecontent-filescontent) - A subtitle file itself
   - [`POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name](#post-apiinstancesinstancefilesnamecorrect-name-filescorrect_name) - Correct a file's name
   - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete) - Delete a subtitle file
+  - [`POST /api/files/delete-many` files.delete\_many](#post-apifilesdelete-many-filesdelete_many) - Delete up to 500 subtitle files
   - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget) - One subtitle file
   - [`POST /api/instances/{instance}/files/{name}/never-again` files.never\_again](#post-apiinstancesinstancefilesnamenever-again-filesnever_again) - Delete a file for good
   - [`POST /api/instances/{instance}/files/{name}/render` files.render](#post-apiinstancesinstancefilesnamerender-filesrender) - Preview a timing as WebVTT
@@ -60,19 +61,23 @@ Version\: `1.0`
 - [Area `jobs`](#area-jobs)
   - [`POST /api/jobs/{id}/apply-proposal` jobs.apply\_proposal](#post-apijobsidapply-proposal-jobsapply_proposal) - Take a sync job's proposal
   - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - Cancel a job
+  - [`GET /api/jobs/{id}/files` jobs.files](#get-apijobsidfiles-jobsfiles) - The files of a sync of many
   - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - One job
   - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist) - List unfinished jobs
   - [`GET /api/jobs/{id}/proposal` jobs.proposal](#get-apijobsidproposal-jobsproposal) - A sync job's proposal
 - [Area `languages`](#area-languages)
   - [`GET /api/languages` languages.get](#get-apilanguages-languagesget) - Configured languages
 - [Area `library`](#area-library)
+  - [`GET /api/library/roots/{root}/files` library.files](#get-apilibraryrootsrootfiles-libraryfiles) - List a root's subtitle files
   - [`GET /api/library/items/{key}` library.item.get](#get-apilibraryitemskey-libraryitemget) - One item with its files
   - [`GET /api/library/roots/{root}/items` library.items](#get-apilibraryrootsrootitems-libraryitems) - List a root's items
+  - [`GET /api/library/roots/{root}/lacking` library.lacking](#get-apilibraryrootsrootlacking-librarylacking) - Count the videos a search would ask for
   - [`GET /api/library/roots/{root}/poster` library.poster](#get-apilibraryrootsrootposter-libraryposter) - A root's poster
   - [`POST /api/library/roots/{root}/rescan` library.rescan](#post-apilibraryrootsrootrescan-libraryrescan) - Refetch this root from its source
   - [`POST /api/library/roots/{root}/reset-languages` library.reset\_languages](#post-apilibraryrootsrootreset-languages-libraryreset_languages) - Give a title back to the rules
   - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget) - One library root
   - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots) - Find library roots
+  - [`POST /api/library/roots/{root}/search` library.search](#post-apilibraryrootsrootsearch-librarysearch) - Search a season's or a title's missing subtitles now
   - [`POST /api/library/roots/{root}/set-languages` library.set\_languages](#post-apilibraryrootsrootset-languages-libraryset_languages) - Give a title its own languages
   - [`POST /api/library/items/{key}/never-again/{id}/take-again` library.take\_again](#post-apilibraryitemskeynever-againidtake-again-librarytake_again) - Let a search take a subtitle again
   - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified) - List unidentified items
@@ -90,6 +95,8 @@ Version\: `1.0`
   - [`GET /api/reach/exposure` reach.exposure](#get-apireachexposure-reachexposure) - Whether strangers reach subflux unprotected
 - [Area `readiness`](#area-readiness)
   - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget) - What is still missing
+- [Area `releases`](#area-releases)
+  - [`GET /api/releases/compare` releases.compare](#get-apireleasescompare-releasescompare) - Compare two release names
 - [Area `security`](#area-security)
   - [`GET /api/security/changes` security.changes](#get-apisecuritychanges-securitychanges) - Page through the history of the settings
   - [`GET /api/security/export` security.export](#get-apisecurityexport-securityexport) - Take the settings away as a file
@@ -143,6 +150,7 @@ Version\: `1.0`
 - [Area `sites`](#area-sites)
   - [`GET /api/sites/{site}` sites.get](#get-apisitessite-sitesget) - How a site is set up
   - [`GET /api/sites` sites.list](#get-apisites-siteslist) - Subtitle sites
+  - [`POST /api/sites/{site}/resume` sites.resume](#post-apisitessiteresume-sitesresume) - End a site's rest
   - [`PUT /api/sites/{site}` sites.save](#put-apisitessite-sitessave) - Change a site
   - [`POST /api/sites/{site}/test` sites.test](#post-apisitessitetest-sitestest) - Try a site
 - [Area `sources`](#area-sources)
@@ -198,6 +206,7 @@ Version\: `1.0`
   - [Shape `CloseNameDoc`](#shape-closenamedoc)
   - [Shape `ClosedValue`](#shape-closedvalue)
   - [Shape `Code`](#shape-code)
+  - [Shape `CompareDoc`](#shape-comparedoc)
   - [Shape `Condition`](#shape-condition)
   - [Shape `CopyDoc`](#shape-copydoc)
   - [Shape `Coverage`](#shape-coverage)
@@ -205,6 +214,9 @@ Version\: `1.0`
   - [Shape `CoverageDoc`](#shape-coveragedoc)
   - [Shape `CreditDoc`](#shape-creditdoc)
   - [Shape `DecisionDoc`](#shape-decisiondoc)
+  - [Shape `DeleteFilesRequest`](#shape-deletefilesrequest)
+  - [Shape `DeletedFileDoc`](#shape-deletedfiledoc)
+  - [Shape `DeletedFilesDoc`](#shape-deletedfilesdoc)
   - [Shape `DownloadRequest`](#shape-downloadrequest)
   - [Shape `EmbeddedSettings`](#shape-embeddedsettings)
   - [Shape `EmbeddedSettingsInput`](#shape-embeddedsettingsinput)
@@ -227,6 +239,7 @@ Version\: `1.0`
   - [Shape `Facts`](#shape-facts)
   - [Shape `FactsDoc`](#shape-factsdoc)
   - [Shape `Fault`](#shape-fault)
+  - [Shape `FileAt`](#shape-fileat)
   - [Shape `FileDoc`](#shape-filedoc)
   - [Shape `FileRefDoc`](#shape-filerefdoc)
   - [Shape `FileRefDocInput`](#shape-filerefdocinput)
@@ -238,8 +251,11 @@ Version\: `1.0`
   - [Shape `HistoryDoc`](#shape-historydoc)
   - [Shape `Imported`](#shape-imported)
   - [Shape `ItemDoc`](#shape-itemdoc)
+  - [Shape `ItemFilesDoc`](#shape-itemfilesdoc)
   - [Shape `ItemRowDoc`](#shape-itemrowdoc)
   - [Shape `JobDoc`](#shape-jobdoc)
+  - [Shape `JobFileDoc`](#shape-jobfiledoc)
+  - [Shape `JobFilesDoc`](#shape-jobfilesdoc)
   - [Shape `JobKind`](#shape-jobkind)
   - [Shape `JobOutcome`](#shape-joboutcome)
   - [Shape `JobPage`](#shape-jobpage)
@@ -247,6 +263,7 @@ Version\: `1.0`
   - [Shape `KeyState`](#shape-keystate)
   - [Shape `LabelDoc`](#shape-labeldoc)
   - [Shape `LabelsDoc`](#shape-labelsdoc)
+  - [Shape `LackingDoc`](#shape-lackingdoc)
   - [Shape `LanguageClass`](#shape-languageclass)
   - [Shape `LanguageCloseness`](#shape-languagecloseness)
   - [Shape `LanguageSettings`](#shape-languagesettings)
@@ -255,6 +272,7 @@ Version\: `1.0`
   - [Shape `Level`](#shape-level)
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_HistoryDoc`](#shape-list_historydoc)
+  - [Shape `List_ItemFilesDoc`](#shape-list_itemfilesdoc)
   - [Shape `List_ItemRowDoc`](#shape-list_itemrowdoc)
   - [Shape `List_MediaServerDoc`](#shape-list_mediaserverdoc)
   - [Shape `List_SiteDoc`](#shape-list_sitedoc)
@@ -290,9 +308,9 @@ Version\: `1.0`
   - [Shape `ReachSettingsInput`](#shape-reachsettingsinput)
   - [Shape `Readiness`](#shape-readiness)
   - [Shape `ReadinessDoc`](#shape-readinessdoc)
+  - [Shape `RefusalDoc`](#shape-refusaldoc)
   - [Shape `RenderDoc`](#shape-renderdoc)
   - [Shape `RenderRequest`](#shape-renderrequest)
-  - [Shape `ResyncFile`](#shape-resyncfile)
   - [Shape `ResyncRequest`](#shape-resyncrequest)
   - [Shape `RootDoc`](#shape-rootdoc)
   - [Shape `RootFolderDoc`](#shape-rootfolderdoc)
@@ -380,6 +398,7 @@ Version\: `1.0`
   - [Shape `TitleLanguagesRequest`](#shape-titlelanguagesrequest)
   - [Shape `TokenSecret`](#shape-tokensecret)
   - [Shape `TrackDoc`](#shape-trackdoc)
+  - [Shape `TryResult`](#shape-tryresult)
   - [Shape `UnidentifiedDoc`](#shape-unidentifieddoc)
   - [Shape `UnidentifiedReason`](#shape-unidentifiedreason)
   - [Shape `Unread`](#shape-unread)
@@ -400,6 +419,7 @@ Version\: `1.0`
   - [Shape `View_SingleSignOnSettings`](#shape-view_singlesignonsettings)
   - [Shape `View_SiteSettings`](#shape-view_sitesettings)
   - [Shape `View_TimingSettings`](#shape-view_timingsettings)
+  - [Shape `WaitDoc`](#shape-waitdoc)
   - [Shape `Wanted`](#shape-wanted)
   - [Shape `WantedBy`](#shape-wantedby)
   - [Shape `WantedInput`](#shape-wantedinput)
@@ -1384,6 +1404,50 @@ Errors of files.delete
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
 
+### `POST /api/files/delete-many` files.delete\_many
+
+Delete up to 500 subtitle files
+
+Deletes each listed file whose tag is still the version its caller saw, and says of each in its order what happened\: no error for a deleted one, else the code and the message files.delete refuses it with, such as stale\_version or file\_missing, or internal\_error when something went wrong that the log names. One that is refused stops no other.
+
+Access\: an API key with scope `delete_subtitles`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `delete_subtitles` or `key` (HTTP bearer) with scope `delete_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`DeleteFilesRequest`](#shape-deletefilesrequest)
+
+Parameters of files.delete\_many
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of files.delete\_many
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`DeletedFilesDoc`](#shape-deletedfilesdoc) |
+
+Errors of files.delete\_many
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`timing_invalid`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+
 ### `GET /api/instances/{instance}/files/{name}` files.get
 
 One subtitle file
@@ -1516,7 +1580,7 @@ Errors of files.render
 
 Sync up to 500 files
 
-Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left\: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid\_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
+Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left\: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid\_body with field code range at items. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -1546,7 +1610,7 @@ Errors of files.resync
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`preview_range`](#errors), [`timing_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`preview_range`](#errors), [`timing_invalid`](#errors), [`bad_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`job_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -1717,11 +1781,13 @@ The record of subtitle deliveries and refusals.
 
 Download history
 
-Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.
+Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list\: kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.
 
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `title`, `alt_titles`, `release`
 
 Parameters of history.list
 
@@ -1729,6 +1795,12 @@ Parameters of history.list
 | --- | --- | --- | --- | --- | --- |
 | `root` | query | no | string | | |
 | `item` | query | no | string | | |
+| `season` | query | no | integer | `0` to `9007199254740991` | |
+| `kind` | query | no | [`MediaKind`](#shape-mediakind) | | |
+| `target` | query | no | string | | |
+| `result` | query | no | [`TryResult`](#shape-tryresult) | | |
+| `q` | query | no | string | `1` to `256` bytes | |
+| `site` | query | no | string | `1` to `32` bytes | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -2049,6 +2121,41 @@ Errors of jobs.cancel
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`job_unrecorded`](#errors) |
 
+### `GET /api/jobs/{id}/files` jobs.files
+
+The files of a sync of many
+
+What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept\: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of jobs.files
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | | |
+
+Answers of jobs.files
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`JobFilesDoc`](#shape-jobfilesdoc) |
+
+Errors of jobs.files
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`job_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`job_capacity`](#errors), [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`job_unrecorded`](#errors) |
+
 ### `GET /api/jobs/{id}` jobs.get
 
 One job
@@ -2191,11 +2298,51 @@ Errors of languages.get
 
 The series and movies the sources report, their items and coverage.
 
+### `GET /api/library/roots/{root}/files` library.files
+
+List a root's subtitle files
+
+The subtitle files beside each video of one root, or of one season of it, and the tracks inside it, as library.item.get lists them, one page of videos per call. It reads the folders, so a page takes longer than one of library.items. When the files of a video cannot be read, unread says why and the rest is answered.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of library.files
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | path | yes | string | | |
+| `season` | query | no | integer | `0` to `9007199254740991` | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of library.files
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_ItemFilesDoc`](#shape-list_itemfilesdoc) |
+
+Errors of library.files
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`timing_invalid`](#errors), [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+
 ### `GET /api/library/items/{key}` library.item.get
 
 One item with its files
 
-The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.
+The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered. waits names each site that had nothing the last time and from when on a search by itself asks it again; a search by hand asks it at any time.
 
 Access\: an API key with scope `view`
 
@@ -2233,7 +2380,7 @@ Errors of library.item.get
 
 List a root's items
 
-The episodes or the movie of one root with coverage per configured target, one page per call.
+The episodes or the movie of one root, or of one season of it, with coverage per configured target, one page per call.
 
 Access\: an API key with scope `view`
 
@@ -2244,6 +2391,7 @@ Parameters of library.items
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `root` | path | yes | string | | |
+| `season` | query | no | integer | `0` to `9007199254740991` | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -2265,6 +2413,41 @@ Errors of library.items
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `GET /api/library/roots/{root}/lacking` library.lacking
+
+Count the videos a search would ask for
+
+How many videos of this root, or of one season of it, lack a subtitle that no person has locked\: those that library.search searches.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of library.lacking
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | path | yes | string | | |
+| `season` | query | no | integer | `0` to `9007199254740991` | |
+
+Answers of library.lacking
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`LackingDoc`](#shape-lackingdoc) |
+
+Errors of library.lacking
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/library/roots/{root}/poster` library.poster
 
@@ -2426,7 +2609,7 @@ Errors of library.root.get
 
 Find library roots
 
-Series and movies by title, one page per call. Every condition narrows the list\: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice.
+Series and movies by title, one page per call. Every condition narrows the list\: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. sort=first\_shown is by the day a series was first shown and by the year of a movie, so sort=-first\_shown lists the newest first. A title whose place in that order changes between two pages can be left out or come twice. With counts=true, missing\_subtitles is how many subtitles lack in all the titles these conditions leave.
 
 Access\: an API key with scope `view`
 
@@ -2465,6 +2648,52 @@ Errors of library.roots
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `POST /api/library/roots/{root}/search` library.search
+
+Search a season's or a title's missing subtitles now
+
+Starts one job that searches every video of this root, or of one season of it, that lacks a subtitle, one after the other. It goes on without a page, jobs.cancel stops it, and done and total say how far it is. library.lacking counts the videos before. A site may have a daily limit, which a long series can use up. When nothing is missing, the job ends at once.
+
+Access\: an API key with scope `get_subtitles`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
+
+Parameters of library.search
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | path | yes | string | | |
+| `season` | query | no | integer | `0` to `9007199254740991` | |
+| `Idempotency-Key` | header | yes | string | `24` to `257` characters; pattern `"^[\\x20-\\x7E]*$"` | |
+| `Wire-Version` | header | yes | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of library.search
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`JobDoc`](#shape-jobdoc) |
+
+Errors of library.search
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/library/roots/{root}/set-languages` library.set\_languages
 
@@ -2983,6 +3212,46 @@ Errors of readiness.get
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+## Area `releases`
+
+Release names, as a search reads them.
+
+### `GET /api/releases/compare` releases.compare
+
+Compare two release names
+
+How well a subtitle's release name fits a video's, as a search grades it, with each fact it goes by. It asks no site and needs no video. A search can know more than the names\: a file hash that matches makes any of them exact, and the frame rate counts when a site gives it.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of releases.compare
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `kind` | query | no | [`MediaKind`](#shape-mediakind) | | |
+| `video` | query | yes | string | `1` to `255` bytes | |
+| `subtitle` | query | yes | string | `1` to `255` bytes | |
+
+Answers of releases.compare
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`CompareDoc`](#shape-comparedoc) |
+
+Errors of releases.compare
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -5217,6 +5486,44 @@ Errors of sites.list
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `POST /api/sites/{site}/resume` sites.resume
+
+End a site's rest
+
+subflux leaves a site alone for an hour after five failures, and for some minutes after it has refused its key. This ends both, so the next search asks the site again. A pause that the site itself has asked for stays. A site that has refused its key three times stays off until it is saved with another one or passes sites.test.
+
+Access\: an API key with scope `connections`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of sites.resume
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `site` | path | yes | string | `1` to `32` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of sites.resume
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of sites.resume
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`site_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ### `PUT /api/sites/{site}` sites.save
 
 Change a site
@@ -6136,6 +6443,7 @@ Members of CandidateList
 | --- | --- | --- | --- |
 | `items` | array of [`CandidateDoc`](#shape-candidatedoc) or null | yes | |
 | `providers` | array of [`ProviderAnswerDoc`](#shape-provideranswerdoc) or null | yes | |
+| `total` | integer | yes | `0` to `9007199254740991` |
 | `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `CandidatesRequest`
@@ -6288,6 +6596,17 @@ Members of Code
 | `subject` | string | no | |
 | `urgent` | boolean | yes | |
 
+### Shape `CompareDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of CompareDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `facts` | [`FactsDoc`](#shape-factsdoc) | yes | |
+| `fit` | [`Fit`](#shape-fit) | yes | |
+
 ### Shape `Condition`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6373,6 +6692,37 @@ Members of DecisionDoc
 | --- | --- | --- | --- |
 | `action` | [`TimingAction`](#shape-timingaction) | yes | |
 | `skip` | [`TimingSkip`](#shape-timingskip) | yes | |
+
+### Shape `DeleteFilesRequest`
+
+A member not listed here is refused.
+
+Members of DeleteFilesRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`FileAt`](#shape-fileat) | yes | `1` to `500` items |
+
+### Shape `DeletedFileDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of DeletedFileDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `error` | [`RefusalDoc`](#shape-refusaldoc) or null | yes | |
+| `id` | [`FileRefDoc`](#shape-filerefdoc) | yes | |
+
+### Shape `DeletedFilesDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of DeletedFilesDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`DeletedFileDoc`](#shape-deletedfiledoc) or null | yes | |
 
 ### Shape `DownloadRequest`
 
@@ -6673,6 +7023,17 @@ Members of Fault
 | `path` | string | yes | |
 | `range` | [`EnvelopeRange`](#shape-enveloperange) | no | |
 
+### Shape `FileAt`
+
+A member not listed here is refused.
+
+Members of FileAt
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | [`FileRefDocInput`](#shape-filerefdocinput) | yes | |
+| `tag` | string | yes | `18` to `37` bytes |
+
 ### Shape `FileDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6688,6 +7049,7 @@ Members of FileDoc
 | `ordinal` | integer | no | `0` to `9007199254740991` |
 | `provenance` | [`ProvenanceDoc`](#shape-provenancedoc) or null | yes | |
 | `ref` | [`FileRefDoc`](#shape-filerefdoc) | yes | |
+| `size_bytes` | integer | no | `0` to `9007199254740991` |
 | `tag` | string | yes | |
 | `tag_name` | string | yes | |
 | `timing` | [`TimingWire`](#shape-timingwire) | no | |
@@ -6811,8 +7173,23 @@ Members of ItemDoc
 | `unread` | [`Unread`](#shape-unread) | no | |
 | `unwritable` | boolean | yes | |
 | `video_name` | string | no | |
+| `waits` | array of [`WaitDoc`](#shape-waitdoc) or null | yes | |
 | `wanted_by` | [`WantedBy`](#shape-wantedby) | yes | |
 | `writing` | array of string or null | yes | |
+
+### Shape `ItemFilesDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ItemFilesDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `embedded` | array of [`TrackDoc`](#shape-trackdoc) or null | yes | |
+| `files` | array of [`FileDoc`](#shape-filedoc) or null | yes | |
+| `instance` | string | yes | |
+| `key` | string | yes | |
+| `unread` | [`Unread`](#shape-unread) | no | |
 
 ### Shape `ItemRowDoc`
 
@@ -6855,6 +7232,29 @@ Members of JobDoc
 | `started` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `state` | [`JobState`](#shape-jobstate) | yes | |
 | `total` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `JobFileDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobFileDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `confidence` | number | no | |
+| `file` | [`FileRefDoc`](#shape-filerefdoc) | yes | |
+| `offset_ms` | integer | no | `-21600000` to `21600000` |
+| `result` | string | yes | |
+
+### Shape `JobFilesDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobFilesDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `files` | array of [`JobFileDoc`](#shape-jobfiledoc) or null | yes | |
 
 ### Shape `JobKind`
 
@@ -6910,6 +7310,16 @@ Members of LabelsDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `servers` | array of [`ServerLabelsDoc`](#shape-serverlabelsdoc) or null | yes | |
+
+### Shape `LackingDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of LackingDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `videos` | integer | yes | `0` to `9007199254740991` |
 
 ### Shape `LanguageClass`
 
@@ -6984,6 +7394,20 @@ Members of List\_HistoryDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`HistoryDoc`](#shape-historydoc) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_ItemFilesDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_ItemFilesDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`ItemFilesDoc`](#shape-itemfilesdoc) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -7340,6 +7764,17 @@ Members of ReadinessDoc
 | `sites` | [`Readiness`](#shape-readiness) | yes | |
 | `sources` | [`Readiness`](#shape-readiness) | yes | |
 
+### Shape `RefusalDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RefusalDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | |
+| `message` | string | yes | |
+
 ### Shape `RenderDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7362,17 +7797,6 @@ Members of RenderRequest
 | `timing` | [`TimingWireInput`](#shape-timingwireinput) | yes | |
 | `version` | string | yes | `18` to `37` bytes |
 
-### Shape `ResyncFile`
-
-A member not listed here is refused.
-
-Members of ResyncFile
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `ref` | [`FileRefDocInput`](#shape-filerefdocinput) | yes | |
-| `version` | string | yes | `18` to `37` bytes |
-
 ### Shape `ResyncRequest`
 
 A member not listed here is refused.
@@ -7381,7 +7805,7 @@ Members of ResyncRequest
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `files` | array of [`ResyncFile`](#shape-resyncfile) | yes | `1` to `500` items |
+| `items` | array of [`FileAt`](#shape-fileat) | yes | `1` to `500` items |
 | `method` | [`SyncMethod`](#shape-syncmethod) | yes | |
 
 ### Shape `RootDoc`
@@ -7394,11 +7818,13 @@ Members of RootDoc
 | --- | --- | --- | --- |
 | `alt_titles` | array of string or null | yes | |
 | `counts` | array of [`CoverageCountDoc`](#shape-coveragecountdoc) or null | yes | |
+| `excluded` | boolean | yes | |
 | `external` | [`ExternalIDsDoc`](#shape-externalidsdoc) | yes | |
 | `has_history` | boolean | yes | |
 | `key` | string | yes | |
 | `kind` | [`MediaKind`](#shape-mediakind) | yes | |
 | `link` | string | no | |
+| `original_lang` | string | no | |
 | `own_languages` | array of [`Wanted`](#shape-wanted) or null | yes | |
 | `source` | string | yes | |
 | `tag_labels` | array of string or null | yes | |
@@ -7438,6 +7864,7 @@ Members of RootPage
 | `counts` | map of string to map of string to integer or null | no | |
 | `counts_more` | array of string | no | |
 | `items` | array of [`RootDoc`](#shape-rootdoc) or null | yes | |
+| `missing_subtitles` | integer | no | `0` to `9007199254740991` |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -7445,7 +7872,7 @@ Members of RootPage
 
 ### Shape `RootSort`
 
-Type\: one of `"title"`, `"-title"`, `"missing"`, `"-missing"`
+Type\: one of `"title"`, `"-title"`, `"missing"`, `"-missing"`, `"first_shown"`, `"-first_shown"`
 
 ### Shape `Rule`
 
@@ -7937,6 +8364,7 @@ Members of SiteSettings
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `enabled` | boolean | yes | |
+| `languages` | array of string or null | yes | |
 | `options` | [`Options`](#shape-options) | yes | |
 | `priority` | integer | yes | `0` to `9007199254740991` |
 | `username` | string | yes | |
@@ -7950,6 +8378,7 @@ Members of SiteSettingsInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `enabled` | boolean | yes | |
+| `languages` | array of string or null | yes | |
 | `options` | [`OptionsInput`](#shape-optionsinput) | yes | |
 | `priority` | integer | yes | `0` to `9007199254740991` |
 | `username` | string | yes | |
@@ -7996,6 +8425,7 @@ Members of SourceDoc
 | `held_count` | integer | yes | `0` to `9007199254740991` |
 | `id` | string | yes | |
 | `kinds` | array of [`SourceKindDoc`](#shape-sourcekinddoc) or null | yes | |
+| `next_scan_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `probed` | boolean | yes | |
 | `tags` | boolean | yes | |
 | `type` | [`SourceType`](#shape-sourcetype) | yes | |
@@ -8343,6 +8773,10 @@ Members of TrackDoc
 | `tag` | string | yes | |
 | `title` | string | yes | |
 
+### Shape `TryResult`
+
+Type\: one of `"delivered"`, `"refused"`
+
 ### Shape `UnidentifiedDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8614,6 +9048,19 @@ Members of View\_TimingSettings
 | `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
 | `tag` | string | yes | |
 | `value` | [`TimingSettings`](#shape-timingsettings) | yes | |
+
+### Shape `WaitDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of WaitDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `next_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `site` | string | yes | `1` to `32` bytes |
+| `target` | string | yes | |
+| `times` | integer | yes | `0` to `9007199254740991` |
 
 ### Shape `Wanted`
 

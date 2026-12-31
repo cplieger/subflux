@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -21,6 +22,7 @@ func (s *server) jobs() []httpwire.Binding {
 		httpwire.Bind("status.codes.all", s.codes),
 		httpwire.Bind("jobs.list", s.unfinished),
 		httpwire.Bind("jobs.get", s.job),
+		httpwire.Bind("jobs.files", s.jobFiles),
 		httpwire.Bind("jobs.proposal", s.proposal),
 		httpwire.Bind("jobs.apply_proposal", s.applyProposal),
 		httpwire.Bind("jobs.cancel", s.cancel),
@@ -84,6 +86,19 @@ func (s *server) job(ctx context.Context, c httpwire.Call[wirespec.JobParams, no
 		return wirespec.JobDoc{}, status.ErrUnknownJob
 	}
 	return jobDoc(&j), nil
+}
+
+func (s *server) jobFiles(ctx context.Context, c httpwire.Call[wirespec.JobParams, none, none, none]) (doc wirespec.JobFilesDoc, err error) {
+	if _, err = s.job(ctx, c); err != nil {
+		return doc, err
+	}
+	files, err := s.Store.ResyncedFiles(ctx, c.Params.ID)
+	doc.Files = each(files, func(f *statedb.ResyncedFile) wirespec.JobFileDoc {
+		return wirespec.JobFileDoc{
+			File: wirespec.FileRefDoc{InstanceID: f.Inst, Name: wirespec.FileName(f.Name)}, Result: cmp.Or(f.Result, "waiting"), OffsetMs: wirespec.ShiftMs(f.OffsetMs), Confidence: f.Confidence,
+		}
+	})
+	return doc, err
 }
 
 func (s *server) cancel(ctx context.Context, c httpwire.Call[wirespec.JobParams, none, none, none]) (wirespec.JobDoc, error) {

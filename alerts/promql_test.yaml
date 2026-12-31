@@ -229,6 +229,31 @@ tests:
           - exp_labels: {severity: warning, job: subflux, instance: b, code: pending_writes}
             exp_annotations: {summary: *writessummary, description: *writes}
 
+  # A folder that takes no file pages after 5m, also beside an unread root.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_condition{job="subflux",instance="a",code="media_folder"}'
+        values: '1x10 0x10'
+      - series: 'subflux_condition{job="subflux",instance="b",code="media_folder"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: SubfluxMediaUnwritable
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: SubfluxMediaUnwritable
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: media_folder}
+            exp_annotations:
+              summary: subflux cannot save subtitles in a media folder
+              description: >
+                A folder with videos has refused a subtitle for 5m, though the rest
+                of its share takes files. Make it writable for the container user.
+                status.get and the subflux log say which one it is.
+      - eval_time: 12m
+        alertname: SubfluxMediaUnwritable
+        exp_alerts: []
+
   # A provider pages only once it outlasts one cooldown.
   - interval: 1m
     input_series:

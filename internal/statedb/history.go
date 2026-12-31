@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -118,6 +119,15 @@ func (s *Store) RecordAttempts(ctx context.Context, ds []Download) error {
 	return s.save(ctx, "record the tries", func(ctx context.Context, tx *sqlitestore.Tx) error { return addTries(ctx, tx, ds) })
 }
 
+// kindOf is that of items, which one video holds; a try without any counts as one for
+// episodes.
+func kindOf(items []media.Key) media.Kind {
+	if len(items) > 0 && !items[0].IsEpisode() {
+		return media.Movie
+	}
+	return media.Episode
+}
+
 func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 	for i := range ds {
 		d := &ds[i]
@@ -129,9 +139,9 @@ func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 		if d.Delivered {
 			state = stateDelivered
 		}
-		id, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into history (at, site, candidate, release, target, variant, state, refusal, by_hand, path, facts)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce((select path from videos where id = ?), ''), ?) returning id`,
-			d.At.UnixMilli(), d.Provenance.Provider, d.Candidate[:], d.Provenance.Release, d.Target.String(), int(d.Variant), state, d.Refusal, d.Provenance.Manual, d.Inst, string(facts))
+		id, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into history (at, kind, site, candidate, release, target, variant, state, refusal, by_hand, path, facts)
+			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce((select path from videos where id = ?), ''), ?) returning id`,
+			d.At.UnixMilli(), int(kindOf(d.Items)), d.Provenance.Provider, d.Candidate[:], d.Provenance.Release, d.Target.String(), int(d.Variant), state, d.Refusal, d.Provenance.Manual, d.Inst, string(facts))
 		if err != nil {
 			return err
 		}
@@ -148,32 +158,92 @@ func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 	return nil
 }
 
-// HistoryScope selects the tries History answers; the zero one is all of them.
-type HistoryScope struct {
-	at  place
-	all bool // of the title, whatever the episode
-}
-
 // RootHistory is every try for an episode of r.
-func RootHistory(r media.RootKey) HistoryScope {
-	return HistoryScope{at: place{name: r.String()}, all: true}
+func RootHistory(r media.RootKey) HistoryFilter {
+	return HistoryFilter{at: place{name: r.String()}, all: true}
 }
 
 // ItemHistory is every try for k.
-func ItemHistory(k media.Key) HistoryScope { return HistoryScope{at: placeOf(k)} }
+func ItemHistory(k media.Key) HistoryFilter { return HistoryFilter{at: placeOf(k)} }
 
-// History answers up to limit tries of scope, newest first.
-func (s *Store) History(ctx context.Context, scope HistoryScope, from From, limit int) (Page[Download], error) {
-	l := list{from: "history h where h.state <> ?", args: []any{stateLockEnded}, order: []string{"h.id"}, desc: true}
-	switch at := scope.at; {
-	case scope.all:
-		l.from += " and h.id in (select try from history_episodes where name = ?)"
-		l.args = append(l.args, at.name)
-	case at.name != "":
-		l.from += " and h.id in (select try from history_episodes where name = ? and season = ? and episode = ?)"
-		l.args = append(l.args, at.name, at.season, at.episode)
+// TryResult is how a try ended.
+type TryResult uint8
+
+// The results: the subtitle was saved, or was not taken.
+const (
+	TryDelivered TryResult = iota + 1
+	TryRefused
+)
+
+var tryResultNames = []string{TryDelivered: "delivered", TryRefused: "refused"}
+
+// MarshalText is delivered or refused.
+func (r TryResult) MarshalText() ([]byte, error) {
+	return enumtext.Marshal(tryResultNames, "result", r)
+}
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (r *TryResult) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(tryResultNames, "result", b, r)
+}
+
+// Values lists the words MarshalText writes.
+func (TryResult) Values() []string { return enumtext.Values(tryResultNames) }
+
+// HistoryFilter chooses tries, of those RootHistory or ItemHistory begins with or
+// of all; its zero value chooses all.
+type HistoryFilter struct {
+	at     place
+	Find   []string // each is a part of one of the title's names or of the release's, as textfold writes them
+	Site   string
+	Target language.Tag
+	Kind   media.Kind
+	Season *int
+	Result TryResult
+	all    bool // of the title at names, whatever the episode
+}
+
+func (f *HistoryFilter) list() *list {
+	l := &list{from: "history h where h.state <> ?", args: []any{stateLockEnded}, order: []string{"h.id"}, desc: true}
+	and := func(condition string, args ...any) {
+		l.from += " and " + condition
+		l.args = append(l.args, args...)
 	}
-	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]Download, error) {
+	switch at := f.at; {
+	case f.all:
+		and("h.id in (select try from history_episodes where name = ?)", at.name)
+	case at.name != "":
+		and("h.id in (select try from history_episodes where name = ? and season = ? and episode = ?)", at.name, at.season, at.episode)
+	}
+	for _, piece := range f.Find {
+		and(`(instr(lower(h.release), ?) > 0 or h.id in
+			(select e.try from history_episodes e where e.name in (select t.name from titles t where instr(t.search, ?) > 0)))`, piece, piece)
+	}
+	if f.Site != "" {
+		and("h.site = ?", f.Site)
+	}
+	if f.Target != (language.Tag{}) {
+		and("h.target = ?", f.Target.String())
+	}
+	if f.Kind != 0 {
+		and("h.kind = ?", int(f.Kind))
+	}
+	switch {
+	case f.Season == nil:
+	case f.at.name != "":
+		and("h.id in (select try from history_episodes where name = ? and season = ?)", f.at.name, *f.Season)
+	default:
+		and("h.id in (select try from history_episodes where season = ?)", *f.Season)
+	}
+	if state := map[TryResult]int{TryDelivered: stateDelivered, TryRefused: stateRefused}[f.Result]; state != 0 {
+		and("h.state = ?", state)
+	}
+	return l
+}
+
+// History answers up to limit of the tries f chooses, newest first.
+func (s *Store) History(ctx context.Context, f HistoryFilter, from From, limit int) (Page[Download], error) {
+	return pageOf(ctx, s, f.list(), from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]Download, error) {
 		return eachPlace(places, func(id [1]int64) (Download, error) { return readTry(ctx, tx, id[0]) })
 	})
 }

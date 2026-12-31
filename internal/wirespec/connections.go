@@ -322,6 +322,11 @@ func connectionRows() []httpwire.Endpoint {
 			Summary: "Try a site", Description: "Signs in at the site as you describe it and says whether that works. Saves nothing. A secret you leave out is the stored one.",
 		},
 		{
+			Name: "sites.resume", Method: http.MethodPost, Path: "/sites/{site}/resume", Access: Right(access.RightConnections),
+			Params: site, Codes: []errcode.Code{siteUnknown},
+			Summary: "End a site's rest", Description: "subflux leaves a site alone for an hour after five failures, and for some minutes after it has refused its key. This ends both, so the next search asks the site again. A pause that the site itself has asked for stays. A site that has refused its key three times stays off until it is saved with another one or passes sites.test.",
+		},
+		{
 			Name: "settings.metadata.test", Method: http.MethodPost, Path: "/settings/metadata/test", Access: Right(access.RightSettings),
 			Request: reflect.TypeFor[MetadataSaveRequest](), Response: reflect.TypeFor[TestDoc](),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret}, Owners: siteOwners(),

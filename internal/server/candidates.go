@@ -25,7 +25,7 @@ func (s *server) find(ctx context.Context, c httpwire.Call[wirespec.InstancePara
 		return list, err
 	}
 	return wirespec.CandidateList{
-		Until: time.Now().Add(search.HandleTTL).UTC(), Items: each(found.Candidates, candidateDoc), Providers: each(found.Providers, answerDoc),
+		Until: time.Now().Add(search.HandleTTL).UTC(), Items: each(found.Candidates, candidateDoc), Providers: each(found.Providers, answerDoc), Total: wirespec.Count(found.Total),
 	}, nil
 }
 

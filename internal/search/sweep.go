@@ -96,7 +96,7 @@ func joined[T comparable](vs []T, text map[T]string) string {
 func (r *run) askOf(e *Engine, b *bound, targets []language.Tag) *ask {
 	var needing []language.Tag
 	for _, t := range targets {
-		if r.cause == statedb.Item || !r.stopped(b.entry.ID, t) {
+		if b.takes(t) && (r.cause == statedb.Item || !r.stopped(b.entry.ID, t)) {
 			needing = append(needing, t)
 		}
 	}
