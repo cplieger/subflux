@@ -13,7 +13,6 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/titlenorm"
 )
 
 // CoverageCount is one wanted pair over a title's files that no tag leaves out:
@@ -201,17 +200,18 @@ func (Standing) Values() []string { return enumtext.Values(standingNames) }
 
 // RootFilter chooses titles; its zero value chooses all.
 type RootFilter struct {
-	Text     string // part of one of its names, as titlenorm compares
+	Find     []string // each is a part of one of its names, as textfold writes them
 	Target   language.Tag
 	Kind     media.Kind
 	Standing Standing // for Target when that is set, else for any
-	// MostMissing lists the titles that lack most first, not by title.
-	MostMissing bool
+	// ByMissing lists by how many subtitles a title lacks, not by title, and Down
+	// from the other end.
+	ByMissing, Down bool
 }
 
 // RootCounts are the titles a filter would leave with another Kind or Standing in
 // place of its own.
-type RootCounts struct{ Series, Movies, Missing, Substitute, Locked int }
+type RootCounts struct{ Series, Movies, Missing, Substitute, Locked int64 }
 
 const (
 	oneRoot  = "titles t where t.name is not null and t.id = (select o.id from titles o where o.name = t.name order by o.source, o.id limit 1)"
@@ -221,9 +221,9 @@ const (
 // list is the query f makes of the titles under the rules of generation.
 func (f *RootFilter) list(generation int64) *list {
 	l := &list{from: oneRoot, order: []string{"t.sorted", "t.name"}}
-	if text := titlenorm.Normalize(f.Text); text != "" {
+	for _, piece := range f.Find {
 		l.from += " and instr(t.search, ?) > 0"
-		l.args = append(l.args, text)
+		l.args = append(l.args, piece)
 	}
 	if f.Kind != 0 {
 		l.from += " and t.kind = ?"
@@ -241,12 +241,17 @@ func (f *RootFilter) list(generation int64) *list {
 	return l
 }
 
-// Roots answers up to limit of the titles f chooses, by title.
+// Roots answers up to limit of the titles f chooses.
 func (s *Store) Roots(ctx context.Context, f RootFilter, from From, limit int) (Page[RootRow], error) {
 	generation := s.generation()
 	l := f.list(generation)
-	if f.MostMissing {
-		l.order = append([]string{fmt.Sprintf("-coalesce((select sum(m.lacking) from missing m where m.name = t.name and m.rules = %d), 0)", generation)}, l.order...)
+	l.desc = f.Down
+	if f.ByMissing {
+		sign := ""
+		if f.Down {
+			sign, l.desc = "-", false // titles that lack as many stand by title
+		}
+		l.order = append([]string{fmt.Sprintf(sign+"coalesce((select sum(m.lacking) from missing m where m.name = t.name and m.rules = %d), 0)", generation)}, l.order...)
 	}
 	return pageOf(ctx, s, l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]RootRow, error) {
 		out := make([]RootRow, 0, len(places))
@@ -271,7 +276,7 @@ func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err
 	generation := s.generation()
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		for _, one := range []struct {
-			to       *int
+			to       *int64
 			kind     media.Kind
 			standing Standing
 		}{
@@ -287,7 +292,7 @@ func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err
 			if e != nil {
 				return e
 			}
-			*one.to = n
+			*one.to = int64(n)
 		}
 		return nil
 	})

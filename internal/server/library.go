@@ -34,7 +34,8 @@ func (s *server) library() []httpwire.Binding {
 
 func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.RootsQuery, none, none]) (doc wirespec.RootPage, err error) {
 	q := &c.Query
-	f := statedb.RootFilter{Text: string(q.Q), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), MostMissing: q.Sort == wirespec.SortMissing}
+	order, down := httpwire.OrderOf(q.Sort, q.Q)
+	f := statedb.RootFilter{Find: q.Q.Pieces(), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), ByMissing: order == wirespec.SortMissing, Down: down}
 	doc.List, err = page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.RootRow], error) {
 		return s.Store.Roots(ctx, f, from, limit)
 	}, rootDoc)
@@ -42,9 +43,8 @@ func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.Roots
 		return doc, err
 	}
 	n, err := s.Store.CountRoots(ctx, f)
-	doc.Counts = &wirespec.RootCountsDoc{
-		Series: wirespec.Count(n.Series), Movies: wirespec.Count(n.Movies), Missing: wirespec.Count(n.Missing), Substitute: wirespec.Count(n.Substitute), Locked: wirespec.Count(n.Locked),
-	}
+	doc.Count("kind", map[string]int64{"episode": n.Series, "movie": n.Movies})
+	doc.Count("status", map[string]int64{"missing": n.Missing, "substitute": n.Substitute, "locked": n.Locked})
 	return doc, err
 }
 
