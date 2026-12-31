@@ -63,13 +63,19 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if err != nil {
 		return nil, err
 	}
-	c.Kept = before
+	c.Kept, c.Signs = before, []string{paths.Backups}
+	if !made {
+		c.Signs = append(c.Signs, paths.Keys)
+	}
 	if s.backups, err = c.Backups(paths.Backups, func() *statedb.Store { return s.library }); err != nil {
 		return nil, err
 	}
 	s.backups.CarryOut(ctx)
 	if s.library, err = statedb.Open(ctx, c); err != nil {
 		return nil, err
+	}
+	if s.library.Lost() {
+		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so it begins empty; bring a backup back in the first setup, or stop subflux and use `subflux store restore`", "folder", paths.Store)
 	}
 	if made && found {
 		slog.Warn("store.key.lost", "detail", "the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)

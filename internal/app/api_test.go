@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // owner makes the first account through the API, as a person does at the first
@@ -509,5 +510,28 @@ func TestTokenThatCannotBeSent(t *testing.T) {
 	}
 	if status, fields := save(http.MethodPut, "/api/settings/metadata", "eyJ.made-up_token.0123456789=="); status != http.StatusOK {
 		t.Errorf("a whole one = %d %s", status, fields)
+	}
+}
+
+// TestDatabasesGone: an empty subflux in the place of one whose databases are gone says
+// so in the log, and deletes no old backup before somebody has looked at the settings.
+func TestDatabasesGone(t *testing.T) {
+	for name, gone := range map[string]bool{"a first start": false, "a key without its databases": true} {
+		t.Run(name, func(t *testing.T) {
+			paths := testPaths(t, t.TempDir())
+			if gone {
+				if err := errors.Join(openAll(t, paths).close(), os.RemoveAll(paths.Store)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			logs := &syncBuffer{}
+			b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
+			if said := strings.Contains(logs.String(), "store.library.lost"); said != gone {
+				t.Errorf("the log speaks of lost databases: %v, want %v", said, gone)
+			}
+			if waits := hasCondition(b.Status, status.CodeUnconfirmed); waits != gone {
+				t.Errorf("the settings wait for a yes: %v, want %v", waits, gone)
+			}
+		})
 	}
 }

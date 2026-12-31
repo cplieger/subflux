@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/settingscalls"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -88,7 +89,7 @@ func newRig(t *testing.T, set backupapi.Settings) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Settings, c.Accounts = []sqlitestore.Part{all.Part()}, []sqlitestore.Part{accessdb.Part()}
+	c.Settings, c.Accounts = []sqlitestore.Part{all.Part(), settingsapi.Part()}, []sqlitestore.Part{accessdb.Part()}
 	r.db = statedbtest.OpenWith(t, c)
 	if r.backups, err = c.Backups(r.dir, func() *statedb.Store { return r.db }); err != nil {
 		t.Fatal(err)

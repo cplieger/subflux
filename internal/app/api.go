@@ -55,7 +55,7 @@ func startSettings(ctx context.Context, cfg *Config, p *process, accts *accounts
 	if err != nil {
 		return nil, err
 	}
-	if err := calls.Begin(ctx, store.DB(), !store.Made()); err != nil {
+	if err := calls.Begin(ctx, store.DB(), !store.Fresh()); err != nil {
 		return nil, err
 	}
 	if err := backups.Apply(ctx); err != nil {
