@@ -5,6 +5,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/access"
@@ -38,11 +39,11 @@ func TestBackupCalls(t *testing.T) {
 	if _, state := askAPI(t, b, "/api/backups/state", key); state["time_zone"] != "Europe/Paris" {
 		t.Errorf("the hour of the backups is one in %v, want the zone just saved", state["time_zone"])
 	}
-	saveSection(t, b, "/api/settings/backups", key, `{"hour":3,"nightly":8,"by_hand":7,"by_key":3}`)
-	_, kept := askAPI(t, b, "/api/settings/backups", key)
-	fewer := `{"value":{"hour":3,"nightly":1,"by_hand":7,"by_key":3}}`
-	if code, doc := sendAPI(t, b, http.MethodPut, "/api/settings/backups", key, fewer, "If-Match", `"`+kept["tag"].(string)+`"`); code != http.StatusForbidden || doc["code"] != "person_required" {
-		t.Errorf("a key that keeps fewer backups = %d %v, want 403 person_required", code, doc["code"])
+	for path, body := range map[string]string{"PUT /api/settings/backups": `{"value":{"hour":3,"nightly":8,"by_hand":7,"by_key":3}}`, "POST /api/backups/move": `{"folder":""}`} {
+		method, path, _ := strings.Cut(path, " ")
+		if code, doc := sendAPI(t, b, method, path, key, body, "If-Match", `"0"`); code != http.StatusForbidden || doc["code"] != "person_required" {
+			t.Errorf("a key at %s = %d %v, want 403 person_required", path, code, doc["code"])
+		}
 	}
 	code, made := sendAPI(t, b, http.MethodPost, "/api/backups/make", key, "")
 	attempt, _ := made["attempt"].(string)
