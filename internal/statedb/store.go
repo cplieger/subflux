@@ -69,8 +69,8 @@ type Store struct {
 // keys of the sources and media servers. Settings are the tables of the
 // settings, which lie beside them. Accounts are those of the people who sign
 // in, in a file of their own; without any there is no such file. Kept says that a
-// store was there before, so none is made when it is missing now. Signs are files and
-// folders that only a store that was there leaves behind.
+// store was there before, so none is made when it is missing now. Signs are files
+// that only a store that was there leaves behind, beside its backups.
 type Config struct {
 	Answer       func(*status.Job) any
 	Keys         *sealed.Sealer

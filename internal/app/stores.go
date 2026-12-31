@@ -63,9 +63,9 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if err != nil {
 		return nil, err
 	}
-	c.Kept, c.Signs = before, []string{paths.Backups}
+	c.Kept = before
 	if !made {
-		c.Signs = append(c.Signs, paths.Keys)
+		c.Signs = []string{paths.Keys}
 	}
 	if s.backups, err = c.Backups(paths.Backups, func() *statedb.Store { return s.library }); err != nil {
 		return nil, err

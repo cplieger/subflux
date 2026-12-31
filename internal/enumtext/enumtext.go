@@ -25,7 +25,7 @@ func Unmarshal[E ~uint8](words []string, what string, b []byte, v *E) error {
 	if i < 0 || len(b) == 0 {
 		return errtext.Errorf("the %s of %d bytes is unknown", errtext.Own(what), len(b))
 	}
-	*v = E(i) //nolint:gosec // a table has a word per uint8 value, so i is one
+	*v = E(i) //nolint:gosec,nolintlint // a table has a word per uint8 value, so i is one
 	return nil
 }
 

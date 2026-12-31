@@ -10,12 +10,12 @@ github.com/cplieger/access/accesswire v1.0.0-dev.6.0.20261231014058-7429cc26138f
 github.com/cplieger/access/accesswire v1.0.0-dev.6.0.20261231014058-7429cc26138f/go.mod h1:oMsstRzvC7Kek3hermCRsE0WxreJAMghFE6HEjj4ZYg=
 github.com/cplieger/animap/mapread v0.7.0-dev.3 h1:o7lkQ2dT5ZkFTSI/gBXKoVSQBtb6MxWx9Umocp/OyWc=
 github.com/cplieger/animap/mapread v0.7.0-dev.3/go.mod h1:oVB7+2cu1lN0K9M5nGc8N5BILbDjT0li7kqDIlgU2rg=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.102 h1:b0kvwbXxkMFyhVG2+ktaH9hcmyYlelbQCYZs0Std9sU=
-github.com/cplieger/arrapi/v4 v4.0.0-dev.102/go.mod h1:1XY+KF00hWiuBNbtkg7QnfOeaXj28Oe1JmBq14+6ZG8=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.103 h1:w4AGRD1Xj9ovGzL1VCdnn6XYDdunrxuP7DJ2ixEAvcU=
+github.com/cplieger/arrapi/v4 v4.0.0-dev.103/go.mod h1:cBoouTGRHsgSsS5f7dEbCz0RzFnA7Iz7Tiop/yXvwKk=
 github.com/cplieger/go/apptest v1.0.0-dev.32 h1:bq2I/nhZ8XpjTm7U6CsoiURj3jFLmJblSyHCcAR9vXw=
 github.com/cplieger/go/apptest v1.0.0-dev.32/go.mod h1:8K6Ja9oc5fMrszjAVvUd08xxZpkSQtpsyQ0TVjTRDVY=
-github.com/cplieger/go/core v1.0.0-dev.15 h1:6X69lbVp7eJa1Qv8EarGc1dpAzkKB8IQJOP53WWkDvo=
-github.com/cplieger/go/core v1.0.0-dev.15/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
+github.com/cplieger/go/core v1.0.0-dev.16 h1:NHgdQEbd6EBVmKTbqQlpwD+NVcfuaXEpnbhLWiTC5Yg=
+github.com/cplieger/go/core v1.0.0-dev.16/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
 github.com/cplieger/go/health/v2 v2.1.0-dev.24 h1:gr9kJngAQWRZLn14aZ7zu759YCCbrgLCFaaRQ5Wo3fM=
 github.com/cplieger/go/health/v2 v2.1.0-dev.24/go.mod h1:pc4wkq2Hkw43aeXZ26ZOWURrRII0DmifvImQVOjWvrQ=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.54 h1:BlgSRJcLn6rlOwcFNjIMCG5OJQUJE55mM3SKShHz13w=
