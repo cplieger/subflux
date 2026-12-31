@@ -45,19 +45,19 @@ func TestRootFilter(t *testing.T) {
 		want []string
 	}{
 		"all, by title without accents":        {RootFilter{}, []string{"Amélie", "Dark", "La casa de papel", "Zorro"}},
-		"a part of the title, another case":    {RootFilter{Text: "CASA"}, []string{"La casa de papel"}},
-		"another title":                        {RootFilter{Text: "money he"}, []string{"La casa de papel"}},
-		"without the accent":                   {RootFilter{Text: "amelie"}, []string{"Amélie"}},
-		"with a sign SQL reads as any":         {RootFilter{Text: "%"}, nil},
-		"nothing of it":                        {RootFilter{Text: "xyz"}, nil},
+		"a part of the title":                  {RootFilter{Find: []string{"casa"}}, []string{"La casa de papel"}},
+		"another title":                        {RootFilter{Find: []string{"he", "money"}}, []string{"La casa de papel"}},
+		"without the accent":                   {RootFilter{Find: []string{"amelie"}}, []string{"Amélie"}},
+		"with a sign SQL reads as any":         {RootFilter{Find: []string{"%"}}, nil},
+		"nothing of it":                        {RootFilter{Find: []string{"casa", "xyz"}}, nil},
 		"films":                                {RootFilter{Kind: media.Movie}, []string{"Amélie", "Zorro"}},
 		"films without French":                 {RootFilter{Kind: media.Movie, Standing: StandsMissing, Target: tag("fr")}, []string{"Amélie"}},
 		"films without English":                {RootFilter{Kind: media.Movie, Standing: StandsMissing, Target: tag("en")}, nil},
 		"what lacks anything":                  {RootFilter{Standing: StandsMissing}, []string{"Amélie", "Dark", "La casa de papel"}},
 		"what a person locked":                 {RootFilter{Standing: StandsLocked}, []string{"Zorro"}},
 		"what has only a close language":       {RootFilter{Standing: StandsSubstitute}, nil},
-		"those that lack most first":           {RootFilter{MostMissing: true}, []string{"Dark", "La casa de papel", "Amélie", "Zorro"}},
-		"those of the series that lack French": {RootFilter{Kind: media.Episode, Standing: StandsMissing, Target: tag("fr"), MostMissing: true}, []string{"Dark", "La casa de papel"}},
+		"those that lack most first":           {RootFilter{ByMissing: true, Down: true}, []string{"Dark", "La casa de papel", "Amélie", "Zorro"}},
+		"those of the series that lack French": {RootFilter{Kind: media.Episode, Standing: StandsMissing, Target: tag("fr"), ByMissing: true, Down: true}, []string{"Dark", "La casa de papel"}},
 	} {
 		t.Run(what, func(t *testing.T) {
 			var got []string
