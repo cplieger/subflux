@@ -31,7 +31,7 @@ func newPlex(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	}
 	c, err := plexapi.New(cfg.URL, cfg.APIKey, plexapi.WithLogger(log), plexapi.WithProxy(deps.Proxy))
 	if err != nil {
-		return nil, mediaserver.ErrClient
+		return nil, mediaserver.Refused(err)
 	}
 	return &adapter{c: c}, nil
 }

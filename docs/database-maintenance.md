@@ -13,7 +13,7 @@ Both databases have more files beside them while subflux runs, such as `subflux.
 
 **Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Save the [backups](#backups) subflux makes instead.
 
-The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not open it there.
+The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not open it there. When nothing is mounted at `/data`, a new subflux ends at its start with `the data folder is not mounted`.
 
 ## Backups
 
