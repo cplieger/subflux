@@ -106,7 +106,7 @@ While a database cannot be opened, nobody can sign in and nothing is searched. T
 - `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version.
 - `the disk has no room for a copy of the database`: an update needs free space of about the size of the database. Make room and start again.
 - `the database is damaged` or `the database's file is missing`: bring a [backup](#backups) back, or start over as below.
-- `the data folder is not in its place, so nothing can be saved`: the folder was deleted or its disk went away while subflux ran. Bring it back. What was saved before is still in it, and nothing after it counted as saved.
+- `the data folder is not in its place, so nothing can be saved`: the folder was deleted or its disk went away while subflux ran. Bring the disk back, and everything saved before is there again. If somebody has deleted the folder, bring a [backup](#backups) back. Nothing after that moment counted as saved.
 
 ### Start over with an empty library
 
