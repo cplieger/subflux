@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -75,7 +76,7 @@ type rig struct {
 	dir     string
 	cancel  context.CancelFunc
 	done    chan error
-	unused  bool // nobody has set subflux up
+	unused  atomic.Bool // nobody has set subflux up
 }
 
 func newRig(t *testing.T, set backupapi.Settings) *rig {
@@ -150,7 +151,7 @@ func (r *rig) start() {
 	logger, rec := capture.New()
 	r.logs = append(r.logs, rec)
 	run := backup.New(backup.Deps{
-		Backups: r.backups, Status: r.st, Metrics: r.m, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool { return !r.unused },
+		Backups: r.backups, Status: r.st, Metrics: r.m, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool { return !r.unused.Load() },
 	})
 	ctx, cancel := context.WithCancel(r.t.Context())
 	r.cancel, r.done = cancel, make(chan error, 1)
@@ -265,14 +266,14 @@ func TestHourOfTheZone(t *testing.T) {
 func TestNothingToKeepYet(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, nightly)
-		r.unused = true
+		r.unused.Store(true)
 		r.start()
 		after(25 * time.Hour)
 		r.want("a day with nobody in it", "")
 		if n := r.copies(r.dir); n != 0 {
 			t.Errorf("%d backups of nothing", n)
 		}
-		r.unused = false
+		r.unused.Store(false)
 		after(time.Minute)
 		r.want("the minute somebody came", "", ok)
 		r.stop()

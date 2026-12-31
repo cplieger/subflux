@@ -128,11 +128,11 @@ func TestSourceTest(t *testing.T) {
 		}
 		return doc
 	}
-	if got := try(`{"api_key":"typed",` + tv + `}`); !got.OK || got.Message != "" || r.asked.APIKey.Reveal() != "typed" {
-		t.Errorf("a new one that answers: %+v with the key %q", got, r.asked.APIKey.Reveal())
+	if got := try(`{"api_key":"typed",` + tv + `}`); !got.OK || got.Message != "" || r.asked.Load().APIKey.Reveal() != "typed" {
+		t.Errorf("a new one that answers: %+v with the key %q", got, r.asked.Load().APIKey.Reveal())
 	}
-	if got := try(`{"id":"sonarr",` + tv + `}`); !got.OK || r.asked.APIKey.Reveal() != "key" || r.asked.URL != "http://sonarr:8989" {
-		t.Errorf("a stored one at another address: %+v, asked at %s with %q; want the typed address and the stored key", got, r.asked.URL, r.asked.APIKey.Reveal())
+	if got := try(`{"id":"sonarr",` + tv + `}`); !got.OK || r.asked.Load().APIKey.Reveal() != "key" || r.asked.Load().URL != "http://sonarr:8989" {
+		t.Errorf("a stored one at another address: %+v, asked at %s with %q; want the typed address and the stored key", got, r.asked.Load().URL, r.asked.Load().APIKey.Reveal())
 	}
 	r.source.Fail("Probe", &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: errStranger{}})
 	if got := try(`{"api_key":"typed",` + tv + `}`); got.OK || got.Reason != wirespec.TestUnauthorized || got.Message == "" || strings.Contains(got.Message, "typed") {
@@ -192,7 +192,7 @@ func TestMediaServerTest(t *testing.T) {
 		}
 		return doc
 	}
-	if got := try(); !got.OK || r.askedServer.APIKey.Reveal() != "typed" {
+	if got := try(); !got.OK || r.askedServer.Load().APIKey.Reveal() != "typed" {
 		t.Errorf("one that answers: %+v", got)
 	}
 	r.unread = []media.SourceID{sonarr}
