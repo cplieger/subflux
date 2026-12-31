@@ -114,7 +114,7 @@ var up = health.Check{Signal: health.SignalFunc(func() bool { return true }), Re
 // name.
 func serveOps(t *testing.T, checks ...health.Check) string {
 	t.Helper()
-	ops, err := httpserver.ListenOps(t.Context(), opsConfig("127.0.0.1:0", obs.New(), func() *httpserver.HostPolicy { return nil }, checks...))
+	ops, err := httpserver.ListenOps(t.Context(), opsConfig("127.0.0.1:0", obs.New(), func() *httpserver.HostPolicy { return nil }, checks[0], checks[1:]...))
 	if err != nil {
 		t.Fatal(err)
 	}

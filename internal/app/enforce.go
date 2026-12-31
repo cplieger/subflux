@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/turn"
 )
 
 // stored is everything a person has set up, as it is stored.
@@ -115,7 +116,11 @@ type enforcer struct {
 	wake     chan struct{}
 	applied  chan struct{} // holds one after a try to put something in force
 	format   slogx.Format  // the one the process logs in
+	turn     turn.Loop
 }
+
+// enforceLease is how long putting the settings in force may take.
+var enforceLease = 30 * time.Minute
 
 // poke wakes run.
 func (e *enforcer) poke() {
@@ -162,7 +167,9 @@ func (e *enforcer) run(ctx context.Context) error {
 		case <-again.C:
 		case <-e.wake:
 		}
+		e.turn.Next(enforceLease)
 		err := e.enforce(ctx)
+		e.turn.Rest()
 		select {
 		case e.applied <- struct{}{}:
 		default:

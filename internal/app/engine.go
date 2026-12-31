@@ -51,6 +51,12 @@ func (g *engines) apply(ctx context.Context, v *settings.Values) error {
 	return nil
 }
 
+// late reports whether the live engine hangs.
+func (g *engines) late() bool {
+	e := g.live.Load()
+	return e != nil && e.Late()
+}
+
 // stop ends the live engine.
 func (g *engines) stop() {
 	if g.end != nil {

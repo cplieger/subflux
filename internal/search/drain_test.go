@@ -1,6 +1,7 @@
 package search_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,10 +15,14 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/number"
 	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -852,4 +857,111 @@ func TestSwapReleasesBindings(t *testing.T) {
 			t.Errorf("the next engine's search = %+v, want its own binding to answer", got)
 		}
 	})
+}
+
+// TestHungSearchIsLate: a search for one video that never ends makes the engine late,
+// and so does a queue that is never read. A quiet one does not.
+func TestHungSearchIsLate(t *testing.T) {
+	t.Parallel()
+	hang := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	for name, c := range map[string]struct {
+		wrap func(*search.Engine)
+		late time.Duration
+	}{
+		"quiet": {wrap: func(*search.Engine) {}, late: 0},
+		"search": {late: 6 * time.Hour, wrap: func(e *search.Engine) {
+			search.WrapRun(e, func(search.RunFunc) search.RunFunc {
+				return func(ctx context.Context, _ statedb.Work) error { return hang(ctx) }
+			})
+		}},
+		"queue": {late: 11 * time.Minute, wrap: func(e *search.Engine) {
+			search.WrapNext(e, func(search.NextFunc) search.NextFunc {
+				return func(ctx context.Context, _ int) ([]statedb.Work, error) { return nil, hang(ctx) }
+			})
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil)
+				inst := r.seed(show, nil, ep1)[0]
+				e := r.engine()
+				c.wrap(e)
+				defer r.drain(e)()
+				r.enqueue(statedb.Scan, inst)
+				if time.Sleep(cmp.Or(c.late, 24*time.Hour) - time.Minute); e.Late() {
+					t.Error("late before its time")
+				}
+				if time.Sleep(2 * time.Minute); e.Late() != (c.late > 0) {
+					t.Errorf("late = %v", e.Late())
+				}
+			})
+		})
+	}
+}
+
+// slowAligner takes a while for each text.
+type slowAligner struct {
+	search.Aligner
+	takes time.Duration
+}
+
+func (a slowAligner) Align(ctx context.Context, inst statedb.InstanceID, text []byte, tag language.Tag, d timing.Decision) (syncsched.Aligned, error) {
+	time.Sleep(a.takes)
+	return a.Aligner.Align(ctx, inst, text, tag, d)
+}
+
+// TestLongSearchIsNotLate: a search that goes on from one step to the next is not late,
+// however long it takes altogether.
+func TestLongSearchIsNotLate(t *testing.T) {
+	t.Parallel()
+	slow := func(r *rig) {
+		r.aligner = slowAligner{Aligner: searchtest.NewAligner(refusedCut, refusedCut, refusedCut), takes: 5 * time.Hour}
+	}
+	one := func(r *rig) (*scripted, statedb.InstanceID, media.Key) {
+		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b")), cand(1, "en", withRef("c")))
+		return p, r.seed(show, nil, ep1)[0], keyOf(r.t, show, ep1)
+	}
+	for name, c := range map[string]struct {
+		setUp func(r *rig) (statedb.InstanceID, media.Key)
+		want  []string
+	}{
+		"subtitles": {want: []string{"different_cut", "different_cut", "different_cut"}, setUp: func(r *rig) (statedb.InstanceID, media.Key) {
+			slow(r)
+			p, inst, k := one(r)
+			p.serve("a", nil, srtBytes).serve("b", nil, srtBytes).serve("c", nil, srtBytes)
+			return inst, k
+		}},
+		"files of one archive": {want: []string{"different_episode"}, setUp: func(r *rig) (statedb.InstanceID, media.Key) {
+			slow(r)
+			const rel = "Firefly.S01.720p.HDTV.x264"
+			pack := append([]string{"Firefly.S01E01.720p.HDTV.x264-A1.srt", "Firefly.S01E01.720p.HDTV.x264-A2.srt"}, fireflyUntitled[1:]...)
+			r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(r.t, pack...))
+			s := firefly14(true)
+			return r.seedSeries(&s, fireflySerenity), keyOf(r.t, s.root, mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: fireflySerenity}})
+		}},
+		"waits between calls": {want: []string{"fetch_failed", "fetch_failed", "fetch_failed"}, setUp: func(r *rig) (statedb.InstanceID, media.Key) {
+			r.cfg.ScanDelayMs = number.Of(5 * time.Hour)
+			p, inst, k := one(r)
+			p.onFetch = func(context.Context) error { return errors.New("no answer") }
+			return inst, k
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				inst, k := c.setUp(r)
+				e := r.engine()
+				defer r.drain(e)()
+				r.enqueue(statedb.Scan, inst)
+				for range 40 * 60 {
+					if time.Sleep(time.Minute); e.Late() {
+						t.Fatal("late while the search goes on")
+					}
+				}
+				synctest.Wait()
+				if got := spellings(r.history(k)); !slices.Equal(got, c.want) {
+					t.Errorf("rows %q, want %q", got, c.want)
+				}
+			})
+		})
+	}
 }

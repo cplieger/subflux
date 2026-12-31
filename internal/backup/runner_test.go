@@ -77,7 +77,9 @@ type rig struct {
 	dir     string
 	cancel  context.CancelFunc
 	done    chan error
-	unused  atomic.Bool // nobody has set subflux up
+	unused  atomic.Bool   // nobody has set subflux up
+	hangs   chan struct{} // when set, a look at the settings ends once it is closed
+	run     *backup.Runner
 }
 
 func newRig(t *testing.T, set backupapi.Settings) *rig {
@@ -152,8 +154,14 @@ func (r *rig) start() {
 	logger, rec := capture.New()
 	r.logs = append(r.logs, rec)
 	run := backup.New(backup.Deps{
-		Backups: r.backups, Status: r.st, Metrics: r.m, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool { return !r.unused.Load() },
+		Backups: r.backups, Status: r.st, Metrics: r.m, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool {
+			if r.hangs != nil {
+				<-r.hangs
+			}
+			return !r.unused.Load()
+		},
 	})
+	r.run = run
 	ctx, cancel := context.WithCancel(r.t.Context())
 	r.cancel, r.done = cancel, make(chan error, 1)
 	go func() { r.done <- run.Run(ctx) }()
@@ -344,4 +352,30 @@ func (r *rig) failures(marker string) (n int) {
 		}
 	}
 	return n
+}
+
+// TestHungBackupIsLate: a look at the backups that never ends is late after six hours,
+// and nights that go well are not.
+func TestHungBackupIsLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, nightly)
+		r.start()
+		for range 50 {
+			if after(time.Hour); r.run.Late() {
+				t.Fatal("late with nothing wrong")
+			}
+		}
+		r.stop()
+		r.hangs = make(chan struct{})
+		r.start()
+		if after(6*time.Hour - time.Minute); r.run.Late() {
+			t.Error("late before six hours")
+		}
+		if after(2 * time.Minute); !r.run.Late() {
+			t.Error("not late after six hours")
+		}
+		close(r.hangs)
+		synctest.Wait()
+		r.stop()
+	})
 }

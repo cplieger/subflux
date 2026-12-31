@@ -320,12 +320,13 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, enforcer.hosts.ops.Load, servingCheck(p.health)))
+	ports, watched, err := openPorts(ctx, cfg, certs, m, p, enforcer, backups)
 	if err != nil {
 		return nil, err
 	}
 	producers := []component{
 		httpProducer([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
+		{name: "watch over the parts", run: watched.run},
 		{name: "settings", run: enforcer.run},
 		{name: "live lists", run: func(ctx context.Context) error { return tellPages(ctx, api, store, st, enforcer.applied) }},
 		{name: "media sources", run: w.scan},
@@ -373,6 +374,22 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		drainBudget:    drainBudget,
 		httpGrace:      httpGrace,
 	}, nil
+}
+
+// openPorts binds the ports, of which the ops port says when a part of subflux has
+// stopped.
+func openPorts(ctx context.Context, cfg *Config, certs *httpserver.Certs, m *obs.Metrics, p *process, e *enforcer, backups *backup.Runner) (boundPorts, *parts, error) {
+	watched, err := newParts(
+		part{id: "settings", late: e.turn.Late, reason: "putting the settings in force has not ended for half an hour"},
+		part{id: "media_sources", late: e.sources.scan.Late, reason: "reading a media source has hung for half an hour"},
+		part{id: "search", late: e.engine.late, reason: "the search for subtitles has hung"},
+		part{id: "backups", late: backups.Late, reason: "a backup has not ended for six hours"},
+	)
+	if err != nil {
+		return boundPorts{}, nil, err
+	}
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, e.hosts.ops.Load, servingCheck(p.health), watched.checks()...))
+	return ports, watched, err
 }
 
 // The variables that hold the product ports' addresses.
