@@ -1,0 +1,7 @@
+go test fuzz v1
+string("\xf6·")
+string("AA")
+bool(true)
+bool(false)
+uint32(37)
+byte('Á')

@@ -3,6 +3,7 @@ package subtitlefile
 import (
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -14,7 +15,16 @@ func Stem(videoName string) string {
 
 // Plain is name for a comparison: a letter and its accent are one sign in
 // some systems' file names and two in macOS's. A name is written as it is.
-func Plain(name string) string { return norm.NFC.String(name) }
+//
+// A name with a broken byte stays as it is: norm reads what follows that byte in one
+// way at the end of a text and in another before more of it, so a video would not
+// begin its own subtitle's name.
+func Plain(name string) string {
+	if !utf8.ValidString(name) {
+		return name
+	}
+	return norm.NFC.String(name)
+}
 
 // videoExts and IsVideo's excluded prefixes are subflux's definition of a
 // video file, so an AppleDouble ._Movie.mkv beside Movie.mkv is not one;

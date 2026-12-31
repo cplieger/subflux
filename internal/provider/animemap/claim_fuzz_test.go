@@ -41,7 +41,7 @@ func FuzzReadClaim_bounded(f *testing.F) {
 			if bare {
 				season = 1
 			}
-			if epmarker.Present(base) || len(episodematch.ReadPack([]string{name}, season)[0].Claims) > 0 {
+			if epmarker.Present(base) || len(episodematch.ReadPack([]string{base}, season)[0].Claims) > 0 {
 				t.Fatalf("%q: step-2 claim %+v for a name step 1 reads", name, c)
 			}
 			if len(c.Episodes) != 1 || !digitRun(base, c.Episodes[0]) {
