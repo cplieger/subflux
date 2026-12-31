@@ -320,7 +320,7 @@ func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err
 			args = append(args, f.Target.String())
 		}
 		n, _, e := sqlitestore.One(ctx, tx, scanInt, lacking+" and m.name in (select t.name from "+l.from+")", append(args, l.args...)...)
-		c.Subtitles = int64(n)
+		c.Subtitles = n
 		return e
 	})
 	return c, err
