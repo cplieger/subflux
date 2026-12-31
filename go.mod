@@ -9,19 +9,19 @@ require (
 	github.com/cplieger/animap/mapread v0.7.0-dev.3
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.99
 	github.com/cplieger/go/apptest v1.0.0-dev.32
-	github.com/cplieger/go/core v1.0.0-dev.12
-	github.com/cplieger/go/health/v2 v2.1.0-dev.21
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.53
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.93
-	github.com/cplieger/go/httpwire v1.0.0-dev.133
+	github.com/cplieger/go/core v1.0.0-dev.14
+	github.com/cplieger/go/health/v2 v2.1.0-dev.23
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.54
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.94
+	github.com/cplieger/go/httpwire v1.0.0-dev.134
 	github.com/cplieger/go/keyenc v1.4.0-dev.4
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
-	github.com/cplieger/go/ownersock v1.1.0-dev.24
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.33
+	github.com/cplieger/go/ownersock v1.1.0-dev.25
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.34
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.29
-	github.com/cplieger/go/storewire v1.0.0-dev.20
+	github.com/cplieger/go/storewire v1.0.0-dev.22
 	github.com/cplieger/go/textfold v1.0.0-dev.2
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.109
 	github.com/cplieger/jellyapi v1.0.0-dev.56
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.69

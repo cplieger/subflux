@@ -270,7 +270,7 @@ subflux makes a backup of its databases every night. [Backups](database-maintena
 
 ## Sign-in and address
 
-How people sign in and how subflux is reached are three sections of their own: `security/reach`, `security/sign_in` and `security/single_sign_on`. Only an owner who has signed in within the last 10 minutes can save them, and never an API key. [Security](hardening.md#give-subflux-its-address) shows how, and explains what each value opens.
+How people sign in and how subflux is reached are three sections of their own: `signin/reach`, `signin/sign_in` and `signin/single_sign_on`. Only an owner who has signed in within the last 10 minutes can save them, and never an API key. [Security](hardening.md#give-subflux-its-address) shows how, and explains what each value opens.
 
 | Field | Default | Description |
 | --- | --- | --- |

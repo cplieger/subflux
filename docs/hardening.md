@@ -62,7 +62,7 @@ unset password
 The answer begins with `{"signed_in":`. If it begins with `{"pending":`, the account asks for a second step, as [When somebody cannot sign in](#when-somebody-cannot-sign-in) shows. Then save what fits your network. This replaces the whole section:
 
 ```bash
-change security/reach <<'END'
+change signin/reach <<'END'
 {"value": {
   "address": "https://subflux.example.com",
   "names": ["nas.lan"],
@@ -115,7 +115,7 @@ read -rsp 'Client secret from the provider: ' secret; echo
 ```
 
 ```bash
-change security/single_sign_on <<END
+change signin/single_sign_on <<END
 {"value": {
   "enabled": true,
   "issuer": "https://login.example.com",

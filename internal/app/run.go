@@ -19,6 +19,7 @@ import (
 
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
@@ -29,6 +30,7 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -184,6 +186,7 @@ var statusPersister = func(s *statedb.Store) status.Persister { return s }
 // cmd/subflux exits 1 on any error.
 func Run(ctx context.Context, cfg Config) error {
 	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo})
+	lifecycle.Begin(slog.Default(), "subflux", buildinfo.Version())
 	if err := checkListenAddrs(&cfg); err != nil {
 		slog.Error("http.address.refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err

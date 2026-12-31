@@ -276,43 +276,43 @@ func TestSecurityCalls(t *testing.T) {
 	owner(t, b)
 	key := apiKey(t, b, access.RightSettings)
 	b.jar = nil
-	if status, doc := askAPI(t, b, "/api/security/reach", key); status != http.StatusForbidden || doc["code"] != "person_required" {
+	if status, doc := askAPI(t, b, "/api/signin/reach", key); status != http.StatusForbidden || doc["code"] != "person_required" {
 		t.Errorf("with a key = %d %v, want 403 person_required", status, doc["code"])
 	}
 	b.jar = jar
-	if _, doc := askAPI(t, b, "/api/security/reach", ""); fmt.Sprint(doc["value"]) != "map[address: names:[] trusted_proxies:[]]" {
+	if _, doc := askAPI(t, b, "/api/signin/reach", ""); fmt.Sprint(doc["value"]) != "map[address: names:[] trusted_proxies:[]]" {
 		t.Errorf("before anybody saved = %v, want empty lists", doc["value"])
 	}
-	saveSection(t, b, "/api/security/reach", "", `{"address":"","names":["subflux.example"],"trusted_proxies":[]}`)
+	saveSection(t, b, "/api/signin/reach", "", `{"address":"","names":["subflux.example"],"trusted_proxies":[]}`)
 	if !eventually(func() bool {
 		code, _, _ := get(t, bundleClient(t, b), "https://"+b.addr+"/", "subflux.example")
 		return code == http.StatusOK
 	}) {
 		t.Fatal("the name is not in force")
 	}
-	_, reach := askAPI(t, b, "/api/security/reach", "")
+	_, reach := askAPI(t, b, "/api/signin/reach", "")
 	jar.SetCookies(&url.URL{Scheme: "https", Host: "subflux.example"}, jar.Cookies(&url.URL{Scheme: "https", Host: b.addr}))
-	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/reach", "", `{"value":{"address":"","names":[],"trusted_proxies":[]}}`,
+	if status, doc := sendAPI(t, b, http.MethodPut, "/api/signin/reach", "", `{"value":{"address":"","names":[],"trusted_proxies":[]}}`,
 		"If-Match", `"`+reach["tag"].(string)+`"`, "Host", "subflux.example"); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "name_in_use") {
 		t.Errorf("the name of the request itself taken away = %d %v, want name_in_use", status, doc)
 	}
-	_, was := askAPI(t, b, "/api/security/single_sign_on", "")
+	_, was := askAPI(t, b, "/api/signin/single_sign_on", "")
 	sso := `{"value":{"issuer":"https://login.example","client_id":"subflux","provider_name":"Login","allowed_groups":[],"enabled":true,"auto_provision":false},"secrets":{"client_secret":"a-secret"}}`
-	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/single_sign_on", "", sso, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "address_missing") {
+	if status, doc := sendAPI(t, b, http.MethodPut, "/api/signin/single_sign_on", "", sso, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "address_missing") {
 		t.Errorf("single sign-on without an address = %d %v, want address_missing", status, doc)
 	}
-	saveSection(t, b, "/api/security/reach", "", `{"address":"https://subflux.example","names":["subflux.example"],"trusted_proxies":[]}`)
+	saveSection(t, b, "/api/signin/reach", "", `{"address":"https://subflux.example","names":["subflux.example"],"trusted_proxies":[]}`)
 	bare := strings.Replace(sso, `,"secrets":{"client_secret":"a-secret"}`, "", 1)
-	if status, doc := sendAPI(t, b, http.MethodPut, "/api/security/single_sign_on", "", bare, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "secrets.client_secret") {
+	if status, doc := sendAPI(t, b, http.MethodPut, "/api/signin/single_sign_on", "", bare, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "secrets.client_secret") {
 		t.Errorf("single sign-on without its secret = %d %v, want the secret asked for", status, doc)
 	}
-	if status, doc := sendAPI(t, b, http.MethodPost, "/api/security/reach/check", "", `{"value":{"address":"https://subflux.example","names":["subflux.example"],"trusted_proxies":["`+ownAddress(t)+`"]}}`); status != http.StatusOK || !strings.Contains(fmt.Sprint(doc["warnings"]), "proxy_is_gateway") {
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/signin/reach/check", "", `{"value":{"address":"https://subflux.example","names":["subflux.example"],"trusted_proxies":["`+ownAddress(t)+`"]}}`); status != http.StatusOK || !strings.Contains(fmt.Sprint(doc["warnings"]), "proxy_is_gateway") {
 		t.Errorf("an address of the host as a proxy = %d %v, want a warning", status, doc)
 	}
 	if status, doc := sendAPI(t, b, http.MethodPost, "/api/auth/sso/apply", "", `{"mode":"alongside"}`); status/100 != 2 {
 		t.Errorf("both ways to sign in, chosen as the guide says = %d %v", status, doc)
 	}
-	_, changes := askAPI(t, b, "/api/security/changes", "")
+	_, changes := askAPI(t, b, "/api/signin/changes", "")
 	if items, _ := changes["items"].([]any); len(items) != 2 || !strings.Contains(fmt.Sprint(items[0]), "somebody@home") {
 		t.Errorf("the history = %v, want the two saves and who made them", changes)
 	}

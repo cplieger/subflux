@@ -5,6 +5,7 @@ package settings
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/masked"
@@ -13,6 +14,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
@@ -67,7 +69,7 @@ type Site struct {
 // Sections are the sections beside the library.
 type Sections struct {
 	All            *settings.Settings
-	General        *settings.Section[General]
+	General        *settings.Section[settingsapi.GeneralSettings]
 	Scan           *settings.Section[mediasource.ScheduleSettings]
 	Languages      *settings.Section[language.Settings]
 	Search         *settings.Section[search.Config]
@@ -85,10 +87,11 @@ type Sections struct {
 // sites.
 func New(s *sealed.Sealer, sites []provider.Entry) (*Sections, error) {
 	c := &Sections{
-		General: newGeneralSection(), Scan: mediasource.NewScheduleSection(), Languages: language.NewSection(), Search: search.NewSection(), Timing: timing.NewSection(),
+		General: settingsapi.General(), Scan: mediasource.NewScheduleSection(), Languages: language.NewSection(), Search: search.NewSection(), Timing: timing.NewSection(),
 		PostProcessing: mediawrite.NewSection(), Embedded: embedded.NewSection(), Backups: backupapi.Section(), Metadata: tmdbcatalogue.NewSection(),
 		Log: newLogSection(), Sites: make([]Site, len(sites)),
 	}
+	c.General.Default = func() (none settingsapi.GeneralSettings) { return none } // get asks every section for it
 	own := make([]settings.Definition, len(sites))
 	for i := range sites {
 		c.Sites[i] = Site{Entry: sites[i], Section: sites[i].NewSection()}
@@ -144,6 +147,16 @@ func (c *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (Values, err
 		v.Sites = append(v.Sites, site)
 	}
 	return v, r.err
+}
+
+// TimeZone is the one that is saved, or the container's.
+func (c *Sections) TimeZone(ctx context.Context, q sqlitestore.Queryer) (*time.Location, error) {
+	r := reader{ctx: ctx, q: q}
+	g, _ := get(&r, c.General)
+	if r.err != nil {
+		return nil, r.err
+	}
+	return g.TimeZone.Location()
 }
 
 // Secrets are the values no log line may show.

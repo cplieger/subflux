@@ -238,6 +238,26 @@ func TestTimeZone(t *testing.T) {
 	}
 }
 
+// TestTimeZoneNobodyKnows: a stored zone that this version cannot read, such as after an
+// update, is the container's, and no start fails over it.
+func TestTimeZoneNobodyKnows(t *testing.T) {
+	r := newRig(t)
+	if refused := save(r, r.General, `{"time_zone":"Asia/Tokyo"}`, nil); refused != "" {
+		t.Fatal(refused)
+	}
+	r.exec(`update settings_sections set body = json_set(body, '$.time_zone', 'Nowhere/Else') where name = 'general'`)
+	err := r.db.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		zone, err := r.TimeZone(ctx, tx)
+		if err == nil && zone != time.Local {
+			t.Errorf("it is %v, want the container's", zone)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestReadPutsInForce: what is saved is what is read.
 func TestReadPutsInForce(t *testing.T) {
 	r := newRig(t)

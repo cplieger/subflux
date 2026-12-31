@@ -97,20 +97,6 @@ Version\: `1.0`
   - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget) - What is still missing
 - [Area `releases`](#area-releases)
   - [`GET /api/releases/compare` releases.compare](#get-apireleasescompare-releasescompare) - Compare two release names
-- [Area `security`](#area-security)
-  - [`GET /api/security/changes` security.changes](#get-apisecuritychanges-securitychanges) - Page through the history of the settings
-  - [`GET /api/security/export` security.export](#get-apisecurityexport-securityexport) - Take the settings away as a file
-  - [`POST /api/security/import` security.import](#post-apisecurityimport-securityimport) - Bring a file of settings in
-  - [`GET /api/security/reach` security.reach.get](#get-apisecurityreach-securityreachget) - Read the settings How subflux is reached
-  - [`PUT /api/security/reach` security.reach.save](#put-apisecurityreach-securityreachsave) - Save the settings How subflux is reached
-  - [`POST /api/security/reach/check` security.reach.save.check](#post-apisecurityreachcheck-securityreachsavecheck) - Check security.reach.save
-  - [`GET /api/security/sections` security.sections](#get-apisecuritysections-securitysections) - List the sections of the settings
-  - [`GET /api/security/sign_in` security.sign\_in.get](#get-apisecuritysign_in-securitysign_inget) - Read the settings Sign-in
-  - [`PUT /api/security/sign_in` security.sign\_in.save](#put-apisecuritysign_in-securitysign_insave) - Save the settings Sign-in
-  - [`POST /api/security/sign_in/check` security.sign\_in.save.check](#post-apisecuritysign_incheck-securitysign_insavecheck) - Check security.sign\_in.save
-  - [`GET /api/security/single_sign_on` security.single\_sign\_on.get](#get-apisecuritysingle_sign_on-securitysingle_sign_onget) - Read the settings Single sign-on
-  - [`PUT /api/security/single_sign_on` security.single\_sign\_on.save](#put-apisecuritysingle_sign_on-securitysingle_sign_onsave) - Save the settings Single sign-on
-  - [`POST /api/security/single_sign_on/check` security.single\_sign\_on.save.check](#post-apisecuritysingle_sign_oncheck-securitysingle_sign_onsavecheck) - Check security.single\_sign\_on.save
 - [Area `settings`](#area-settings)
   - [`GET /api/settings/backups` settings.backups.get](#get-apisettingsbackups-settingsbackupsget) - Read the settings Backups
   - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave) - Save the settings Backups
@@ -147,6 +133,20 @@ Version\: `1.0`
   - [`GET /api/settings/timing` settings.timing.get](#get-apisettingstiming-settingstimingget) - Read the settings Timing
   - [`PUT /api/settings/timing` settings.timing.save](#put-apisettingstiming-settingstimingsave) - Save the settings Timing
   - [`POST /api/settings/timing/check` settings.timing.save.check](#post-apisettingstimingcheck-settingstimingsavecheck) - Check settings.timing.save
+- [Area `signin`](#area-signin)
+  - [`GET /api/signin/changes` signin.changes](#get-apisigninchanges-signinchanges) - Page through the history of the settings
+  - [`GET /api/signin/export` signin.export](#get-apisigninexport-signinexport) - Take the settings away as a file
+  - [`POST /api/signin/import` signin.import](#post-apisigninimport-signinimport) - Bring a file of settings in
+  - [`GET /api/signin/reach` signin.reach.get](#get-apisigninreach-signinreachget) - Read the settings How subflux is reached
+  - [`PUT /api/signin/reach` signin.reach.save](#put-apisigninreach-signinreachsave) - Save the settings How subflux is reached
+  - [`POST /api/signin/reach/check` signin.reach.save.check](#post-apisigninreachcheck-signinreachsavecheck) - Check signin.reach.save
+  - [`GET /api/signin/sections` signin.sections](#get-apisigninsections-signinsections) - List the sections of the settings
+  - [`GET /api/signin/sign_in` signin.sign\_in.get](#get-apisigninsign_in-signinsign_inget) - Read the settings Sign-in
+  - [`PUT /api/signin/sign_in` signin.sign\_in.save](#put-apisigninsign_in-signinsign_insave) - Save the settings Sign-in
+  - [`POST /api/signin/sign_in/check` signin.sign\_in.save.check](#post-apisigninsign_incheck-signinsign_insavecheck) - Check signin.sign\_in.save
+  - [`GET /api/signin/single_sign_on` signin.single\_sign\_on.get](#get-apisigninsingle_sign_on-signinsingle_sign_onget) - Read the settings Single sign-on
+  - [`PUT /api/signin/single_sign_on` signin.single\_sign\_on.save](#put-apisigninsingle_sign_on-signinsingle_sign_onsave) - Save the settings Single sign-on
+  - [`POST /api/signin/single_sign_on/check` signin.single\_sign\_on.save.check](#post-apisigninsingle_sign_oncheck-signinsingle_sign_onsavecheck) - Check signin.single\_sign\_on.save
 - [Area `sites`](#area-sites)
   - [`GET /api/sites/{site}` sites.get](#get-apisitessite-sitesget) - How a site is set up
   - [`GET /api/sites` sites.list](#get-apisites-siteslist) - Subtitle sites
@@ -246,8 +246,8 @@ Version\: `1.0`
   - [Shape `Fit`](#shape-fit)
   - [Shape `FlagsDoc`](#shape-flagsdoc)
   - [Shape `FolderState`](#shape-folderstate)
-  - [Shape `General`](#shape-general)
-  - [Shape `GeneralInput`](#shape-generalinput)
+  - [Shape `GeneralSettings`](#shape-generalsettings)
+  - [Shape `GeneralSettingsInput`](#shape-generalsettingsinput)
   - [Shape `HistoryDoc`](#shape-historydoc)
   - [Shape `Imported`](#shape-imported)
   - [Shape `ItemDoc`](#shape-itemdoc)
@@ -322,7 +322,7 @@ Version\: `1.0`
   - [Shape `Save_BackupSettings_NoSecrets`](#shape-save_backupsettings_nosecrets)
   - [Shape `Save_CleanUpSettings_NoSecrets`](#shape-save_cleanupsettings_nosecrets)
   - [Shape `Save_EmbeddedSettings_NoSecrets`](#shape-save_embeddedsettings_nosecrets)
-  - [Shape `Save_General_NoSecrets`](#shape-save_general_nosecrets)
+  - [Shape `Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
   - [Shape `Save_LanguageSettings_NoSecrets`](#shape-save_languagesettings_nosecrets)
   - [Shape `Save_LogSettings_NoSecrets`](#shape-save_logsettings_nosecrets)
   - [Shape `Save_MetadataSettings_TokenSecret`](#shape-save_metadatasettings_tokensecret)
@@ -408,7 +408,7 @@ Version\: `1.0`
   - [Shape `View_BackupSettings`](#shape-view_backupsettings)
   - [Shape `View_CleanUpSettings`](#shape-view_cleanupsettings)
   - [Shape `View_EmbeddedSettings`](#shape-view_embeddedsettings)
-  - [Shape `View_General`](#shape-view_general)
+  - [Shape `View_GeneralSettings`](#shape-view_generalsettings)
   - [Shape `View_LanguageSettings`](#shape-view_languagesettings)
   - [Shape `View_LogSettings`](#shape-view_logsettings)
   - [Shape `View_MetadataSettings`](#shape-view_metadatasettings)
@@ -3259,589 +3259,6 @@ Errors of releases.compare
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
-## Area `security`
-
-The settings of the app\: each section by itself, their history, and all of them as one file.
-
-### `GET /api/security/changes` security.changes
-
-Page through the history of the settings
-
-Answers who changed which fields and when, newest first. It never has a value. It holds the last 1,000 changes, and only those of sections that the caller may read.
-
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-Parameters of security.changes
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `cursor` | query | no | string | at most `1416` bytes | |
-| `limit` | query | no | integer | `1` to `200` | |
-
-Answers of security.changes
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`List_Change`](#shape-list_change) |
-
-Errors of security.changes
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `GET /api/security/export` security.export
-
-Take the settings away as a file
-
-Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.
-
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-Answers of security.export
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON any JSON value |
-
-Errors of security.export
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
-| 426 Upgrade Required | [`http11_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `POST /api/security/import` security.import
-
-Bring a file of settings in
-
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
-
-Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
-
-Request body\: JSON any JSON value
-
-Parameters of security.import
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of security.import
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`Imported`](#shape-imported) |
-
-Errors of security.import
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `GET /api/security/reach` security.reach.get
-
-Read the settings How subflux is reached
-
-Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
-
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-Answers of security.reach.get
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`View_ReachSettings`](#shape-view_reachsettings) |
-
-Errors of security.reach.get
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `PUT /api/security/reach` security.reach.save
-
-Save the settings How subflux is reached
-
-Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
-
-Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
-
-Check\: [`security.reach.save.check`](#post-apisecurityreachcheck-securityreachsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `people_stranded`, `proxy_is_gateway`
-
-Request body\: JSON [`Save_ReachSettings_NoSecrets`](#shape-save_reachsettings_nosecrets)
-
-Parameters of security.reach.save
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of security.reach.save
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`View_ReachSettings`](#shape-view_reachsettings) |
-
-Errors of security.reach.save
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
-| 428 Precondition Required | [`if_match_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `POST /api/security/reach/check` security.reach.save.check
-
-Check security.reach.save
-
-Takes what security.reach.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
-
-Access\: a signed-in session with scope `owner`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
-
-Request body\: JSON [`Save_ReachSettings_NoSecrets`](#shape-save_reachsettings_nosecrets)
-
-Parameters of security.reach.save.check
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of security.reach.save.check
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`Checked`](#shape-checked) |
-
-Errors of security.reach.save.check
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `GET /api/security/sections` security.sections
-
-List the sections of the settings
-
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
-
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-Answers of security.sections
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`Sections`](#shape-sections) |
-
-Errors of security.sections
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `GET /api/security/sign_in` security.sign\_in.get
-
-Read the settings Sign-in
-
-Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
-
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-Answers of security.sign\_in.get
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`View_SignInSettings`](#shape-view_signinsettings) |
-
-Errors of security.sign\_in.get
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `PUT /api/security/sign_in` security.sign\_in.save
-
-Save the settings Sign-in
-
-Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
-
-Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
-
-Check\: [`security.sign_in.save.check`](#post-apisecuritysign_incheck-securitysign_insavecheck) takes the same request, changes nothing and says what this call would refuse
-
-Request body\: JSON [`Save_SignInSettings_NoSecrets`](#shape-save_signinsettings_nosecrets)
-
-Parameters of security.sign\_in.save
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of security.sign\_in.save
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`View_SignInSettings`](#shape-view_signinsettings) |
-
-Errors of security.sign\_in.save
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
-| 428 Precondition Required | [`if_match_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `POST /api/security/sign_in/check` security.sign\_in.save.check
-
-Check security.sign\_in.save
-
-Takes what security.sign\_in.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
-
-Access\: a signed-in session with scope `owner`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
-
-Request body\: JSON [`Save_SignInSettings_NoSecrets`](#shape-save_signinsettings_nosecrets)
-
-Parameters of security.sign\_in.save.check
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of security.sign\_in.save.check
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`Checked`](#shape-checked) |
-
-Errors of security.sign\_in.save.check
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `GET /api/security/single_sign_on` security.single\_sign\_on.get
-
-Read the settings Single sign-on
-
-Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
-
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-Answers of security.single\_sign\_on.get
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`View_SingleSignOnSettings`](#shape-view_singlesignonsettings) |
-
-Errors of security.single\_sign\_on.get
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `PUT /api/security/single_sign_on` security.single\_sign\_on.save
-
-Save the settings Single sign-on
-
-Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
-
-Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
-
-Check\: [`security.single_sign_on.save.check`](#post-apisecuritysingle_sign_oncheck-securitysingle_sign_onsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `people_stranded`
-
-Request body\: JSON [`Save_SingleSignOnSettings_ClientSecret`](#shape-save_singlesignonsettings_clientsecret)
-
-Parameters of security.single\_sign\_on.save
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `If-Match` | header | yes | string | | |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of security.single\_sign\_on.save
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`View_SingleSignOnSettings`](#shape-view_singlesignonsettings) |
-
-Errors of security.single\_sign\_on.save
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
-| 428 Precondition Required | [`if_match_required`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
-### `POST /api/security/single_sign_on/check` security.single\_sign\_on.save.check
-
-Check security.single\_sign\_on.save
-
-Takes what security.single\_sign\_on.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
-
-Access\: a signed-in session with scope `owner`, a person's own session and never an API key
-
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
-
-Adapter\: `settingsapi`
-
-After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
-
-Request body\: JSON [`Save_SingleSignOnSettings_ClientSecret`](#shape-save_singlesignonsettings_clientsecret)
-
-Parameters of security.single\_sign\_on.save.check
-
-| Name | In | Required | Type | Constraints | Description |
-| --- | --- | --- | --- | --- | --- |
-| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
-| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
-
-Answers of security.single\_sign\_on.save.check
-
-| Status | Answer |
-| --- | --- |
-| 200 OK | JSON [`Checked`](#shape-checked) |
-
-Errors of security.single\_sign\_on.save.check
-
-| Status | Codes |
-| --- | --- |
-| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
-| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 412 Precondition Failed | [`stale_version`](#errors) |
-| 413 Request Entity Too Large | [`body_too_large`](#errors) |
-| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
-| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
-| 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
-| 507 Insufficient Storage | [`store_full`](#errors) |
-
 ## Area `settings`
 
 The settings of the app\: each section by itself, their history, and all of them as one file.
@@ -3915,6 +3332,12 @@ Answers of settings.backups.save
 | --- | --- |
 | 200 OK | JSON [`View_BackupSettings`](#shape-view_backupsettings) |
 
+Reasons of settings.backups.save
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
 Errors of settings.backups.save
 
 | Status | Codes |
@@ -3964,6 +3387,12 @@ Answers of settings.backups.save.check
 | Status | Answer |
 | --- | --- |
 | 200 OK | JSON [`Checked`](#shape-checked) |
+
+Reasons of settings.backups.save.check
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
 
 Errors of settings.backups.save.check
 
@@ -4178,6 +3607,12 @@ Answers of settings.export
 | --- | --- |
 | 200 OK | JSON any JSON value |
 
+Reasons of settings.export
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
 Errors of settings.export
 
 | Status | Codes |
@@ -4212,7 +3647,7 @@ Answers of settings.general.get
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`View_General`](#shape-view_general) |
+| 200 OK | JSON [`View_GeneralSettings`](#shape-view_generalsettings) |
 
 Errors of settings.general.get
 
@@ -4247,7 +3682,7 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it aga
 
 Check\: [`settings.general.save.check`](#post-apisettingsgeneralcheck-settingsgeneralsavecheck) takes the same request, changes nothing and says what this call would refuse
 
-Request body\: JSON [`Save_General_NoSecrets`](#shape-save_general_nosecrets)
+Request body\: JSON [`Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
 
 Parameters of settings.general.save
 
@@ -4261,7 +3696,7 @@ Answers of settings.general.save
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`View_General`](#shape-view_general) |
+| 200 OK | JSON [`View_GeneralSettings`](#shape-view_generalsettings) |
 
 Errors of settings.general.save
 
@@ -4297,7 +3732,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Request body\: JSON [`Save_General_NoSecrets`](#shape-save_general_nosecrets)
+Request body\: JSON [`Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
 
 Parameters of settings.general.save.check
 
@@ -4335,7 +3770,7 @@ Errors of settings.general.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.
 
 Access\: an API key with scope `settings`
 
@@ -4360,6 +3795,12 @@ Answers of settings.import
 | --- | --- |
 | 200 OK | JSON [`Imported`](#shape-imported) |
 
+Reasons of settings.import
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
 Errors of settings.import
 
 | Status | Codes |
@@ -4372,7 +3813,7 @@ Errors of settings.import
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`target_unconfigured`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`target_unconfigured`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -5405,6 +4846,601 @@ Errors of settings.timing.save.check
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `signin`
+
+The settings of the app\: each section by itself, their history, and all of them as one file.
+
+### `GET /api/signin/changes` signin.changes
+
+Page through the history of the settings
+
+Answers who changed which fields and when, newest first. It never has a value. It holds the last 1,000 changes, and only those of sections that the caller may read.
+
+Access\: a signed-in session with scope `users`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+Parameters of signin.changes
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of signin.changes
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_Change`](#shape-list_change) |
+
+Errors of signin.changes
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/signin/export` signin.export
+
+Take the settings away as a file
+
+Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.
+
+Access\: a signed-in session with scope `users`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+Answers of signin.export
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON any JSON value |
+
+Reasons of signin.export
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
+Errors of signin.export
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 426 Upgrade Required | [`http11_required`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/signin/import` signin.import
+
+Bring a file of settings in
+
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.
+
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON any JSON value
+
+Parameters of signin.import
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of signin.import
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Imported`](#shape-imported) |
+
+Reasons of signin.import
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
+Errors of signin.import
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/signin/reach` signin.reach.get
+
+Read the settings How subflux is reached
+
+Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
+
+Access\: a signed-in session with scope `users`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+Answers of signin.reach.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_ReachSettings`](#shape-view_reachsettings) |
+
+Errors of signin.reach.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/signin/reach` signin.reach.save
+
+Save the settings How subflux is reached
+
+Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
+
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Check\: [`signin.reach.save.check`](#post-apisigninreachcheck-signinreachsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `people_stranded`, `proxy_is_gateway`
+
+Request body\: JSON [`Save_ReachSettings_NoSecrets`](#shape-save_reachsettings_nosecrets)
+
+Parameters of signin.reach.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of signin.reach.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_ReachSettings`](#shape-view_reachsettings) |
+
+Errors of signin.reach.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/signin/reach/check` signin.reach.save.check
+
+Check signin.reach.save
+
+Takes what signin.reach.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
+
+Access\: a signed-in session with scope `owner`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Save_ReachSettings_NoSecrets`](#shape-save_reachsettings_nosecrets)
+
+Parameters of signin.reach.save.check
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of signin.reach.save.check
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Checked`](#shape-checked) |
+
+Errors of signin.reach.save.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/signin/sections` signin.sections
+
+List the sections of the settings
+
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
+
+Access\: a signed-in session with scope `users`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+Answers of signin.sections
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Sections`](#shape-sections) |
+
+Errors of signin.sections
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/signin/sign_in` signin.sign\_in.get
+
+Read the settings Sign-in
+
+Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
+
+Access\: a signed-in session with scope `users`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+Answers of signin.sign\_in.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_SignInSettings`](#shape-view_signinsettings) |
+
+Errors of signin.sign\_in.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/signin/sign_in` signin.sign\_in.save
+
+Save the settings Sign-in
+
+Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
+
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Check\: [`signin.sign_in.save.check`](#post-apisigninsign_incheck-signinsign_insavecheck) takes the same request, changes nothing and says what this call would refuse
+
+Request body\: JSON [`Save_SignInSettings_NoSecrets`](#shape-save_signinsettings_nosecrets)
+
+Parameters of signin.sign\_in.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of signin.sign\_in.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_SignInSettings`](#shape-view_signinsettings) |
+
+Errors of signin.sign\_in.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/signin/sign_in/check` signin.sign\_in.save.check
+
+Check signin.sign\_in.save
+
+Takes what signin.sign\_in.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
+
+Access\: a signed-in session with scope `owner`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Save_SignInSettings_NoSecrets`](#shape-save_signinsettings_nosecrets)
+
+Parameters of signin.sign\_in.save.check
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of signin.sign\_in.save.check
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Checked`](#shape-checked) |
+
+Errors of signin.sign\_in.save.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `GET /api/signin/single_sign_on` signin.single\_sign\_on.get
+
+Read the settings Single sign-on
+
+Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
+
+Access\: a signed-in session with scope `users`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+Answers of signin.single\_sign\_on.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_SingleSignOnSettings`](#shape-view_singlesignonsettings) |
+
+Errors of signin.single\_sign\_on.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/signin/single_sign_on` signin.single\_sign\_on.save
+
+Save the settings Single sign-on
+
+Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
+
+Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Check\: [`signin.single_sign_on.save.check`](#post-apisigninsingle_sign_oncheck-signinsingle_sign_onsavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `people_stranded`
+
+Request body\: JSON [`Save_SingleSignOnSettings_ClientSecret`](#shape-save_singlesignonsettings_clientsecret)
+
+Parameters of signin.single\_sign\_on.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of signin.single\_sign\_on.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_SingleSignOnSettings`](#shape-view_singlesignonsettings) |
+
+Errors of signin.single\_sign\_on.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/signin/single_sign_on/check` signin.single\_sign\_on.save.check
+
+Check signin.single\_sign\_on.save
+
+Takes what signin.single\_sign\_on.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
+
+Access\: a signed-in session with scope `owner`, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Save_SingleSignOnSettings_ClientSecret`](#shape-save_singlesignonsettings_clientsecret)
+
+Parameters of signin.single\_sign\_on.save.check
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of signin.single\_sign\_on.save.check
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Checked`](#shape-checked) |
+
+Errors of signin.single\_sign\_on.save.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`auth_recent_auth_required`](#errors), [`auth_right_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ## Area `sites`
 
 The subtitle sites subflux searches, each with its login.
@@ -6114,7 +6150,10 @@ Every error code
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `search_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
-| `settings_file_foreign` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose a file of settings that this app has written in the version it has now. |
+| `settings_file_breaks_rule` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Change what breaks the rule in the app that has written the file, and take a new file from there. |
+| `settings_file_foreign` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose a file of settings that this app has written. |
+| `settings_file_newer` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Update this app to the version that has written the file, or to a newer one. Then bring the file in. |
+| `settings_file_too_old` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Bring the file into a version of this app that can still read it, and take it away from there as a new file. |
 | `single_sign_on_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Let the people who are linked to the login service use their passwords and passkeys again first\: send the mode alongside to /api/auth/sso/apply. |
 | `site_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the subtitle sites at /api/sites. |
 | `source_ambiguous` | 409 | yes | no | | [`Envelope.source_ambiguous`](#shape-envelopesource_ambiguous) | Name one of the sources its detail lists in the source query parameter. |
@@ -7097,21 +7136,21 @@ Members of FlagsDoc
 
 Type\: one of `"outside"`, `"unavailable"`, `"found"`, `"missing"`, `"read_only"`
 
-### Shape `General`
+### Shape `GeneralSettings`
 
 An answer may carry members not listed here; a client ignores them.
 
-Members of General
+Members of GeneralSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `time_zone` | string | yes | at most `64` bytes |
 
-### Shape `GeneralInput`
+### Shape `GeneralSettingsInput`
 
 A member not listed here is refused.
 
-Members of GeneralInput
+Members of GeneralSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
@@ -7932,17 +7971,17 @@ Members of Save\_EmbeddedSettings\_NoSecrets
 | `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
 | `value` | [`EmbeddedSettingsInput`](#shape-embeddedsettingsinput) | yes | |
 
-### Shape `Save_General_NoSecrets`
+### Shape `Save_GeneralSettings_NoSecrets`
 
 A member not listed here is refused.
 
-Members of Save\_General\_NoSecrets
+Members of Save\_GeneralSettings\_NoSecrets
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `clear` | array of string or null | no | |
 | `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
-| `value` | [`GeneralInput`](#shape-generalinput) | yes | |
+| `value` | [`GeneralSettingsInput`](#shape-generalsettingsinput) | yes | |
 
 ### Shape `Save_LanguageSettings_NoSecrets`
 
@@ -8884,20 +8923,20 @@ Members of View\_EmbeddedSettings
 | `tag` | string | yes | |
 | `value` | [`EmbeddedSettings`](#shape-embeddedsettings) | yes | |
 
-### Shape `View_General`
+### Shape `View_GeneralSettings`
 
 An answer may carry members not listed here; a client ignores them.
 
-Members of View\_General
+Members of View\_GeneralSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `invalid` | array of [`Fault`](#shape-fault) | no | |
-| `offered` | [`General`](#shape-general) | no | |
+| `offered` | [`GeneralSettings`](#shape-generalsettings) | no | |
 | `saved` | [`Saved`](#shape-saved) | no | |
 | `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
 | `tag` | string | yes | |
-| `value` | [`General`](#shape-general) | yes | |
+| `value` | [`GeneralSettings`](#shape-generalsettings) | yes | |
 
 ### Shape `View_LanguageSettings`
 

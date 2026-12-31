@@ -51,7 +51,7 @@ func row(t *testing.T, tbl *httpwire.Table, name string) *httpwire.Endpoint {
 // those for how people sign in, which TestSecurityInPerson does.
 func own(tbl *httpwire.Table) []httpwire.Endpoint {
 	return slices.DeleteFunc(slices.Clone(tbl.Endpoints), func(ep httpwire.Endpoint) bool {
-		return strings.HasPrefix(ep.Name, "auth.") || strings.HasPrefix(ep.Name, "security.")
+		return strings.HasPrefix(ep.Name, "auth.") || strings.HasPrefix(ep.Name, "signin.")
 	})
 }
 
@@ -60,7 +60,7 @@ func own(tbl *httpwire.Table) []httpwire.Endpoint {
 func TestSecurityInPerson(t *testing.T) {
 	n := 0
 	for _, ep := range derived(t).Endpoints {
-		if !strings.HasPrefix(ep.Name, "security.") {
+		if !strings.HasPrefix(ep.Name, "signin.") {
 			continue
 		}
 		n++
@@ -71,7 +71,7 @@ func TestSecurityInPerson(t *testing.T) {
 		if a := ep.Access; !a.PersonOnly || a.Scope != right || !slices.Equal(a.Schemes, []string{accesswire.SchemeSession}) {
 			t.Errorf("%s is for %+v, want a person with the right %s", ep.Name, a, right)
 		}
-		if changes := ep.Method == http.MethodPut || ep.Name == "security.import"; changes && ep.Access.RecentAuth != httpwire.RecentFullSignIn {
+		if changes := ep.Method == http.MethodPut || ep.Name == "signin.import"; changes && ep.Access.RecentAuth != httpwire.RecentFullSignIn {
 			t.Errorf("%s asks for no recent sign-in", ep.Name)
 		}
 	}

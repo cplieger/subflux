@@ -1,5 +1,5 @@
 // Package settingscalls gives subflux's settings their calls: the sections of the
-// library's file as "settings", and those of the sign-in as "security".
+// library's file as "settings", and those of the sign-in as "signin".
 package settingscalls
 
 import (
@@ -104,7 +104,7 @@ func (c *Config) library(backups settingsapi.Row) settingsapi.Set {
 		},
 		Needs: [][]string{{statedb.SourcesTable}, {of.Languages.Name}},
 		Rows: []settingsapi.Row{
-			&settingsapi.Section[settings.General, settingsapi.NoSecrets]{Section: of.General, Title: "General"},
+			&settingsapi.Section[settingsapi.GeneralSettings, settingsapi.NoSecrets]{Section: of.General, Title: "General"},
 			&settingsapi.Section[language.Settings, settingsapi.NoSecrets]{Section: of.Languages, Title: "Languages"},
 			&settingsapi.Section[search.Config, settingsapi.NoSecrets]{Section: of.Search, Title: "Search", Rule: c.unwanted, Codes: []errcode.Code{codeUnwanted}},
 			&settingsapi.Section[timing.Config, settingsapi.NoSecrets]{Section: of.Timing, Title: "Timing"},
@@ -176,7 +176,7 @@ func (c *Config) security() settingsapi.Set {
 	owner.Scope, owner.RecentAuth = access.RightOwner, httpwire.RecentFullSignIn
 	still := []errcode.Code{access.CodeRecentAuthRequired, access.CodeRightRequired} // what the save itself finds has ended
 	return settingsapi.Set{
-		Name: "security", Settings: of.All, File: c.Accounts, Read: person, Save: owner, Who: c.Who,
+		Name: "signin", Settings: of.All, File: c.Accounts, Read: person, Save: owner, Who: c.Who,
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[accounts.SignIn, settingsapi.NoSecrets]{
 				Section: of.SignIn, Title: "Sign-in", Rule: c.signIn, Codes: still,
