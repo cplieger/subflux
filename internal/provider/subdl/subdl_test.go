@@ -82,9 +82,10 @@ func adapter(t *testing.T) provider.Adapter {
 func TestSearchRecordedMovie(t *testing.T) {
 	rec := &recorder{file: "testdata/search-movie-tt1375666.json"}
 	ctx := providertest.Serve(t, t.Context(), rec, apiHost)
-	got, err := adapter(t).Search(ctx, provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666, TMDB: 27205}, Titles: []string{"Inception"}, Langs: tags(t, "en", "fr")})
-	if err != nil {
-		t.Fatal(err)
+	more := false
+	got, err := adapter(t).Search(ctx, provider.Query{Kind: media.Movie, External: media.ExternalIDs{IMDb: 1375666, TMDB: 27205}, Titles: []string{"Inception"}, Langs: tags(t, "en", "fr"), More: &more})
+	if err != nil || !more {
+		t.Fatalf("%v, more = %v; want the first of five pages", err, more)
 	}
 	want := url.Values{
 		"api_key": {key}, "comment": {"1"}, "imdb_id": {"tt1375666"},

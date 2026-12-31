@@ -311,15 +311,21 @@ func (a *adapter) subtitles(ctx context.Context, movieID int, wire string, q *pr
 		params.Set("episodeNumber", strconv.Itoa(q.Numbering.Episode))
 	}
 	var r struct {
-		Error   string `json:"error"`
-		Data    []item `json:"data"`
-		Success bool   `json:"success"`
+		Error string `json:"error"`
+		Data  []item `json:"data"`
+		Pages struct {
+			Count int `json:"pages"`
+		} `json:"pagination"`
+		Success bool `json:"success"`
 	}
 	if err := a.getJSON(ctx, "/subtitles", params, maxListBody, &r); err != nil {
 		return nil, err
 	}
 	if !r.Success {
 		return nil, refusal(r.Error)
+	}
+	if r.Pages.Count > 1 {
+		q.HadMore()
 	}
 	return r.Data, nil
 }

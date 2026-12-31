@@ -275,7 +275,12 @@ func TestSubXFullSeason(t *testing.T) {
 				s.routes[search+"?"+seasonByID] = route{body: fullSeason()}
 				s.routes[search+"?"+episodeByID] = c.episode
 				ctx := providertest.Serve(t, t.Context(), s, host)
-				got, err := adapter(t).Search(ctx, breakingBad("es-ES", "es-419"))
+				more, q := false, breakingBad("es-ES", "es-419")
+				q.More = &more
+				got, err := adapter(t).Search(ctx, q)
+				if more != c.fails {
+					t.Errorf("more = %v, want it only when the episode's own list is missing", more)
+				}
 				if c.fails {
 					if f := failure(t, err); f.Kind != provider.RateLimited {
 						t.Errorf("failed episode request: %v, want its RateLimited failure", f)
