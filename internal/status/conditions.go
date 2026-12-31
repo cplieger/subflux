@@ -196,7 +196,7 @@ var Codes = slices.Concat(health.Codes{
 			},
 			{
 				Name: FactRetryAt, Kind: health.FactInstant, Optional: true,
-				Meaning: "When the key is sent again, when cause is credentials. Absent once it was refused three times: then somebody has to save or test the source.",
+				Meaning: "When a refused key is sent again. Absent once it was refused three times, since somebody has to save or test the source then, and where a call was denied although the key is good.",
 			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",

@@ -289,7 +289,7 @@ func (c *call) fail(op string, err error) error {
 	if _, ok := errors.AsType[*keygate.NotSentError](err); ok {
 		out.Cause = causeNotSent
 	} else if se, ok := errors.AsType[*ServerError](err); ok {
-		out.Cause, out.Code, out.Answered, out.Name = se.Cause, se.Code, se.Answered, se.Name
+		out.Cause, out.Code, out.Answered, out.Name, out.denied = se.Cause, se.Code, se.Answered, se.Name, se.denied
 	} else if httpclient.IsTransient(err) {
 		out.Cause = CauseUnreachable
 	}
@@ -412,7 +412,7 @@ func (s *Set) Refresh(ctx context.Context, server, videoPath string) error {
 		}
 		return err
 	}
-	err = c.fail("refresh", c.guard(func() error { return c.srv.adapter.Refresh(c.run, t) }))
+	err = c.fail("refresh", c.guard(func() error { return denied(c.srv.adapter.Refresh(c.run, t)) }))
 	switch {
 	case !c.reportable() || errors.Is(err, ErrNotHeld) || httpclient.IsTransient(err):
 	case err == nil:

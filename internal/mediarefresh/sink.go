@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -261,6 +262,8 @@ func (s *sink) rescan(ctx context.Context, b *batch) bool {
 	case err == nil:
 	case errors.Is(err, mediasource.ErrRescanOutcomeUnknown):
 		s.log.Warn("refresh.rescan.unsure", "detail", "the source may have run the rescan, so it is not sent again", "error", errtext.Line(err), "", errtext.Detail(err))
+	case keygate.Waits(err): // the gate has said it in the log
+		return httpclient.SleepCtx(ctx, s.retry.next()) == nil
 	case !transient(err):
 		s.log.Warn("refresh.rescan.failed", "error", errtext.Line(err), "", errtext.Detail(err))
 	default:

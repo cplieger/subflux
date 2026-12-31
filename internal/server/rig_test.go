@@ -28,6 +28,8 @@ import (
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
+	"github.com/cplieger/subflux/internal/keygate/keygatetest"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
@@ -101,7 +103,9 @@ type rig struct {
 	roots   []string             // the folders the settings name
 	found   []provider.Candidate // what the subtitle site finds
 	// asked and askedServer are the last source and media server that were built.
-	asked       atomic.Pointer[mediasource.Config]
+	asked atomic.Pointer[mediasource.Config]
+	// keys are what the servers have refused.
+	keys        *keygate.Gates
 	askedServer atomic.Pointer[mediaserver.Config]
 	serverFails error
 	unread      []media.SourceID // whose folders nobody knows yet
@@ -156,12 +160,13 @@ func newRig(t *testing.T, roots ...string) *rig {
 		Languages: wanted(t, "en"), Sources: []statedb.SourceRow{{ID: sonarr, Type: "sonarr", Enabled: true}},
 	}
 	r.active.Search = r.engine()
+	r.keys = keygate.New(&keygatetest.Store{}, slog.New(slog.DiscardHandler))
 	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
 	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.working)
 	logger, logs := capture.New()
 	r.logs = logs
 	r.start = func() *httpwire.API {
-		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: logger, Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Posters: r.posters, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, Zone: func(context.Context) *time.Location { return time.UTC }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: logger, Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Posters: r.posters, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, Outbound: mediasource.Deps{Keys: r.keys}, Zone: func(context.Context) *time.Location { return time.UTC }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
 			if r.active == nil {
 				return server.Active{}, false
 			}

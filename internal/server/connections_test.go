@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -203,5 +204,36 @@ func TestMediaServerTest(t *testing.T) {
 	r.serverFails = mediaserver.Classified(mediaserver.CauseStatus, http.StatusUnauthorized, true, errStranger{})
 	if got := try(); got.OK || got.Reason != wirespec.TestUnauthorized || strings.Contains(got.Message, "typed") {
 		t.Errorf("one that refuses the key: %+v, want why in subflux's own words", got)
+	}
+}
+
+// TestTestedKeyIsSentAgain: a test that passes at the stored address lets a refused key be
+// sent again, and one at another address says nothing about it.
+func TestTestedKeyIsSentAgain(t *testing.T) {
+	r := newRig(t)
+	row, _, err := r.db.Source(t.Context(), sonarr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := r.keys.Key(t.Context(), mediasource.KeyKind, string(sonarr), row.APIKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := func() bool {
+		return keygate.Waits(k.Call(t.Context(), func() error { return nil }))
+	}
+	_ = k.Call(t.Context(), func() error { return &mediasource.SourceError{Cause: mediasource.Unauthorized} })
+	for _, c := range []struct {
+		address string
+		want    bool
+	}{{"http://elsewhere", true}, {row.URL, false}} {
+		var doc wirespec.TestDoc
+		body := `{"id":"sonarr",` + strings.Replace(tv, "http://sonarr:8989", c.address, 1) + `}`
+		if status, e := r.call("sources.test", http.MethodPost, "/api/sources/test", body, &doc); status != http.StatusOK || !doc.OK {
+			t.Fatalf("test at %s = %d %s %+v", c.address, status, e.Code, doc)
+		}
+		if waits() != c.want {
+			t.Errorf("after a test at %s the key waits: %v, want %v", c.address, !c.want, c.want)
+		}
 	}
 }

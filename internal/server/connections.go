@@ -176,7 +176,9 @@ func (s *server) testSource(ctx context.Context, c httpwire.Call[none, none, wir
 		return wirespec.TestDoc{Reason: sourceReason(failed.Cause), Message: mediasource.PublicText(&mediasource.SourceError{Cause: failed.Cause, Detail: failed.Detail}).String()}, nil
 	}
 	if err == nil {
-		err = s.Outbound.Keys.Forget(ctx, mediasource.KeyKind, string(cfg.ID), cfg.APIKey)
+		if r, _, serr := s.Store.Source(ctx, cfg.ID); serr == nil && r.URL == cfg.URL { // elsewhere it says nothing about the saved one
+			err = s.Outbound.Keys.Forget(ctx, mediasource.KeyKind, string(cfg.ID), cfg.APIKey)
+		}
 	}
 	return wirespec.TestDoc{OK: err == nil}, err
 }
@@ -302,8 +304,10 @@ func (s *server) testServer(ctx context.Context, c httpwire.Call[none, none, wir
 	if err != nil {
 		return doc, err
 	}
-	if err := s.Outbound.Keys.Forget(ctx, mediaserver.KeyKind, cfg.ID, cfg.APIKey); err != nil {
-		return doc, err
+	if r, serr := s.Store.MediaServer(ctx, cfg.ID); serr == nil && r.URL == cfg.URL {
+		if err := s.Outbound.Keys.Forget(ctx, mediaserver.KeyKind, cfg.ID, cfg.APIKey); err != nil {
+			return doc, err
+		}
 	}
 	return wirespec.TestDoc{OK: true, Message: folders.Text()}, nil
 }

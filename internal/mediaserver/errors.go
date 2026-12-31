@@ -63,6 +63,8 @@ type ServerError struct {
 	// Answered is true when the server sent an answer (any status or body),
 	// false for a transport failure, a deadline or no request sent.
 	Answered bool
+	// denied says that the server took the key for another call a moment ago.
+	denied bool
 }
 
 var _ errtext.Sentence = (*ServerError)(nil)
@@ -84,9 +86,20 @@ func (e *ServerError) Error() string { return e.Said().String() }
 
 func (e *ServerError) Unwrap() error { return e.err }
 
-// KeyRefused reports whether the server refused subflux's key.
+// KeyRefused reports whether the server refused subflux's key. A 403 denies one call.
 func (e *ServerError) KeyRefused() bool {
-	return e.Cause == CauseStatus && (e.Code == http.StatusUnauthorized || e.Code == http.StatusForbidden)
+	return e.Cause == CauseStatus && e.Code == http.StatusUnauthorized && !e.denied
+}
+
+// denied is err of a call after one that the server took the key for.
+func denied(err error) error {
+	se, ok := errors.AsType[*ServerError](err)
+	if !ok {
+		return err
+	}
+	out := *se
+	out.denied = true
+	return &out
 }
 
 // Said is "media server <id>: <op> failed: <reason>", or the reason alone

@@ -106,6 +106,16 @@ func (e *NotSentError) Said() errtext.Said {
 	return errtext.Say("the key was refused, so subflux waits before it sends it again")
 }
 
+// Waits reports whether err is a refused key, so that what was asked for can be asked
+// again once somebody has put it right.
+func Waits(err error) bool {
+	if _, ok := errors.AsType[*NotSentError](err); ok {
+		return true
+	}
+	e, ok := errors.AsType[refusal](err)
+	return ok && e.KeyRefused()
+}
+
 // Call runs call, and does not while the key waits.
 func (k *Key) Call(ctx context.Context, call func() error) error {
 	if k == nil {

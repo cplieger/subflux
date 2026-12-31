@@ -40,7 +40,9 @@ func Classify(err error) *mediasource.SourceError {
 	case errors.As(err, &tooLarge), errors.As(err, &undecoded):
 		return sourceError(mediasource.Protocol, err)
 	case errors.As(err, &status):
-		return sourceError(statusCause(status.Code), err)
+		e := sourceError(statusCause(status.Code), err)
+		e.Denied = status.Code == http.StatusForbidden
+		return e
 	}
 	return sourceError(mediasource.Unreachable, err)
 }
