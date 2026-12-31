@@ -292,9 +292,7 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, q *pr
 		}
 		var r searchAnswer
 		if err := a.call(ctx, http.MethodGet, s.host, "/subtitles", params, nil, s.token, maxListBody, &r); err != nil {
-			if page > 1 {
-				q.HadMore()
-			}
+			q.HadMore(page > 1)
 			return out, err
 		}
 		for i := range r.Data {
@@ -308,7 +306,7 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, q *pr
 			return out, nil
 		}
 		if uploads >= enoughResults || page == maxPages {
-			q.HadMore()
+			q.HadMore(true)
 			return out, nil
 		}
 	}

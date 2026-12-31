@@ -137,9 +137,14 @@ func TestAssrtSearch(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := recorded()
 			ctx := providertest.Serve(t, t.Context(), s, apiHost, fileHost)
-			got, err := build(t, entry()).Search(ctx, inception("zh-Hans", "en"))
+			more, ask := false, inception("zh-Hans", "en")
+			ask.More = &more
+			got, err := build(t, entry()).Search(ctx, ask)
 			if err != nil {
 				t.Fatalf("search: %v", err)
+			}
+			if !more {
+				t.Error("a full answer does not say that Assrt has more")
 			}
 			if p := s.paths(); !slices.Equal(p, []string{apiHost + "/v1/user/quota", apiHost + "/v1/sub/search"}) {
 				t.Fatalf("asked %q, want the quota then one search", p)
@@ -189,9 +194,14 @@ func TestAssrtSearch(t *testing.T) {
 			ctx := providertest.Serve(t, t.Context(), s, apiHost, fileHost)
 			q := inception("zh-Hant")
 			q.Video = "Breaking.Bad.S01E03.720p.BluRay.x264-DEMAND"
+			more := false
+			q.More = &more
 			got, err := build(t, entry()).Search(ctx, q)
 			if err != nil {
 				t.Fatalf("search: %v", err)
+			}
+			if more {
+				t.Error("an answer of 11 says that Assrt has more")
 			}
 			var refs []string
 			for i := range got {
