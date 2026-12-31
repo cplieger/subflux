@@ -33,9 +33,9 @@ type settingsCalls struct {
 	backups  *backupapi.Calls
 }
 
-// newSettingsCalls builds them. Until it has returned no job may run, since it finds
-// out what waits until somebody has confirmed the settings.
-func newSettingsCalls(ctx context.Context, cfg *Config, p *process, accts *accounts.Service, st *status.Store, e *enforcer) (*settingsCalls, error) {
+// startSettings builds them and puts the settings in force. It finds out first what
+// waits until somebody has confirmed them, so no job may run before.
+func startSettings(ctx context.Context, cfg *Config, p *process, accts *accounts.Service, st *status.Store, e *enforcer) (*settingsCalls, error) {
 	store := p.stores.library
 	backups, err := settingscalls.NewBackups(&settingscalls.Backups{
 		Of: p.stores.backups, Section: p.stores.settings.Backups, Who: who, Restart: p.restart, Cut: jobsNow(st), Place: cfg.Paths.Place,
@@ -55,18 +55,21 @@ func newSettingsCalls(ctx context.Context, cfg *Config, p *process, accts *accou
 	if err != nil {
 		return nil, err
 	}
-	if err = calls.Begin(ctx, store.DB(), !store.Made()); err != nil {
+	if err := calls.Begin(ctx, store.DB(), !store.Made()); err != nil {
 		return nil, err
 	}
-	if err = backups.Apply(ctx); err != nil {
+	if err := backups.Apply(ctx); err != nil {
 		return nil, errtext.Errorf("could not read the settings of the backups: %w", err)
 	}
 	p.found = backups.Found
+	if err := e.enforce(ctx); err != nil {
+		slog.Error("settings.apply.failed", "detail", "the settings are not all in force at the start", "error", errtext.Line(err), "", errtext.Detail(err))
+	}
 	return &settingsCalls{calls, backups}, nil
 }
 
 // newAPI serves the calls over what the process runs. access admits each caller.
-func newAPI(ctx context.Context, p *process, accts *accounts.Service, st *status.Store, w *work, e *enforcer, det *clientaddr.Detector, sets *settingsCalls) (*httpwire.API, error) {
+func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *enforcer, det *clientaddr.Detector, sets *settingsCalls) (*httpwire.API, error) {
 	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: slog.Default()})
 	if err != nil {
 		return nil, errtext.Errorf("could not build the guard of the API: %w", err)

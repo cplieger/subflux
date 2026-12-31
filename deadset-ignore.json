@@ -164,18 +164,6 @@
       "reason": "A member of wirespec.SyncMethod, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
     },
     {
-      "code": "DS1003",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#ClientSecret.Secret",
-      "path": "internal/wirespec/connections.go",
-      "reason": "storewire/settingsapi reads the secrets of a section by reflection, by the names in the struct tags."
-    },
-    {
-      "code": "DS1003",
-      "symbol": "go://github.com/cplieger/subflux/internal/wirespec#KeySecret.APIKey",
-      "path": "internal/wirespec/connections.go",
-      "reason": "storewire/settingsapi reads the secrets of a section by reflection, by the names in the struct tags."
-    },
-    {
       "code": "DS1301",
       "symbol": "go://github.com/cplieger/subflux/internal/mediawrite#Timed.Timing",
       "path": "internal/mediawrite/current.go",
