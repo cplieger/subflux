@@ -16,10 +16,14 @@ import (
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
+// Status are the calls that say how subflux is, which need st alone.
+func Status(st *status.Store) []httpwire.Binding {
+	s := &server{Status: st}
+	return []httpwire.Binding{httpwire.Bind("status.get", s.status), httpwire.Bind("status.codes.all", s.codes)}
+}
+
 func (s *server) jobs() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("status.get", s.status),
-		httpwire.Bind("status.codes.all", s.codes),
 		httpwire.Bind("jobs.list", s.unfinished),
 		httpwire.Bind("jobs.get", s.job),
 		httpwire.Bind("jobs.files", s.jobFiles),

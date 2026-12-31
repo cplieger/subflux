@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -52,6 +54,8 @@ type Store struct {
 	// made says that this start has made the store, lost that it is one in the place of
 	// another that is gone.
 	made, lost bool
+	// broken is why the library cannot be read.
+	broken error
 	// reads are the reads under way; mu guards them and what they have seen.
 	reads map[*Read]bool
 	// rules are in force once the first Rules has answered.
@@ -104,12 +108,26 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	}
 	db, err := set.DB(file)
 	if err != nil {
+		_, beside := set.DB(accountsFile)
+		if beside == nil && slices.ContainsFunc(mended, func(e error) bool { return errors.Is(err, e) }) {
+			return &Store{set: set, config: c, broken: errtext.Errorf("could not open the state store: %w", said(err))}, nil
+		}
 		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
 	}
 	s := &Store{set: set, config: c, made: made, lost: lost, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
 }
+
+// mended are what is wrong with a file that only a backup mends.
+var mended = []error{sqlitestore.ErrDamaged, sqlitestore.ErrMissing, sqlitestore.ErrLogAlone, sqlitestore.ErrLogMissing}
+
+// Broken is why the library cannot be read while the accounts can. Nothing but Broken,
+// Accounts, Inspect, Close and the backups may be asked of the store then.
+func (s *Store) Broken() error { return s.broken }
+
+// Path is the library's file.
+func (s *Store) Path() string { return filepath.Join(s.config.Dir, file+".db") }
 
 // Answers keeps the answers of the calls that start a job, for httpwire.
 func (s *Store) Answers() httpwire.IdempotencyStore {

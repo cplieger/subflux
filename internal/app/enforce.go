@@ -58,14 +58,6 @@ func (c *stored) secrets() []string {
 // read reads both databases, each in one read.
 func (s *stores) read(ctx context.Context) (*stored, error) {
 	c := &stored{}
-	invalid := func(ctx context.Context, tx *sqlitestore.Tx, all interface {
-		Invalid(ctx context.Context, q sqlitestore.Queryer) (map[string]errcode.FieldErrors, error)
-	},
-	) error {
-		wrong, err := all.Invalid(ctx, tx)
-		c.invalid = append(c.invalid, slices.Sorted(maps.Keys(wrong))...)
-		return err
-	}
 	err := s.library.DB().Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
 		if c.library, err = s.settings.Read(ctx, tx); err != nil {
 			return err
@@ -76,20 +68,42 @@ func (s *stores) read(ctx context.Context) (*stored, error) {
 		if c.unconfirmed, err = settingsapi.Conditions(ctx, tx); err != nil {
 			return err
 		}
-		return invalid(ctx, tx, s.settings.All)
+		return addInvalid(ctx, tx, s.settings.All, &c.invalid)
 	})
-	if err == nil {
-		err = s.accounts.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-			if c.signIn, err = s.signIn.Read(ctx, tx); err != nil {
-				return err
-			}
-			return invalid(ctx, tx, s.signIn.All)
-		})
-	}
 	if err != nil {
 		return nil, errtext.Errorf("could not read the settings: %w", err)
 	}
+	if err := s.readSignIn(ctx, &c.signIn, &c.invalid); err != nil {
+		return nil, err
+	}
 	return c, nil
+}
+
+// readSignIn reads the settings of the sign-in, which lie beside the accounts, and adds
+// to invalid, unless it is nil, the sections nobody can read.
+func (s *stores) readSignIn(ctx context.Context, into *accounts.Values, invalid *[]string) error {
+	err := s.accounts.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		if *into, err = s.signIn.Read(ctx, tx); err != nil {
+			return err
+		}
+		return addInvalid(ctx, tx, s.signIn.All, invalid)
+	})
+	if err != nil {
+		return errtext.Errorf("could not read the settings of the sign-in: %w", err)
+	}
+	return nil
+}
+
+func addInvalid(ctx context.Context, tx *sqlitestore.Tx, all interface {
+	Invalid(ctx context.Context, q sqlitestore.Queryer) (map[string]errcode.FieldErrors, error)
+}, to *[]string,
+) error {
+	if to == nil {
+		return nil
+	}
+	wrong, err := all.Invalid(ctx, tx)
+	*to = append(*to, slices.Sorted(maps.Keys(wrong))...)
+	return err
 }
 
 // exposure is what other proxies or names reset; *clientaddr.Detector

@@ -207,7 +207,12 @@ func Run(ctx context.Context, cfg Config) error {
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
-	sv, err := serve(ctx, &cfg, p)
+	var sv *supervision
+	if why := p.stores.library.Broken(); why != nil {
+		sv, err = serveBeside(ctx, &cfg, p, why)
+	} else {
+		sv, err = serve(ctx, &cfg, p)
+	}
 	if err != nil {
 		slog.Error("app.start.failed", "error", errtext.Line(err), "", errtext.Detail(err))
 		return errors.Join(err, p.stores.close())
@@ -316,7 +321,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	https, plain, err := productServers(m, certs, proxies, det, api, cfg)
+	https, plain, err := productServers(m, certs, proxies, det, api, cfg, productMux(api, cfg.Routes))
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +329,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	producers := []component{
+	producers := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []component{
 		httpProducer([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
 		{name: "watch over the parts", run: watched.run},
 		{name: "settings", run: enforcer.run},
@@ -346,14 +351,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},
 		{name: "tls certificates", run: tlsConds.run},
-	}
-	if sockLn, ok := listenAdminSocket(cfg.Paths.Socket, st); ok {
-		sock := adminsock.New(adminsock.Deps{
-			Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, Logger: slog.Default(), Program: "subflux"}),
-			Reach:    p.stores, Store: store, Certs: certs, Logger: slog.Default(),
-		})
-		producers = append(producers, component{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, sockLn) }})
-	}
+	}...)
 	if cfg.Running != nil {
 		cfg.Running(&Running{
 			Store: store, Settings: p.stores.settings, SignIn: p.stores.signIn, Accounts: accts, Status: st,
@@ -420,10 +418,10 @@ func portSetting(name string, ln net.Listener, addr, def string) httpserver.List
 // server name a proxy on another machine sends.
 const tlsFixedName = "subflux.internal"
 
-// productServers are the HTTPS and the HTTP port's servers over the page
-// and cfg's routes, each behind its gate; the HTTP port's redirects to the
-// HTTPS port's number.
-func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, det *clientaddr.Detector, api *httpwire.API, cfg *Config) (https, plain *http.Server, err error) {
+// productServers are the HTTPS and the HTTP port's servers over what mux serves, api's
+// calls among it, each behind its gate; the HTTP port's redirects to the HTTPS port's
+// number.
+func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, det *clientaddr.Detector, api *httpwire.API, cfg *Config, mux http.Handler) (https, plain *http.Server, err error) {
 	port, err := portNumber(cfg.https())
 	if err != nil {
 		return nil, nil, err
@@ -437,7 +435,6 @@ func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, 
 	if err != nil {
 		return nil, nil, err
 	}
-	mux := productMux(api, cfg.Routes)
 	https, plain = productServer(handler(m, httpsGate, proxies.live, det, mux)), productServer(handler(m, httpGate, proxies.live, det, mux))
 	grace := httpGrace
 	https.RegisterOnShutdown(func() { endLines(api, grace) })
@@ -596,6 +593,20 @@ func listenAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 		return nil, false
 	}
 	return ln, true
+}
+
+// localCommands answers the commands that somebody runs in the container, at path; none
+// when it cannot.
+func localCommands(path string, p *process, accts *accounts.Service, certs *httpserver.Certs, st *status.Store) []component {
+	ln, ok := listenAdminSocket(path, st)
+	if !ok {
+		return nil
+	}
+	sock := adminsock.New(adminsock.Deps{
+		Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, Logger: slog.Default(), Program: "subflux"}),
+		Reach:    p.stores, Store: p.stores.library, Certs: certs, Logger: slog.Default(),
+	})
+	return []component{{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }}}
 }
 
 // authHTTPTimeout bounds each breached-password and OIDC call.

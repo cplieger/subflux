@@ -54,7 +54,7 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 		slog.Error("store.file.open_failed", "error", errtext.Line(err), "", errtext.Detail(err))
 		return nil, err
 	}
-	o, wrong := newOutage()
+	o, wrong := newOutage(httpwire.CodeAccountsUnavailable, "subflux tries again by itself. To repair it, "+repair)
 	if wrong == nil {
 		wrong = o.say(err)
 	}
@@ -85,6 +85,8 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 type outage struct {
 	page   atomic.Pointer[http.Handler]
 	answer httpserver.ErrorResponder
+	code   errcode.Code
+	help   string
 	why    string
 }
 
@@ -93,15 +95,18 @@ const (
 	repair      = "stop the container; docker compose run --rm subflux store help lists the commands"
 )
 
-func newOutage() (*outage, error) {
-	words, err := httpwire.NewCatalog(map[errcode.Code]httpwire.Spec{httpwire.CodeAccountsUnavailable: {
-		Status: http.StatusServiceUnavailable, NoEffect: true, PreLookup: true, RetryAfter: 5 * time.Second,
-		Remediation: "Wait: subflux tries again by itself. If it goes on, " + repair + ".",
-	}})
+// newOutage answers a program with code and everybody with help, a sentence with no
+// full stop.
+func newOutage(code errcode.Code, help string) (*outage, error) {
+	spec := httpwire.Spec{Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: help + "."}
+	if code == httpwire.CodeAccountsUnavailable {
+		spec.PreLookup, spec.RetryAfter = true, 5*time.Second
+	}
+	words, err := httpwire.NewCatalog(map[errcode.Code]httpwire.Spec{code: spec})
 	if err != nil {
 		return nil, err
 	}
-	return &outage{answer: httpwire.ListenerResponder(words)}, nil
+	return &outage{answer: httpwire.ListenerResponder(words), code: code, help: help}, nil
 }
 
 // say puts err as the reason, and logs it when it is a new one.
@@ -110,12 +115,16 @@ func (o *outage) say(err error) error {
 	if why == o.why {
 		return nil
 	}
-	slog.Error("store.file.open_failed", "detail", "subflux tries again by itself; to repair it, "+repair, "error", why, "", errtext.Detail(err), "retry_in", outageRetry)
+	at := []any{"detail", o.help, "error", why, "", errtext.Detail(err)}
+	if o.code == httpwire.CodeAccountsUnavailable {
+		at = append(at, "retry_in", outageRetry)
+	}
+	slog.Error("store.file.open_failed", at...)
 	page, err := httpserver.OutagePage(httpserver.OutageConfig{
 		Title: outageTitle, App: "subflux", APIPrefix: wirespec.Prefix,
-		Notice: "The reason: " + why + ". subflux tries again by itself. To repair it, " + repair + ".",
+		Notice: "The reason: " + why + ". " + o.help + ".",
 		Errors: func(w http.ResponseWriter, r *http.Request, _ int, _ errcode.Code, _ string) {
-			o.answer(w, r, http.StatusServiceUnavailable, httpwire.CodeAccountsUnavailable, outageTitle+": "+why)
+			o.answer(w, r, http.StatusServiceUnavailable, o.code, outageTitle+": "+why)
 		},
 	})
 	if err != nil {

@@ -93,7 +93,7 @@ type server struct {
 // Bindings are the calls d serves, by the names of wirespec's table.
 func Bindings(d Deps) []httpwire.Binding {
 	s := &server{Deps: d}
-	return slices.Concat(s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config(), s.connections(), s.sites())
+	return slices.Concat(Status(d.Status), s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config(), s.connections(), s.sites())
 }
 
 const noInstance errcode.Code = "instance_unknown"

@@ -79,6 +79,9 @@ type Inspection struct {
 // Inspect answers it; with verify SQLite reads the whole file, and every title is
 // counted anew.
 func (s *Store) Inspect(ctx context.Context, verify bool) (in Inspection, err error) {
+	if s.broken != nil {
+		return in, s.broken
+	}
 	if verify {
 		if in.Damage, err = s.db.Check(ctx); err != nil {
 			return in, errtext.Errorf("could not check the state store: %w", err)
