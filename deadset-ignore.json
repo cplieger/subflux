@@ -147,12 +147,6 @@
     },
     {
       "code": "DS1501",
-      "symbol": "go://github.com/cplieger/subflux/internal/statedb#SortTitle",
-      "path": "internal/statedb/lists.go",
-      "reason": "A member of statedb.RootSort, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
-    },
-    {
-      "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/statedb#TryDelivered",
       "path": "internal/statedb/history.go",
       "reason": "A member of statedb.TryResult, an exported closed enum: a package holding one names any of its values, so the set is exported whole."

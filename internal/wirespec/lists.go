@@ -34,16 +34,15 @@ type RootsQuery struct {
 // RootSort is the order of titles.
 type RootSort string
 
-// The orders: by title, by how many subtitles a title lacks, and by the day a series was
+// The orders beside the title: by how many subtitles one lacks, and by the day a series was
 // first shown, a film by its year.
 const (
-	SortTitle      = "title"
 	SortMissing    = "missing"
 	SortFirstShown = "first_shown"
 )
 
 // Values lists the orders.
-func (RootSort) Values() []string { return httpwire.Orders(SortTitle, SortMissing, SortFirstShown) }
+func (RootSort) Values() []string { return httpwire.Orders("title", SortMissing, SortFirstShown) }
 
 // Bytes bounds a RootSort.
 func (RootSort) Bytes() (lo, hi int) { return 1, 16 }
