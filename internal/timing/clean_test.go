@@ -363,11 +363,13 @@ func TestNormalizeUTF8LatinEntitiesByFormat(t *testing.T) {
 	t.Parallel()
 	const srt = "1\n00:00:01,000 --> 00:00:02,000\n"
 	const ass = assHead + "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,N&atilde;o\n"
+	const placed = "1\n00:00:01,000 --> 00:00:02,000 at N&atilde;o\n"
 	opts := timing.CleanOptions{NormalizeUTF8: true}
 	for _, tc := range []struct {
 		in   []byte
 		want string
 	}{
+		{[]byte(placed + "N&#x00000E3;o\n"), placed + "Não\n"}, // a cue is lost with a letter in its line of times
 		{utf16LE("\uFEFF" + srt + "N&atilde;o\n"), srt + "Não\n"},
 		{[]byte(ass), ass},
 	} {

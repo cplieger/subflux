@@ -56,21 +56,30 @@ func Clean(c Cues, opts CleanOptions, tag language.Tag) (Cues, error) {
 
 // Require a complete reference. HTML's permissive decoder alone would also
 // expand incomplete names, including prefixes in query strings.
-var letterEntity = regexp.MustCompile(`&(?:[A-Za-z][A-Za-z0-9]{1,30}|#[0-9]{1,7}|#[xX][A-Fa-f0-9]{1,6});`)
+var letterEntity = regexp.MustCompile(`&(?:[A-Za-z][A-Za-z0-9]{1,30}|#0*[0-9]{1,7}|#[xX]0*[A-Fa-f0-9]{1,6});`)
+
+var textLine = regexp.MustCompile(`[^\r\n]+`)
 
 // decodeLetterEntities restores accented Latin letters in provider text.
 // Never introduce markup, line breaks, or another round of escaped entities.
+// A line with times stays as it is: with a letter outside ASCII behind the times,
+// the parser would no longer take it for one.
 func decodeLetterEntities(data []byte) []byte {
 	if bytes.IndexByte(data, '&') < 0 {
 		return data
 	}
-	return letterEntity.ReplaceAllFunc(data, func(ref []byte) []byte {
-		decoded := html.UnescapeString(string(ref))
-		r, n := utf8.DecodeRuneInString(decoded)
-		if n == len(decoded) && r >= utf8.RuneSelf && unicode.Is(unicode.Latin, r) && unicode.IsLetter(r) {
-			return []byte(decoded)
+	return textLine.ReplaceAllFunc(data, func(line []byte) []byte {
+		if _, timed := srtTiming(line); timed {
+			return line
 		}
-		return ref
+		return letterEntity.ReplaceAllFunc(line, func(ref []byte) []byte {
+			decoded := html.UnescapeString(string(ref))
+			r, n := utf8.DecodeRuneInString(decoded)
+			if n == len(decoded) && r >= utf8.RuneSelf && unicode.Is(unicode.Latin, r) && unicode.IsLetter(r) {
+				return []byte(decoded)
+			}
+			return ref
+		})
 	})
 }
 
