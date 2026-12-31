@@ -37,7 +37,8 @@ type ServerID string
 func (ServerID) Bytes() (lo, hi int) { return 1, media.MaxID }
 
 // URL is an address of another program: http or https, with no user name, query
-// or fragment.
+// or fragment. For a media server it can also be the address that a browser shows on
+// the page of the server itself.
 type URL string
 
 // Bytes bounds a URL; an empty one is no address.

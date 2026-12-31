@@ -96,6 +96,7 @@ func (c *Config) library() settingsapi.Set {
 			{Name: statedb.SourcesTable, Take: c.Sources, ReadRight: access.RightConnections, SaveRight: access.RightConnections},
 			{Name: statedb.MediaServersTable, Take: c.MediaServers, ReadRight: access.RightConnections, SaveRight: access.RightConnections},
 		},
+		Needs: [][]string{{statedb.SourcesTable}, {of.Languages.Name}},
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[language.Settings, settingsapi.NoSecrets]{Section: of.Languages, Title: "Languages"},
 			&settingsapi.Section[search.Config, settingsapi.NoSecrets]{Section: of.Search, Title: "Search", Rule: c.unwanted, Codes: []errcode.Code{codeUnwanted}},

@@ -10,6 +10,7 @@ Version\: `1.0`
   - [Accounts](#accounts)
   - [Request bodies](#request-bodies)
   - [Pages](#pages)
+  - [Searching, sorting and counting a list](#searching-sorting-and-counting-a-list)
   - [Idempotency keys](#idempotency-keys)
   - [Tags and If-Match](#tags-and-if-match)
   - [Sending a write again](#sending-a-write-again)
@@ -17,119 +18,119 @@ Version\: `1.0`
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `candidates`](#area-candidates)
-  - [`POST /api/candidates/download` candidates.download](#post-apicandidatesdownload-candidatesdownload)
+  - [`POST /api/candidates/download` candidates.download](#post-apicandidatesdownload-candidatesdownload) - Download a candidate
 - [Area `document`](#area-document)
-  - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog)
-  - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget)
-  - [`GET /api/reference` document.reference](#get-apireference-documentreference)
-  - [`GET /api/version` document.version](#get-apiversion-documentversion)
+  - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog) - Read the API catalog
+  - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget) - Read the API document
+  - [`GET /api/reference` document.reference](#get-apireference-documentreference) - Read the API reference
+  - [`GET /api/version` document.version](#get-apiversion-documentversion) - Read the API version
 - [Area `files`](#area-files)
-  - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete)
-  - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget)
-  - [`POST /api/instances/{instance}/files/{name}/render` files.render](#post-apiinstancesinstancefilesnamerender-filesrender)
-  - [`POST /api/files/resync` files.resync](#post-apifilesresync-filesresync)
-  - [`POST /api/instances/{instance}/files/{name}/sync` files.sync](#post-apiinstancesinstancefilesnamesync-filessync)
-  - [`PUT /api/instances/{instance}/files/{name}/timing` files.timing.save](#put-apiinstancesinstancefilesnametiming-filestimingsave)
-  - [`POST /api/instances/{instance}/files/upload` files.upload](#post-apiinstancesinstancefilesupload-filesupload)
+  - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete) - Delete a subtitle file
+  - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget) - One subtitle file
+  - [`POST /api/instances/{instance}/files/{name}/render` files.render](#post-apiinstancesinstancefilesnamerender-filesrender) - Preview a timing as WebVTT
+  - [`POST /api/files/resync` files.resync](#post-apifilesresync-filesresync) - Sync up to 500 files
+  - [`POST /api/instances/{instance}/files/{name}/sync` files.sync](#post-apiinstancesinstancefilesnamesync-filessync) - Propose a sync
+  - [`PUT /api/instances/{instance}/files/{name}/timing` files.timing.save](#put-apiinstancesinstancefilesnametiming-filestimingsave) - Save a file's timing
+  - [`POST /api/instances/{instance}/files/upload` files.upload](#post-apiinstancesinstancefilesupload-filesupload) - Upload a subtitle
 - [Area `history`](#area-history)
-  - [`GET /api/history` history.list](#get-apihistory-historylist)
+  - [`GET /api/history` history.list](#get-apihistory-historylist) - Download history
 - [Area `instances`](#area-instances)
-  - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates)
-  - [`GET /api/instances/{instance}/labels` instances.labels](#get-apiinstancesinstancelabels-instanceslabels)
-  - [`GET /api/instances/{instance}/preview` instances.preview](#get-apiinstancesinstancepreview-instancespreview)
-  - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch)
-  - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock)
+  - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates) - Manual search for one target
+  - [`GET /api/instances/{instance}/labels` instances.labels](#get-apiinstancesinstancelabels-instanceslabels) - How the media servers label a video's subtitles
+  - [`GET /api/instances/{instance}/preview` instances.preview](#get-apiinstancesinstancepreview-instancespreview) - Video preview
+  - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch) - Search this video's missing subtitles now
+  - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock) - Lock or unlock a target
 - [Area `jobs`](#area-jobs)
-  - [`POST /api/jobs/{id}/apply-proposal` jobs.apply\_proposal](#post-apijobsidapply-proposal-jobsapply_proposal)
-  - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel)
-  - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget)
-  - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist)
-  - [`GET /api/jobs/{id}/proposal` jobs.proposal](#get-apijobsidproposal-jobsproposal)
+  - [`POST /api/jobs/{id}/apply-proposal` jobs.apply\_proposal](#post-apijobsidapply-proposal-jobsapply_proposal) - Take a sync job's proposal
+  - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - Cancel a job
+  - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - One job
+  - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist) - List unfinished jobs
+  - [`GET /api/jobs/{id}/proposal` jobs.proposal](#get-apijobsidproposal-jobsproposal) - A sync job's proposal
 - [Area `languages`](#area-languages)
-  - [`GET /api/languages` languages.get](#get-apilanguages-languagesget)
+  - [`GET /api/languages` languages.get](#get-apilanguages-languagesget) - Configured languages
 - [Area `library`](#area-library)
-  - [`GET /api/library/items/{key}` library.item.get](#get-apilibraryitemskey-libraryitemget)
-  - [`GET /api/library/roots/{root}/items` library.items](#get-apilibraryrootsrootitems-libraryitems)
-  - [`GET /api/library/roots/{root}/poster` library.poster](#get-apilibraryrootsrootposter-libraryposter)
-  - [`POST /api/library/roots/{root}/rescan` library.rescan](#post-apilibraryrootsrootrescan-libraryrescan)
-  - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget)
-  - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots)
-  - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified)
+  - [`GET /api/library/items/{key}` library.item.get](#get-apilibraryitemskey-libraryitemget) - One item with its files
+  - [`GET /api/library/roots/{root}/items` library.items](#get-apilibraryrootsrootitems-libraryitems) - List a root's items
+  - [`GET /api/library/roots/{root}/poster` library.poster](#get-apilibraryrootsrootposter-libraryposter) - A root's poster
+  - [`POST /api/library/roots/{root}/rescan` library.rescan](#post-apilibraryrootsrootrescan-libraryrescan) - Refetch this root from its source
+  - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget) - One library root
+  - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots) - Find library roots
+  - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified) - List unidentified items
 - [Area `media_servers`](#area-media_servers)
-  - [`POST /api/media-servers` media\_servers.create](#post-apimedia-servers-media_serverscreate)
-  - [`DELETE /api/media-servers/{server}` media\_servers.delete](#delete-apimedia-serversserver-media_serversdelete)
-  - [`GET /api/media-servers/{server}` media\_servers.get](#get-apimedia-serversserver-media_serversget)
-  - [`GET /api/media-servers` media\_servers.list](#get-apimedia-servers-media_serverslist)
-  - [`PUT /api/media-servers/{server}` media\_servers.save](#put-apimedia-serversserver-media_serverssave)
-  - [`POST /api/media-servers/test` media\_servers.test](#post-apimedia-serverstest-media_serverstest)
+  - [`POST /api/media-servers` media\_servers.create](#post-apimedia-servers-media_serverscreate) - Add a media server
+  - [`DELETE /api/media-servers/{server}` media\_servers.delete](#delete-apimedia-serversserver-media_serversdelete) - Remove a media server
+  - [`GET /api/media-servers/{server}` media\_servers.get](#get-apimedia-serversserver-media_serversget) - How a media server is set up
+  - [`GET /api/media-servers` media\_servers.list](#get-apimedia-servers-media_serverslist) - Media servers
+  - [`PUT /api/media-servers/{server}` media\_servers.save](#put-apimedia-serversserver-media_serverssave) - Change a media server
+  - [`POST /api/media-servers/test` media\_servers.test](#post-apimedia-serverstest-media_serverstest) - Try a media server
 - [Area `reach`](#area-reach)
-  - [`GET /api/reach/exposure` reach.exposure](#get-apireachexposure-reachexposure)
+  - [`GET /api/reach/exposure` reach.exposure](#get-apireachexposure-reachexposure) - Whether strangers reach subflux unprotected
 - [Area `readiness`](#area-readiness)
-  - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget)
+  - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget) - What is still missing
 - [Area `security`](#area-security)
-  - [`GET /api/security/changes` security.changes](#get-apisecuritychanges-securitychanges)
-  - [`GET /api/security/export` security.export](#get-apisecurityexport-securityexport)
-  - [`POST /api/security/import` security.import](#post-apisecurityimport-securityimport)
-  - [`GET /api/security/reach` security.reach.get](#get-apisecurityreach-securityreachget)
-  - [`PUT /api/security/reach` security.reach.save](#put-apisecurityreach-securityreachsave)
-  - [`POST /api/security/reach/check` security.reach.save.check](#post-apisecurityreachcheck-securityreachsavecheck)
-  - [`GET /api/security/sections` security.sections](#get-apisecuritysections-securitysections)
-  - [`GET /api/security/sign_in` security.sign\_in.get](#get-apisecuritysign_in-securitysign_inget)
-  - [`PUT /api/security/sign_in` security.sign\_in.save](#put-apisecuritysign_in-securitysign_insave)
-  - [`POST /api/security/sign_in/check` security.sign\_in.save.check](#post-apisecuritysign_incheck-securitysign_insavecheck)
-  - [`GET /api/security/single_sign_on` security.single\_sign\_on.get](#get-apisecuritysingle_sign_on-securitysingle_sign_onget)
-  - [`PUT /api/security/single_sign_on` security.single\_sign\_on.save](#put-apisecuritysingle_sign_on-securitysingle_sign_onsave)
-  - [`POST /api/security/single_sign_on/check` security.single\_sign\_on.save.check](#post-apisecuritysingle_sign_oncheck-securitysingle_sign_onsavecheck)
+  - [`GET /api/security/changes` security.changes](#get-apisecuritychanges-securitychanges) - Page through the history of the settings
+  - [`GET /api/security/export` security.export](#get-apisecurityexport-securityexport) - Take the settings away as a file
+  - [`POST /api/security/import` security.import](#post-apisecurityimport-securityimport) - Bring a file of settings in
+  - [`GET /api/security/reach` security.reach.get](#get-apisecurityreach-securityreachget) - Read the settings How subflux is reached
+  - [`PUT /api/security/reach` security.reach.save](#put-apisecurityreach-securityreachsave) - Save the settings How subflux is reached
+  - [`POST /api/security/reach/check` security.reach.save.check](#post-apisecurityreachcheck-securityreachsavecheck) - Check security.reach.save
+  - [`GET /api/security/sections` security.sections](#get-apisecuritysections-securitysections) - List the sections of the settings
+  - [`GET /api/security/sign_in` security.sign\_in.get](#get-apisecuritysign_in-securitysign_inget) - Read the settings Sign-in
+  - [`PUT /api/security/sign_in` security.sign\_in.save](#put-apisecuritysign_in-securitysign_insave) - Save the settings Sign-in
+  - [`POST /api/security/sign_in/check` security.sign\_in.save.check](#post-apisecuritysign_incheck-securitysign_insavecheck) - Check security.sign\_in.save
+  - [`GET /api/security/single_sign_on` security.single\_sign\_on.get](#get-apisecuritysingle_sign_on-securitysingle_sign_onget) - Read the settings Single sign-on
+  - [`PUT /api/security/single_sign_on` security.single\_sign\_on.save](#put-apisecuritysingle_sign_on-securitysingle_sign_onsave) - Save the settings Single sign-on
+  - [`POST /api/security/single_sign_on/check` security.single\_sign\_on.save.check](#post-apisecuritysingle_sign_oncheck-securitysingle_sign_onsavecheck) - Check security.single\_sign\_on.save
 - [Area `settings`](#area-settings)
-  - [`GET /api/settings/backup` settings.backup.get](#get-apisettingsbackup-settingsbackupget)
-  - [`PUT /api/settings/backup` settings.backup.save](#put-apisettingsbackup-settingsbackupsave)
-  - [`POST /api/settings/backup/check` settings.backup.save.check](#post-apisettingsbackupcheck-settingsbackupsavecheck)
-  - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
-  - [`GET /api/settings/embedded_subtitles` settings.embedded\_subtitles.get](#get-apisettingsembedded_subtitles-settingsembedded_subtitlesget)
-  - [`PUT /api/settings/embedded_subtitles` settings.embedded\_subtitles.save](#put-apisettingsembedded_subtitles-settingsembedded_subtitlessave)
-  - [`POST /api/settings/embedded_subtitles/check` settings.embedded\_subtitles.save.check](#post-apisettingsembedded_subtitlescheck-settingsembedded_subtitlessavecheck)
-  - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport)
-  - [`POST /api/settings/import` settings.import](#post-apisettingsimport-settingsimport)
-  - [`GET /api/settings/languages` settings.languages.get](#get-apisettingslanguages-settingslanguagesget)
-  - [`PUT /api/settings/languages` settings.languages.save](#put-apisettingslanguages-settingslanguagessave)
-  - [`POST /api/settings/languages/check` settings.languages.save.check](#post-apisettingslanguagescheck-settingslanguagessavecheck)
-  - [`GET /api/settings/log` settings.log.get](#get-apisettingslog-settingslogget)
-  - [`PUT /api/settings/log` settings.log.save](#put-apisettingslog-settingslogsave)
-  - [`POST /api/settings/log/check` settings.log.save.check](#post-apisettingslogcheck-settingslogsavecheck)
-  - [`GET /api/settings/metadata` settings.metadata.get](#get-apisettingsmetadata-settingsmetadataget)
-  - [`PUT /api/settings/metadata` settings.metadata.save](#put-apisettingsmetadata-settingsmetadatasave)
-  - [`POST /api/settings/metadata/check` settings.metadata.save.check](#post-apisettingsmetadatacheck-settingsmetadatasavecheck)
-  - [`POST /api/settings/metadata/test` settings.metadata.test](#post-apisettingsmetadatatest-settingsmetadatatest)
-  - [`GET /api/settings/post_processing` settings.post\_processing.get](#get-apisettingspost_processing-settingspost_processingget)
-  - [`PUT /api/settings/post_processing` settings.post\_processing.save](#put-apisettingspost_processing-settingspost_processingsave)
-  - [`POST /api/settings/post_processing/check` settings.post\_processing.save.check](#post-apisettingspost_processingcheck-settingspost_processingsavecheck)
-  - [`GET /api/settings/scan` settings.scan.get](#get-apisettingsscan-settingsscanget)
-  - [`PUT /api/settings/scan` settings.scan.save](#put-apisettingsscan-settingsscansave)
-  - [`POST /api/settings/scan/check` settings.scan.save.check](#post-apisettingsscancheck-settingsscansavecheck)
-  - [`GET /api/settings/search` settings.search.get](#get-apisettingssearch-settingssearchget)
-  - [`PUT /api/settings/search` settings.search.save](#put-apisettingssearch-settingssearchsave)
-  - [`POST /api/settings/search/check` settings.search.save.check](#post-apisettingssearchcheck-settingssearchsavecheck)
-  - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
-  - [`GET /api/settings/timing` settings.timing.get](#get-apisettingstiming-settingstimingget)
-  - [`PUT /api/settings/timing` settings.timing.save](#put-apisettingstiming-settingstimingsave)
-  - [`POST /api/settings/timing/check` settings.timing.save.check](#post-apisettingstimingcheck-settingstimingsavecheck)
+  - [`GET /api/settings/backup` settings.backup.get](#get-apisettingsbackup-settingsbackupget) - Read the settings Backup
+  - [`PUT /api/settings/backup` settings.backup.save](#put-apisettingsbackup-settingsbackupsave) - Save the settings Backup
+  - [`POST /api/settings/backup/check` settings.backup.save.check](#post-apisettingsbackupcheck-settingsbackupsavecheck) - Check settings.backup.save
+  - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges) - Page through the history of the settings
+  - [`GET /api/settings/embedded_subtitles` settings.embedded\_subtitles.get](#get-apisettingsembedded_subtitles-settingsembedded_subtitlesget) - Read the settings Subtitles inside a video
+  - [`PUT /api/settings/embedded_subtitles` settings.embedded\_subtitles.save](#put-apisettingsembedded_subtitles-settingsembedded_subtitlessave) - Save the settings Subtitles inside a video
+  - [`POST /api/settings/embedded_subtitles/check` settings.embedded\_subtitles.save.check](#post-apisettingsembedded_subtitlescheck-settingsembedded_subtitlessavecheck) - Check settings.embedded\_subtitles.save
+  - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport) - Take the settings away as a file
+  - [`POST /api/settings/import` settings.import](#post-apisettingsimport-settingsimport) - Bring a file of settings in
+  - [`GET /api/settings/languages` settings.languages.get](#get-apisettingslanguages-settingslanguagesget) - Read the settings Languages
+  - [`PUT /api/settings/languages` settings.languages.save](#put-apisettingslanguages-settingslanguagessave) - Save the settings Languages
+  - [`POST /api/settings/languages/check` settings.languages.save.check](#post-apisettingslanguagescheck-settingslanguagessavecheck) - Check settings.languages.save
+  - [`GET /api/settings/log` settings.log.get](#get-apisettingslog-settingslogget) - Read the settings Log
+  - [`PUT /api/settings/log` settings.log.save](#put-apisettingslog-settingslogsave) - Save the settings Log
+  - [`POST /api/settings/log/check` settings.log.save.check](#post-apisettingslogcheck-settingslogsavecheck) - Check settings.log.save
+  - [`GET /api/settings/metadata` settings.metadata.get](#get-apisettingsmetadata-settingsmetadataget) - Read the settings Episode lists
+  - [`PUT /api/settings/metadata` settings.metadata.save](#put-apisettingsmetadata-settingsmetadatasave) - Save the settings Episode lists
+  - [`POST /api/settings/metadata/check` settings.metadata.save.check](#post-apisettingsmetadatacheck-settingsmetadatasavecheck) - Check settings.metadata.save
+  - [`POST /api/settings/metadata/test` settings.metadata.test](#post-apisettingsmetadatatest-settingsmetadatatest) - Try the TMDB token
+  - [`GET /api/settings/post_processing` settings.post\_processing.get](#get-apisettingspost_processing-settingspost_processingget) - Read the settings Clean-up of subtitles
+  - [`PUT /api/settings/post_processing` settings.post\_processing.save](#put-apisettingspost_processing-settingspost_processingsave) - Save the settings Clean-up of subtitles
+  - [`POST /api/settings/post_processing/check` settings.post\_processing.save.check](#post-apisettingspost_processingcheck-settingspost_processingsavecheck) - Check settings.post\_processing.save
+  - [`GET /api/settings/scan` settings.scan.get](#get-apisettingsscan-settingsscanget) - Read the settings Timetable
+  - [`PUT /api/settings/scan` settings.scan.save](#put-apisettingsscan-settingsscansave) - Save the settings Timetable
+  - [`POST /api/settings/scan/check` settings.scan.save.check](#post-apisettingsscancheck-settingsscansavecheck) - Check settings.scan.save
+  - [`GET /api/settings/search` settings.search.get](#get-apisettingssearch-settingssearchget) - Read the settings Search
+  - [`PUT /api/settings/search` settings.search.save](#put-apisettingssearch-settingssearchsave) - Save the settings Search
+  - [`POST /api/settings/search/check` settings.search.save.check](#post-apisettingssearchcheck-settingssearchsavecheck) - Check settings.search.save
+  - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections) - List the sections of the settings
+  - [`GET /api/settings/timing` settings.timing.get](#get-apisettingstiming-settingstimingget) - Read the settings Timing
+  - [`PUT /api/settings/timing` settings.timing.save](#put-apisettingstiming-settingstimingsave) - Save the settings Timing
+  - [`POST /api/settings/timing/check` settings.timing.save.check](#post-apisettingstimingcheck-settingstimingsavecheck) - Check settings.timing.save
 - [Area `sites`](#area-sites)
-  - [`GET /api/sites/{site}` sites.get](#get-apisitessite-sitesget)
-  - [`GET /api/sites` sites.list](#get-apisites-siteslist)
-  - [`PUT /api/sites/{site}` sites.save](#put-apisitessite-sitessave)
-  - [`POST /api/sites/{site}/test` sites.test](#post-apisitessitetest-sitestest)
+  - [`GET /api/sites/{site}` sites.get](#get-apisitessite-sitesget) - How a site is set up
+  - [`GET /api/sites` sites.list](#get-apisites-siteslist) - Subtitle sites
+  - [`PUT /api/sites/{site}` sites.save](#put-apisitessite-sitessave) - Change a site
+  - [`POST /api/sites/{site}/test` sites.test](#post-apisitessitetest-sitestest) - Try a site
 - [Area `sources`](#area-sources)
-  - [`POST /api/sources` sources.create](#post-apisources-sourcescreate)
-  - [`DELETE /api/sources/{source}` sources.delete](#delete-apisourcessource-sourcesdelete)
-  - [`GET /api/sources/{source}` sources.get](#get-apisourcessource-sourcesget)
-  - [`GET /api/sources` sources.list](#get-apisources-sourceslist)
-  - [`GET /api/sources/{source}/root-folders` sources.root\_folders](#get-apisourcessourceroot-folders-sourcesroot_folders)
-  - [`PUT /api/sources/{source}` sources.save](#put-apisourcessource-sourcessave)
-  - [`POST /api/sources/{source}/scan` sources.scan](#post-apisourcessourcescan-sourcesscan)
-  - [`POST /api/sources/test` sources.test](#post-apisourcestest-sourcestest)
+  - [`POST /api/sources` sources.create](#post-apisources-sourcescreate) - Add a source
+  - [`DELETE /api/sources/{source}` sources.delete](#delete-apisourcessource-sourcesdelete) - Remove a source
+  - [`GET /api/sources/{source}` sources.get](#get-apisourcessource-sourcesget) - How a source is set up
+  - [`GET /api/sources` sources.list](#get-apisources-sourceslist) - Media sources
+  - [`GET /api/sources/{source}/root-folders` sources.root\_folders](#get-apisourcessourceroot-folders-sourcesroot_folders) - A source's root folders
+  - [`PUT /api/sources/{source}` sources.save](#put-apisourcessource-sourcessave) - Change a source
+  - [`POST /api/sources/{source}/scan` sources.scan](#post-apisourcessourcescan-sourcesscan) - Scan a source
+  - [`POST /api/sources/test` sources.test](#post-apisourcestest-sourcestest) - Try a source
 - [Area `status`](#area-status)
-  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall)
-  - [`GET /api/status` status.get](#get-apistatus-statusget)
+  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall) - Condition codes
+  - [`GET /api/status` status.get](#get-apistatus-statusget) - Jobs, conditions and providers
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `AddedDoc`](#shape-addeddoc)
@@ -210,6 +211,7 @@ Version\: `1.0`
   - [Shape `List_SourceDoc`](#shape-list_sourcedoc)
   - [Shape `List_UnidentifiedDoc`](#shape-list_unidentifieddoc)
   - [Shape `LockRequest`](#shape-lockrequest)
+  - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LogSettings`](#shape-logsettings)
   - [Shape `LogSettingsInput`](#shape-logsettingsinput)
   - [Shape `MatchedBy`](#shape-matchedby)
@@ -241,7 +243,6 @@ Version\: `1.0`
   - [Shape `RenderRequest`](#shape-renderrequest)
   - [Shape `ResyncFile`](#shape-resyncfile)
   - [Shape `ResyncRequest`](#shape-resyncrequest)
-  - [Shape `RootCountsDoc`](#shape-rootcountsdoc)
   - [Shape `RootDoc`](#shape-rootdoc)
   - [Shape `RootFolderDoc`](#shape-rootfolderdoc)
   - [Shape `RootFoldersDoc`](#shape-rootfoldersdoc)
@@ -410,9 +411,21 @@ A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 5
 
 `offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.
 
-A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
+A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's and `counts` as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
 
 [`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.
+
+### Searching, sorting and counting a list
+
+Every list that can be searched, sorted or counted takes the same query parameters. Each operation names those that it has.
+
+- **`q`** is what a person types, 1 to 256 bytes. Each word of it has to stand somewhere in the fields that `x-searches` names, as a part of a word too, in any order. Case, accents and apostrophes make no difference\: `pokemon` finds "Pokémon", and `oceans` finds "Ocean's". What stands in double quotes is one piece\: `"no restarts" january`. An operation without `x-searches` says in its description how it finds.
+- **`sort`** is the name of an order. It goes up, and with `-` in front of it down\: `title` is A to Z, `-updated` is the newest first. Without it a list has the first order that the parameter lists. `match` has the best hits of `q` first. A list that has it takes it on its own while there is a `q`, and without one it is the first other order.
+- **A filter** that takes several values has its name repeated\: `state=open&state=merged` finds both. Yes and no are `true` and `false`, and a filter that is left out filters nothing.
+- **From and to** end in `_from` and `_to`, and both include the value they name\: `updated_from=2026-12-28T00:00:00Z`.
+- **`counts=true`** asks for the numbers behind the filters. `counts.state.open` is how many rows there would be with `state=open` in place of the filter `state` that was sent, while everything else stays. Of a filter with more than 100 values the most frequent are counted, and `counts_more` names it. The numbers of one filter need not add up to `total`, since a row can have several values. A client that wants the numbers alone sends `limit=1`.
+
+A cursor belongs to its `q`, `sort` and filters. With others it answers `cursor_invalid`, so a client that changes one of them reads from the first page. `counts` can differ between two pages.
 
 ### Idempotency keys
 
@@ -467,7 +480,7 @@ A refusal that carries a wait carries `Retry-After` in whole seconds, rounded up
 
 A row may also take request headers of its own, each an `in: header` parameter of its operation. A header name matches in any case. Each takes one value, and a required one missing, one sent twice, or a value outside its schema answers `bad_header` (400) with no `fields`, since a header name is never a field path. A header the server's sign-in check reads is an `in: header` parameter too, and that check refuses it with a code of its own in the operation's `x-error-codes`. Where only some callers send it, `x-principal-kinds` names them\: a sign-in session, an API key, or both. No row takes `Wire-Version`, `Wire-Passive`, `Account-Expect`, `X-Request-Id`, `Idempotency-Key`, `If-Match`, `If-None-Match`, a credential, body framing or connection header, or `Client-Version` as its own.
 
-A client sends `Wire-Passive: ?1` on a read it starts on its own, such as the change feed's re-read after a `changed` frame or its catch-up, so the server counts the read as a poll, not as the person's activity. The first read when a view opens and a read the person asks for carry none. Only `?1` marks a read passive; the app's guard decides what counts as activity. Every row accepts it, and it changes nothing in the answer.
+A client sends `Wire-Passive: ?1` on a read it starts on its own, such as reading a list again because it changed, so the server counts the read as a poll, not as the person's activity. The first read when a view opens and a read the person asks for carry none. Only `?1` marks a read passive; the app's guard decides what counts as activity. Every row accepts it, and it changes nothing in the answer.
 
 A `Raw` row answers over HTTP/1.1 or HTTP/2 only\: an HTTP/1.0 request to one answers `http11_required` (426, `no_effect` and `pre_lookup`) with `Upgrade: HTTP/1.1` and `Connection: Upgrade, close`, since HTTP/1.0 reads a closed connection as the answer's end and a cut download would read as whole. Every other row serves HTTP/1.0.
 
@@ -1686,11 +1699,13 @@ Errors of library.root.get
 
 Find library roots
 
-Series and movies by title, one page per call. Every condition narrows the list\: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.
+Series and movies by title, one page per call. Every condition narrows the list\: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice.
 
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `title`, `alt_titles`
 
 Parameters of library.roots
 
@@ -1699,7 +1714,7 @@ Parameters of library.roots
 | `kind` | query | no | [`MediaKind`](#shape-mediakind) | | |
 | `status` | query | no | [`Standing`](#shape-standing) | | |
 | `target` | query | no | string | | |
-| `q` | query | no | string | at most `256` bytes | |
+| `q` | query | no | string | `1` to `256` bytes | |
 | `sort` | query | no | [`RootSort`](#shape-rootsort) | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
@@ -2138,7 +2153,7 @@ Errors of security.changes
 
 Take the settings away as a file
 
-Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section.
+Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
@@ -2175,7 +2190,7 @@ Errors of security.export
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
 
 Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
@@ -2362,7 +2377,7 @@ Errors of security.reach.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
@@ -2990,7 +3005,7 @@ Errors of settings.embedded\_subtitles.save.check
 
 Take the settings away as a file
 
-Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section.
+Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.
 
 Access\: an API key with scope `settings`
 
@@ -3026,7 +3041,7 @@ Errors of settings.export
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
 
 Access\: an API key with scope `settings`
 
@@ -3930,7 +3945,7 @@ Errors of settings.search.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
 
 Access\: an API key with scope `settings`
 
@@ -4908,6 +4923,7 @@ Members of CheckedWarning
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | string | yes | |
+| `count` | integer | no | `-2147483648` to `2147483647` |
 | `field` | string | no | |
 
 ### Shape `ClaimantDoc`
@@ -5739,6 +5755,10 @@ Members of LockRequest
 | --- | --- | --- | --- |
 | `locked` | boolean | yes | |
 
+### Shape `LogOrder`
+
+Type\: one of `"-seq"`, `"seq"`
+
 ### Shape `LogSettings`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6039,20 +6059,6 @@ Members of ResyncRequest
 | `files` | array of [`ResyncFile`](#shape-resyncfile) | yes | `1` to `500` items |
 | `method` | [`SyncMethod`](#shape-syncmethod) | yes | |
 
-### Shape `RootCountsDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of RootCountsDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `locked` | integer | yes | `0` to `9007199254740991` |
-| `missing` | integer | yes | `0` to `9007199254740991` |
-| `movies` | integer | yes | `0` to `9007199254740991` |
-| `series` | integer | yes | `0` to `9007199254740991` |
-| `substitute` | integer | yes | `0` to `9007199254740991` |
-
 ### Shape `RootDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6102,7 +6108,8 @@ Members of RootPage
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `counts` | [`RootCountsDoc`](#shape-rootcountsdoc) | no | |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
 | `items` | array of [`RootDoc`](#shape-rootdoc) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
@@ -6111,7 +6118,7 @@ Members of RootPage
 
 ### Shape `RootSort`
 
-Type\: one of `"title"`, `"missing"`
+Type\: one of `"title"`, `"-title"`, `"missing"`, `"-missing"`
 
 ### Shape `Rule`
 
@@ -6377,6 +6384,7 @@ Members of Sections
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `missing` | array of array of string or null or null | yes | |
 | `sections` | array of [`SectionState`](#shape-sectionstate) or null | yes | |
 
 ### Shape `SegmentDoc`

@@ -43,7 +43,6 @@ func CookieNames() []string { return cookies.Names() }
 // every browser a new one, and asks for each authenticator app anew.
 const (
 	labelFailures sealed.Label = "subflux/internal/accounts/failures"
-	labelDevices  sealed.Label = "subflux/internal/accounts/devices"
 	labelTOTP     sealed.Label = "subflux/internal/accounts/totp"
 )
 
@@ -178,10 +177,6 @@ func (s *Service) compose(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	devices, err := s.sealer(labelDevices)
-	if err != nil {
-		return err
-	}
 	codes, err := s.sealer(labelTOTP)
 	if err != nil {
 		return err
@@ -192,7 +187,7 @@ func (s *Service) compose(ctx context.Context) error {
 	}
 	detached := context.WithoutCancel(ctx)
 	limits := ratelimit.DefaultConfig()
-	limits.Devices, limits.Logger = devices, s.deps.Logger
+	limits.Logger = s.deps.Logger
 	if s.limiter, err = ratelimit.New(detached, limits); err != nil {
 		return err
 	}
