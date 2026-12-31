@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -54,8 +56,9 @@ type Store struct {
 	// made says that this start has made the store, lost that it is one in the place of
 	// another that is gone.
 	made, lost bool
-	// broken is why the library cannot be read.
+	// broken is why the library cannot be read, and found its files then.
 	broken error
+	found  []fs.FileInfo
 	// reads are the reads under way; mu guards them and what they have seen.
 	reads map[*Read]bool
 	// rules are in force once the first Rules has answered.
@@ -110,7 +113,9 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		_, beside := set.DB(accountsFile)
 		if beside == nil && slices.ContainsFunc(mended, func(e error) bool { return errors.Is(err, e) }) {
-			return &Store{set: set, config: c, broken: errtext.Errorf("could not open the state store: %w", said(err))}, nil
+			s := &Store{set: set, config: c, broken: errtext.Errorf("could not open the state store: %w", said(err))}
+			s.found = s.files()
+			return s, nil
 		}
 		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
 	}
@@ -119,15 +124,34 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	return s, nil
 }
 
-// mended are what is wrong with a file that only a backup mends.
+// mended are what is wrong with a file that a backup mends, or somebody by hand.
 var mended = []error{sqlitestore.ErrDamaged, sqlitestore.ErrMissing, sqlitestore.ErrLogAlone, sqlitestore.ErrLogMissing}
 
 // Broken is why the library cannot be read while the accounts can. Nothing but Broken,
 // Accounts, Inspect, Close and the backups may be asked of the store then.
 func (s *Store) Broken() error { return s.broken }
 
-// Path is the library's file.
-func (s *Store) Path() string { return filepath.Join(s.config.Dir, file+".db") }
+// PutRight reports whether the files of a broken library are others than they were, so
+// that somebody may have put them right by hand.
+func (s *Store) PutRight() bool {
+	return !slices.EqualFunc(s.found, s.files(), func(a, b fs.FileInfo) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
+	})
+}
+
+// files are the library's file and its log, nil for one that is not there.
+func (s *Store) files() []fs.FileInfo {
+	out := make([]fs.FileInfo, 2)
+	for i, end := range []string{".db", ".db-wal"} {
+		if f, err := os.Stat(filepath.Join(s.config.Dir, file+end)); err == nil {
+			out[i] = f
+		}
+	}
+	return out
+}
 
 // Answers keeps the answers of the calls that start a job, for httpwire.
 func (s *Store) Answers() httpwire.IdempotencyStore {
