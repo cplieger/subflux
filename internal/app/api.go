@@ -42,6 +42,7 @@ func newAPI(ctx context.Context, cfg *Config, p *process, accts *accounts.Servic
 	store := p.stores.library
 	backups, err := settingscalls.NewBackups(&settingscalls.Backups{
 		Of: p.stores.backups, Section: p.stores.settings.Backups, Who: who, Restart: p.restart, Cut: jobsNow(st), Place: cfg.Paths.Place,
+		Zone: func() *time.Location { return p.stores.timeZone(ctx) },
 	})
 	if err != nil {
 		return nil, err

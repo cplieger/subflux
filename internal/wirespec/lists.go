@@ -2,7 +2,6 @@ package wirespec
 
 import (
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -13,63 +12,38 @@ type ListQuery struct {
 	httpwire.Page
 }
 
-// RootsQuery chooses titles and pages them. Q is part of one of a title's names,
-// without regard to case and accents. Status chooses the titles of which some
+// RootsQuery chooses titles and pages them. Status chooses the titles of which some
 // video lacks a subtitle, has only a close one, or has one a person locked, in
-// Target when that is given. Counts asks for RootPage's.
+// Target when that is given.
 type RootsQuery struct {
 	Kind   *media.Kind       `json:"kind,omitempty"`
 	Status *statedb.Standing `json:"status,omitempty"`
 	Target *language.Tag     `json:"target,omitempty"`
-	Q      SearchText        `json:"q,omitempty"`
+	Q      httpwire.Search   `json:"q,omitempty"`
 	Sort   RootSort          `json:"sort,omitempty"`
 	httpwire.Page
-	Counts bool `json:"counts,omitempty"`
+	httpwire.AskCounts
 }
-
-// SearchText is what a person types to find something.
-type SearchText string
-
-// Bytes bounds a SearchText.
-func (SearchText) Bytes() (lo, hi int) { return 0, 256 }
 
 // RootSort is the order of titles.
-type RootSort uint8
+type RootSort string
 
-// The orders: by title, which is meant without one, and those that lack most
-// first.
+// The orders: by title, and by how many subtitles a title lacks.
 const (
-	SortTitle RootSort = iota + 1
-	SortMissing
+	SortTitle   = "title"
+	SortMissing = "missing"
 )
 
-var rootSortNames = []string{SortTitle: "title", SortMissing: "missing"}
+// Values lists the orders.
+func (RootSort) Values() []string { return httpwire.Orders(SortTitle, SortMissing) }
 
-// MarshalText is title or missing.
-func (o RootSort) MarshalText() ([]byte, error) { return enumtext.Marshal(rootSortNames, "order", o) }
+// Bytes bounds a RootSort.
+func (RootSort) Bytes() (lo, hi int) { return 1, 16 }
 
-// UnmarshalText reads MarshalText's words and refuses every other text.
-func (o *RootSort) UnmarshalText(b []byte) error {
-	return enumtext.Unmarshal(rootSortNames, "order", b, o)
-}
-
-// Values lists the words MarshalText writes.
-func (RootSort) Values() []string { return enumtext.Values(rootSortNames) }
-
-// RootPage is a page of titles. Counts are the titles the query would choose
-// with another kind or status in place of its own, when it asked for them.
+// RootPage is a page of titles.
 type RootPage struct {
 	httpwire.List[RootDoc]
-	Counts *RootCountsDoc `json:"counts,omitempty"`
-}
-
-// RootCountsDoc is statedb.RootCounts.
-type RootCountsDoc struct {
-	Series     Count `json:"series"`
-	Movies     Count `json:"movies"`
-	Missing    Count `json:"missing"`
-	Substitute Count `json:"substitute"`
-	Locked     Count `json:"locked"`
+	httpwire.Counted
 }
 
 // HistoryQuery pages the history of one root, one item or the whole library.
