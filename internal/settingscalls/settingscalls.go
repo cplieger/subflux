@@ -78,14 +78,18 @@ const (
 
 // New is the adapter of the calls.
 func New(c *Config) (*httpwire.Adapter, error) {
-	a, err := settingsapi.Adapter(c.library(), c.security())
+	backups, err := backupsRow(c.Backups)
+	if err != nil {
+		return nil, err
+	}
+	a, err := settingsapi.Adapter(c.library(backups), c.security())
 	if err != nil {
 		return nil, errtext.Errorf("could not build the calls of the settings: %w", err)
 	}
 	return a, nil
 }
 
-func (c *Config) library() settingsapi.Set {
+func (c *Config) library(backups settingsapi.Row) settingsapi.Set {
 	of := c.Settings
 	set := settingsapi.Set{
 		Name: "settings", Settings: of.All, File: c.Library,
@@ -108,7 +112,7 @@ func (c *Config) library() settingsapi.Set {
 			&settingsapi.Section[embedded.Config, settingsapi.NoSecrets]{Section: of.Embedded, Title: "Subtitles inside a video"},
 			&settingsapi.Section[mediasource.ScheduleSettings, settingsapi.NoSecrets]{Section: of.Scan, Title: "Timetable"},
 			&settingsapi.Section[tmdbcatalogue.Metadata, wirespec.TokenSecret]{Section: of.Metadata, Title: "Episode lists", Rule: c.token},
-			c.Backups.Row(),
+			backups,
 			&settingsapi.Section[settings.Log, settingsapi.NoSecrets]{Section: of.Log, Title: "Log"},
 		},
 	}
