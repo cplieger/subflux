@@ -2,11 +2,13 @@ package mediaserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -35,14 +37,25 @@ type Adapter interface {
 var ErrNotHeld = errtext.New("the media server holds no item at this path")
 
 // AdapterKind registers one server type. New makes no request, and refuses a
-// checked Config only for its key.
+// Config with ErrAddress or ErrKey.
 type AdapterKind struct {
 	New  func(Config, mediasource.Deps) (Adapter, error)
 	Type string
 }
 
-// ErrClient is a client's refusal of a server, whose own words can name the key.
-var ErrClient = errtext.New("the client refuses the address or the key")
+// The refusals of a client's New, whose own words can name the key.
+var (
+	ErrAddress = errtext.New("the client refuses the address")
+	ErrKey     = errtext.New("the client refuses the key")
+)
+
+// Refused is err, which a client's New answered, as one of them.
+func Refused(err error) error {
+	if _, ok := errors.AsType[*httpclient.BaseURLError](err); ok {
+		return ErrAddress
+	}
+	return ErrKey
+}
 
 // Config is one media server as it is set up. Each mapping's From is the
 // server's path and its To the local one.
@@ -78,7 +91,11 @@ func (c *Config) Check(kinds []AdapterKind) errcode.FieldErrors {
 	if kind < 0 {
 		errs.Refuse("type", errcode.FieldEnum)
 	}
-	errs.URL("url", c.URL)
+	if c.URL == "" {
+		errs.Refuse("url", errcode.FieldRequired)
+	} else if kind >= 0 {
+		c.checkClient(&errs, kinds[kind])
+	}
 	errs.Mappings(c.PathMappings)
 	if len(errs) > 0 {
 		return errcode.FieldErrors(errs)
@@ -86,10 +103,21 @@ func (c *Config) Check(kinds []AdapterKind) errcode.FieldErrors {
 	if i := mediasource.Injective(swapped(c.PathMappings)); i >= 0 {
 		errs.Refuse(fmt.Sprintf("path_mappings[%d].from", i), errcode.FieldDuplicate)
 	}
-	if !c.APIKey.IsZero() {
-		if _, err := kinds[kind].New(*c, mediasource.Deps{}); err != nil {
-			errs.Refuse("api_key", errcode.FieldMalformed)
-		}
-	}
 	return errcode.FieldErrors(errs)
+}
+
+// maxURL bounds an address in bytes, the page of the server that a browser shows
+// included.
+const maxURL = 2048
+
+// checkClient refuses what kind's client refuses: it knows which address a browser shows
+// on the server's own page.
+func (c *Config) checkClient(errs *mediasource.Refusals, kind AdapterKind) {
+	_, err := kind.New(*c, mediasource.Deps{})
+	switch {
+	case len(c.URL) > maxURL, errors.Is(err, ErrAddress):
+		errs.Refuse("url", errcode.FieldMalformed)
+	case err != nil && !c.APIKey.IsZero():
+		errs.Refuse("api_key", errcode.FieldMalformed)
+	}
 }
