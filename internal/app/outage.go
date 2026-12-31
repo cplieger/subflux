@@ -42,6 +42,9 @@ const outageGrace = time.Second
 func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 	before := hasDatabases(&cfg.Paths) // whoever takes them away while it waits gets no new ones
 	s, err := openStores(ctx, &cfg.Paths, p.providers.Entries, false)
+	if err == nil && s.library.Broken() != nil { // a disk can fail for a moment, so it is tried once more
+		err = errors.Join(s.library.Broken(), s.close())
+	}
 	switch {
 	case err == nil:
 		return s, nil

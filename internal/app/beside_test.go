@@ -30,18 +30,22 @@ func damaged(t *testing.T, b *booted) (hurt *booted, ops string, whole []byte) {
 	if err := os.WriteFile(at, append([]byte(strings.Repeat("no database ", 20)), whole[240:]...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	bound := make(chan string, 1)
-	hurt = &booted{paths: b.paths, done: make(chan error, 1), hint: b.hint}
-	cfg := Config{Paths: b.paths, LogOutput: io.Discard, HTTPS: loopbackListener(t), Plain: loopbackListener(t), OpsAddr: "127.0.0.1:0", Ops: func(a net.Addr) { bound <- a.String() }}
-	hurt.addr, hurt.plainAddr = cfg.HTTPS.Addr().String(), cfg.Plain.Addr().String()
+	shorten(t, &httpsAddr, freeAddr(t))
+	shorten(t, &plainAddr, freeAddr(t))
+	shorten(t, &outageRetry, 10*time.Millisecond)
+	bound := make(chan string, 2)
+	hurt = &booted{paths: b.paths, done: make(chan error, 1), hint: b.hint, addr: httpsAddr, plainAddr: plainAddr}
+	cfg := Config{Paths: b.paths, LogOutput: io.Discard, OpsAddr: "127.0.0.1:0", Ops: func(a net.Addr) { bound <- a.String() }}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	go func() { hurt.done <- Run(ctx, cfg) }()
 	t.Cleanup(func() { cancel(); _ = hurt.wait(t) })
-	select {
-	case ops = <-bound:
-	case err := <-hurt.done:
-		hurt.done <- err
-		t.Fatalf("Run = %v before its ports were open", err)
+	for range 2 { // the ports that only say why, then those that let people in
+		select {
+		case ops = <-bound:
+		case err := <-hurt.done:
+			hurt.done <- err
+			t.Fatalf("Run = %v before its ports were open", err)
+		}
 	}
 	return hurt, ops, whole
 }
@@ -68,7 +72,6 @@ func TestSignInFollowed(t *testing.T) {
 // TestLibraryPutRight: subflux starts again by itself once somebody has put the damaged
 // file right by hand.
 func TestLibraryPutRight(t *testing.T) {
-	shorten(t, &outageRetry, 10*time.Millisecond)
 	b := boot(t, nil, nil)
 	b.cancel()
 	if err := b.wait(t); err != nil {
@@ -174,8 +177,10 @@ func TestDamagedLibrary(t *testing.T) {
 
 	hurt.jar, hurt.hint = person, hint
 	run, _ := made["run"].(string)
-	if code, runs := askAPI(t, hurt, "/api/backups/runs", ""); code != http.StatusOK {
-		t.Fatalf("the backups = %d %v", code, runs)
+	for _, path := range []string{"/api/backups/runs", "/api/backups/state"} {
+		if code, doc := askAPI(t, hurt, path, ""); code != http.StatusOK {
+			t.Errorf("GET %s = %d %v", path, code, doc)
+		}
 	}
 	agreed := []string{}
 	for {

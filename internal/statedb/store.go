@@ -124,7 +124,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	return s, nil
 }
 
-// mended are what is wrong with a file that only a backup mends.
+// mended are what is wrong with a file that a backup mends, or somebody by hand.
 var mended = []error{sqlitestore.ErrDamaged, sqlitestore.ErrMissing, sqlitestore.ErrLogAlone, sqlitestore.ErrLogMissing}
 
 // Broken is why the library cannot be read while the accounts can. Nothing but Broken,
