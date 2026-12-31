@@ -4,13 +4,11 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -362,7 +360,7 @@ func (src *source) settleHeld(instance string) {
 
 // Inherit copies prev's last good probe, folder and tag caches into
 // each entry not in bumped whose edit from prev's entry with that ID is
-// EntrySame or EntryCosmetic. An EntryRekeyed entry's caches are held
+// EditNone or EditLink. An EditConnection one's caches are held
 // until its first good probe answers the non-empty Instance prev's last
 // probe answered, since a new credential or address may reach another
 // instance. App calls it before publishing a rebuilt Set; nil prev no-ops.
@@ -375,14 +373,14 @@ func (s *Set) Inherit(prev *Set, bumped []media.SourceID) {
 		if !ok || slices.Contains(bumped, id) {
 			continue
 		}
-		switch compareEntry(src.schema, &old.cfg, &src.cfg) {
-		case EntryChanged:
+		switch Compare(&old.cfg, &src.cfg) {
+		case EditContent:
 			continue
-		case EntryRekeyed:
+		case EditConnection:
 			s.lifeMu.Lock()
 			src.hold(old)
 			s.lifeMu.Unlock()
-		case EntrySame, EntryCosmetic:
+		case EditNone, EditLink:
 			s.lifeMu.Lock()
 			if last, ok := old.roots.load(); ok {
 				src.roots.store(last, 0)
@@ -416,22 +414,6 @@ func (src *source) hold(old *source) {
 	if src.probe.snap.Probed {
 		src.settleHeld(src.probe.snap.Probe.Instance)
 	}
-}
-
-// valuesDiffer reports whether a and b differ in a field of schema that
-// counts selects, a field set in one and absent in the other included.
-func valuesDiffer(schema formschema.Schema, a, b formschema.Values, counts func(formschema.Field) bool) bool {
-	for _, f := range schema.Fields {
-		if !counts(f) {
-			continue
-		}
-		va, inA := a[f.Key]
-		vb, inB := b[f.Key]
-		if inA != inB || !reflect.DeepEqual(va, vb) {
-			return true
-		}
-	}
-	return false
 }
 
 // LocalPath maps a folder a source reports by the rule a video path maps

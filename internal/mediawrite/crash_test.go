@@ -24,7 +24,7 @@ import (
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-const enPolicy = "default:\n  - tag: en\n"
+const enPolicy = "en"
 
 // errCommit is a store write that did not commit: statedb's own commit
 // fault is internal to it, so the End seam fails before the store writes.

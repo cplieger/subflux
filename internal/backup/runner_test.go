@@ -8,11 +8,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
@@ -66,6 +67,7 @@ type rig struct {
 	dir, live string
 	cancel    context.CancelFunc
 	done      chan error
+	unused    atomic.Bool // nobody has set subflux up
 }
 
 func newRig(t *testing.T, cfg backup.Config) *rig {
@@ -99,7 +101,7 @@ func (r *rig) start() {
 	r.logs = append(r.logs, rec)
 	run := backup.New(backup.Deps{
 		Open:   func(keep int) (*statedb.Backups, error) { return r.db.Backups(r.dir, keep) },
-		Status: r.st, Metrics: r.m, Config: r.config, Logger: logger,
+		Status: r.st, Metrics: r.m, Config: r.config, Logger: logger, SetUp: func(context.Context) bool { return !r.unused.Load() },
 	})
 	ctx, cancel := context.WithCancel(r.t.Context())
 	r.cancel, r.done = cancel, make(chan error, 1)
@@ -187,6 +189,25 @@ func TestOneEveryNight(t *testing.T) {
 		r.set(hour)
 		after(time.Minute)
 		r.want("another hour, at which yesterday has none", "", ok, ok, ok)
+		r.stop()
+	})
+}
+
+// TestNothingToKeepYet: before somebody has set subflux up no backup is made, which
+// the next start would take for theirs.
+func TestNothingToKeepYet(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, nightly)
+		r.unused.Store(true)
+		r.start()
+		after(25 * time.Hour)
+		r.want("a day with nobody in it", "")
+		if n := r.in(r.dir); n != 0 {
+			t.Errorf("%d backups of nothing", n)
+		}
+		r.unused.Store(false)
+		after(time.Minute)
+		r.want("the minute somebody came", "", ok)
 		r.stop()
 	})
 }

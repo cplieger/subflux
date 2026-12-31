@@ -22,7 +22,6 @@ const (
 	CodeStore          ConditionCode = "store"
 	CodeJobRecords     ConditionCode = "job_records"
 	CodeBackup         ConditionCode = "backup"
-	CodeAuthDisabled   ConditionCode = "auth_disabled"
 	CodeAdminSocket    ConditionCode = "admin_socket"
 	CodeRestartPending ConditionCode = "restart_pending"
 	CodePendingWrites  ConditionCode = "pending_writes"
@@ -32,13 +31,10 @@ const (
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 
-	CodeTrustedProxiesRefused      ConditionCode = "trusted_proxies_refused"
-	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
-	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
-	CodeTLSReissueFailed           ConditionCode = "tls_reissue_failed"
-	CodeTLSLeafFileUnwritten       ConditionCode = "tls_leaf_file_unwritten"
-	CodeTLSCandidateRootInvalid    ConditionCode = "tls_candidate_root_invalid"
-	CodeHostListRefused            ConditionCode = "host_list_refused"
+	CodeTLSRootExpiring         ConditionCode = "tls_root_expiring"
+	CodeTLSReissueFailed        ConditionCode = "tls_reissue_failed"
+	CodeTLSLeafFileUnwritten    ConditionCode = "tls_leaf_file_unwritten"
+	CodeTLSCandidateRootInvalid ConditionCode = "tls_candidate_root_invalid"
 )
 
 // Subject is what a condition's id names.
@@ -46,12 +42,10 @@ type Subject string
 
 // The subjects, each the Subject of its codes in Codes.
 const (
-	SubjectProvider     Subject = "provider"
-	SubjectSource       Subject = "source"
-	SubjectMediaServer  Subject = "media_server"
-	SubjectMediaRoot    Subject = "media_root"
-	SubjectTrustedProxy Subject = "trusted_proxy"
-	SubjectHostEntry    Subject = "host_entry"
+	SubjectProvider    Subject = "provider"
+	SubjectSource      Subject = "source"
+	SubjectMediaServer Subject = "media_server"
+	SubjectMediaRoot   Subject = "media_root"
 )
 
 // Fact names and closed text values the reporters set.
@@ -59,7 +53,6 @@ const (
 	FactFailedCount      = "failed_count"
 	FactLastOKAt         = "last_ok_at"
 	FactLogFormat        = "log_format"
-	FactAuth             = "auth"
 	FactWaitingCount     = "waiting_count"
 	FactRemovedRootCount = "removed_root_count"
 	FactNotAfterAt       = "not_after_at"
@@ -72,8 +65,7 @@ const (
 	FactSeries           = "series"
 	FactState            = "state"
 
-	AuthDisabled = "disabled"
-
+	ReasonIncomplete = "login_incomplete"
 	ReasonRefused    = "credential_refused"
 	ReasonRefused401 = "credential_refused_401"
 	ReasonRefused403 = "credential_refused_403"
@@ -81,12 +73,13 @@ const (
 	ReasonRefusedTCP = "connection_refused"
 	ReasonTLS        = "tls"
 
+	CauseKeyAgain    = "key_again"
+	CauseSetting     = "setting_refused"
 	CauseCredentials = "credentials_refused"
 	CauseFailed      = "failed"
 	CauseUnserved    = "setting_unserved"
 	CauseCatalogue   = "catalogue_refused"
 	CauseConflict    = "id_conflict"
-	CausePreserved   = "root_preserved"
 
 	CatalogueTVDB = "tvdb"
 	CatalogueTMDB = "tmdb"
@@ -96,6 +89,7 @@ const (
 	StateLate          = "late"
 	StateFailed        = "failed"
 	StateFolderGone    = "folder_gone"
+	StateOldStay       = "old_stay"
 	StateUnusable      = "unusable"
 	StateRefreshFailed = "refresh_failed"
 )
@@ -105,15 +99,15 @@ const (
 var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
-		Meaning: "config.yaml may not match the live settings after a failed restore. A save that succeeds clears it.",
+		Meaning: "This version no longer takes a stored setting, so what needs it is paused. Save that part of the settings again.",
 	},
 	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,
 		Facts: []health.FactSpec{
-			{Name: FactFailedCount, Kind: health.FactNumber, Reading: true, Meaning: "Writes to the state store that failed since start."},
-			{Name: FactLastOKAt, Kind: health.FactInstant, Optional: true, Reading: true, Meaning: "The newest write that succeeded; absent when none has since start."},
+			{Name: FactFailedCount, Kind: health.FactNumber, Reading: true, Meaning: "Writes to the two databases that failed since start."},
+			{Name: FactLastOKAt, Kind: health.FactInstant, Optional: true, Reading: true, Meaning: "The newest write of the library that succeeded; absent when none has since start."},
 		},
-		Meaning: "The latest write to the state store failed and none has succeeded since.",
+		Meaning: "The latest write to one of the databases failed and none has succeeded since.",
 	},
 	{
 		Name: string(CodeJobRecords), Level: health.LevelWarning,
@@ -124,15 +118,11 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactState, Kind: health.FactText,
-				Values:  []string{StateLate, StateFailed, StateFolderGone},
-				Meaning: "The nightly backup is more than two hours late, the latest one failed, or the folder chosen for them is not there.",
+				Values:  []string{StateFolderGone, StateFailed, StateLate, StateOldStay},
+				Meaning: "The folder chosen for backups is not there, the latest backup failed, the nightly one is more than two hours late, or an old one cannot be removed, so the folder grows.",
 			},
 		},
-		Meaning: "The database has no backup of last night.",
-	},
-	{
-		Name: string(CodeAuthDisabled), Level: health.LevelWarning, Urgent: true,
-		Meaning: "auth.disable_auth turns authentication off, so every request acts as the admin.",
+		Meaning: "Something is wrong with the nightly backups.",
 	},
 	{
 		Name: string(CodeAdminSocket), Level: health.LevelWarning,
@@ -142,7 +132,6 @@ var Codes = slices.Concat(health.Codes{
 		Name: string(CodeRestartPending), Level: health.LevelWarning,
 		Facts: []health.FactSpec{
 			{Name: FactLogFormat, Kind: health.FactText, Values: []string{"json", "text"}, Optional: true, Meaning: "The requested log format, which only a start applies."},
-			{Name: FactAuth, Kind: health.FactText, Values: []string{AuthDisabled}, Optional: true, Meaning: "Set when the settings request authentication off and it is on in this process."},
 		},
 		Meaning: "A requested setting differs from the one in force, and only a start applies it.",
 	},
@@ -159,8 +148,8 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactReason, Kind: health.FactText,
-				Values:  []string{ReasonRefused, ReasonRefused401, ReasonRefused403, ReasonDNS, ReasonRefusedTCP, ReasonTLS},
-				Meaning: "Why the subtitle site is unusable: its credential was refused, with the HTTP status when 401 or 403, or its host failed to resolve, refused the connection or failed the TLS handshake.",
+				Values:  []string{ReasonIncomplete, ReasonRefused, ReasonRefused401, ReasonRefused403, ReasonDNS, ReasonRefusedTCP, ReasonTLS},
+				Meaning: "Why the subtitle site is unusable: it is on and lacks its user name, password or key, its credential was refused, with the HTTP status when 401 or 403, or its host failed to resolve, refused the connection or failed the TLS handshake.",
 			},
 		},
 		Meaning: "A subtitle site's credential is disabled, or the site cannot be reached for a cooldown.",
@@ -177,17 +166,17 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactCause, Kind: health.FactText,
-				Values:  []string{CauseCredentials, CauseFailed, CauseUnserved, CauseCatalogue, CauseConflict, CausePreserved},
-				Meaning: "The first of the source's conditions: its credential was refused, it failed, it no longer serves a setting, a catalogue refused its token, two of its items claim one id, or a root waits for an order its catalogue cannot place.",
+				Values:  []string{CauseKeyAgain, CauseSetting, CauseCredentials, CauseFailed, CauseUnserved, CauseCatalogue, CauseConflict},
+				Meaning: "The first of the source's conditions: its key has to be given again, this version refuses its settings, its credential was refused, it failed, it no longer serves a setting, a catalogue refused its token, or two of its items claim one id.",
 			},
 			{Name: FactOtherCount, Kind: health.FactNumber, Reading: true, Meaning: "The source's further conditions beyond cause."},
 			{
 				Name: FactCatalogue, Kind: health.FactText, Values: []string{CatalogueTVDB, CatalogueTMDB}, Optional: true,
-				Meaning: "The catalogue of the root cause names, when cause is catalogue_refused or root_preserved: the one whose token was refused or that cannot place the order.",
+				Meaning: "The catalogue whose token was refused, when cause is catalogue_refused.",
 			},
 			{
 				Name: FactSeries, Kind: health.FactText, Optional: true,
-				Meaning: "The title of the series cause names, when it is catalogue_refused or root_preserved, as its source lists it: one line of at most 512 bytes.",
+				Meaning: "The title of a series that waits for it, when cause is catalogue_refused, as its source lists it: one line of at most 512 bytes.",
 			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",
@@ -208,9 +197,6 @@ var Codes = slices.Concat(health.Codes{
 		Meaning: "A media root cannot be read, so the share is likely unmounted or hung.",
 	},
 }, httpserver.ConditionCodes())
-
-// Values lists every code, in Codes' order.
-func (ConditionCode) Values() []string { return Codes.Names() }
 
 type condKey struct {
 	code ConditionCode
@@ -263,18 +249,18 @@ func (s *Store) Configure(subject Subject, ids []string) {
 		slog.Error("conditions of an unknown subject were configured", "subject", string(subject))
 		return
 	}
-	ids = slices.Sorted(slices.Values(ids))
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.configured[subject] = slices.Compact(ids)
-	cleared := false
+	changed := !slices.Equal(s.configured[subject], ids)
+	s.configured[subject] = ids
 	for k := range s.conds {
 		if codeOf(k.code).Subject == string(subject) && !slices.Contains(ids, k.id) {
 			delete(s.conds, k)
-			cleared = true
+			changed = true
 		}
 	}
-	if cleared {
+	if changed {
 		s.bump()
 	}
 }

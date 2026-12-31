@@ -51,7 +51,7 @@ func (s rootStore) bundleFingerprints(t *testing.T) []string {
 func serveRoot(t *testing.T, s rootStore) string {
 	t.Helper()
 	f := &fakes{}
-	path, _ := servedDeps(t, Deps{Accounts: f, Settings: f, Store: f, Certs: s.certs})
+	path, _ := servedDeps(t, Deps{Accounts: f, Reach: f, Store: f, Certs: s.certs})
 	return path
 }
 

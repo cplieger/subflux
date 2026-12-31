@@ -151,23 +151,26 @@ func (s *Store) countAgain(ctx context.Context, tx *sqlitestore.Tx, name string)
 }
 
 // OnWritten calls do with the public names under which subtitles were written,
-// retimed or deleted, once that is on the disk. do holds up no save, and does
+// retimed or deleted and the paths of their videos, once that is on the disk. do holds up no save, and does
 // not call stop, which returns when the last call of do has.
-func (s *Store) OnWritten(do func([]media.RootKey)) (stop func()) {
+func (s *Store) OnWritten(do func(roots []media.RootKey, videos []string)) (stop func()) {
 	return s.db.OnSaved(func(changes []sqlitestore.Change) {
 		var roots []media.RootKey
+		var videos []string
 		for _, c := range changes {
-			if c.Kind != "written" {
+			if c.Kind != changedVideos {
 				continue
 			}
+			videos = append(videos, c.Keys[0])
+			c.Keys = c.Keys[1:]
 			for _, name := range c.Keys {
 				if r, err := media.ParseRootKey(name); err == nil && !slices.Contains(roots, r) {
 					roots = append(roots, r)
 				}
 			}
 		}
-		if len(roots) > 0 {
-			do(roots)
+		if len(videos) > 0 {
+			do(roots, slices.Compact(slices.Sorted(slices.Values(videos))))
 		}
 	})
 }

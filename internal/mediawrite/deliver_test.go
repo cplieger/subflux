@@ -37,7 +37,7 @@ type library struct {
 	inst  statedb.InstanceID
 }
 
-const enOnly = "default:\n  - tag: en\n"
+const enOnly = "en"
 
 func newLibrary(t *testing.T, policy string, d mediawrite.Deps, inject func(*mediawrite.Faults)) *library {
 	t.Helper()
@@ -477,9 +477,9 @@ func TestSupersedeSafety(t *testing.T) {
 		name, policy, held, delivered string
 		stays                         bool
 	}{
-		{name: "an Exact file of another target stays", policy: "default:\n  - tag: en\n  - tag: fr\n", held: "en", delivered: "fr", stays: true},
-		{name: "the only Substitute of another target stays", policy: "default:\n  - tag: en-GB\n  - tag: fr\n", held: "en-US", delivered: "fr", stays: true},
-		{name: "a Substitute the new file replaces goes", policy: "default:\n  - tag: en-GB\n  - tag: en-US\n", held: "en-CA", delivered: "en-GB", stays: false},
+		{name: "an Exact file of another target stays", policy: "en fr", held: "en", delivered: "fr", stays: true},
+		{name: "the only Substitute of another target stays", policy: "en-GB fr", held: "en-US", delivered: "fr", stays: true},
+		{name: "a Substitute the new file replaces goes", policy: "en-GB en-US", held: "en-CA", delivered: "en-GB", stays: false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -524,7 +524,7 @@ func TestSupersedeKeepsHIAsPlain(t *testing.T) {
 	for _, plain := range []bool{false, true} {
 		t.Run(fmt.Sprintf("a plain one beside it %t", plain), func(t *testing.T) {
 			t.Parallel()
-			l := newLibrary(t, "close_varieties: true\ndefault:\n  - tag: pt-PT\n  - tag: pt-BR\n    variants: [hi]\n", mediawrite.Deps{}, nil)
+			l := newLibrary(t, "close pt-PT pt-BR:hi", mediawrite.Deps{}, nil)
 			deliver := func(tag, text string, over ...mediawrite.Superseded) statedb.FileRecord {
 				d := delivery(t, l.inst, text)
 				d.Tag, d.Target, d.Variant, d.Flags, d.Supersedes = mustTag(tag), mustTag("pt-BR"), language.HI, language.Flags{HI: true}, over
@@ -564,7 +564,7 @@ func TestSupersedeCountsFilesOnDisk(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			l := newLibrary(t, "default:\n  - tag: en-GB\n  - tag: fr\n", mediawrite.Deps{}, nil)
+			l := newLibrary(t, "en-GB fr", mediawrite.Deps{}, nil)
 			old := l.managedTag(t, "S01E01.en-US.srt", mustTag("en-US"), srtOf("held"))
 			l.managedTag(t, "S01E01.en-CA.srt", mustTag("en-CA"), srtOf("other"))
 			var err error
@@ -595,7 +595,7 @@ func TestSupersedeSafetyDeleteWaits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var hold atomic.Bool
 		release := make(chan struct{})
-		l := newLibrary(t, "default:\n  - tag: en\n  - tag: fr\n", mediawrite.Deps{}, func(f *mediawrite.Faults) {
+		l := newLibrary(t, "en fr", mediawrite.Deps{}, func(f *mediawrite.Faults) {
 			f.Step = func(step string) {
 				if step == "begin" && hold.CompareAndSwap(true, false) {
 					<-release

@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -86,7 +86,7 @@ func codeOf(err error) errcode.Code {
 
 func TestCodesCoverFailureTable(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en, variants: [standard]}]", func(t *testing.T, r *rig) {
+	inRig(t, "en:standard", func(t *testing.T, r *rig) {
 		p := r.hooked()
 		r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b")), cand(1, "en", withRef("c")))
 		inst := r.seed(show, nil, ep1)[0]
@@ -173,7 +173,7 @@ func TestOwnerSentinels(t *testing.T) {
 func TestSearchNowSettles(t *testing.T) {
 	t.Parallel()
 	t.Run("delivered", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			_, inst := r.deliverable()
 			e := r.engine()
 			defer r.drain(e)()
@@ -190,7 +190,7 @@ func TestSearchNowSettles(t *testing.T) {
 		})
 	})
 	t.Run("skipped", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}, {tag: fr}]", func(t *testing.T, r *rig) {
+		inRig(t, "en fr", func(t *testing.T, r *rig) {
 			r.provider("p", "en", "fr").answer(nil, cand(1, "en", withRef("a"))).serve("a", nil, srtBytes)
 			inst := r.seed(show, nil, ep1)[0]
 			r.script(alignedAs(t, timing.Verified))
@@ -203,7 +203,7 @@ func TestSearchNowSettles(t *testing.T) {
 		})
 	})
 	t.Run("a run error", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
 			e := r.engine()
 			search.WrapRun(e, func(search.RunFunc) search.RunFunc {
@@ -220,7 +220,7 @@ func TestSearchNowSettles(t *testing.T) {
 
 func TestSearchNowDuringRunningScanSettles(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		_, inst := r.deliverable()
 		g := newGatedRuns()
 		e := r.engine()
@@ -257,7 +257,7 @@ func TestSearchNowDuringRunningScanSettles(t *testing.T) {
 func TestSearchNowCancelRecordsFailed(t *testing.T) {
 	t.Parallel()
 	t.Run("recorded", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p, inst := r.deliverable()
 			p.onFetch = func(ctx context.Context) error {
 				<-ctx.Done()
@@ -283,7 +283,7 @@ func TestSearchNowCancelRecordsFailed(t *testing.T) {
 		})
 	})
 	t.Run("the write failing", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p, inst := r.deliverable()
 			p.onFetch = func(ctx context.Context) error {
 				if err := r.db.Close(context.Background()); err != nil {
@@ -319,7 +319,7 @@ func TestSearchNowCancelRecordsFailed(t *testing.T) {
 
 func TestSearchNowCancel(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst := r.deliverable()
 		release := make(chan struct{})
 		var once sync.Once
@@ -355,7 +355,7 @@ func TestSearchNowCancel(t *testing.T) {
 
 func TestSearchNowCancelledAtBegin(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst := r.deliverable()
 		e := r.engine()
 		search.WrapBegin(e, func(inner search.BeginFunc) search.BeginFunc {
@@ -389,7 +389,7 @@ func TestSearchNowCancelledAtBegin(t *testing.T) {
 // the search runs all the same, for its answer is kept.
 func TestSearchNowOfAClientThatLeft(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		_, inst := r.deliverable()
 		e := r.engine()
 		ctx, leave := context.WithCancel(t.Context())
@@ -412,7 +412,7 @@ func TestSearchNowOfAClientThatLeft(t *testing.T) {
 
 func TestSearchNowRetiredInstanceSettles(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.hooked()
 		_, inst := r.deliverable()
 		e := r.engine()
@@ -431,7 +431,7 @@ func TestSearchNowRetiredInstanceSettles(t *testing.T) {
 
 func TestSearchNowOnDrainedEngine(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		_, inst := r.deliverable()
 		e := r.engine()
 		if err := r.drain(e)(); !errors.Is(err, context.Canceled) {
@@ -449,7 +449,7 @@ func TestSearchNowOnDrainedEngine(t *testing.T) {
 
 func TestDrainSettlesWaitingSearchNow(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		_, inst := r.deliverable()
 		e := r.engine()
 		j := r.searchNow(e, inst)
@@ -467,7 +467,7 @@ func TestDrainSettlesWaitingSearchNow(t *testing.T) {
 
 func TestEngineSwapKeepsCooldown(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(&provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("slow"), RetryAfter: time.Hour})
 		inst := r.seed(show, nil, ep1)[0]
 		old := r.engine()

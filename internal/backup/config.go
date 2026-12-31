@@ -5,69 +5,44 @@ package backup
 import (
 	"path/filepath"
 
-	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/subflux/internal/formschema"
-	"go.yaml.in/yaml/v4"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/number"
 )
-
-// SectionKey is the backup section's key in config.yaml.
-const SectionKey = "backup"
-
-const (
-	fieldEnabled = "enabled"
-	fieldHour    = "hour"
-	fieldKeep    = "keep"
-	fieldPath    = "path"
-)
-
-// Schema is the backup section's form.
-var Schema = formschema.Schema{Fields: []formschema.Field{
-	{
-		Key: fieldEnabled, Label: "Nightly backups", Kind: formschema.Bool, Default: "true",
-		Help: "Make a backup of the database every night.",
-	},
-	{
-		Key: fieldHour, Label: "Hour", Kind: formschema.Int, Default: "2", Min: 0, Max: 23,
-		Help: "The hour of the night, from 0 to 23, in the time zone of the container. One that was missed is made after the next start.",
-	},
-	{
-		Key: fieldKeep, Label: "Backups kept", Kind: formschema.Int, Default: "7", Min: 1, Max: 365,
-		Help: "How many nightly backups to keep. The oldest beyond it are deleted.",
-	},
-	{
-		Key: fieldPath, Label: "Backup folder", Kind: formschema.String,
-		Help: "An absolute folder that is there already, such as a network share. Empty for the folder backups beside the database's own.",
-	},
-}}
 
 // Config is the backup section. Its zero value is disabled.
 type Config struct {
 	// Path is the folder a person has chosen, "" for the store's own.
-	Path       string
-	Hour, Keep int
-	Enabled    bool
+	Path string `json:"path"`
+	// Hour is the hour of the night, in the time zone of the container.
+	Hour number.Count `json:"hour"`
+	// Keep is how many nightly backups stay.
+	Keep    number.Count `json:"keep"`
+	Enabled bool         `json:"enabled"`
 }
 
-// ParseConfig decodes the backup section, n being its node or nil when
-// absent, reporting each error at backup.<key>. storeDir is the
-// folder of the live database, which holds nothing else, so the path lies outside it.
-func ParseConfig(n *yaml.Node, storeDir string) (Config, []formschema.FieldError) {
-	vals, errs := Schema.Decode(n)
-	if len(errs) > 0 {
-		return Config{}, formschema.Prefix(SectionKey, errs)
+const maxPath = 4096
+
+// NewSection is the backup section. storeDir is the folder of the live
+// database, which holds nothing else, so the path lies outside it.
+func NewSection(storeDir string) *settings.Section[Config] {
+	return &settings.Section[Config]{
+		Name: "backup", Local: true,
+		Default: func() Config { return Config{Enabled: true, Hour: 2, Keep: 7} },
+		Check: func(f settings.Findings, c Config) {
+			between(f, "hour", int(c.Hour), 0, 23)
+			between(f, "keep", int(c.Keep), 1, 365)
+			if c.Path != "" && (len(c.Path) > maxPath || !filepath.IsAbs(c.Path) || filepath.Clean(c.Path) != c.Path || within(storeDir, c.Path)) {
+				f.Refuse("path", errcode.FieldMalformed, "path")
+			}
+		},
 	}
-	c := Config{Enabled: vals.Bool(fieldEnabled), Hour: int(vals.Int(fieldHour)), Keep: int(vals.Int(fieldKeep)), Path: vals.String(fieldPath)}
-	switch {
-	case c.Path == "":
-	case !filepath.IsAbs(c.Path) || filepath.Clean(c.Path) != c.Path:
-		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must be an absolute folder with no trailing slash, . or .. part"})
-	case within(storeDir, c.Path):
-		errs = append(errs, formschema.FieldError{Path: fieldPath, Code: errcode.FieldMalformed, Message: "must be outside the database's own folder"})
+}
+
+func between(f settings.Findings, path string, n int, low, high int64) {
+	if int64(n) < low || int64(n) > high {
+		f.RefuseRange(path, errcode.Range{Min: &low, Max: &high, Of: errcode.RangeValue}, path)
 	}
-	if len(errs) > 0 {
-		return Config{}, formschema.Prefix(SectionKey, errs)
-	}
-	return c, nil
 }
 
 // within reports whether path is dir or lies in it.

@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/cplieger/animap/mapread"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 )
@@ -164,9 +163,9 @@ func serve(t *testing.T, h http.Handler) (context.Context, provider.Client) {
 	t.Helper()
 	ctx := providertest.Serve(t, t.Context(), h, Hosts()...)
 	var c provider.Client
-	e := provider.Entry{ID: "animemap", Hosts: Hosts(), New: func(got provider.Client, _ formschema.Values) (provider.Adapter, error) {
+	e := provider.Entry{ID: "animemap", Hosts: Hosts(), New: func(got provider.Client, _ provider.Account) provider.Adapter {
 		c = got
-		return nil, nil
+		return nil
 	}}
 	if _, err := provider.Build(e, provider.Config{ID: e.ID, Enabled: true}, new(provider.Robots), nil); err != nil {
 		t.Fatal(err)

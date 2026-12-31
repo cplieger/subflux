@@ -6,55 +6,33 @@ package jellyfin
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 
-	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/jellyapi"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 // Kind is the jellyfin row of the media server registry.
-var Kind = mediaserver.AdapterKind{Type: "jellyfin", Schema: schema, New: newAdapter}
-
-var schema = formschema.Schema{Fields: []formschema.Field{
-	{Key: "url", Label: "Jellyfin URL", Help: "The address of one Jellyfin server, 12.4 or later; Emby servers are not supported. A URL that spreads requests over several servers isn't supported.", Kind: formschema.String, Required: true},
-	{Key: "api_key", Label: "API key", Help: "An API key from Jellyfin's Dashboard, under API Keys. subflux reads the library list, which needs an administrator's key.", Kind: formschema.Secret, Required: true},
-}}
-
-var errBadKey = &formschema.RefusedError{Fields: []formschema.FieldError{{
-	Path: "api_key", Code: errcode.FieldMalformed, Message: "must be printable characters with no space, quote or backslash",
-}}}
+var Kind = mediaserver.AdapterKind{Type: "jellyfin", New: newAdapter}
 
 // adapter is one Jellyfin server. It is safe for concurrent use.
 type adapter struct{ c *jellyapi.Client }
 
 var _ mediaserver.Adapter = (*adapter)(nil)
 
-// newJellyfin builds jellyapi's own client over the entry's url and API key,
-// with deps.Logger and deps.Proxy, after mediaserver.CheckURL, which refuses
-// every url jellyapi.New would and names no value; a path is kept, as
-// Jellyfin's base URL setting. jellyapi.New's remaining refusal is the
-// key's. It makes no request.
+// newJellyfin builds jellyapi's own client with deps.Logger and deps.Proxy; a
+// path of the address is kept, as Jellyfin's base URL setting. It makes no
+// request.
 func newJellyfin(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	log := deps.Logger
 	if log == nil {
 		log = slog.Default()
 	}
-	raw := cfg.Values.String("url")
-	if err := mediaserver.CheckURL(raw); err != nil {
-		return nil, err
-	}
-	c, err := jellyapi.New(raw, masked.NewSecret(cfg.Values.Secret("api_key")), jellyapi.WithLogger(log), jellyapi.WithProxy(deps.Proxy))
-	if _, ok := errors.AsType[*jellyapi.ConfigError](err); ok {
-		return nil, errBadKey
-	}
+	c, err := jellyapi.New(cfg.URL, cfg.APIKey, jellyapi.WithLogger(log), jellyapi.WithProxy(deps.Proxy))
 	if err != nil {
-		return nil, mediaserver.Classified(mediaserver.CauseSetup, 0, false, err)
+		return nil, mediaserver.Refused(err)
 	}
 	return &adapter{c: c}, nil
 }

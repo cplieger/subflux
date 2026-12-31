@@ -7,24 +7,33 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/access/accesshttp"
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
+	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/clientaddr"
-	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 	"github.com/cplieger/subflux/internal/wirespec"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 func main() {
@@ -35,49 +44,93 @@ func main() {
 }
 
 func generate(ctx context.Context, root string) error {
-	table, err := httpwire.Derive(wirespec.Table(), func(httpwire.Access) []errcode.Code { return nil })
+	calls, stop, err := accountcalls.Table(ctx)
 	if err != nil {
 		return err
 	}
-	r := wiregen.Registry{
-		Table:   table,
+	defer stop()
+	all, err := derive(calls)
+	if err != nil {
+		return err
+	}
+	calls.Adapters = slices.DeleteFunc(calls.Adapters, func(u httpwire.AdapterUse) bool { return u.Admits })
+	own, err := derive(calls)
+	if err != nil {
+		return err
+	}
+	spare, err := os.MkdirTemp("", "wire-codegen")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(spare) }()
+	r := registry()
+	r.Table = all
+	r.TSNames[wiregen.TypeRef[accesshttp.Readiness]()] = "SingleSignOnReadiness"
+	err = r.Generate(ctx, wiregen.WithOpenAPIFiles(root+"/internal/wirespec/openapi.gen.json", root+"/docs/openapi.json"),
+		wiregen.WithReferenceFiles(root+"/internal/wirespec/reference.gen.html", spare+"/all.md"), wiregen.WithRequireJSONTags(true))
+	if err != nil {
+		return err
+	}
+	// GitHub shows a Markdown page over 512 KB as plain text, so its page has subflux's own calls.
+	delete(r.TSNames, wiregen.TypeRef[accesshttp.Readiness]())
+	r.Table, r.OpenAPI.Description = own, "The calls for signing in, for people and for API keys begin with /api/auth. They are in docs/openapi.json, and on the page that subflux itself serves at /api/reference."
+	return r.Generate(ctx, wiregen.WithOpenAPIFiles(spare+"/own.json"), wiregen.WithReferenceFiles(spare+"/own.html", root+"/docs/api-reference.gen.md"), wiregen.WithRequireJSONTags(true))
+}
+
+func derive(t *httpwire.Table) (*httpwire.Table, error) {
+	return httpwire.Derive(t, func(httpwire.Access) []errcode.Code { return nil })
+}
+
+func registry() wiregen.Registry {
+	return wiregen.Registry{
 		OpenAPI: wiregen.OpenAPIInfo{Title: "subflux"},
 		Enums: []wiregen.EnumRef{
+			wiregen.StringEnum[accesswire.LogOrder](),
 			wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
-			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](), wiregen.TextEnum[wirespec.RootSort](), wiregen.TextEnum[formschema.Kind](),
+			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](),
 			wiregen.TextEnum[language.Class](), wiregen.TextEnum[language.Closeness](), wiregen.TextEnum[language.Variant](),
 			wiregen.TextEnum[media.Kind](), wiregen.TextEnum[media.Scheme](), wiregen.TextEnum[mediasource.Reason](), wiregen.TextEnum[mediawrite.FolderState](),
 			wiregen.TextEnum[rank.Fit](), wiregen.TextEnum[rank.MatchedBy](), wiregen.TextEnum[rank.Tri](),
-			wiregen.TextEnum[search.Answer](), wiregen.TextEnum[search.WhyNot](), wiregen.TextEnum[settings.Mode](),
+			wiregen.TextEnum[search.Answer](), wiregen.TextEnum[search.WhyNot](),
 			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
-			wiregen.TextEnum[wirespec.Scope](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.TestSection](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
+			wiregen.TextEnum[wirespec.Readiness](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
+			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.RootSort](), wiregen.StringEnum[wirespec.SiteLogin](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
 		},
 		TSNames: map[wiregen.Type]string{
-			wiregen.TypeRef[formschema.Kind]():    "FieldKind",
-			wiregen.TypeRef[media.Kind]():         "MediaKind",
-			wiregen.TypeRef[mediasource.Reason](): "UnidentifiedReason",
-			wiregen.TypeRef[media.Scheme]():       "NumberingScheme",
-			wiregen.TypeRef[status.Kind]():        "JobKind",
-			wiregen.TypeRef[status.State]():       "JobState",
-			wiregen.TypeRef[status.Outcome]():     "JobOutcome",
-			wiregen.TypeRef[status.Health]():      "ProviderHealth",
-			wiregen.TypeRef[language.Class]():     "LanguageClass",
-			wiregen.TypeRef[language.Closeness](): "LanguageCloseness",
-			wiregen.TypeRef[language.Variant]():   "SubtitleVariant",
-			wiregen.TypeRef[clientaddr.Reason]():  "ExposureReason",
-			wiregen.TypeRef[search.Answer]():      "ProviderAnswer",
-			wiregen.TypeRef[settings.Mode]():      "SettingsMode",
-			wiregen.TypeRef[rank.Tri]():           "Agreement",
-			wiregen.TypeRef[timing.Action]():      "TimingAction",
-			wiregen.TypeRef[timing.Method]():      "TimingMethod",
-			wiregen.TypeRef[timing.SkipReason]():  "TimingSkip",
-			wiregen.TypeRef[timing.Verdict]():     "TimingVerdict",
+			wiregen.TypeRef[backup.Config]():                "BackupSettings",
+			wiregen.TypeRef[embedded.Config]():              "EmbeddedSettings",
+			wiregen.TypeRef[language.Settings]():            "LanguageSettings",
+			wiregen.TypeRef[mediasource.ScheduleSettings](): "ScanSettings",
+			wiregen.TypeRef[search.Config]():                "SearchSettings",
+			wiregen.TypeRef[settings.Log]():                 "LogSettings",
+			wiregen.TypeRef[timing.CleanOptions]():          "CleanUpSettings",
+			wiregen.TypeRef[timing.Config]():                "TimingSettings",
+			wiregen.TypeRef[tmdbcatalogue.Metadata]():       "MetadataSettings",
+			wiregen.TypeRef[accounts.Reach]():               "ReachSettings",
+			wiregen.TypeRef[accounts.SignIn]():              "SignInSettings",
+			wiregen.TypeRef[accounts.SingleSignOn]():        "SingleSignOnSettings",
+			wiregen.TypeRef[provider.Site]():                "SiteSettings",
+			wiregen.TypeRef[media.Kind]():                   "MediaKind",
+			wiregen.TypeRef[mediasource.Reason]():           "UnidentifiedReason",
+			wiregen.TypeRef[media.Scheme]():                 "NumberingScheme",
+			wiregen.TypeRef[status.Kind]():                  "JobKind",
+			wiregen.TypeRef[status.State]():                 "JobState",
+			wiregen.TypeRef[status.Outcome]():               "JobOutcome",
+			wiregen.TypeRef[status.Health]():                "ProviderHealth",
+			wiregen.TypeRef[language.Class]():               "LanguageClass",
+			wiregen.TypeRef[language.Closeness]():           "LanguageCloseness",
+			wiregen.TypeRef[language.Variant]():             "SubtitleVariant",
+			wiregen.TypeRef[clientaddr.Reason]():            "ExposureReason",
+			wiregen.TypeRef[search.Answer]():                "ProviderAnswer",
+			wiregen.TypeRef[rank.Tri]():                     "Agreement",
+			wiregen.TypeRef[timing.Action]():                "TimingAction",
+			wiregen.TypeRef[timing.Method]():                "TimingMethod",
+			wiregen.TypeRef[timing.SkipReason]():            "TimingSkip",
+			wiregen.TypeRef[timing.Verdict]():               "TimingVerdict",
 		},
 		Unions: []wiregen.Union{timingUnion()},
 	}
-	return r.Generate(ctx, wiregen.WithOpenAPIFiles(root+"/internal/wirespec/openapi.gen.json", root+"/docs/openapi.json"),
-		wiregen.WithReferenceFiles(root+"/internal/wirespec/reference.gen.html", root+"/docs/api-reference.gen.md"), wiregen.WithRequireJSONTags(true))
 }
 
 // timingUnion is wirespec.TimingWire, whose every kind sends all its members.

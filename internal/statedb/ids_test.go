@@ -9,9 +9,9 @@ func TestParseInstanceIDRoundTrip(t *testing.T) {
 	t.Parallel()
 	for _, s := range []string{"1", "9", "10", "42", "18446744073709551615"} {
 		t.Run(s, func(t *testing.T) {
-			id, err := ParseInstanceID(s)
+			id, err := parseInstanceID(s)
 			if err != nil || id.String() != s {
-				t.Errorf("ParseInstanceID(%q) = %v, %v; want String %q", s, id, err, s)
+				t.Errorf("parseInstanceID(%q) = %v, %v; want String %q", s, id, err, s)
 			}
 		})
 	}
@@ -21,8 +21,8 @@ func TestParseInstanceIDRefusals(t *testing.T) {
 	t.Parallel()
 	for _, s := range []string{"", "0", "01", "+1", "-1", " 1", "1 ", "0x1", "1a", "18446744073709551616"} {
 		t.Run(s, func(t *testing.T) {
-			if id, err := ParseInstanceID(s); err == nil {
-				t.Errorf("ParseInstanceID(%q) = %d; want a refusal", s, id)
+			if id, err := parseInstanceID(s); err == nil {
+				t.Errorf("parseInstanceID(%q) = %d; want a refusal", s, id)
 			}
 		})
 	}

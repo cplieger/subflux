@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -22,10 +21,10 @@ type Harness struct {
 	// candidates and the first one fetches.
 	Recorded http.Handler
 	// Refused serves the provider's recorded answer to a refused credential;
-	// nil only for an entry whose schema holds no Secret, which is then
+	// nil only for an entry without a Login, which is then
 	// checked to read a 401 as Permanent.
 	Refused http.Handler
-	Values  string // the settings YAML Build decodes
+	Account provider.Account
 	Entry   provider.Entry
 	Query   provider.Query
 }
@@ -85,7 +84,7 @@ func (h *Harness) backoff(d time.Duration) time.Duration {
 
 func (h *Harness) recorded(t *testing.T) {
 	ctx := Serve(t, t.Context(), h.Recorded, h.Entry.Hosts...)
-	a := Build(t, h.Entry, h.Values)
+	a := Build(t, h.Entry, h.Account)
 	got, err := a.Search(ctx, h.Query)
 	if err != nil {
 		t.Fatalf("search: %v", err)
@@ -107,7 +106,7 @@ func (h *Harness) recorded(t *testing.T) {
 }
 
 func (h *Harness) refused(t *testing.T) {
-	secret := slices.ContainsFunc(h.Entry.Schema.Fields, func(f formschema.Field) bool { return f.Kind == formschema.Secret })
+	secret := h.Entry.Login != provider.NoLogin
 	if h.Refused == nil {
 		if secret {
 			t.Fatal("an entry with a Secret has no recorded refusal")
@@ -119,7 +118,7 @@ func (h *Harness) refused(t *testing.T) {
 		return
 	}
 	ctx := Serve(t, t.Context(), h.Refused, h.Entry.Hosts...)
-	_, err := Build(t, h.Entry, h.Values).Search(ctx, h.Query)
+	_, err := Build(t, h.Entry, h.Account).Search(ctx, h.Query)
 	if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Auth {
 		t.Errorf("refused credential: %v, want Auth", err)
 	}
@@ -136,7 +135,7 @@ func (h *Harness) searchFails(t *testing.T, answer func(http.ResponseWriter)) *p
 		}
 		answer(w)
 	}), h.Entry.Hosts...)
-	_, err := Build(t, h.Entry, h.Values).Search(ctx, h.Query)
+	_, err := Build(t, h.Entry, h.Account).Search(ctx, h.Query)
 	f, ok := errors.AsType[*provider.Failure](err)
 	if !ok {
 		t.Fatalf("search: %v, want a *provider.Failure", err)

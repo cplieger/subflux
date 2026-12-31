@@ -24,8 +24,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/cplieger/go/core/jsonx"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/jsonx/v2"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 )

@@ -6,17 +6,15 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
-	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/panicguard"
@@ -105,7 +103,7 @@ type evidence struct {
 // every call resolves a video's server path from (production passes
 // mediasource.Set.MediaRoots and the os file system), and prev the Set it
 // replaces, nil at startup. An unknown type or a duplicate id is a
-// programming fault, since ParseConfigs refused both. An entry whose New
+// programming fault, since the store holds neither. An entry whose New
 // fails is kept unavailable until a rebuilt Set retries it. NewSet reports
 // no condition: a Set reports only once Activate made it the published one.
 func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *status.Store, roots RootsFunc, dir Dir, prev *Set) (*Set, error) {
@@ -134,7 +132,7 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *s
 			return nil, errtext.Errorf("media server %s is configured twice", errtext.Own(cfg.ID))
 		}
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
-		s.secrets = append(s.secrets, secretsOf(kind, &cfg)...)
+		s.secrets = append(s.secrets, cfg.secrets()...)
 		srv := &server{cfg: cfg}
 		srv.adapter, srv.newErr = build(kind, &cfg, deps)
 		if srv.newErr != nil {
@@ -152,19 +150,6 @@ func kindOf(kinds []AdapterKind, cfg *Config) (*AdapterKind, error) {
 		return nil, errtext.Errorf("the type of media server %s is not a known media server type", errtext.Own(cfg.ID))
 	}
 	return &kinds[k], nil
-}
-
-// secretsOf answers cfg's non-empty Secret values.
-func secretsOf(kind *AdapterKind, cfg *Config) []string {
-	var out []string
-	for _, f := range kind.Schema.Fields {
-		if _, set := cfg.Values[f.Key]; f.Kind == formschema.Secret && set {
-			if v := cfg.Values.Secret(f.Key); v != "" {
-				out = append(out, v)
-			}
-		}
-	}
-	return out
 }
 
 // build runs kind.New for cfg, its failure as the setup error.
@@ -219,7 +204,7 @@ func (s *Set) takeOver() {
 }
 
 func sameConfig(a, b *Config) bool {
-	return a.ID == b.ID && a.Type == b.Type && slices.Equal(a.PathMappings, b.PathMappings) && reflect.DeepEqual(a.Values, b.Values)
+	return a.ID == b.ID && a.Type == b.Type && slices.Equal(a.PathMappings, b.PathMappings) && a.URL == b.URL && a.APIKey.Equal(b.APIKey)
 }
 
 // Servers lists the ids of the entries whose New succeeded, in entry order.
@@ -326,7 +311,7 @@ func (c *call) folders(report bool) (*resolution, error) {
 		return nil, c.fail("folder read", err)
 	}
 	if res.dropped > 0 {
-		c.s.log.Warn("the media server reports library folders subflux can't use, which it skips", "media_server", c.id, "folders", res.dropped)
+		c.s.log.Warn("the media server reports library folders subflux cannot use, which it skips", "media_server", c.id, "folders", res.dropped)
 	}
 	if len(res.folders) == 0 {
 		err := &ServerError{Server: c.id, Op: "folder read", Cause: CauseNoFolder, Answered: true}
@@ -644,7 +629,7 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 	if err != nil {
 		return MappingReport{}, err
 	}
-	rep := res.report(cfg.ID, secretsOf(kind, &cfg))
+	rep := res.report(cfg.ID, cfg.secrets())
 	switch {
 	case !rep.Known:
 	case len(res.ambiguous) > 0:
@@ -677,6 +662,6 @@ func bound(s string, secrets []string) string {
 			needles = append(needles, esc)
 		}
 	}
-	out, _ := textsafe.RedactSingleLineCapped(s, maxServerText, serverMarker, needles...)
+	out, _ := textsafe.SanitizeSingleLineCapped(s, maxServerText, serverMarker, needles...)
 	return out
 }

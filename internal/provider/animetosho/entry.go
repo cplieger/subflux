@@ -4,7 +4,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/animemap"
@@ -27,11 +26,10 @@ func NewEntry(m *animemap.Map) provider.Entry {
 		ID:        ID,
 		Summary:   "Anime subtitles from the releases AnimeTosho indexes, found by AniDB episode; needs no account.",
 		Hosts:     append([]string{feedHost, storageHost}, animemap.Hosts()...),
-		Schema:    formschema.Schema{},
 		Languages: languages(),
 		Data:      func(report func(bool, time.Time)) { m.Report(name, report) },
-		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, m: m}, nil
+		New: func(c provider.Client, _ provider.Account) provider.Adapter {
+			return &adapter{c: c, m: m}
 		},
 	}
 }

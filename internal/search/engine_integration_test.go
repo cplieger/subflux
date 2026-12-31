@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -109,8 +108,8 @@ func siteEntry() provider.Entry {
 	return provider.Entry{
 		ID: "site", Summary: "A provider site the test scripts.", Hosts: []string{siteHost},
 		Languages: language.MustProviderMap(provider.WirePairs("en", "en")),
-		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
-			return siteAdapter{c: c}, nil
+		New: func(c provider.Client, _ provider.Account) provider.Adapter {
+			return siteAdapter{c: c}
 		},
 	}
 }
@@ -122,13 +121,13 @@ func siteEntry() provider.Entry {
 // restart asks the site nothing for it.
 func TestEngineScanDeliversAndBacksOff(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		listed, unlisted := episode(1), episode(2)
 		s := &site{subs: map[string][]siteSub{"S01E01": {{ID: "sub-1", Release: listed.ReleaseName}}}}
 		ctx := providertest.Serve(t, t.Context(), s, siteHost)
 		entry := siteEntry()
 		r.entries = append(r.entries, entry)
-		r.cfgs = append(r.cfgs, providertest.Config(t, entry, ""))
+		r.cfgs = append(r.cfgs, providertest.Config(entry, provider.Account{}))
 		ids := r.seed(show, nil, listed, unlisted)
 		served, empty := ids[0], ids[1]
 		r.script(alignedAs(t, timing.Verified))

@@ -46,7 +46,7 @@ func TestPublishCapturesFeedPosition(t *testing.T) {
 			return src
 		})
 		ctx := t.Context()
-		p := r.db.BeginRead("a", statedb.Scope{})
+		p := r.db.BeginRead("a", statedb.Scope{Number: r.m.live.load().Number("a")})
 		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}, Scheme: media.TMDB}
 		if _, err := p.Report(ctx, &root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
 			t.Fatal(err)
@@ -143,7 +143,7 @@ func TestPublishJoinsBumpedSinkFirst(t *testing.T) {
 		})
 		src.live = r.m.live.load
 		ctx := t.Context()
-		p := r.db.BeginRead("a", statedb.Scope{})
+		p := r.db.BeginRead("a", statedb.Scope{Number: r.m.live.load().Number("a")})
 		root := mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Movie 1", External: media.ExternalIDs{TMDB: 1}, Scheme: media.TMDB}
 		if _, err := p.Report(ctx, &root, []mediasource.Item{{Native: "1", VideoPath: "/media/1.mkv", External: media.ExternalIDs{TMDB: 1}}}); err != nil {
 			t.Fatal(err)
@@ -158,7 +158,8 @@ func TestPublishJoinsBumpedSinkFirst(t *testing.T) {
 		go func() { done <- r.m.live.refresh.Run(rctx) }()
 		<-src.started
 		old := r.m.live.load()
-		r.apply(t, r.edit(t, "[{id: a, type: fake, url: 'http://a', token: t9}, {id: b, type: fake, url: 'http://b', token: t2}]", rigSchedule))
+		r.save(t, "a", newKey)
+		r.apply(t)
 		if r.m.live.load() == old {
 			t.Fatal("the key edit published no new Set")
 		}

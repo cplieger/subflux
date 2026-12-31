@@ -16,7 +16,15 @@ import (
 // backups describes the backups of the store of c. dir is the app's own folder for
 // them, which also says where a person has sent them.
 func (c Config) backups(dir string, keep int, open func() *sqlitestore.Set) backup.Config {
-	return backup.Config{Store: c.set(), Open: open, App: file, Dir: dir, Keep: map[string]backup.Keep{file: {Nightly: keep}}}
+	each := map[string]backup.Keep{}
+	set := c.set()
+	for _, f := range set.Files {
+		each[f.Name] = backup.Keep{Nightly: keep}
+	}
+	return backup.Config{
+		Store: set, Open: open, App: file, Dir: dir, Keep: each,
+		KeyID: func() string { return c.Keys.KeyIDs().Current },
+	}
 }
 
 // Backups are the store's backups.
@@ -64,12 +72,16 @@ func (b *Backups) Make(ctx context.Context) error {
 	return nil
 }
 
+var standings = map[string]string{
+	backup.CondFolderGone: status.StateFolderGone, backup.CondFailed: status.StateFailed, backup.CondLate: status.StateLate, backup.CondOldStay: status.StateOldStay,
+}
+
 // Standing is when the newest good backup was made, zero for never, and which state
 // of the condition backup holds, "" for none. It reads no disk.
 func (b *Backups) Standing(now time.Time) (last time.Time, wrong string) {
 	st := b.b.State(now)
-	for _, c := range st.Conditions {
-		wrong = map[string]string{backup.CondLate: status.StateLate, backup.CondFailed: status.StateFailed, backup.CondFolderGone: status.StateFolderGone}[c]
+	if len(st.Conditions) > 0 { // the first says most
+		wrong = standings[st.Conditions[0]]
 	}
 	return st.Files[file].LastGood, wrong
 }

@@ -3,6 +3,7 @@ package statedb
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -27,7 +29,7 @@ func newLibrary(t *testing.T, sources ...string) library {
 	now := time.Date(2026, 12, 27, 16, 0, 0, 0, time.UTC)
 	l.now = func() time.Time { now = now.Add(time.Second); return now }
 	for _, s := range sources {
-		l.exec("insert into sources(id, entry, connection) values(?, x'', x'')", s)
+		l.add(s)
 	}
 	return l
 }
@@ -84,7 +86,7 @@ func (l library) report(src string, root mediasource.Root, items ...mediasource.
 			items[i].Numbering = media.Numbering{}
 		}
 	}
-	changed, err := l.Store.report(l.t.Context(), media.SourceID(src), &root, items, 0)
+	changed, err := l.Store.report(l.t.Context(), media.SourceID(src), 0, &root, items, 0)
 	if err != nil {
 		l.t.Fatalf("report %s of %s: %v", root.Native.ID, src, err)
 	}
@@ -187,6 +189,16 @@ func TestReport(t *testing.T) {
 		l := start(t)
 		l.report("sonarr", x, ep("1", 2, b), ep("2", 3, c))
 		l.want(together(moved(first, "tvdb-1 1x2"), moved(second, "tvdb-1 1x3"), map[string]string{
+			"ours " + first: "/tv/X/b.en.srt of " + b, "ours " + second: "/tv/X/c.en.srt of " + c,
+		}))
+	})
+	t.Run("a chain of three, with a file at every old name", func(t *testing.T) {
+		const d = "/tv/X/d.mkv"
+		l := start(t)
+		l.there = func(context.Context, string) bool { return true }
+		l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b), ep("3", 3, c))
+		l.report("sonarr", x, ep("1", 1, b), ep("2", 2, c), ep("3", 3, d))
+		l.want(together(moved(first, "tvdb-1 1x1"), moved(second, "tvdb-1 1x2"), map[string]string{
 			"ours " + first: "/tv/X/b.en.srt of " + b, "ours " + second: "/tv/X/c.en.srt of " + c,
 		}))
 	})
@@ -318,11 +330,11 @@ func TestReport(t *testing.T) {
 	})
 	t.Run("another install that gives an old number to another file", func(t *testing.T) {
 		l := start(t)
-		if other, err := l.ConfirmScope(t.Context(), "sonarr", ""); err != nil || other {
+		if other, err := l.ConfirmScope(t.Context(), "sonarr", 0, ""); err != nil || other {
 			t.Fatalf("no install was known: %v, %v", other, err)
 		}
 		l.exec("update sources set cursor = x'01', proof = 'i'")
-		if other, err := l.ConfirmScope(t.Context(), "sonarr", "j"); err != nil || !other {
+		if other, err := l.ConfirmScope(t.Context(), "sonarr", 0, "j"); err != nil || !other {
 			t.Fatalf("another install: %v, %v", other, err)
 		}
 		n := ep("1", 2, c)
@@ -375,4 +387,94 @@ func TestReportOfANewInstall(t *testing.T) {
 	one.VideoPath = "/m/z.mkv"
 	l.report("radarr", film("1", 700), one)
 	l.want(map[string]string{"lock mine": "tmdb-603 -1x-1", "ours mine": "/m/a.en.srt of /m/a.mkv", "entry 1": "tmdb-700 -1x-1 /m/z.mkv"})
+}
+
+// TestLockThatWaits: the lock of an episode nobody can place waits where it was, through
+// what is found out about its video and other rules. Who stands there next has it.
+func TestLockThatWaits(t *testing.T) {
+	ctx := t.Context()
+	x, unplaced := series("x", 1), series("x", 0)
+	std := language.Standard
+	start := func(t *testing.T) library {
+		l := writing(t)
+		id := l.video(a)
+		l.must(errors.Join(l.PutEmbedded(ctx, id, VideoProbe{Stamp: stamp, Tracks: english}), l.PutExternal(ctx, id, nil), l.SetLock(ctx, id, tag("en"), std, true)))
+		return l
+	}
+	locked := func(l library, path string, e int) bool {
+		l.t.Helper()
+		rows, err := l.Coverage(ctx, l.video(path), key(l.t, "tvdb-1", e))
+		if err != nil || len(rows) == 0 {
+			l.t.Fatalf("episode %d at %s: %+v, %v", e, path, rows, err)
+		}
+		return rows[0].Locked
+	}
+	t.Run("the number lost and found", func(t *testing.T) {
+		l := start(t)
+		id := l.video(a)
+		l.report("sonarr", unplaced, ep("1", 1, a), ep("2", 2, b))
+		k := key(t, "tvdb-1", 1)
+		rows, err := l.Copies(ctx, k)
+		_, titled, rerr := l.Root(ctx, k.Root())
+		in, _, ierr := l.Instance(ctx, id)
+		if err := errors.Join(err, rerr, ierr); err != nil || len(rows)+len(in.Items) > 0 || titled {
+			t.Errorf("without its number it is still %+v, %v, %+v, %v", rows, titled, in, err)
+		}
+		l.must(errors.Join(l.PutEmbedded(ctx, id, VideoProbe{Stamp: VideoStamp{Size: 9, MtimeNs: 9}}), l.PutExternal(ctx, id, nil)))
+		l.recount(policyOf(t, "fr"))
+		l.recount(policyOf(t, "en"))
+		if got := l.locks(); !slices.Equal(got, []string{"tvdb-1 1x1 en"}) {
+			t.Errorf("locks %q, want it to wait", got)
+		}
+		l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b))
+		if !locked(l, a, 1) {
+			t.Error("the episode is back without its lock")
+		}
+	})
+	t.Run("another episode takes the place", func(t *testing.T) {
+		l := start(t)
+		lost := ep("1", 1, a)
+		lost.Numbering, lost.Unidentified = media.Numbering{}, mediasource.ReasonOrderUnknown
+		l.report("sonarr", x, lost, ep("2", 2, b))
+		l.report("sonarr", x, lost, ep("2", 2, b), ep("9", 1, c))
+		if !locked(l, c, 1) {
+			t.Error("the newcomer is not locked")
+		}
+		l.report("sonarr", x, ep("1", 5, a), ep("2", 2, b), ep("9", 1, c))
+		if !locked(l, c, 1) || locked(l, a, 5) {
+			t.Errorf("locks %q, want it with the one that stands there", l.locks())
+		}
+	})
+	t.Run("a wrong number, taken back", func(t *testing.T) {
+		l := newLibrary(t, "sonarr")
+		l.report("sonarr", x, ep("1", 1, a))
+		l.report("sonarr", series("y", 2), ep("2", 1, b))
+		l.made("tvdb-1", 1, "")
+		l.made("tvdb-2", 1, "")
+		l.report("sonarr", series("y", 1), ep("2", 1, b))
+		l.report("sonarr", series("y", 2), ep("2", 1, b))
+		l.want(together(moved("tvdb-1-1", "tvdb-1 1x1"), moved("tvdb-2-1", "tvdb-2 1x1")))
+	})
+	t.Run("one episode of two in a file", func(t *testing.T) {
+		l := newLibrary(t, "sonarr")
+		l.recount(policyOf(t, "en"))
+		second, own := ep("2", 2, a), ep("2", 2, b)
+		second.Variant, own.Variant = "f1", "f9"
+		l.report("sonarr", x, ep("1", 1, a), second)
+		id := l.video(a)
+		l.delivered(a, "a.en.srt", 1, key(t, "tvdb-1", 1), key(t, "tvdb-1", 2))
+		lost := ep("1", 1, a)
+		lost.Numbering, lost.Unidentified = media.Numbering{}, mediasource.ReasonOrderUnknown
+		l.report("sonarr", x, lost, own)
+		l.report("sonarr", x, ep("1", 1, a), own)
+		if now := l.video(a); now != id {
+			t.Errorf("the video is %d, it was %d", now, id)
+		}
+		if _, found, err := l.Baseline(ctx, id, "a.en.srt"); !found || err != nil {
+			t.Errorf("its subtitle's text before our timing: %v, %v", found, err)
+		}
+		if rows, err := l.Coverage(ctx, id, key(t, "tvdb-1", 1)); err != nil || len(rows) != 1 || rows[0].Coverage != Exact {
+			t.Errorf("the episode has %+v, %v; want our subtitle", rows, err)
+		}
+	})
 }

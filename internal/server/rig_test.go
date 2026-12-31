@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,46 +13,54 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
-	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
+	"github.com/cplieger/subflux/internal/posters"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/server"
+	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
-	"github.com/cplieger/subflux/internal/wirespec"
-	"go.yaml.in/yaml/v4"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 const sonarr, radarr media.SourceID = "sonarr", "radarr"
 
 func TestMain(m *testing.M) { ffmpegtest.Main(m) } // the test binary stands in for ffmpeg
 
-// everyone admits each request as one API key.
+// everyone admits each request as an API key, the one it names or else key-1.
 type everyone struct{}
 
 func (everyone) Admit(r *http.Request, _ string, _ httpwire.Access, _ bool) httpwire.Admission {
-	return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal("key-1", nil), "api_key")
+	return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal(cmp.Or(r.Header.Get("X-Caller"), "key-1"), nil), accesswire.SchemeKey)
 }
 
 func (everyone) Codes(httpwire.Access) []errcode.Code { return nil }
@@ -72,10 +81,27 @@ type rig struct {
 	library *sourcetest.Library // what it lists
 	caller  status.Caller
 	api     *httpwire.API
-	active  *server.Active       // nil outside active mode
+	start   func() *httpwire.API // serves the same data anew, as after a restart
+	active  *server.Active       // nil until something works on the library
+	working *mediasource.Set     // the sources that are read
+	posters *posters.Posters
+	stored  server.Stored        // what a person has set up, but the lists of sources and media servers
+	danger  *clientaddr.Exposure // nil when none was seen
 	media   string               // the folder the videos lie in
 	roots   []string             // the folders the settings name
 	found   []provider.Candidate // what the subtitle site finds
+	// asked and askedServer are the last source and media server that were built.
+	asked       atomic.Pointer[mediasource.Config]
+	askedServer atomic.Pointer[mediaserver.Config]
+	serverFails error
+	unread      []media.SourceID // whose folders nobody knows yet
+	// signedIn is the last login the site was built with, siteRefuses what it answers.
+	signedIn    atomic.Pointer[provider.Account]
+	siteRefuses error
+	logs        *capture.Recorder // what the calls log
+	// tried is the TMDB token that was tried last, and tokenRefused what TMDB says.
+	tried        string
+	tokenRefused error
 }
 
 func (r *rig) MediaRoots(context.Context) (roots []string, complete bool) {
@@ -87,13 +113,18 @@ func (*rig) RootOrigins(string) []string { return nil }
 // newRig is a rig whose media folders are roots, one of its own without them.
 func newRig(t *testing.T, roots ...string) *rig {
 	t.Helper()
-	r := &rig{t: t, db: statedbtest.OpenWith(t, statedb.Config{Dir: filepath.Join(t.TempDir(), "sqlite-live"), Version: "test", Answer: server.JobAnswer}), roots: roots}
+	r := &rig{t: t, roots: roots}
+	keys := statedbtest.Keys(t)
+	sections, err := settings.New(keys, []provider.Entry{r.entry()}, "/config/sqlite-live")
+	r.must(err)
+	r.db = statedbtest.OpenWith(t, statedb.Config{
+		Dir: filepath.Join(t.TempDir(), "sqlite-live"), Version: "test", Answer: server.JobAnswer, Keys: keys, Settings: []sqlitestore.Part{sections.All.Part()},
+	})
 	if len(roots) == 0 {
 		r.roots = []string{t.TempDir()}
 	}
 	r.media = r.roots[0]
 	r.file("a file", "") // an empty folder counts as one that is not mounted
-	var err error
 	r.status, err = status.New(t.Context(), r.db)
 	r.must(err)
 	r.caller = status.Caller{Owner: 7}
@@ -104,42 +135,42 @@ func newRig(t *testing.T, roots ...string) *rig {
 			t.Fatal("the writer did not open its media folder within 10 s")
 		}
 	}
+	r.working = r.sources()
+	r.posters, err = posters.Open(filepath.Join(t.TempDir(), "posters"), func() *mediasource.Set { return r.working })
+	r.must(err)
+	t.Cleanup(func() { _ = r.posters.Close(context.Background()) })
 	r.active = &server.Active{
-		Languages: wanted(t, "en"), Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
-		Configured: []mediasource.Config{{ID: sonarr, Type: "fake"}}, Sources: r.sources(),
+		Servers: r.servers(r.status), IgnoredCodecs: []string{"pgs"},
 	}
-	r.active.ConfiguredServers = []mediaserver.Config{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}}
+	r.stored = server.Stored{
+		Languages: wanted(t, "en"), Sources: []statedb.SourceRow{{ID: sonarr, Type: "sonarr", Enabled: true}},
+	}
 	r.active.Search = r.engine()
 	r.sync = syncsched.New(syncsched.Deps{Store: r.db, Writer: r.writer, Prober: embedded.New(r.db), Status: r.status, Policy: r.db.Policy, Logger: slog.New(slog.DiscardHandler)})
-	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.active.Sources)
-	api, err := httpwire.New(served(), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: slog.New(slog.DiscardHandler), Caller: func(context.Context) status.Caller { return r.caller }, Active: func() (server.Active, bool) {
-		if r.active == nil {
-			return server.Active{}, false
-		}
-		return *r.active, true
-	}}), httpwire.WithSchema([]byte("{}")), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
-		httpwire.WithCursorOwner(func(httpwire.Principal) string { return "1" }), httpwire.WithKeyRate(unhurried{}))
-	if err != nil {
-		t.Fatal(err)
+	scanner := scan.New(scan.Deps{Store: scan.Library{Store: r.db}, Status: r.status, Logger: slog.New(slog.DiscardHandler), Schedule: mediasource.Schedule{Change: time.Hour, Whole: time.Hour}}, r.working)
+	logger, logs := capture.New()
+	r.logs = logs
+	r.start = func() *httpwire.API {
+		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: logger, Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Posters: r.posters, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+			if r.active == nil {
+				return server.Active{}, false
+			}
+			return *r.active, true
+		}}), httpwire.WithSchema([]byte("{}")), httpwire.WithSealer(keys), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: r.db.Answers()}), httpwire.WithGuard(everyone{}),
+			httpwire.WithCursorOwner(func(httpwire.Principal) string { return "1" }), httpwire.WithKeyRate(unhurried{}))
+		r.must(err)
+		return api
 	}
-	r.api = api
-	r.must(r.db.Activate(t.Context(), statedb.Activation{Languages: wanted(t, "en"), Sources: []media.SourceID{radarr, sonarr}}))
+	r.api = r.start()
+	statedbtest.AddSources(t, r.db, radarr, sonarr)
+	r.must(r.db.Activate(t.Context(), statedb.Activation{Languages: wanted(t, "en")}))
 	return r
 }
 
-// waiting are the rows that have no call yet.
-var waiting = []string{
-	"session.get", "settings.get", "settings.save", "settings.schemas", "settings.test",
-}
-
-// served is the table without them.
-func served() *httpwire.Table {
-	tbl := wirespec.Table()
-	tbl.Adapters = nil
-	tbl.Endpoints = slices.DeleteFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return slices.Contains(waiting, ep.Name) })
-	tbl.Areas = slices.DeleteFunc(tbl.Areas, func(a httpwire.Area) bool {
-		return !slices.ContainsFunc(tbl.Endpoints, func(ep httpwire.Endpoint) bool { return strings.HasPrefix(ep.Name, a.Name+".") })
-	})
+// served is the table without the calls of access and of its description.
+func served(t testing.TB) *httpwire.Table {
+	tbl := table(t)
+	tbl.Adapters = slices.DeleteFunc(tbl.Adapters, func(u httpwire.AdapterUse) bool { return u.Admits || len(u.Adapter.Specs) == 0 })
 	return tbl
 }
 
@@ -171,8 +202,7 @@ func (r *rig) sources() *mediasource.Set {
 	can := map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Rescan: true, Posters: true}}
 	r.library = &sourcetest.Library{}
 	r.source = sourcetest.NewFake(r.library, mediasource.Capabilities{Kinds: can, Tags: true, Folders: true})
-	kind := mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.source, nil }}
-	set, err := mediasource.NewSet([]mediasource.AdapterKind{kind}, []mediasource.Config{{ID: sonarr, Type: "fake"}}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
+	set, err := mediasource.NewSet(r.sourceKinds(), []mediasource.Config{{ID: sonarr, Type: "sonarr"}}, mediasource.Deps{Logger: slog.New(slog.DiscardHandler)}, sourcetest.TVDBPlaces())
 	r.must(err)
 	r.t.Cleanup(set.Close)
 	_, err = set.Probe(r.t.Context(), sonarr)
@@ -180,8 +210,22 @@ func (r *rig) sources() *mediasource.Set {
 	return set
 }
 
+// sourceKinds is Sonarr alone, r.source behind it, which refuses the key "bad".
+func (r *rig) sourceKinds() []mediasource.AdapterKind {
+	return []mediasource.AdapterKind{{Type: "sonarr", New: func(c mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
+		if !c.APIKey.IsZero() && c.APIKey.Reveal() == "bad" {
+			return nil, errtext.New("no key looks like this")
+		}
+		r.asked.Store(&c)
+		return r.source, nil
+	}}}
+}
+
 // site is a subtitle site that finds found for every video.
-type site struct{ found *[]provider.Candidate }
+type site struct {
+	found   *[]provider.Candidate
+	refuses *error
+}
 
 func (s site) Search(context.Context, provider.Query) ([]provider.Candidate, error) {
 	return *s.found, nil
@@ -189,21 +233,27 @@ func (s site) Search(context.Context, provider.Query) ([]provider.Candidate, err
 
 func (site) Fetch(context.Context, provider.Ref) ([]byte, error) { return nil, nil }
 
+// entry is the one site there is.
+func (r *rig) entry() provider.Entry {
+	return provider.Entry{
+		ID: "asite", Summary: "A site the test builds.", Hosts: []string{"api.example.test"}, Languages: language.MustProviderMap(provider.WirePairs("en", "en")), Credit: provider.Credit{Text: "Found by A Site", URL: "https://example.test/"},
+		Login: provider.PasswordLogin,
+		New: func(_ provider.Client, a provider.Account) provider.Adapter {
+			r.signedIn.Store(&a)
+			return site{&r.found, &r.siteRefuses}
+		},
+	}
+}
+
 // engine searches one site, which finds r.found.
 func (r *rig) engine() *search.Engine {
 	r.t.Helper()
-	cfg, faults := search.ParseConfig(nil, r.active.Languages)
-	if len(faults) > 0 {
-		r.t.Fatal(faults)
-	}
+	cfg := search.NewSection().Default()
 	quiet := slog.New(slog.DiscardHandler)
 	e, err := search.New(search.Deps{
 		Store: r.db, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Writer: r.writer, Prober: embedded.New(r.db),
 		Aligner: searchtest.NewAligner(), Evidence: noEvidence{}, Status: r.status, Logger: quiet,
-	}, []provider.Entry{{
-		ID: "asite", Summary: "A site the test builds.", Hosts: []string{"api.example.test"}, Languages: language.MustProviderMap(provider.WirePairs("en", "en")), Credit: provider.Credit{Text: "Found by A Site", URL: "https://example.test/"},
-		New: func(provider.Client, formschema.Values) (provider.Adapter, error) { return site{&r.found}, nil },
-	}}, []provider.Config{{ID: "asite", Enabled: true, Values: formschema.Values{}}}, r.active.Languages, cfg, timing.Config{})
+	}, []provider.Entry{r.entry()}, []provider.Config{{ID: "asite", Enabled: true, Account: provider.Account{Username: "me", Password: masked.NewSecret("pw"), APIKey: masked.NewSecret("k")}}}, r.stored.Languages, cfg, timing.Config{})
 	r.must(err)
 	return e
 }
@@ -223,27 +273,35 @@ func (noEvidence) Evidence(context.Context, media.SourceID, mediasource.NativeRe
 // servers are two media servers: one holds each video, one holds none.
 func (r *rig) servers(alerts *status.Store) *mediaserver.Set {
 	r.t.Helper()
-	kinds := []mediaserver.AdapterKind{
-		{Type: "holds", New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) {
-			return labeller{folder: r.media, holds: true}, nil
-		}},
-		{Type: "empty", New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) {
-			return labeller{folder: r.media, holds: false}, nil
-		}},
-	}
-	roots := func(context.Context) ([]string, []media.SourceID) { return []string{r.media}, nil }
-	set, err := mediaserver.NewSet(kinds, []mediaserver.Config{{ID: "plex", Type: "holds"}, {ID: "jellyfin", Type: "empty"}}, mediasource.Deps{}, alerts, roots, mediaserver.OSDir, nil)
+	set, err := mediaserver.NewSet(r.serverKinds(), []mediaserver.Config{{ID: "plex", Type: "plex"}, {ID: "jellyfin", Type: "jellyfin"}}, mediasource.Deps{}, alerts, r.reachable, mediaserver.OSDir, nil)
 	r.must(err)
 	return set
 }
 
+func (r *rig) reachable(context.Context) ([]string, []media.SourceID) {
+	return []string{r.media}, r.unread
+}
+
+// serverKinds are a Plex that holds each video, and a Jellyfin that holds none.
+func (r *rig) serverKinds() []mediaserver.AdapterKind {
+	var all []mediaserver.AdapterKind
+	for kind, holds := range map[string]bool{"plex": true, "jellyfin": false} {
+		all = append(all, mediaserver.AdapterKind{Type: kind, New: func(c mediaserver.Config, _ mediasource.Deps) (mediaserver.Adapter, error) {
+			r.askedServer.Store(&c)
+			return labeller{folder: r.media, holds: holds, fail: r.serverFails}, nil
+		}})
+	}
+	return all
+}
+
 type labeller struct {
+	fail   error
 	folder string
 	holds  bool
 }
 
 func (l labeller) Folders(context.Context) ([]mediaserver.Folder, error) {
-	return []mediaserver.Folder{{Path: mediaserver.ServerText(l.folder), Library: "1"}}, nil
+	return []mediaserver.Folder{{Path: mediaserver.ServerText(l.folder), Library: "1"}}, l.fail
 }
 
 func (labeller) Refresh(context.Context, mediaserver.Target) error { return nil }
@@ -270,26 +328,30 @@ func (r *rig) report(src media.SourceID, root mediasource.Root, items ...mediaso
 	r.must(read.End(r.t.Context(), statedb.End{}))
 }
 
+// request is one as it stands behind the gates of the ports.
+func request(t *testing.T, method, target, body string, header ...string) *http.Request {
+	t.Helper()
+	q := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+	if body != "" {
+		q.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i < len(header); i += 2 {
+		q.Header.Set(header[i], header[i+1])
+	}
+	if method != http.MethodGet {
+		tbl := table(t)
+		q.Header.Set("Wire-Version", tbl.Version.String())
+		q = q.WithContext(httpserver.WithTestAuthorityCovering(q.Context(), q.Host, tbl.CredentialNames()))
+	}
+	return q
+}
+
 // call sends one request with the headers, name and value in turn, decodes a
 // success into out, and holds the answer of what changes nothing to the row's
 // declared shape.
 func (r *rig) call(row, method, target, body string, out any, header ...string) (status int, e httpwire.Envelope) {
 	r.t.Helper()
-	req := func() *http.Request {
-		q := httptest.NewRequestWithContext(r.t.Context(), method, target, strings.NewReader(body))
-		if body != "" {
-			q.Header.Set("Content-Type", "application/json")
-		}
-		for i := 0; i < len(header); i += 2 {
-			q.Header.Set(header[i], header[i+1])
-		}
-		if method != http.MethodGet {
-			tbl := wirespec.Table()
-			q.Header.Set("Wire-Version", tbl.Version.String())
-			q = q.WithContext(httpserver.WithTestAuthorityCovering(q.Context(), q.Host, tbl.CredentialNames()))
-		}
-		return q
-	}
+	req := func() *http.Request { return request(r.t, method, target, body, header...) }
 	rec := httptest.NewRecorder()
 	r.api.ServeHTTP(rec, req())
 	if method == http.MethodGet || rec.Code >= http.StatusBadRequest { // a second one changes nothing
@@ -317,15 +379,7 @@ func get[D any](r *rig, row, target string) (doc D) {
 
 func wanted(t *testing.T, langs ...string) language.Policy {
 	t.Helper()
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte("default:\n  - tag: "+strings.Join(langs, "\n  - tag: ")+"\n"), &n); err != nil {
-		t.Fatal(err)
-	}
-	p, faults := language.ParsePolicy(n.Content[0])
-	if len(faults) > 0 {
-		t.Fatal(faults)
-	}
-	return p
+	return languagetest.Policy(t, langs...)
 }
 
 func series(native, title string, tvdb uint64) mediasource.Root {
@@ -364,3 +418,14 @@ func keyOf(t *testing.T, text string) media.Key {
 }
 
 var _ httpwire.Guard = everyone{}
+
+// table is subflux's table with the calls for the accounts.
+func table(t testing.TB) *httpwire.Table {
+	t.Helper()
+	tbl, stop, err := accountcalls.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return tbl
+}

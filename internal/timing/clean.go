@@ -16,8 +16,12 @@ import (
 // CleanOptions is the post_processing section's content; mediawrite owns
 // the section and passes these.
 type CleanOptions struct {
-	StripHI, StripTags, CleanWhitespace, RemoveEmpty bool
-	NormalizeUTF8, NormalizeLineEndings              bool
+	StripHI              bool `json:"strip_hi"`
+	StripTags            bool `json:"strip_tags"`
+	NormalizeUTF8        bool `json:"normalize_utf8"`
+	NormalizeLineEndings bool `json:"normalize_line_endings"`
+	CleanWhitespace      bool `json:"clean_whitespace"`
+	RemoveEmpty          bool `json:"remove_empty"`
 }
 
 // Clean applies opts to c once, at delivery, in time linear in the document,

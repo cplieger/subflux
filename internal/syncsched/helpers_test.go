@@ -17,6 +17,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -28,7 +29,6 @@ import (
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
-	"go.yaml.in/yaml/v4"
 )
 
 // rig is a library of one root holding one episode's video, the real
@@ -144,7 +144,8 @@ var quiet = slog.New(slog.DiscardHandler)
 func openStore(t *testing.T) *statedb.Store {
 	t.Helper()
 	s := statedbtest.Open(t)
-	if err := s.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: enPolicy(t)}); err != nil {
+	statedbtest.AddSources(t, s, "sonarr")
+	if err := s.Activate(t.Context(), statedb.Activation{Languages: enPolicy(t)}); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -152,14 +153,7 @@ func openStore(t *testing.T) *statedb.Store {
 
 func enPolicy(t testing.TB) language.Policy {
 	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
+	p := languagetest.Policy(t, "en")
 	return p
 }
 

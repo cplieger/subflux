@@ -22,6 +22,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -33,7 +34,6 @@ import (
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/timing"
-	"go.yaml.in/yaml/v4"
 )
 
 // TestMain lets this test binary stand in for ffmpeg and ffprobe.
@@ -122,7 +122,8 @@ func newRig(t *testing.T, root string, videos []string) *rig {
 	policy := enPolicy(t)
 	store := statedbtest.Open(t)
 	ctx := t.Context()
-	if err := store.Activate(ctx, statedb.Activation{Sources: []media.SourceID{"sonarr"}, Languages: policy}); err != nil {
+	statedbtest.AddSources(t, store, "sonarr")
+	if err := store.Activate(ctx, statedb.Activation{Languages: policy}); err != nil {
 		t.Fatal(err)
 	}
 	r := &rig{insts: observe(t, store, root, videos)}
@@ -181,14 +182,7 @@ func parallel(t *testing.T, n int, f func(w, i int) error) {
 // are untagged, so the policy picks no reference by language.
 func enPolicy(t testing.TB) language.Policy {
 	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
+	p := languagetest.Policy(t, "en")
 	return p
 }
 

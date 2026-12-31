@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"math/rand/v2"
 	"slices"
 	"testing"
 )
@@ -91,5 +92,34 @@ func TestAllowed(t *testing.T) {
 				t.Errorf("allowed %v, %v; want %v", got, err, c.want)
 			}
 		})
+	}
+}
+
+// TestAllowedAsWritten holds allowed to its own sentence, worked out the slow way: take
+// away what ends on a kept place nobody leaves, until nothing changes.
+func TestAllowedAsWritten(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for range 20_000 {
+		var moves []shift[int]
+		for range rnd.IntN(8) {
+			if m := (shift[int]{from: rnd.IntN(7), to: rnd.IntN(7)}); m.from != m.to && !slices.Contains(moves, m) {
+				moves = append(moves, m)
+			}
+		}
+		kept := rnd.IntN(1 << 7)
+		taken := func(p int) (bool, error) { return kept>>p&1 == 1, nil }
+		want := slices.DeleteFunc(slices.Clone(moves), func(m shift[int]) bool {
+			return slices.ContainsFunc(moves, func(o shift[int]) bool { return o != m && o.to == m.to })
+		})
+		for n := -1; n != len(want); {
+			n = len(want)
+			all := slices.Clone(want)
+			want = slices.DeleteFunc(want, func(m shift[int]) bool {
+				return kept>>m.to&1 == 1 && !slices.ContainsFunc(all, func(o shift[int]) bool { return o.from == m.to })
+			})
+		}
+		if got, err := allowed(moves, taken); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%v with %07b kept: %v, %v; want %v", moves, kept, got, err, want)
+		}
 	}
 }

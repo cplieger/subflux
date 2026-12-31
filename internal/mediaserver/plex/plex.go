@@ -9,42 +9,29 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/plexapi/v4"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 // Kind is the plex row of the media server registry.
-var Kind = mediaserver.AdapterKind{Type: "plex", Schema: schema, New: newAdapter}
-
-var schema = formschema.Schema{Fields: []formschema.Field{
-	{Key: "url", Label: "Plex URL", Help: "The address of one Plex server. A URL that spreads requests over several servers isn't supported.", Kind: formschema.String, Required: true},
-	{Key: "token", Label: "Plex token", Help: "An X-Plex-Token for an account that administers the server.", Kind: formschema.Secret, Required: true},
-}}
+var Kind = mediaserver.AdapterKind{Type: "plex", New: newAdapter}
 
 // adapter is one Plex Media Server. It is safe for concurrent use.
 type adapter struct{ c *plexapi.Client }
 
 var _ mediaserver.Adapter = (*adapter)(nil)
 
-// newPlex builds plexapi's own client over the entry's url and token, with
-// deps.Logger and deps.Proxy, after mediaserver.CheckURL, which refuses
-// every url plexapi.New would and names no value; a path is kept as the
-// prefix of every request. It makes no request.
+// newPlex builds plexapi's own client with deps.Logger and deps.Proxy; a path
+// of the address is kept as the prefix of every request. It makes no request.
 func newPlex(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error) {
 	log := deps.Logger
 	if log == nil {
 		log = slog.Default()
 	}
-	raw := cfg.Values.String("url")
-	if err := mediaserver.CheckURL(raw); err != nil {
-		return nil, err
-	}
-	c, err := plexapi.New(raw, masked.NewSecret(cfg.Values.Secret("token")), plexapi.WithLogger(log), plexapi.WithProxy(deps.Proxy))
+	c, err := plexapi.New(cfg.URL, cfg.APIKey, plexapi.WithLogger(log), plexapi.WithProxy(deps.Proxy))
 	if err != nil {
-		return nil, mediaserver.Classified(mediaserver.CauseSetup, 0, false, err)
+		return nil, mediaserver.Refused(err)
 	}
 	return &adapter{c: c}, nil
 }

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -21,10 +22,12 @@ import (
 )
 
 const (
-	host   = "api.subsource.net"
-	key    = "subsource-key-0123456789"
-	values = "api_key: " + key
+	host = "api.subsource.net"
+	key  = "subsource-key-0123456789"
 )
+
+// values is an account the site takes.
+var values = provider.Account{APIKey: masked.NewSecret(key)}
 
 func tag(t *testing.T, s string) language.Tag {
 	t.Helper()
@@ -343,7 +346,7 @@ func TestSearchSkipsWithoutIMDb(t *testing.T) {
 
 func TestRefusedKey(t *testing.T) {
 	ctx := providertest.Serve(t, t.Context(), &recorded{}, host)
-	a := providertest.Build(t, subsource.NewEntry(), "api_key: wrong")
+	a := providertest.Build(t, subsource.NewEntry(), provider.Account{APIKey: masked.NewSecret("wrong")})
 	_, err := a.Search(ctx, movie(t, "en"))
 	if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.Auth {
 		t.Errorf("search: %v, want Auth", err)

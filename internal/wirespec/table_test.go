@@ -11,11 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 // noGuardCodes is the guard's codes until subflux mounts one: none, so a
@@ -26,7 +31,7 @@ func noGuardCodes(httpwire.Access) []errcode.Code { return nil }
 // Derive refuses it.
 func derived(t *testing.T) *httpwire.Table {
 	t.Helper()
-	d, err := httpwire.Derive(wirespec.Table(), noGuardCodes)
+	d, err := httpwire.Derive(table(t), noGuardCodes)
 	if err != nil {
 		t.Fatalf("Derive: %v", err)
 	}
@@ -42,17 +47,60 @@ func row(t *testing.T, tbl *httpwire.Table, name string) *httpwire.Endpoint {
 	return &tbl.Endpoints[i]
 }
 
+// own are tbl's rows without the calls of access, which its owner tests, and
+// those for how people sign in, which TestSecurityInPerson does.
+func own(tbl *httpwire.Table) []httpwire.Endpoint {
+	return slices.DeleteFunc(slices.Clone(tbl.Endpoints), func(ep httpwire.Endpoint) bool {
+		return strings.HasPrefix(ep.Name, "auth.") || strings.HasPrefix(ep.Name, "security.")
+	})
+}
+
+// TestSecurityInPerson: no key reads or changes how people sign in. Whoever manages
+// users reads it, and an owner alone changes it, after a sign-in a moment ago.
+func TestSecurityInPerson(t *testing.T) {
+	n := 0
+	for _, ep := range derived(t).Endpoints {
+		if !strings.HasPrefix(ep.Name, "security.") {
+			continue
+		}
+		n++
+		right := access.RightOwner
+		if ep.Method == http.MethodGet {
+			right = access.RightUsers
+		}
+		if a := ep.Access; !a.PersonOnly || a.Scope != right || !slices.Equal(a.Schemes, []string{accesswire.SchemeSession}) {
+			t.Errorf("%s is for %+v, want a person with the right %s", ep.Name, a, right)
+		}
+		if changes := ep.Method == http.MethodPut || ep.Name == "security.import"; changes && ep.Access.RecentAuth != httpwire.RecentFullSignIn {
+			t.Errorf("%s asks for no recent sign-in", ep.Name)
+		}
+	}
+	if n == 0 {
+		t.Error("there are none")
+	}
+}
+
+// TestSettingsRights: the settings ask for their right, and what holds an
+// address or a key for that of the connections.
+func TestSettingsRights(t *testing.T) {
+	for _, ep := range derived(t).Endpoints {
+		if strings.HasPrefix(ep.Name, "settings.") && ep.Access.Scope != access.RightSettings {
+			t.Errorf("%s asks for %q", ep.Name, ep.Access.Scope)
+		}
+	}
+}
+
 func TestTableDerives(t *testing.T) {
 	derived(t)
 }
 
 func TestTableHasUpload(t *testing.T) {
-	ep := row(t, wirespec.Table(), "files.upload")
+	ep := row(t, table(t), "files.upload")
 	switch {
 	case ep.Method != http.MethodPost || ep.Path != "/instances/{instance}/files/upload":
 		t.Errorf("files.upload is %s %s", ep.Method, ep.Path)
-	case ep.Access.Class != httpwire.Scoped || ep.Access.Scope != "operate":
-		t.Errorf("files.upload access %+v, want Scoped at operate", ep.Access)
+	case ep.Access.Class != httpwire.Scoped || ep.Access.Scope != accounts.RightGetSubtitles:
+		t.Errorf("files.upload access %+v, want Scoped at get_subtitles", ep.Access)
 	case !ep.Keyed || ep.Status != http.StatusAccepted || ep.Response != reflect.TypeFor[wirespec.JobDoc]():
 		t.Errorf("files.upload keyed %v at %d answering %v, want a Keyed 202 JobDoc", ep.Keyed, ep.Status, ep.Response)
 	case len(ep.Owners) != 3 || ep.Owners[0].Name != "sqlitestore" || !slices.Equal(ep.Owners[1:], []*httpwire.Owner{search.Owner, status.Owner}):
@@ -82,8 +130,14 @@ func TestJobStarts(t *testing.T) {
 	if tbl.Window != 24*time.Hour {
 		t.Errorf("Window %v, want 24h", tbl.Window)
 	}
-	for _, ep := range tbl.Endpoints {
+	for _, ep := range own(tbl) {
 		t.Run(ep.Name, func(t *testing.T) {
+			if strings.HasSuffix(ep.Name, ".create") {
+				if !ep.Keyed || ep.Status != http.StatusCreated {
+					t.Errorf("keyed %v at %d, want a Keyed 201: sent again it makes no second one", ep.Keyed, ep.Status)
+				}
+				return
+			}
 			if !slices.Contains(jobStarts, ep.Name) {
 				if ep.Keyed {
 					t.Error("Keyed, but not a job start")
@@ -109,7 +163,7 @@ var reservedVerbs = []string{"list", "get", "create", "save", "delete", "start",
 // TestCustomMethodPathEndsInVerb: rule 1.1 ends a custom method's path in
 // its verb with each _ written as -, which Derive does not check.
 func TestCustomMethodPathEndsInVerb(t *testing.T) {
-	for _, ep := range wirespec.Table().Endpoints {
+	for _, ep := range own(table(t)) {
 		verb := ep.Name[strings.LastIndexByte(ep.Name, '.')+1:]
 		if slices.Contains(reservedVerbs, verb) {
 			continue
@@ -120,17 +174,38 @@ func TestCustomMethodPathEndsInVerb(t *testing.T) {
 	}
 }
 
-func TestAdminSetPinned(t *testing.T) {
-	var admin []string
-	for _, ep := range wirespec.Table().Endpoints {
-		if ep.Access.Scope == "admin" {
-			admin = append(admin, ep.Name)
+// TestRights: what a call asks for beside seeing.
+func TestRights(t *testing.T) {
+	want := map[string]string{
+		"instances.preview": accounts.RightWatch, "files.delete": accounts.RightDeleteSubtitles, "sources.scan": access.RightSettings, "settings.metadata.test": access.RightSettings,
+		"sources.root_folders": access.RightConnections, "reach.exposure": access.RightConnections,
+	}
+	for _, of := range []string{"sources.", "media_servers.", "sites."} {
+		for _, verb := range []string{"get", "create", "save", "delete", "test"} {
+			want[of+verb] = access.RightConnections
 		}
 	}
-	slices.Sort(admin)
-	want := []string{"settings.get", "settings.save", "settings.schemas", "settings.test", "sources.health", "sources.root_folders", "sources.scan"}
-	if !slices.Equal(admin, want) {
-		t.Errorf("admin rows %v, want %v", admin, want)
+	delete(want, "sites.create")
+	delete(want, "sites.delete")
+	for _, name := range []string{
+		"instances.search", "instances.candidates", "candidates.download", "files.upload", "files.timing.save", "files.sync", "files.resync",
+		"jobs.proposal", "jobs.apply_proposal", "jobs.cancel", "instances.set_lock", "library.rescan",
+	} {
+		want[name] = accounts.RightGetSubtitles
+	}
+	known := accounts.Rights()
+	for _, ep := range own(table(t)) {
+		asks := cmp.Or(want[ep.Name], access.RightView)
+		if ep.Access.Class != httpwire.Scoped || ep.Access.Scope != asks {
+			t.Errorf("%s asks for %q as %v, want %q", ep.Name, ep.Access.Scope, ep.Access.Class, asks)
+		}
+		if !slices.ContainsFunc(known, func(r account.Right) bool { return r.Name == ep.Access.Scope }) {
+			t.Errorf("%s asks for %q, which nobody can give", ep.Name, ep.Access.Scope)
+		}
+		delete(want, ep.Name)
+	}
+	if len(want) > 0 {
+		t.Errorf("no such calls: %v", want)
 	}
 }
 
@@ -144,7 +219,6 @@ func TestOwnerCodesListed(t *testing.T) {
 		"library.rescan":       "scan_capacity",
 		"jobs.cancel":          "job_not_cancellable",
 		"library.roots":        httpwire.CodeCursorInvalid,
-		"settings.save":        "activation_failed",
 	} {
 		if !slices.Contains(row(t, tbl, name).Errors, code) {
 			t.Errorf("%s's union lacks %s", name, code)
@@ -156,7 +230,7 @@ func TestOwnerCodesListed(t *testing.T) {
 // other derived row declares it.
 func TestJobNotOwnedOnCancelOnly(t *testing.T) {
 	var rows []string
-	for _, ep := range derived(t).Endpoints {
+	for _, ep := range own(derived(t)) {
 		if slices.Contains(ep.Errors, "job_not_owned") {
 			rows = append(rows, ep.Name)
 		}
@@ -169,7 +243,7 @@ func TestJobNotOwnedOnCancelOnly(t *testing.T) {
 // TestCancelRowMapsCancelRefusals: each refusal Cancel returns resolves,
 // through the jobs.cancel row's own owners, to the code that row answers.
 func TestCancelRowMapsCancelRefusals(t *testing.T) {
-	owners := row(t, wirespec.Table(), "jobs.cancel").Owners
+	owners := row(t, table(t), "jobs.cancel").Owners
 	for err, want := range map[error]errcode.Code{
 		status.ErrJobNotOwned:    "job_not_owned",
 		status.ErrUnknownJob:     "job_unknown",
@@ -189,13 +263,14 @@ func TestCancelRowMapsCancelRefusals(t *testing.T) {
 }
 
 func TestListedCodesOwned(t *testing.T) {
-	tbl := wirespec.Table()
-	for _, ep := range tbl.Endpoints {
+	tbl := table(t)
+	for _, ep := range own(tbl) {
 		bare := ep
 		bare.Codes = nil
 		given := httpwire.Union(tbl, &bare, nil)
 		for _, code := range ep.Codes {
-			if slices.Contains(given, code) {
+			// Listed, invalid_body is the handler's to answer too.
+			if slices.Contains(given, code) && code != httpwire.CodeInvalidBody {
 				t.Errorf("%s lists %s, which its owners or features already give", ep.Name, code)
 			}
 		}
@@ -203,8 +278,8 @@ func TestListedCodesOwned(t *testing.T) {
 }
 
 func TestFileWritesTakeIfMatch(t *testing.T) {
-	tbl := wirespec.Table()
-	for _, name := range []string{"files.timing.save", "files.delete", "settings.save"} {
+	tbl := table(t)
+	for _, name := range []string{"files.timing.save", "files.delete"} {
 		if !row(t, tbl, name).IfMatch {
 			t.Errorf("%s is not an IfMatch row", name)
 		}
@@ -213,7 +288,7 @@ func TestFileWritesTakeIfMatch(t *testing.T) {
 		t.Errorf("files.delete takes query %v, want none", q)
 	}
 	var withVersion []string
-	for _, ep := range tbl.Endpoints {
+	for _, ep := range own(tbl) {
 		for _, typ := range []reflect.Type{ep.Params, ep.Query, ep.Request, ep.Response} {
 			walk(typ, map[reflect.Type]bool{}, func(f reflect.StructField) {
 				if f.Name == "Expect" {
@@ -233,7 +308,7 @@ func TestFileWritesTakeIfMatch(t *testing.T) {
 }
 
 func TestNoOpsOrUIRows(t *testing.T) {
-	for _, ep := range wirespec.Table().Endpoints {
+	for _, ep := range own(table(t)) {
 		if ep.Name == "meta.health" || ep.Name == "meta.metrics" {
 			t.Errorf("the table holds the ops row %s", ep.Name)
 		}
@@ -250,8 +325,6 @@ func TestBodyCaps(t *testing.T) {
 		"files.timing.save":   256 << 10,
 		"files.render":        256 << 10,
 		"files.resync":        1 << 20,
-		"settings.save":       1 << 20,
-		"settings.test":       1 << 20,
 		"files.upload":        13_398_872,
 		"candidates.download": 64 << 10,
 	} {
@@ -278,4 +351,15 @@ func walk(typ reflect.Type, seen map[reflect.Type]bool, f func(reflect.StructFie
 	default:
 		// no other kind reaches a struct field
 	}
+}
+
+// table is subflux's table with the calls for the accounts.
+func table(t testing.TB) *httpwire.Table {
+	t.Helper()
+	tbl, stop, err := accountcalls.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return tbl
 }

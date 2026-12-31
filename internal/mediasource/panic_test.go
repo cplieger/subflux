@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -125,22 +126,18 @@ func TestAdapterPanicFailsTheCall(t *testing.T) {
 	}
 }
 
-// TestSaveProbePanicIsAFieldError pins that a panic in the save check's
-// probe fails that entry as a field error and logs the panic's type, never
-// its value.
-func TestSaveProbePanicIsAFieldError(t *testing.T) {
+// TestProbePanicIsAnError pins that a panic in a connection test's probe is
+// its failure and logs the panic's type, never its value.
+func TestProbePanicIsAnError(t *testing.T) {
 	const marker = "MARKERa1b2c3d4"
 	s := &script{caps: allCaps, answer: func(context.Context) (mediasource.Probe, error) {
 		panic(errors.New("GET http://sonarr:8989/api?apikey=" + marker))
 	}}
 	log, rec := capture.New()
-	entry := mediasource.Config{ID: "src", Type: "script", Index: 2, Values: arrValues(t, "http://sonarr:8989", "key")}
-	errs := mediasource.CheckSaved(t.Context(), []mediasource.AdapterKind{scriptKind("script", s)}, mediasource.Deps{Logger: log}, nil, []mediasource.Config{entry})
-	if len(errs) != 1 || errs[0].Path != "sources[2]" {
-		t.Fatalf("CheckSaved = %v, want one error at sources[2]", errs)
-	}
-	if want := "the connection check failed: src answered something subflux cannot read"; errs[0].Message != want {
-		t.Errorf("message %q, want %q", errs[0].Message, want)
+	entry := mediasource.Config{ID: "src", Type: "script", URL: "http://sonarr:8989", APIKey: masked.NewSecret("key")}
+	err := mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{scriptKind("script", s)}, mediasource.Deps{Logger: log}, entry)
+	if want := "src answered something subflux cannot read"; mediasource.PublicText(err).String() != want {
+		t.Errorf("ProbeEntry = %q, want %q", mediasource.PublicText(err), want)
 	}
 	if v, ok := rec.AttrValue("a media source adapter panicked", "panic_type"); !ok || v != "*errors.errorString" {
 		t.Errorf("panic_type = %q, %v; want the logged panic's type", v, ok)

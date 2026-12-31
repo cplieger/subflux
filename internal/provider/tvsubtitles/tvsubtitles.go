@@ -9,7 +9,6 @@ import (
 	"net/http"
 
 	"github.com/cplieger/subflux/internal/cache"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 )
@@ -36,8 +35,8 @@ func NewEntry() provider.Entry {
 		Kinds:     []media.Kind{media.Episode},
 		Schemes:   []media.Scheme{media.TVDB},
 		Exception: true,
-		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, index: cache.New(cache.NonEmpty[show])}, nil
+		New: func(c provider.Client, _ provider.Account) provider.Adapter {
+			return &adapter{c: c, index: cache.New(cache.NonEmpty[show])}
 		},
 	}
 }

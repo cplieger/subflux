@@ -6,29 +6,16 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/obs"
-	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/wirecodes"
 )
-
-// loaded is the snapshot settings.Load gives config text.
-func loaded(t *testing.T, text string) settings.Snapshot {
-	t.Helper()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return settings.Load(path, registries(providers.New(), filepath.Join(dir, "sqlite-live")))
-}
 
 // tlsRequest is a GET of path from peer with host, over a TLS connection.
 func tlsRequest(peer, host, path string) *http.Request {
@@ -50,39 +37,27 @@ const (
 )
 
 func TestHostGate(t *testing.T) {
-	listed := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages)
-	if listed.Mode() != settings.ModeActive {
-		t.Fatalf("the listed fixture is %v, want Active", listed.Mode())
-	}
-	failed := loaded(t, "server:\n  allowed_hosts: [nas.lan, 'bad host']\n"+validLanguages)
-	if _, ok := failed.Server(); ok {
-		t.Fatal("the failed fixture's server section parsed")
-	}
+	listed := accounts.Reach{Address: "https://tv.example.com", Names: []string{"nas.lan"}}
 	cases := []struct {
-		snap        settings.Snapshot
+		reach       accounts.Reach
 		name        string
 		peer, host  string
 		wantAllowed bool
 	}{
-		{name: "listed host", snap: listed, peer: remotePeer, host: "nas.lan:8374", wantAllowed: true},
-		{name: "unlisted host", snap: listed, peer: remotePeer, host: "other.lan:8374"},
-		{name: "loopback peer and host", snap: listed, peer: loopbackPeer, host: "127.0.0.1:8374", wantAllowed: true},
-		{name: "listed section admits an IP literal", snap: listed, peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
-		{name: "listed section admits localhost", snap: listed, peer: remotePeer, host: "localhost:8374", wantAllowed: true},
-		{name: "loopback peer naming another host", snap: listed, peer: loopbackPeer, host: "evil.example"},
-		{name: "empty list admits an IP literal", snap: loaded(t, validLanguages), peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
-		{name: "empty list admits localhost", snap: loaded(t, validLanguages), peer: remotePeer, host: "localhost:8374", wantAllowed: true},
-		{name: "empty list refuses a name", snap: loaded(t, validLanguages), peer: remotePeer, host: "other.lan"},
-		{name: "failed section keeps its parsed entries", snap: failed, peer: remotePeer, host: "nas.lan", wantAllowed: true},
-		{name: "failed section admits an IP literal", snap: failed, peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
-		{name: "failed section refuses an unlisted name", snap: failed, peer: remotePeer, host: "other.lan"},
-		{name: "unreadable file admits an IP literal", snap: loaded(t, "- not a mapping\n"), peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
-		{name: "unreadable file admits localhost", snap: loaded(t, "- not a mapping\n"), peer: remotePeer, host: "localhost", wantAllowed: true},
-		{name: "unreadable file refuses a name", snap: loaded(t, "- not a mapping\n"), peer: loopbackPeer, host: "nas.lan"},
+		{name: "listed host", reach: listed, peer: remotePeer, host: "nas.lan:8374", wantAllowed: true},
+		{name: "its own address", reach: listed, peer: remotePeer, host: "tv.example.com", wantAllowed: true},
+		{name: "unlisted host", reach: listed, peer: remotePeer, host: "other.lan:8374"},
+		{name: "loopback peer and host", reach: listed, peer: loopbackPeer, host: "127.0.0.1:8374", wantAllowed: true},
+		{name: "an IP literal", reach: listed, peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
+		{name: "localhost", reach: listed, peer: remotePeer, host: "localhost:8374", wantAllowed: true},
+		{name: "loopback peer naming another host", reach: listed, peer: loopbackPeer, host: "evil.example"},
+		{name: "no name at all admits an IP literal", peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
+		{name: "no name at all admits localhost", peer: remotePeer, host: "localhost:8374", wantAllowed: true},
+		{name: "no name at all refuses a name", peer: remotePeer, host: "other.lan"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			rec := ask(gatedHandler(t, obs.New(), c.snap, nil), c.peer, c.host, "/")
+			rec := ask(gatedHandler(t, obs.New(), c.reach, nil), c.peer, c.host, "/")
 			if c.wantAllowed {
 				if rec.Code != http.StatusOK {
 					t.Errorf("= %d, want the request passed on", rec.Code)
@@ -99,8 +74,8 @@ func TestHostGate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if body.Code != httpwire.CodeHostNotAllowed || body.Message != "host not allowed" {
-				t.Errorf("code %q message %q, want host_not_allowed and host not allowed", body.Code, body.Message)
+			if body.Code != httpwire.CodeHostNotAllowed || body.Message != "host not allowed: "+httpserver.CanonicalHost(c.host) {
+				t.Errorf("code %q message %q, want host_not_allowed and the host named", body.Code, body.Message)
 			}
 			if spec, _ := wirecodes.Catalog.Lookup(httpwire.CodeHostNotAllowed); body.Remediation != spec.Remediation {
 				t.Errorf("remediation %q, want the catalog's %q", body.Remediation, spec.Remediation)
@@ -112,22 +87,21 @@ func TestHostGate(t *testing.T) {
 	}
 }
 
-// TestHostListSaveMovesCertificate pins a Save of allowed_hosts: the next
-// request naming the added host is admitted, with no restart.
+// TestHostListSaveMovesCertificate: a saved name is answered for with no restart.
 func TestHostListSaveMovesCertificate(t *testing.T) {
-	b := boot(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages, nil)
+	b := boot(t, named(t, "nas.lan"), nil)
 	c := bundleClient(t, b)
 	if code, _, _ := get(t, c, "https://"+b.addr+"/", "other.lan"); code != http.StatusForbidden {
 		t.Fatalf("before the save = %d, want 403", code)
 	}
-	saveText(t, b.svc, "server:\n  allowed_hosts: [nas.lan, other.lan]\n"+validLanguages)
-	if code, _, _ := get(t, c, "https://"+b.addr+"/", "other.lan"); code != http.StatusOK {
-		t.Errorf("after the save listed other.lan = %d, want 200", code)
+	named(t, "nas.lan", "other.lan")(b.stores)
+	if !eventually(func() bool { code, _, _ := get(t, c, "https://"+b.addr+"/", "other.lan"); return code == http.StatusOK }) {
+		t.Error("other.lan is refused after the save that lists it")
 	}
 }
 
 func TestHostGateCoversEveryRoute(t *testing.T) {
-	listed := loaded(t, "server:\n  allowed_hosts: [nas.lan]\n"+validLanguages)
+	listed := accounts.Reach{Names: []string{"nas.lan"}}
 	m := obs.New()
 	h := gatedHandler(t, m, listed, func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/probe", func(http.ResponseWriter, *http.Request) {})
@@ -157,7 +131,10 @@ func TestHostGateCoversEveryRoute(t *testing.T) {
 
 func TestBootSnapshotRefusalLogsThroughTheInstalledLogger(t *testing.T) {
 	out := &syncBuffer{}
-	b := boot(t, "server:\n  allowed_hosts: [nas.lan]\n  log_level: warn\n"+validLanguages, func(c *Config) { c.LogOutput = out })
+	b := boot(t, func(s *stores) {
+		named(t, "nas.lan")(s)
+		put(t, s.library.DB(), s.settings.Log, func(l *settings.Log) { l.Level = "warn" })
+	}, func(c *Config) { c.LogOutput = out })
 	if code, _, _ := get(t, bundleClient(t, b), "https://"+b.addr+"/", "evil.example"); code != http.StatusForbidden {
 		t.Fatalf("an unlisted Host = %d, want 403", code)
 	}
@@ -178,11 +155,10 @@ func TestBootSnapshotRefusalLogsThroughTheInstalledLogger(t *testing.T) {
 }
 
 // TestOpsHostsFollowSave scrapes the ops listener by a name: refused while
-// allowed_hosts lists nothing, admitted from the Save that lists it, with no
-// restart.
+// no name is listed, admitted once a save lists it, with no restart.
 func TestOpsHostsFollowSave(t *testing.T) {
 	opsAddr := make(chan net.Addr, 1)
-	b := boot(t, validLanguages, func(c *Config) {
+	b := boot(t, nil, func(c *Config) {
 		c.OpsAddr = "127.0.0.1:0"
 		c.Ops = func(a net.Addr) { opsAddr <- a }
 	})
@@ -203,8 +179,8 @@ func TestOpsHostsFollowSave(t *testing.T) {
 	if code := scrape(); code != http.StatusForbidden {
 		t.Fatalf("a scrape naming subflux with no allowed host = %d, want 403", code)
 	}
-	saveText(t, b.svc, validLanguages+"server:\n  allowed_hosts: [subflux]\n")
-	if code := scrape(); code != http.StatusOK {
-		t.Errorf("a scrape naming subflux after the Save listed it = %d, want 200", code)
+	named(t, "subflux")(b.stores)
+	if !eventually(func() bool { return scrape() == http.StatusOK }) {
+		t.Error("a scrape naming subflux is refused after the save that lists it")
 	}
 }

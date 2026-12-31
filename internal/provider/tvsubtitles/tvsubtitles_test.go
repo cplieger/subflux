@@ -35,8 +35,8 @@ func TestTVsubtitlesIsException(t *testing.T) {
 	if !slices.Equal(e.Hosts, []string{host}) {
 		t.Errorf("Hosts %v, want %s alone", e.Hosts, host)
 	}
-	if len(e.Schema.Fields) != 0 {
-		t.Errorf("settings %v, want none", e.Schema.Fields)
+	if e.Login != provider.NoLogin {
+		t.Errorf("login %v, want none", e.Login)
 	}
 	t.Run("robots first", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {

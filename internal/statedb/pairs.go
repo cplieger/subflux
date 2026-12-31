@@ -156,15 +156,26 @@ func allowed[P comparable](moves []shift[P], taken func(P) (bool, error)) ([]shi
 		}
 		occupied[m.to] = t
 	}
-	for {
-		leaving := make(map[P]bool, len(moves))
-		for _, m := range moves {
-			leaving[m.from] = true
-		}
-		kept := slices.DeleteFunc(slices.Clone(moves), func(m shift[P]) bool { return occupied[m.to] && !leaving[m.to] })
-		if len(kept) == len(moves) {
-			return kept, nil
-		}
-		moves = kept
+	return unblocked(moves, occupied), nil
+}
+
+// unblocked leaves out of moves, no two of which end at one place, each that ends at
+// an occupied one nobody leaves, and then each that one of those would have made room for.
+func unblocked[P comparable](moves []shift[P], occupied map[P]bool) []shift[P] {
+	leaving, endsAt := make(map[P]int, len(moves)), make(map[P]int, len(moves)) // how many leave a place, and which move ends there
+	for i, m := range moves {
+		leaving[m.from]++
+		endsAt[m.to] = i
 	}
+	stopped := map[shift[P]]bool{}
+	for _, m := range moves {
+		for occupied[m.to] && leaving[m.to] == 0 && !stopped[m] {
+			stopped[m] = true
+			leaving[m.from]--
+			if next, ok := endsAt[m.from]; ok {
+				m = moves[next]
+			}
+		}
+	}
+	return slices.DeleteFunc(moves, func(m shift[P]) bool { return stopped[m] })
 }

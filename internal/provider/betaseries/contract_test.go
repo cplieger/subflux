@@ -12,9 +12,9 @@ func TestContract(t *testing.T) {
 	var req http.Request
 	search := serveFile(t, http.StatusOK, "testdata/episodes-81189-s01e01.json", &req)
 	providertest.Contract(t, providertest.Harness{
-		Entry:  betaseries.NewEntry(),
-		Values: values,
-		Query:  episode(t, "en"),
+		Entry:   betaseries.NewEntry(),
+		Account: values,
+		Query:   episode(t, "en"),
 		Recorded: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Host {
 			case apiHost:

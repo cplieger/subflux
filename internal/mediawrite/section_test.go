@@ -2,100 +2,14 @@ package mediawrite_test
 
 import (
 	"path/filepath"
-	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
-	"go.yaml.in/yaml/v4"
 )
-
-func sectionNode(t *testing.T, text string) *yaml.Node {
-	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-		t.Fatal(err)
-	}
-	return doc.Content[0]
-}
-
-func TestSectionDefaults(t *testing.T) {
-	t.Parallel()
-	want := mediawrite.Config{Clean: timing.CleanOptions{StripTags: true, NormalizeUTF8: true, CleanWhitespace: true, NormalizeLineEndings: true, RemoveEmpty: true}}
-	if got, errs := mediawrite.ParseConfig(nil); got != want || errs != nil {
-		t.Errorf("absent section: %+v %v, want %+v", got, errs, want)
-	}
-	if got, errs := mediawrite.ParseConfig(sectionNode(t, "{}")); got != want || errs != nil {
-		t.Errorf("empty section: %+v %v, want %+v", got, errs, want)
-	}
-	flipped := mediawrite.Config{Clean: timing.CleanOptions{StripHI: true}}
-	text := "strip_hi: true\nstrip_tags: false\nnormalize_utf8: false\nnormalize_line_endings: false\nclean_whitespace: false\nremove_empty: false\n"
-	if got, errs := mediawrite.ParseConfig(sectionNode(t, text)); got != flipped || errs != nil {
-		t.Errorf("every key flipped: %+v %v, want %+v", got, errs, flipped)
-	}
-}
-
-// Each CleanOptions field is set by exactly one post_processing key, and
-// each key sets exactly one field.
-func TestConfigCarriesEveryCleanOption(t *testing.T) {
-	t.Parallel()
-	base, errs := mediawrite.ParseConfig(nil)
-	if errs != nil {
-		t.Fatal(errs)
-	}
-	opts := reflect.TypeFor[timing.CleanOptions]()
-	reached := map[string][]string{}
-	for _, f := range mediawrite.Schema.Fields {
-		flip := map[string]string{"true": "false", "false": "true"}[f.Default]
-		got, errs := mediawrite.ParseConfig(sectionNode(t, f.Key+": "+flip+"\n"))
-		if errs != nil {
-			t.Fatalf("%s: %v", f.Key, errs)
-		}
-		var changed []string
-		for field := range opts.Fields() {
-			if reflect.ValueOf(got.Clean).FieldByIndex(field.Index).Bool() != reflect.ValueOf(base.Clean).FieldByIndex(field.Index).Bool() {
-				changed = append(changed, field.Name)
-			}
-		}
-		if len(changed) != 1 {
-			t.Errorf("%s flips %q, want exactly one CleanOptions field", f.Key, changed)
-		}
-		for _, name := range changed {
-			reached[name] = append(reached[name], f.Key)
-		}
-	}
-	for field := range opts.Fields() {
-		if len(reached[field.Name]) != 1 {
-			t.Errorf("CleanOptions.%s is set by %q, want exactly one post_processing key", field.Name, reached[field.Name])
-		}
-	}
-}
-
-func TestSectionRefusesUnknownKey(t *testing.T) {
-	t.Parallel()
-	for text, want := range map[string]formschema.FieldError{
-		"normalize_endings: true\n": {Path: "post_processing.normalize_endings", Message: "unknown key"},
-		"strip_hi: sometimes\n":     {Path: "post_processing.strip_hi"},
-	} {
-		got, errs := mediawrite.ParseConfig(sectionNode(t, text))
-		if got != (mediawrite.Config{}) || len(errs) != 1 || errs[0].Path != want.Path || want.Message != "" && errs[0].Message != want.Message {
-			t.Errorf("%q: %+v %v, want the zero Config and %+v", text, got, errs, want)
-		}
-	}
-	var keys []string
-	for _, f := range mediawrite.Schema.Fields {
-		keys = append(keys, f.Key)
-	}
-	want := []string{"strip_hi", "strip_tags", "normalize_utf8", "normalize_line_endings", "clean_whitespace", "remove_empty"}
-	if !slices.Equal(keys, want) {
-		t.Errorf("schema keys %q, want %q", keys, want)
-	}
-}
 
 func TestSaveAppliesToNextDelivery(t *testing.T) {
 	t.Parallel()
@@ -125,12 +39,10 @@ func TestSaveAppliesToNextDelivery(t *testing.T) {
 
 func TestNormalizeFalseThroughDeliverAndRetime(t *testing.T) {
 	t.Parallel()
-	cfg, errs := mediawrite.ParseConfig(sectionNode(t, "normalize_utf8: false\n"))
-	if errs != nil {
-		t.Fatal(errs)
-	}
-	l := newLibrary(t, "default:\n  - tag: fr\n", mediawrite.Deps{}, nil)
-	l.w.SetConfig(cfg)
+	clean := mediawrite.NewSection().Default()
+	clean.NormalizeUTF8 = false
+	l := newLibrary(t, "fr", mediawrite.Deps{}, nil)
+	l.w.SetConfig(mediawrite.Config{Clean: clean})
 	// windows-1252 French; its \x92 quote is what tells it from ISO-8859-1.
 	doc := "1\r\n00:00:01,000 --> 00:00:03,000\r\nO\xf9 \xeates-vous all\xe9s hier soir ?\r\n\r\n" +
 		"2\r\n00:00:04,000 --> 00:00:06,000\r\n\xc0 la f\xeate, c\x92\xe9tait d\xe9j\xe0 fini.\r\n"

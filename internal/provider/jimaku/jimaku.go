@@ -12,7 +12,6 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 )
 
@@ -22,8 +21,6 @@ const ID provider.ProviderID = "jimaku"
 const (
 	host   = "jimaku.cc"
 	apiURL = "https://" + host + "/api"
-
-	keyAPIKey = "api_key"
 
 	// testID is the TMDB id Test searches: a series Jimaku lists.
 	testID = "tv:6484"
@@ -36,16 +33,14 @@ const (
 // NewEntry is Jimaku's row of the provider table.
 func NewEntry() provider.Entry {
 	return provider.Entry{
-		ID:      ID,
-		Summary: "Japanese subtitles from Jimaku by TMDB id, mostly Japanese drama and film; needs an API key.",
-		Hosts:   []string{host},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From your jimaku.cc account page", Kind: formschema.Secret, Required: true},
-		}},
+		ID:        ID,
+		Summary:   "Japanese subtitles from Jimaku by TMDB id, mostly Japanese drama and film; needs an API key.",
+		Hosts:     []string{host},
+		Login:     provider.KeyLogin,
 		Languages: languages,
 		Quirk:     quirk,
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, key: v.Secret(keyAPIKey)}, nil
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
+			return &adapter{c: c, key: acc.APIKey.Reveal()}
 		},
 	}
 }

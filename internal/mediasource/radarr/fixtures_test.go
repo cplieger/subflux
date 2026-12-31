@@ -51,7 +51,7 @@ func (l *logs) String() string {
 func adapter(t *testing.T, srv *arrtest.Server, publicURL string) (*radarr.Adapter, *logs) {
 	t.Helper()
 	l := &logs{}
-	a, err := radarr.Kind.New(arrtest.Config(t, "Radarr", base, publicURL), mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.NewTextHandler(l, nil))})
+	a, err := radarr.Kind.New(arrtest.Config("radarr", base, publicURL), mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.NewTextHandler(l, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}

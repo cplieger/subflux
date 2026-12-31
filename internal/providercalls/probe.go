@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 )
@@ -25,7 +26,7 @@ func (f *Funnel) Probe(ctx context.Context, id provider.ProviderID, credential s
 	if err := p.admitProbe(); err != nil {
 		return false, err
 	}
-	if err := p.slots.acquire(ctx, Interactive); err != nil {
+	if err := p.waitProbe(ctx); err != nil {
 		return false, err
 	}
 	defer p.slots.release()
@@ -50,6 +51,17 @@ func (f *Funnel) Probe(ctx context.Context, id provider.ProviderID, credential s
 		return false, err
 	}
 	return f.probePassed(ctx, p, credential)
+}
+
+// waitProbe takes a slot, for which a test waits as long as for its answer.
+func (p *providerState) waitProbe(ctx context.Context) error {
+	wait, cancel := context.WithTimeout(ctx, Test.deadline())
+	defer cancel()
+	err := p.slots.acquire(wait, Interactive)
+	if err != nil && ctx.Err() == nil {
+		return &provider.Failure{Kind: provider.Transient, Cause: httpclient.CauseTimeout, Msg: errtext.Say("subflux is busy with other calls to this site")}
+	}
+	return err
 }
 
 func (p *providerState) admitProbe() error {

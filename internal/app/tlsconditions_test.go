@@ -96,11 +96,7 @@ func TestTLSConditionsCloseTheStoreAtTheEnd(t *testing.T) {
 // TestRootExpiryMetric reads the gauge over a booted root, which the store
 // creates valid for ten years.
 func TestRootExpiryMetric(t *testing.T) {
-	var gather func(context.Context) ([]measure.Family, error)
-	boot(t, "", func(c *Config) {
-		c.Gather = func(g func(context.Context) ([]measure.Family, error)) { gather = g }
-	})
-	fams, err := gather(t.Context())
+	fams, err := boot(t, nil, nil).Gather(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -88,7 +88,7 @@ func episode(t *testing.T, langs ...string) provider.Query {
 func TestSearchRecorded(t *testing.T) {
 	f := &fake{}
 	ctx := providertest.Serve(t, t.Context(), f, host)
-	a := providertest.Build(t, gestdown.NewEntry(), "")
+	a := providertest.Build(t, gestdown.NewEntry(), provider.Account{})
 	got, err := a.Search(ctx, episode(t, "en"))
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +152,7 @@ func TestSearchTakesFirstShowWithEpisode(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(body))
 			}), host)
-			got, err := providertest.Build(t, gestdown.NewEntry(), "").Search(ctx, episode(t, "en"))
+			got, err := providertest.Build(t, gestdown.NewEntry(), provider.Account{}).Search(ctx, episode(t, "en"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -183,7 +183,7 @@ func TestMalformedSeasonNamesNoShow(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}), host)
-	_, err := providertest.Build(t, gestdown.NewEntry(), "").Search(ctx, episode(t, "en"))
+	_, err := providertest.Build(t, gestdown.NewEntry(), provider.Account{}).Search(ctx, episode(t, "en"))
 	if err == nil {
 		t.Fatal("a malformed season answer searched clean")
 	}
@@ -195,7 +195,7 @@ func TestMalformedSeasonNamesNoShow(t *testing.T) {
 func TestSearchSkips(t *testing.T) {
 	f := &fake{}
 	ctx := providertest.Serve(t, t.Context(), f, host)
-	a := providertest.Build(t, gestdown.NewEntry(), "")
+	a := providertest.Build(t, gestdown.NewEntry(), provider.Account{})
 	noID := episode(t, "en")
 	noID.External.TVDB = 0
 	_, err := a.Search(ctx, noID)
@@ -211,7 +211,7 @@ func TestSearchKeepsEarlierLanguages(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &fake{french: http.StatusServiceUnavailable}
 		ctx := providertest.Serve(t, t.Context(), f, host)
-		got, err := providertest.Build(t, gestdown.NewEntry(), "").Search(ctx, episode(t, "en", "fr"))
+		got, err := providertest.Build(t, gestdown.NewEntry(), provider.Account{}).Search(ctx, episode(t, "en", "fr"))
 		if len(got) != 6 {
 			t.Errorf("%d candidates, want the 6 English ones", len(got))
 		}
@@ -226,7 +226,7 @@ func TestLockedIsRateLimited(t *testing.T) {
 		w.Header().Set("Retry-After", "60")
 		w.WriteHeader(http.StatusLocked)
 	}), host)
-	_, err := providertest.Build(t, gestdown.NewEntry(), "").Search(ctx, episode(t, "en"))
+	_, err := providertest.Build(t, gestdown.NewEntry(), provider.Account{}).Search(ctx, episode(t, "en"))
 	if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Kind != provider.RateLimited || f.RetryAfter != time.Minute {
 		t.Errorf("err %v, want RateLimited for 1m", err)
 	}
@@ -239,7 +239,7 @@ func TestFetch(t *testing.T) {
 		w.Header().Set("Content-Disposition", `attachment; filename=Breaking.Bad.S01E01.0tv.en.srt`)
 		_, _ = w.Write([]byte("1\n00:00:01,000 --> 00:00:02,000\nHello\n"))
 	}), host)
-	a := providertest.Build(t, gestdown.NewEntry(), "")
+	a := providertest.Build(t, gestdown.NewEntry(), provider.Account{})
 	p, err := a.Fetch(ctx, provider.NewRef("3Df15bUM1njyzL2GHv0PaX"))
 	if err != nil {
 		t.Fatal(err)
@@ -294,7 +294,7 @@ func TestProviderMaps(t *testing.T) {
 func TestGestdownSendsBCP47(t *testing.T) {
 	f := &fake{}
 	ctx := providertest.Serve(t, t.Context(), f, host)
-	got, err := providertest.Build(t, gestdown.NewEntry(), "").Search(ctx, episode(t, "pt-BR"))
+	got, err := providertest.Build(t, gestdown.NewEntry(), provider.Account{}).Search(ctx, episode(t, "pt-BR"))
 	if err != nil {
 		t.Fatal(err)
 	}

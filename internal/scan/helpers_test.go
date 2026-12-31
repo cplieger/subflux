@@ -15,14 +15,15 @@ import (
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
-	"go.yaml.in/yaml/v4"
 )
 
 // src is the rig's source; other is a second one the activation holds.
@@ -360,7 +361,7 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	t.Helper()
 	r := &rig{lib: &sourcetest.Library{}, sched: sched}
 	r.ad = &adapter{Fake: sourcetest.NewFake(r.lib, caps)}
-	kind := mediasource.AdapterKind{Type: "fake", Display: "Fake", Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
+	kind := mediasource.AdapterKind{Type: "fake", Display: "Fake", New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return r.ad, nil }}
 	rc := rigConfig{cfg: mediasource.Config{ID: src, Type: "fake"}, orders: sourcetest.TVDBPlaces(), log: quiet()}
 	for _, o := range opts {
 		o(&rc)
@@ -370,21 +371,15 @@ func newRig(t *testing.T, caps mediasource.Capabilities, sched mediasource.Sched
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := statedb.Open(t.Context(), statedb.Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test"})
+	db, err := statedb.Open(t.Context(), statedb.Config{Dir: filepath.Join(t.TempDir(), "live"), Version: "test", Keys: statedbtest.Keys(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close(context.Background()) })
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
+	p := languagetest.Policy(t, "en")
 	r.policy = p
-	if err := db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{other, src}, Languages: p}); err != nil {
+	statedbtest.AddSources(t, db, other, src)
+	if err := db.Activate(t.Context(), statedb.Activation{Languages: p}); err != nil {
 		t.Fatal(err)
 	}
 	r.db = &store{Store: db}
@@ -428,11 +423,11 @@ func setOf(t *testing.T, srcs map[media.SourceID]*adapter) *mediasource.Set {
 	ids := slices.Sorted(maps.Keys(srcs))
 	kinds := make([]mediasource.AdapterKind, 0, len(ids))
 	cfgs := make([]mediasource.Config, 0, len(ids))
-	for i, id := range ids {
+	for _, id := range ids {
 		ad := srcs[id]
 		typ := "fake-" + string(id)
-		kinds = append(kinds, mediasource.AdapterKind{Type: typ, Schema: sourcetest.FakeSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return ad, nil }})
-		cfgs = append(cfgs, mediasource.Config{ID: id, Type: typ, Index: i})
+		kinds = append(kinds, mediasource.AdapterKind{Type: typ, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return ad, nil }})
+		cfgs = append(cfgs, mediasource.Config{ID: id, Type: typ})
 	}
 	set, err := mediasource.NewSet(kinds, cfgs, mediasource.Deps{Logger: quiet()}, sourcetest.TVDBPlaces())
 	if err != nil {
@@ -588,6 +583,16 @@ func (r *rig) alert(code status.ConditionCode) (condView, bool) {
 		}
 	}
 	return condView{}, false
+}
+
+// wantHeld checks that the series of titles are named as waiting for an order nobody
+// can tell, which raises no alert.
+func (r *rig) wantHeld(t *testing.T, when string, titles ...string) {
+	t.Helper()
+	held := r.scanner.Held(src)
+	if a, raised := r.alert(sourceAlert); raised || !slices.Equal(held, titles) {
+		t.Errorf("%s: held %q, alert %+v, %v; want %q held and no alert", when, held, a, raised, titles)
+	}
 }
 
 // scanWork drains and answers the queued Scan work's instances.

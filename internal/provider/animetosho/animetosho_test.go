@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 
 	"github.com/cplieger/animap/mapread"
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/animemap"

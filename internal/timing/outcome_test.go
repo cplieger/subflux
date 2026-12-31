@@ -68,7 +68,6 @@ var textCodecs = []textCodec{
 	codecOf("Verdict", "timing verdict", map[string]timing.Verdict{
 		"Trusted": timing.Trusted, "Verified": timing.Verified, "Unverified": timing.Unverified,
 	}),
-	codecOf("Format", "subtitle format", map[string]timing.Format{"SRT": timing.SRT, "ASS": timing.ASS, "SSA": timing.SSA}),
 }
 
 // declaredConsts returns, per type name, the constants the package's

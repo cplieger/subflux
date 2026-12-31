@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"go.yaml.in/yaml/v4"
 )
 
 func tag(s string) language.Tag {
@@ -21,19 +21,7 @@ func tag(s string) language.Tag {
 // policyOf wants langs for every video.
 func policyOf(t *testing.T, langs ...string) language.Policy {
 	t.Helper()
-	doc := "default:\n"
-	for _, l := range langs {
-		doc += "  - tag: " + l + "\n"
-	}
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(n.Content[0])
-	if len(errs) > 0 {
-		t.Fatalf("ParsePolicy(%s): %v", langs, errs)
-	}
-	return p
+	return languagetest.Policy(t, langs...)
 }
 
 // looked stores what is inside and beside the video at path.
@@ -101,4 +89,37 @@ func TestGaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("a title gone", "tvdb-1 en 1: 1 exact, 0 close, 0 lacking, 0 unknown, 0 locked", "tvdb-1 fr 1: 0 exact, 0 close, 1 lacking, 0 unknown, 0 locked")
+}
+
+// TestStoredLanguages: a language another name of which is stored counts as itself, and one
+// that says nothing or that nobody knows counts as none.
+func TestStoredLanguages(t *testing.T) {
+	const d = "/tv/X/d.mkv"
+	l := newLibrary(t, "sonarr")
+	l.recount(policyOf(t, "en"))
+	l.report("sonarr", series("x", 1), ep("1", 1, a), ep("2", 2, b), ep("3", 3, c), ep("4", 4, d))
+	for path, lang := range map[string]string{a: "en", b: "eng", c: "", d: "no language"} {
+		l.looked(path, nil, lang)
+	}
+	l.exec("update rules set counted = 0")
+	l.must(l.Recount(t.Context()))
+	if got := l.gaps(); !slices.Equal(got, []string{"tvdb-1 en 4: 2 exact, 0 close, 2 lacking, 0 unknown, 0 locked"}) {
+		t.Errorf("counted %q, want two files with English", got)
+	}
+}
+
+// TestSameRulesAgain: the rules in force put in force again, as each start does, write no
+// row and tell nobody.
+func TestSameRulesAgain(t *testing.T) {
+	ctx := t.Context()
+	l := writing(t)
+	in := Activation{Languages: policyOf(t, "en"), IgnoredCodecs: []string{"vobsub", "pgs"}}
+	l.must(l.Activate(ctx, in))
+	before := l.all()
+	l = l.reopened()
+	in.IgnoredCodecs = []string{"pgs", "vobsub", "pgs"}
+	if told := l.told(func() { l.must(l.Activate(ctx, in)) }); len(told) > 0 {
+		t.Errorf("told of %q", told)
+	}
+	l.same("the same rules", before)
 }

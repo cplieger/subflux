@@ -30,7 +30,7 @@ func TestSeasonArchiveFetchedOnce(t *testing.T) {
 		}
 	}
 	t.Run("one episode after another", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p, insts := season(t, r)
 			rec := r.script(alignedAs(t, timing.Verified), alignedAs(t, timing.Verified), alignedAs(t, timing.Verified))
 			e := r.engine()
@@ -50,7 +50,7 @@ func TestSeasonArchiveFetchedOnce(t *testing.T) {
 		})
 	})
 	t.Run("two episodes at once", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p, insts := season(t, r)
 			p.onFetch = func(context.Context) error { time.Sleep(20 * time.Second); return nil }
 			r.script(alignedAs(t, timing.Verified), alignedAs(t, timing.Verified))
@@ -77,7 +77,7 @@ func TestBrokenArchiveNotKept(t *testing.T) {
 	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 2, ".720p.HDTV.x264-A.srt")
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		whole := zipOf(t, pack...)
 		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, whole[:len(whole)/2])
 		insts := r.seed(show, nil, episode(1), episode(2))
@@ -121,7 +121,7 @@ func TestKeptArchiveWithBrokenMember(t *testing.T) {
 		{"the site has not", broken, pack[:1], search.RefusalFormatUnsupported},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, broken)
 				insts := r.seed(show, nil, episode(1), episode(2), episode(3))
 				rec := r.script(alignedAs(t, timing.Verified), alignedAs(t, timing.Verified))
@@ -150,7 +150,7 @@ func TestKeptArchiveWithBrokenMember(t *testing.T) {
 // TestKeptPayloadsBounded: past the bound the oldest payload goes first.
 func TestKeptPayloadsBounded(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en")
 		big := append(make([]byte, search.KeptBytes/2), zipOf(t, "Show.S01E01.srt", "Show.S01E02.srt")...)
 		for i := range 3 {
@@ -173,7 +173,7 @@ func TestKeptArchiveRenewedInVain(t *testing.T) {
 	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 3, ".720p.HDTV.x264-A.srt")
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, torn(t, pack, pack[1:]...))
 		insts := r.seed(show, nil, episode(1), episode(2), episode(3))
 		r.script(alignedAs(t, timing.Verified))
@@ -197,7 +197,7 @@ func TestUnreadArchiveKept(t *testing.T) {
 	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 2, ".720p.HDTV.x264-A.srt")
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, zipOf(t, pack...))
 		insts := r.seed(show, nil, episode(1), episode(2))
 		rec := r.script(alignedAs(t, timing.Verified))
@@ -224,7 +224,7 @@ func TestKeptArchiveNotRenewedUnread(t *testing.T) {
 	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 3, ".720p.HDTV.x264-A.srt")
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, torn(t, pack, pack[1:]...))
 		insts := r.seed(show, nil, episode(1), episode(2), episode(3))
 		rec := r.script(alignedAs(t, timing.Verified), alignedAs(t, timing.Verified))
@@ -258,7 +258,7 @@ func TestKeptArchiveRenewedOnce(t *testing.T) {
 	t.Parallel()
 	const rel = "Show.S01.720p.HDTV.x264-A"
 	pack := numberedPack("Show.", 1, 4, ".720p.HDTV.x264-A.srt")
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p := r.provider("p", "en").answer(nil, packCand(rel)).serve(rel, nil, torn(t, pack, pack[1:]...))
 		p.onFetch = func(context.Context) error { time.Sleep(20 * time.Second); return nil }
 		insts := r.seed(show, nil, episode(1), episode(2), episode(3), episode(4))

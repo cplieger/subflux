@@ -24,136 +24,6 @@ func cursorAt(t *testing.T, s string) mediasource.Cursor {
 	return c
 }
 
-func TestActivate(t *testing.T) {
-	l := newLibrary(t)
-	ctx := t.Context()
-	en := Activation{Languages: policyOf(t, "en"), Sources: []media.SourceID{"sonarr", "anime"}}
-	l.must(l.Activate(ctx, en))
-	l.report("sonarr", series("x", 1), ep("1", 1, a), ep("2", 2, b))
-	l.report("anime", series("y", 1), ep("9", 1, a))
-	l.made("tvdb-1", 2, b)
-	l.must(l.Activate(ctx, en))
-	en.Sources = []media.SourceID{"anime"}
-	l.must(l.Activate(ctx, en))
-	if got := l.texts("select native from titles"); !slices.Equal(got, []string{"y"}) {
-		t.Errorf("titles %q, want those of the source that is left", got)
-	}
-	if got := l.texts("select path from videos"); !slices.Equal(got, []string{a}) {
-		t.Errorf("videos %q", got)
-	}
-	l.want(moved("tvdb-1-2", "tvdb-1 1x2"))
-	if got := l.gaps(); !slices.Equal(got, []string{"tvdb-1 en 1: 0 exact, 0 close, 1 lacking, 1 unknown, 0 locked"}) {
-		t.Errorf("gaps %q", got)
-	}
-	l.rules.Store(nil) // a new start, before which "anime" was taken out of the settings
-	l.report("anime", series("y", 1), ep("9", 1, a), ep("10", 3, c))
-	l.exec("insert into sources(id, entry, connection) values('films', x'', x'')")
-	l.report("films", series("z", 1), ep("7", 1, b))
-	en.Sources = []media.SourceID{"films"}
-	l.must(l.Activate(ctx, en))
-	if wrong, err := l.recheck(ctx); wrong > 0 || err != nil || len(l.gaps()) != 1 {
-		t.Errorf("%d numbers are wrong after a source went while subflux was stopped, %v; now %q", wrong, err, l.gaps())
-	}
-	for _, bad := range [][]media.SourceID{{""}, {"a", "a"}} {
-		if err := l.Activate(ctx, Activation{Sources: bad}); err == nil {
-			t.Errorf("sources %q are taken", bad)
-		}
-	}
-}
-
-// TestScopes: what an edit of a source and a new install behind it do to its
-// cursor.
-func TestScopes(t *testing.T) {
-	ctx := t.Context()
-	fp := func(connection, entry byte) mediasource.Fingerprints {
-		return mediasource.Fingerprints{Connection: [32]byte{connection}, Entry: [32]byte{entry}}
-	}
-	start := func(t *testing.T, proof string) library {
-		l := newLibrary(t, "sonarr")
-		if c, err := l.ReconcileScope(ctx, "sonarr", fp(1, 1)); c != ScopeKept || err != nil {
-			t.Fatalf("the first time: %v, %v", c, err)
-		}
-		c := &Cursor{Proof: proof, Kinds: []media.Kind{media.Episode}, Position: cursorAt(t, "7")}
-		l.must(l.BeginRead("sonarr", Scope{}).End(ctx, End{Whole: true, Cursor: c}))
-		if got, found, err := l.SourceCursor(ctx, "sonarr"); !found || err != nil || !reflect.DeepEqual(got, *c) {
-			t.Fatalf("cursor %+v, %v, %v; want %+v", got, found, err, *c)
-		}
-		return l
-	}
-	for _, c := range []struct {
-		name, proof, now string
-		edit             mediasource.Fingerprints
-		want             ScopeChange
-		bumped           bool
-	}{
-		{"nothing changed", "i", "i", fp(1, 1), ScopeKept, false},
-		{"the same install by another address", "i", "i", fp(2, 1), ScopePending, false},
-		{"another install by another address", "i", "j", fp(2, 1), ScopePending, true},
-		{"one that no longer says who it is", "i", "", fp(2, 1), ScopePending, true},
-		{"another address of one that never said", "", "", fp(2, 1), ScopeBumped, false},
-		{"another selection", "i", "i", fp(1, 2), ScopeBumped, false},
-		{"another selection and address", "i", "i", fp(2, 2), ScopeBumped, false},
-		{"another selection and install", "i", "j", fp(2, 2), ScopeBumped, true},
-		{"another install behind the same address", "i", "j", fp(1, 1), ScopeKept, true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			l := start(t, c.proof)
-			got, err := l.ReconcileScope(ctx, "sonarr", c.edit)
-			if got != c.want || err != nil {
-				t.Errorf("the edit: %v, %v; want %v", got, err, c.want)
-			}
-			waits := c.proof != "" && c.edit.Connection != fp(1, 1).Connection
-			if again, err := l.ReconcileScope(ctx, "sonarr", c.edit); err != nil || (again == ScopePending) != waits {
-				t.Errorf("after a restart: %v, %v", again, err)
-			}
-			bumped, err := l.ConfirmScope(ctx, "sonarr", c.now)
-			if bumped != c.bumped || err != nil {
-				t.Errorf("another install: %v, %v; want %v", bumped, err, c.bumped)
-			}
-			whole := c.want == ScopeBumped || c.bumped
-			if _, found, err := l.SourceCursor(ctx, "sonarr"); found == whole || err != nil {
-				t.Errorf("a cursor is left: %v, %v; want %v", found, err, !whole)
-			}
-		})
-	}
-	l := newLibrary(t)
-	if _, err := l.ReconcileScope(ctx, "gone", fp(1, 1)); !errors.Is(err, ErrSourceInactive) {
-		t.Errorf("a source nobody has: %v", err)
-	}
-	l = start(t, "i")
-	l.must(l.DropCursor(ctx, "sonarr"))
-	if _, found, err := l.SourceCursor(ctx, "sonarr"); found || err != nil {
-		t.Errorf("dropped: %v, %v", found, err)
-	}
-}
-
-// TestChangedMapping: after an edit of the paths alone the source's numbers for files
-// still say which file is which, so our subtitles go along; behind another address
-// that does not say who it is they do not.
-func TestChangedMapping(t *testing.T) {
-	ctx := t.Context()
-	for _, c := range []struct {
-		name string
-		edit mediasource.Fingerprints
-		want string
-	}{
-		{"other paths", mediasource.Fingerprints{Connection: [32]byte{1}, Entry: [32]byte{2}}, "/new/a.en.srt of /new/a.mkv"},
-		{"another address", mediasource.Fingerprints{Connection: [32]byte{2}, Entry: [32]byte{1}}, "/tv/X/a.en.srt of " + a},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			l := newLibrary(t, "sonarr")
-			_, err := l.ReconcileScope(ctx, "sonarr", mediasource.Fingerprints{Connection: [32]byte{1}, Entry: [32]byte{1}})
-			l.must(err)
-			l.report("sonarr", series("x", 1), ep("1", 1, a))
-			l.made("tvdb-1", 1, a)
-			_, err = l.ReconcileScope(ctx, "sonarr", c.edit)
-			l.must(err)
-			l.report("sonarr", series("x", 1), ep("1", 1, "/new/a.mkv"))
-			l.want(together(moved("tvdb-1-1", "tvdb-1 1x1"), map[string]string{"ours tvdb-1-1": c.want}))
-		})
-	}
-}
-
 // TestAnotherInstallWithoutCursor: a source without a place in its changes, as after a
 // restore, is still known by its own id, and nothing is saved or asked for by the
 // numbers of the one before.
@@ -162,7 +32,7 @@ func TestAnotherInstallWithoutCursor(t *testing.T) {
 	ctx := t.Context()
 	e1 := key(t, "tvdb-1", 1)
 	for _, id := range []string{"i", "i"} {
-		if other, err := l.ConfirmScope(ctx, "sonarr", id); other || err != nil {
+		if other, err := l.ConfirmScope(ctx, "sonarr", 0, id); other || err != nil {
 			t.Fatalf("the same install: %v, %v", other, err)
 		}
 	}
@@ -171,7 +41,7 @@ func TestAnotherInstallWithoutCursor(t *testing.T) {
 	if got, err := l.RootTargets(ctx, e1.Root()); len(got) != 1 || err != nil {
 		t.Fatalf("targets %+v, %v; want the series", got, err)
 	}
-	if other, err := l.ConfirmScope(ctx, "sonarr", "j"); !other || err != nil {
+	if other, err := l.ConfirmScope(ctx, "sonarr", 0, "j"); !other || err != nil {
 		t.Fatalf("another install: %v, %v", other, err)
 	}
 	l.exec("update sources set read_whole = 1")
@@ -181,7 +51,7 @@ func TestAnotherInstallWithoutCursor(t *testing.T) {
 	if err := l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, e1)); !errors.Is(err, ErrKeyHeld) {
 		t.Errorf("a save for a title not read again: %v, want ErrKeyHeld", err)
 	}
-	if other, err := l.ConfirmScope(ctx, "sonarr", "j"); other || err != nil {
+	if other, err := l.ConfirmScope(ctx, "sonarr", 0, "j"); other || err != nil {
 		t.Errorf("the new one again: %v, %v", other, err)
 	}
 	l.report("sonarr", series("x", 1), ep("1", 1, a), ep("2", 2, b))
@@ -229,7 +99,7 @@ func TestRootEvidence(t *testing.T) {
 	}
 	other := x
 	other.External.TVDB = 2
-	if _, err := l.Store.report(ctx, "sonarr", &other, nil, 0); err == nil {
+	if _, err := l.Store.report(ctx, "sonarr", 0, &other, nil, 0); err == nil {
 		t.Error("the lists of another series are stored")
 	}
 	x.Evidence, x.Year = nil, 2020
@@ -324,4 +194,230 @@ func TestBackupAndCheck(t *testing.T) {
 	if l.must(l.DropCursor(ctx, "sonarr")); l.WriteHealth().Failing() {
 		t.Error("still failing after a save")
 	}
+}
+
+// TestConditionsClear: a title whose order cannot be read is told of with the reason and
+// the catalogue, until a report brings it whole, or leaves it out by a tag, or its source
+// is gone. What is wrong in another title's row hides none of it.
+func TestConditionsClear(t *testing.T) {
+	ctx := t.Context()
+	l := newLibrary(t, "sonarr", "anime")
+	l.recount(policyOf(t, "en"))
+	x, rival := series("x", 1), series("rival", 1)
+	files := func() []mediasource.Item { return []mediasource.Item{ep("1", 1, a), ep("2", 2, b)} }
+	l.report("sonarr", x, files()...)
+	l.report("sonarr", series("odd", 9), ep("9", 1, c))
+	l.exec(`update titles set facts = '{"Form":1,"Titles":7}' where native = 'odd'`)
+	want := func(what string, conflicts int, roots ...PreservedRoot) {
+		t.Helper()
+		got, err := l.SourceConditions(ctx, "sonarr")
+		if err != nil || got.Conflicts != conflicts || !slices.Equal(got.Preserved, roots) {
+			t.Errorf("%s: %+v, %v; want %d conflicts and %+v", what, got, err, conflicts, roots)
+		}
+	}
+	unread := func(cause mediasource.Cause, scheme media.Scheme) PreservedRoot {
+		r := x
+		r.Scheme, r.Outcome = scheme, mediasource.Outcome{Preserved: true}
+		if cause != 0 {
+			r.Outcome.Cause = &mediasource.SourceError{Cause: cause}
+		}
+		l.report("sonarr", r, files()...)
+		return PreservedRoot{Title: x.Title, Root: x.Native, Cause: cause, Scheme: scheme}
+	}
+	want("at first", 0)
+	for cause := mediasource.Unreachable; cause <= mediasource.Shrunk; cause++ {
+		for _, scheme := range []media.Scheme{media.TVDB, media.TMDB, media.IMDb} {
+			want(cause.String(), 0, unread(cause, scheme))
+		}
+	}
+	unsaid := unread(0, media.TVDB)
+	unsaid.Cause = mediasource.Unreachable
+	want("without a reason", 0, unsaid)
+
+	l.report("sonarr", x, files()...)
+	want("read whole again", 0)
+
+	unread(mediasource.Unauthorized, media.TVDB)
+	left := x
+	left.Outcome = mediasource.Outcome{Excluded: true}
+	all := append(files(), ep("3", 3, "/tv/X/new.mkv"))
+	for i := range all {
+		all[i].Excluded = true
+	}
+	l.report("sonarr", left, all...)
+	want("left out by a tag", 0)
+	if got := l.texts("select native || ' ' || excluded from entries where native <> '9' order by native"); !slices.Equal(got, []string{"1 1", "2 1"}) {
+		t.Errorf("episodes %q, want the two known ones left out and no new one", got)
+	}
+
+	l.report("sonarr", x, files()...)
+	l.report("sonarr", rival, ep("7", 1, "/tv/7.mkv"))
+	want("two titles with one number", 1, unread(mediasource.Unauthorized, media.TVDB))
+	l.removed("sonarr")
+	want("the source removed", 0)
+}
+
+// TestEvidenceOfEachSource: the episode lists a source came with are its own. They go when
+// it no longer has the title, names another series or comes without them, and those of
+// another source for the same series stay.
+func TestEvidenceOfEachSource(t *testing.T) {
+	ctx := t.Context()
+	reading := func(tvdb uint64, title string) *mediasource.RootEvidence {
+		return &mediasource.RootEvidence{Bound: mediasource.SeriesEvidence{
+			Catalogue: mediasource.Catalogue{Scheme: media.TVDB, ID: tvdb, Fetched: time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC), Episodes: []mediasource.CatalogueEpisode{{ID: 5, Season: 1, Episode: 1}}},
+			Titles:    []mediasource.TitleSet{{Language: "eng", Titles: []mediasource.EpisodeTitle{{ID: 5, Title: title}}}},
+		}}
+	}
+	mine, theirs := series("x", 1), series("x", 1)
+	mine.Evidence, theirs.Evidence = reading(1, "Mine"), reading(1, "Theirs")
+	corrected, without := series("x", 2), series("x", 1)
+	corrected.Evidence = reading(2, "Corrected")
+	for what, c := range map[string]struct {
+		do   func(l library)
+		want *mediasource.RootEvidence
+	}{
+		"nothing happens":     {func(library) {}, mine.Evidence},
+		"the title is gone":   {func(l library) { l.gone(mine) }, nil},
+		"the source is gone":  {func(l library) { l.removed("sonarr") }, nil},
+		"it is another title": {func(l library) { l.report("sonarr", corrected, ep("1", 1, a)) }, corrected.Evidence},
+		"it comes without":    {func(l library) { l.report("sonarr", without, ep("1", 1, a)) }, nil},
+	} {
+		t.Run(what, func(t *testing.T) {
+			l := newLibrary(t, "sonarr", "anime")
+			l.recount(policyOf(t, "en"))
+			l.report("sonarr", mine, ep("1", 1, a))
+			l.report("anime", theirs, ep("1", 1, a))
+			c.do(l)
+			for src, want := range map[string]*mediasource.RootEvidence{"sonarr": c.want, "anime": theirs.Evidence} {
+				got, found, err := l.RootEvidence(ctx, media.SourceID(src), mine.Native)
+				if err != nil || found != (want != nil) || want != nil && !reflect.DeepEqual(got, *want) {
+					t.Errorf("%s has %+v, %v, %v; want %+v", src, got, found, err, want)
+				}
+			}
+		})
+	}
+}
+
+// TestDoubtOutlivesAStart: a source with another key is asked for nothing by its numbers,
+// also after a new start, until it has said which install it is. The same one goes on; of
+// another one the place in its changes is forgotten and its titles are read again first.
+func TestDoubtOutlivesAStart(t *testing.T) {
+	ctx := t.Context()
+	root := key(t, "tvdb-1", 1).Root()
+	anime := RootTarget{Source: "anime", Root: series("y", 1).Native, VideoPaths: []string{a}}
+	sonarr := RootTarget{Source: "sonarr", Root: series("x", 1).Native, VideoPaths: []string{a, b}}
+	for install, c := range map[string]struct {
+		other bool
+		want  []RootTarget
+	}{"the same": {false, []RootTarget{anime, sonarr}}, "another": {true, []RootTarget{anime}}} {
+		t.Run(install, func(t *testing.T) {
+			l := writing(t)
+			l.report("anime", series("y", 1), ep("9", 1, a))
+			targets := func(what string, want ...RootTarget) {
+				t.Helper()
+				if got, err := l.RootTargets(ctx, root); err != nil || !reflect.DeepEqual(got, want) {
+					t.Errorf("%s: %+v, %v; want %+v", what, got, err, want)
+				}
+			}
+			at := &Cursor{Proof: "the same", Kinds: []media.Kind{media.Episode}, Position: cursorAt(t, "7")}
+			l.must(l.BeginRead("sonarr", Scope{Kinds: []media.Kind{media.Movie}}).End(ctx, End{Whole: true, Cursor: at}))
+			l.must(l.BeginRead("anime", Scope{Kinds: []media.Kind{media.Movie}}).End(ctx, End{Whole: true}))
+			targets("both known", anime, sonarr)
+			l.must(l.edit("sonarr", otherKey))
+			targets("another key", anime)
+			l = l.reopened()
+			targets("another key and a new start", anime)
+			other, err := l.ConfirmScope(ctx, "sonarr", 0, install)
+			if err != nil || other != c.other {
+				t.Errorf("another install: %v, %v; want %v", other, err, c.other)
+			}
+			targets("it has said who it is", c.want...)
+			if _, found, err := l.SourceCursor(ctx, "sonarr"); err != nil || found == c.other {
+				t.Errorf("its place in the changes is known: %v, %v", found, err)
+			}
+		})
+	}
+}
+
+// TestJobsAtTheirEdges: a job that has made room or was cleared away does not come back by
+// a late report of it. Of the ended ones the one that ended first makes room, whenever it
+// began, and a clearing keeps the one that ended at that very moment.
+func TestJobsAtTheirEdges(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	at := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	lim := status.JobLimits{PerOwner: 3, Total: 9}
+	job := func(id string) status.Job {
+		return status.Job{ID: status.JobID(id), Owner: 1, Rev: 1, Kind: status.Scan, State: status.Running, Started: at}
+	}
+	there := func(what string, want ...string) {
+		t.Helper()
+		var got []string
+		for _, id := range []string{"1", "2", "3", "4"} {
+			if _, found, err := s.GetJob(ctx, status.JobID(id)); err != nil {
+				t.Fatal(err)
+			} else if found {
+				got = append(got, id)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: jobs %q, want %q", what, got, want)
+		}
+	}
+	end := func(id string, after time.Duration) status.Job {
+		j := job(id)
+		j.State, j.Outcome, j.Ended, j.Rev = status.Done, status.Succeeded, at.Add(after), 2
+		return j
+	}
+	for _, id := range []string{"1", "2", "3"} {
+		if err := s.InsertJob(ctx, job(id), lim); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, after := range map[string]time.Duration{"1": 3 * time.Millisecond, "2": time.Millisecond, "3": 2 * time.Millisecond} {
+		if err := s.PutJob(ctx, end(id, after)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.InsertJob(ctx, job("4"), lim); err != nil {
+		t.Fatal(err)
+	}
+	there("a fourth", "1", "3", "4")
+	if n, err := s.DeleteJobsEndedBefore(ctx, at.Add(3*time.Millisecond)); n != 1 || err != nil {
+		t.Errorf("cleared %d, %v; want the one that ended before", n, err)
+	}
+	there("a clearing", "1", "4")
+	for _, id := range []string{"2", "3"} {
+		late := end(id, time.Hour)
+		late.Rev = 9
+		if err := s.PutJob(ctx, late); err == nil {
+			t.Errorf("job %s, which is gone, is stored again", id)
+		}
+	}
+	there("late reports", "1", "4")
+}
+
+// TestSitesSwitchedOff: a site keeps its newest stop, and no other site's changes with it.
+func TestSitesSwitchedOff(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	at := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	want := map[string]CredentialDisable{"p": {At: at.Add(time.Hour), Provider: "p", Fingerprint: "second", Reason: "403"}, "q": {At: at, Provider: "q", Fingerprint: "first", Reason: "401"}}
+	check := func(what string) {
+		t.Helper()
+		for _, site := range []string{"p", "q", "r"} {
+			if got, found, err := s.CredentialDisable(ctx, site); err != nil || got != want[site] || found != (want[site] != CredentialDisable{}) {
+				t.Errorf("%s: %s is %+v, %v, %v; want %+v", what, site, got, found, err, want[site])
+			}
+		}
+	}
+	if err := errors.Join(s.PutCredentialDisable(ctx, CredentialDisable{At: at, Provider: "p", Fingerprint: "first", Reason: "401"}), s.PutCredentialDisable(ctx, want["q"]), s.PutCredentialDisable(ctx, want["p"])); err != nil {
+		t.Fatal(err)
+	}
+	check("stopped again")
+	if err := errors.Join(s.DeleteCredentialDisable(ctx, "r"), s.DeleteCredentialDisable(ctx, "p")); err != nil {
+		t.Fatal(err)
+	}
+	delete(want, "p")
+	check("one switched on")
 }

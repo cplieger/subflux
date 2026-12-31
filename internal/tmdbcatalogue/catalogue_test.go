@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
@@ -16,7 +17,6 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/tmdbcatalogue"
-	"go.yaml.in/yaml/v4"
 )
 
 var fakeRef = mediasource.NativeRef{ID: "s", Kind: media.Episode}
@@ -65,15 +65,9 @@ type catalogueRig struct {
 func newCatalogueRig(t *testing.T) *catalogueRig {
 	t.Helper()
 	db := statedbtest.Open(t)
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("default:\n  - tag: en\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	p, errs := language.ParsePolicy(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	if err := db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{"src"}, Languages: p}); err != nil {
+	p := languagetest.Policy(t, "en")
+	statedbtest.AddSources(t, db, "src")
+	if err := db.Activate(t.Context(), statedb.Activation{Languages: p}); err != nil {
 		t.Fatal(err)
 	}
 	r := &catalogueRig{f: fakeSeries(), lib: &sourcetest.Library{}, db: db}

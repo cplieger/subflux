@@ -215,6 +215,10 @@ const (
 	maxLoads    = 3
 )
 
+// maxNames bounds the bytes of an archive's names whose releases are read, which
+// takes milliseconds for a long one. The names of a whole series are far below.
+const maxNames = 256 << 10
+
 // comparison is what measuring members said: the most confident fit, the
 // first member left unmeasured, -1 for none of either, and why a member was
 // left so, was refused by the reference or could not be read.
@@ -396,9 +400,12 @@ func (r *comparison) leave(m int, why error) {
 // one-member archive, else Select's choice. A barred member is never chosen.
 func (t *trial) choose(c *provider.Candidate, names []string) episodematch.Choice {
 	t.members, t.sure = make([]member, len(names)), false
+	read := 0
 	for i, n := range names {
 		m := readMember(t.r.subject.titles, c, n)
-		m.fit = rank.FitOf(rank.Compare(t.r.video, t.r.fps, rank.Read(m.name, t.r.subject.kind), 0, rank.ID, true))
+		if read += len(rank.Bound(m.name)); read <= maxNames { // one past it counts as the least close
+			m.fit = rank.FitOf(rank.Compare(t.r.video, t.r.fps, rank.Read(m.name, t.r.subject.kind), 0, rank.ID, true))
+		}
 		t.members[i] = m
 	}
 	switch {

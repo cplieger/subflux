@@ -161,14 +161,14 @@ func (*Adapter) Watch(context.Context, func(), func(mediasource.Hint)) error {
 	return &mediasource.SourceError{Cause: mediasource.Unsupported}
 }
 
-// Poster reads poster.jpg through arrapi's MediaCover, up to
+// Poster reads arr.PosterFile through arrapi's MediaCover, up to
 // arr.MaxPosterBytes.
 func (a *Adapter) Poster(ctx context.Context, ref mediasource.NativeRef) (body io.ReadCloser, contentType string, found bool, err error) {
 	id, err := arr.ID(ref, media.Episode)
 	if err != nil {
 		return nil, "", false, err
 	}
-	return arr.Poster(a.c.MediaCover(ctx, id, "poster.jpg", arr.MaxPosterBytes))
+	return arr.Poster(a.c.MediaCover(ctx, id, arr.PosterFile, arr.MaxPosterBytes))
 }
 
 // root maps a series: TVDB for a series with a TVDB id. One with a TMDB id
@@ -187,7 +187,7 @@ func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
 		Native:    mediasource.NativeRef{ID: arr.Native(s.ID), Kind: media.Episode},
 		Title:     s.Title,
 		AltTitles: arr.AltTitles(s.Title, alts),
-		Link:      s.WebURL(a.v.LinkBase()),
+		Link:      s.WebURL(a.link),
 		Language:  arr.OriginalLang(s.Language),
 		Order:     mediasource.Order{ID: s.Order.Type, Label: s.Order.Name},
 		External:  media.ExternalIDs{TVDB: arr.External(s.IDs.TVDB), TMDB: arr.External(s.IDs.TMDB), IMDb: arr.IMDb(s.IDs.IMDb)},

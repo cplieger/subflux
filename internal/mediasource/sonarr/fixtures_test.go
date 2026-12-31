@@ -52,7 +52,7 @@ func (l *logs) String() string {
 func adapter(t *testing.T, srv *arrtest.Server, publicURL string) (*sonarr.Adapter, *logs) {
 	t.Helper()
 	l := &logs{}
-	a, err := sonarr.Kind.New(arrtest.Config(t, "Sonarr", base, publicURL), mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.NewTextHandler(l, nil))})
+	a, err := sonarr.Kind.New(arrtest.Config("sonarr", base, publicURL), mediasource.Deps{HTTP: srv.Client(), Logger: slog.New(slog.NewTextHandler(l, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}

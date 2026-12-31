@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/wirecodes"
-	"github.com/cplieger/subflux/internal/wirespec"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 // subfluxCodes is each code subflux answers beyond httpwire's and
@@ -48,14 +48,22 @@ var subfluxCodes = map[errcode.Code]struct {
 	"candidate_unknown":      {http.StatusNotFound, "Search again: a candidate handle lives 15 minutes and starts one download."},
 	"search_capacity":        {http.StatusTooManyRequests, "Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held."},
 	"order_unavailable":      {http.StatusServiceUnavailable, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."},
-	"source_unknown":         {http.StatusNotFound, "List sources at /api/sources/all."},
+	"source_unknown":         {http.StatusNotFound, "List sources at /api/sources."},
 	"source_ambiguous":       {http.StatusConflict, "Name one of the sources its detail lists in the source query parameter."},
 	"source_failed":          {http.StatusBadGateway, "Check the source's address and credentials; reason names the cause."},
 	"source_unsupported":     {http.StatusBadRequest, "This source does not serve that kind of root."},
 	"scan_capacity":          {http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."},
 	"source_reloading":       {http.StatusServiceUnavailable, "Retry in a few seconds; new settings are being applied to this source."},
-	"activation_failed":      {http.StatusInternalServerError, "The previous settings stay live; check the store condition, then save again."},
-	"settings_closing":       {http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."},
+	"media_server_unknown":   {http.StatusNotFound, "List media servers at /api/media-servers."},
+	"site_unknown":           {http.StatusNotFound, "List the subtitle sites at /api/sites."},
+	"single_sign_on_in_use":  {http.StatusUnprocessableEntity, "Let the people who are linked to the login service use their passwords and passkeys again first: send the mode alongside to /api/auth/sso/apply."},
+	"address_missing":        {http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."},
+	"name_in_use":            {http.StatusUnprocessableEntity, "Open subflux by a name that stays, then save this again: you are using one that would go."},
+	"proxy_in_use":           {http.StatusUnprocessableEntity, "Open port 8374 of subflux without the proxy, and save this there: you came through a proxy it would no longer trust."},
+	"proxy_is_gateway":       {http.StatusUnprocessableEntity, "Keep port 8373 out of everybody's reach, or let that proxy call port 8374 over HTTPS and leave it out here: strangers can come from this address too, and could then claim to be any visitor."},
+	"people_stranded":        {http.StatusUnprocessableEntity, "Tell the people it concerns first: some of them sign in only in a way that would end."},
+	"address_first":          {http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."},
+	"connections_full":       {http.StatusConflict, "Delete one first: there can be 16 sources and 8 media servers."},
 }
 
 func TestCatalog(t *testing.T) {
@@ -82,7 +90,7 @@ func TestCatalog(t *testing.T) {
 		})
 	}
 	host, ok := wirecodes.Catalog.Lookup(httpwire.CodeHostNotAllowed)
-	if want := "Add this request's host name to server.allowed_hosts, or use a host name it lists."; !ok || host.Remediation != want || host.Status != http.StatusForbidden {
+	if want := "Add this request's host name to reach.names, or use a host name it lists."; !ok || host.Remediation != want || host.Status != http.StatusForbidden {
 		t.Errorf("host_not_allowed = %+v, %v; want 403 with %q", host, ok, want)
 	}
 }
@@ -97,19 +105,31 @@ func TestJobUnrecordedRetryAfter(t *testing.T) {
 	}
 }
 
-// TestCatalogCodesUsed: every code subflux adds is in some row's union.
+// TestCatalogCodesUsed: every code subflux adds is in some row's union, or a
+// warning of one.
 func TestCatalogCodesUsed(t *testing.T) {
-	tbl, err := httpwire.Derive(wirespec.Table(), func(httpwire.Access) []errcode.Code { return nil })
+	tbl, err := httpwire.Derive(table(t), func(httpwire.Access) []errcode.Code { return nil })
 	if err != nil {
 		t.Fatalf("Derive: %v", err)
 	}
 	var used []errcode.Code
 	for _, ep := range tbl.Endpoints {
-		used = append(used, ep.Errors...)
+		used = append(append(used, ep.Errors...), ep.Warns...)
 	}
 	for _, code := range wirecodes.Own() {
 		if !slices.Contains(used, code) {
 			t.Errorf("no row's union holds %s", code)
 		}
 	}
+}
+
+// table is subflux's table with the calls for the accounts.
+func table(t testing.TB) *httpwire.Table {
+	t.Helper()
+	tbl, stop, err := accountcalls.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return tbl
 }

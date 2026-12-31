@@ -4,8 +4,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -56,8 +54,7 @@ func TestRunJoinsEveryGoroutine(t *testing.T) {
 		}
 		<-r.Context().Done()
 	})
-	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.URL() + "', api_key: " + arrtest.Key + "}\n"
-	r := Start(t, Options{Config: []byte(mediaLanguages + unmapped)})
+	r := sourceRig(t, srv.URL(), "")
 	select {
 	case <-reached:
 	case <-time.After(readyBudget):
@@ -77,6 +74,10 @@ func TestRunJoinsEveryGoroutine(t *testing.T) {
 // outlive it.
 func TestFailedRunJoinsTheSources(t *testing.T) {
 	srv := arrtest.Load(t, sonarrRecording)
+	r := sourceRig(t, srv.URL(), "")
+	if err := r.Stop(); err != nil {
+		t.Fatal(err)
+	}
 	srv.Handle("/api/v5/system/status", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	listen := func() net.Listener {
 		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -87,23 +88,7 @@ func TestFailedRunJoinsTheSources(t *testing.T) {
 		return ln
 	}
 	taken, product, plain := listen(), listen(), listen()
-	dir := t.TempDir()
-	// A Unix socket path is bounded at 108 bytes, which a test's TempDir
-	// can pass.
-	sock, err := os.MkdirTemp("", "sfx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(sock) })
-	paths := app.Paths{
-		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Accounts: filepath.Join(dir, "accounts.bolt"), Socket: filepath.Join(sock, "admin.sock"),
-		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
-	}
-	unmapped := "sources:\n  - {id: tv, type: sonarr, url: '" + srv.URL() + "', api_key: " + arrtest.Key + "}\n"
-	if err := os.WriteFile(paths.Config, []byte(mediaLanguages+unmapped), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := app.Run(t.Context(), app.Config{Paths: paths, HTTPS: product, Plain: plain, OpsAddr: taken.Addr().String(), LogOutput: io.Discard}); err == nil {
+	if err := app.Run(t.Context(), app.Config{Paths: r.Paths, HTTPS: product, Plain: plain, OpsAddr: taken.Addr().String(), LogOutput: io.Discard}); err == nil {
 		t.Fatal("app.Run succeeded with its ops address taken")
 	}
 	var left []string

@@ -1,12 +1,14 @@
 package statedb
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -17,19 +19,38 @@ import (
 func TestRestore(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	cfg := Config{Dir: filepath.Join(dir, "live"), Version: "test"}
+	keys, err := sealed.OpenKeyFile(ctx, filepath.Join(dir, "keys", "key"))
+	if err == nil {
+		err = keys.Create(ctx)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = keys.Close() })
+	cfg := Config{Dir: filepath.Join(dir, "live"), Version: "test", Keys: keys.Sealer()}
 	s, err := Open(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	l := library{s, t}
-	l.must(l.Activate(ctx, Activation{Languages: policyOf(t, "en"), Sources: []media.SourceID{"sonarr"}}))
+	l.add("anime")
+	l.add("films")
+	l.add("sonarr")
+	l.must(l.Activate(ctx, Activation{Languages: policyOf(t, "en")}))
 	l.report("sonarr", series("x", 1), ep("1", 1, a), ep("2", 2, b))
 	l.must(l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))))
 	l.exec("insert into locks values('tvdb-1', 1, 2, 'en', 1, 0, '')")
 	backup := filepath.Join(dir, "b.db")
 	l.must(l.db.Backup(ctx, backup))
 
+	l.must(l.edit("sonarr", otherKey))
+	l.must(l.edit("anime", otherAddress))
+	last := l.row("films").Number + 10
+	l.exec("update connection_numbers set last = ?", last)
+	films := l.row("films")
+	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return l.DeleteSource(ctx, tx, "films", Seen{Tag: films.Tag})
+	})
 	l.must(l.EndDeliver(ctx, l.video(a), "a.en.srt", true))
 	l.must(l.PutCredentialDisable(ctx, CredentialDisable{Provider: "hdbits", Reason: "401"}))
 	mine := cues(t, "mine")
@@ -46,6 +67,16 @@ func TestRestore(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close(ctx) })
 	l = library{s, t}
+	// A key goes to the address it was given for and to no other.
+	for id, want := range map[string]string{"sonarr": "another", "anime": "", "films": ""} {
+		state := settings.Usable
+		if want == "" {
+			state = settings.Again
+		}
+		if r := l.row(id); r.APIKey.Reveal() != want || r.Key != state || r.Number <= last || r.URL != "http://"+id {
+			t.Errorf("%s after the restore: key %s at %s, number %d after %d; want %s", id, r.Key, r.URL, r.Number, last, state)
+		}
+	}
 	if ws, err := l.PendingWrites(ctx); len(ws) > 0 || err != nil {
 		t.Errorf("an old write is taken up again: %+v, %v", ws, err)
 	}
@@ -58,7 +89,7 @@ func TestRestore(t *testing.T) {
 	if got := l.texts("select name from subtitles"); len(got) > 0 {
 		t.Errorf("ours since the backup %q, want none", got)
 	}
-	l.must(l.Activate(ctx, Activation{Languages: policyOf(t, "en"), Sources: []media.SourceID{"sonarr"}}))
+	l.must(l.Activate(ctx, Activation{Languages: policyOf(t, "en")}))
 	l.report("sonarr", series("x", 5), ep("1", 1, a), ep("2", 2, b))
 	if got := l.locks(); !slices.Equal(got, []string{"tvdb-5 1x2 en"}) {
 		t.Errorf("locks %q, want it under the number of today", got)

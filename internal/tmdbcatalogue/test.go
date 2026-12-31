@@ -2,42 +2,33 @@ package tmdbcatalogue
 
 import (
 	"context"
-	"errors"
-	"log/slog"
-	"net/http"
-	"net/url"
+	"encoding/json"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/mediasource"
 )
 
-// testBudget bounds a token test, which a user waits on.
+// testBudget bounds Test, which a person waits for.
 const testBudget = 10 * time.Second
 
-// Test asks TMDB whether it accepts cfg's token, over New's client and
-// under 10 s: ok with a message for the user, no request without a token,
-// and err only when ctx ends before TMDB answers.
-func Test(ctx context.Context, base *http.Client, proxy func(*http.Request) (*url.URL, error), cfg Config, log *slog.Logger) (ok bool, message string, err error) {
-	if cfg.Token() == "" {
-		return true, "no token to check", nil
+// Test asks TMDB whether it accepts the reader's token (its Validate Key request,
+// https://developer.themoviedb.org/reference/authentication-validate-key), for 10 s
+// at most. A refusal is mediasource.ErrCatalogueRefused, and an answer that does not
+// say yes is none of TMDB's.
+func (r *Reader) Test(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, testBudget)
+	defer cancel()
+	b, err := r.c.get(ctx, "/3/authentication", nil)
+	if err != nil {
+		return err
 	}
-	return New(base, proxy, cfg.Token(), log).test(ctx)
+	var says struct {
+		Success bool `json:"success"`
+	}
+	if json.Unmarshal(b, &says) != nil || !says.Success {
+		return errNotTMDB
+	}
+	return nil
 }
 
-// test sends TMDB's Validate Key request
-// (https://developer.themoviedb.org/reference/authentication-validate-key).
-func (r *Reader) test(ctx context.Context) (ok bool, message string, err error) {
-	tctx, cancel := context.WithTimeout(ctx, testBudget)
-	defer cancel()
-	_, err = r.c.get(tctx, "/3/authentication", nil)
-	switch {
-	case err == nil:
-		return true, "connected", nil
-	case errors.Is(err, mediasource.ErrCatalogueRefused):
-		return false, "TMDB refused the token", nil
-	case ctx.Err() != nil:
-		return false, "", errtext.Errorf("could not test the TMDB token: %w", err)
-	}
-	return false, "could not reach TMDB: " + errtext.Line(err), nil
-}
+var errNotTMDB = errtext.New("the answer is not one of TMDB's")

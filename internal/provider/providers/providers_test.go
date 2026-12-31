@@ -13,8 +13,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/buildinfo"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -118,23 +118,9 @@ func TestQueryUnion(t *testing.T) {
 	}
 }
 
-// values is a YAML settings mapping filling e's String and Secret fields;
-// every other field keeps its default.
-func values(t *testing.T, e provider.Entry) string {
-	t.Helper()
-	var b strings.Builder
-	for _, f := range e.Schema.Fields {
-		switch f.Kind {
-		case formschema.String:
-			fmt.Fprintf(&b, "%s: user-%s\n", f.Key, f.Key)
-		case formschema.Secret:
-			fmt.Fprintf(&b, "%s: %s\n", f.Key, secret(f.Key))
-		case formschema.Bool:
-		default:
-			t.Fatalf("%s: field %s has a kind this test does not fill", e.ID, f.Key)
-		}
-	}
-	return b.String()
+// values is an account with all that e can ask for.
+func values(provider.Entry) provider.Account {
+	return provider.Account{Username: "user-username", Password: masked.NewSecret(secret("password")), APIKey: masked.NewSecret(secret("api_key"))}
 }
 
 func secret(key string) string { return "secret-" + key + "-0123456789" }
@@ -200,7 +186,7 @@ func TestClientRefusesUnlistedHost(t *testing.T) {
 				ctx := providertest.Serve(t, t.Context(), away, foreign)
 				home := &counter{answer: http.RedirectHandler("https://"+foreign+"/stolen", http.StatusFound)}
 				ctx = providertest.Serve(t, ctx, home, e.Hosts...)
-				a := providertest.Build(t, e, values(t, e))
+				a := providertest.Build(t, e, values(e))
 				for _, q := range queries() {
 					_, err := a.Search(ctx, q)
 					refused(t, err)
@@ -241,7 +227,7 @@ func TestSubSourceKeyStaysHome(t *testing.T) {
 		ctx := providertest.Serve(t, t.Context(), away, foreign)
 		home := &counter{answer: http.RedirectHandler("https://"+foreign+"/api/v1/movies/search", http.StatusFound)}
 		ctx = providertest.Serve(t, ctx, home, e.Hosts...)
-		a := providertest.Build(t, e, values(t, e))
+		a := providertest.Build(t, e, values(e))
 		_, err := a.Search(ctx, queries()[0])
 		if f, ok := err.(*provider.Failure); !ok || f.Kind != provider.Permanent || f.Host != "" || strings.Contains(f.Error(), foreign) {
 			t.Fatalf("error %v, want the redirect refused as Permanent naming no host, not %s", err, foreign)
@@ -285,7 +271,7 @@ func TestStoredLinkOnUnlistedHost(t *testing.T) {
 				http.NotFound(w, r)
 			}
 		}), e.Hosts...)
-		a := providertest.Build(t, e, values(t, e))
+		a := providertest.Build(t, e, values(e))
 		_, err := a.Fetch(ctx, provider.NewRef("1"))
 		if f, ok := err.(*provider.Failure); !ok || f.Kind != provider.Permanent || f.Host != "" || strings.Contains(f.Error(), foreign) {
 			t.Fatalf("error %v, want the link refused as Permanent naming no host, not %s", err, foreign)
@@ -380,7 +366,7 @@ func TestFetchPOSTNotRetried(t *testing.T) {
 						}
 						http.NotFound(w, r)
 					}), e.Hosts...)
-					a := providertest.Build(t, e, values(t, e))
+					a := providertest.Build(t, e, values(e))
 					err := pc.call(ctx, a)
 					if f, ok := err.(*provider.Failure); !ok || f.Kind != provider.Transient {
 						t.Errorf("error %v, want Transient", err)
@@ -439,7 +425,7 @@ func TestDownloadGETRetried(t *testing.T) {
 					}
 					http.NotFound(w, r)
 				}), e.Hosts...)
-				a := providertest.Build(t, e, values(t, e))
+				a := providertest.Build(t, e, values(e))
 				start := time.Now()
 				_, err := a.Fetch(ctx, provider.NewRef(c.ref))
 				if f, ok := err.(*provider.Failure); !ok || f.Kind != provider.Transient || f.Status != http.StatusServiceUnavailable {
@@ -489,7 +475,7 @@ func TestUserAgentPolicy(t *testing.T) {
 				}
 				home := &counter{answer: http.NotFoundHandler()}
 				ctx := providertest.Serve(t, t.Context(), home, e.Hosts...)
-				a := providertest.Build(t, e, values(t, e))
+				a := providertest.Build(t, e, values(e))
 				for _, q := range queries() {
 					_, _ = a.Search(ctx, q)
 				}
@@ -523,7 +509,7 @@ func TestClosedCachesAskNothing(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			home := &counter{answer: http.NotFoundHandler()}
 			ctx := providertest.Serve(t, t.Context(), home, e.Hosts...)
-			a := providertest.Build(t, e, values(t, e))
+			a := providertest.Build(t, e, values(e))
 			if closed {
 				if err := a.(provider.Closer).Close(t.Context()); err != nil {
 					t.Errorf("%s: Close: %v", e.ID, err)
@@ -572,7 +558,7 @@ func TestTableCloseEndsRefresh(t *testing.T) {
 			mu.Unlock()
 		}), e.Hosts...)
 		e = table.Entries[slices.IndexFunc(table.Entries, func(x provider.Entry) bool { return x.ID == "animetosho" })]
-		a := providertest.Build(t, e, values(t, e))
+		a := providertest.Build(t, e, values(e))
 		_, _ = a.Search(ctx, queries()[1])
 		synctest.Wait()
 		mu.Lock()
@@ -607,18 +593,15 @@ func TestTableCloseEndsRefresh(t *testing.T) {
 	})
 }
 
-// TestCredentialedEntriesTest: every entry with a Secret or a required
-// String builds a Tester, so a connection test can check its credentials.
+// TestCredentialedEntriesTest: every entry with a login builds a Tester, so a connection test can check its credentials.
 func TestCredentialedEntriesTest(t *testing.T) {
 	credentialed := 0
 	for _, e := range providers.New().Entries {
-		if !slices.ContainsFunc(e.Schema.Fields, func(f formschema.Field) bool {
-			return f.Kind == formschema.Secret || f.Kind == formschema.String && f.Required
-		}) {
+		if e.Login == provider.NoLogin {
 			continue
 		}
 		credentialed++
-		if _, ok := providertest.Build(t, e, values(t, e)).(provider.Tester); !ok {
+		if _, ok := providertest.Build(t, e, values(e)).(provider.Tester); !ok {
 			t.Errorf("%s takes credentials and builds no Tester", e.ID)
 		}
 	}
@@ -702,7 +685,7 @@ func searched(t *testing.T, e provider.Entry, q *provider.Query) []string {
 			mu.Unlock()
 			http.NotFound(w, r)
 		}), e.Hosts...)
-		_, _ = providertest.Build(t, e, values(t, e)).Search(ctx, *q)
+		_, _ = providertest.Build(t, e, values(e)).Search(ctx, *q)
 		synctest.Wait()
 	})
 	return out

@@ -1,17 +1,22 @@
 package server_test
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -67,7 +72,7 @@ func TestFindTitles(t *testing.T) {
 	r.report(sonarr, series("8", "Why", 2), episode(1, "/tv/2.mkv"))
 	r.report(radarr, mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}, mediasource.Item{Native: "1", Variant: "f", VideoPath: "/m/film.mkv", Title: "Film"})
 	for query, want := range map[string][]string{
-		"q=expose": {"Exposé"}, "kind=movie": {"Film"}, "status=missing&target=en&kind=episode": {"Exposé", "Why"}, "status=locked": nil, "sort=missing": {"Exposé", "Film", "Why"}, "q=y&kind=movie": nil,
+		"q=EXPO": {"Exposé"}, "q=expose+xyz": nil, "sort=-title": {"Why", "Film", "Exposé"}, "sort=-missing": {"Exposé", "Film", "Why"}, "kind=movie": {"Film"}, "status=missing&target=en&kind=episode": {"Exposé", "Why"}, "status=locked": nil, "sort=missing": {"Exposé", "Film", "Why"}, "q=y&kind=movie": nil,
 	} {
 		var got []string
 		for _, d := range get[wirespec.RootPage](r, "library.roots", "/api/library/roots?"+query).Items {
@@ -78,8 +83,11 @@ func TestFindTitles(t *testing.T) {
 		}
 	}
 	got := get[wirespec.RootPage](r, "library.roots", "/api/library/roots?kind=movie&counts=true&limit=1")
-	if want := (wirespec.RootCountsDoc{Series: 2, Movies: 1, Missing: 1}); got.Counts == nil || *got.Counts != want {
-		t.Errorf("the counts: %+v, want %+v", got.Counts, want)
+	var want httpwire.Counted
+	want.Count("kind", map[string]int64{"episode": 2, "movie": 1})
+	want.Count("status", map[string]int64{"missing": 1, "substitute": 0, "locked": 0})
+	if !reflect.DeepEqual(got.Counts, want.Counts) {
+		t.Errorf("the counts: %+v, want %+v", got.Counts, want.Counts)
 	}
 	if status, e := r.call("library.roots", http.MethodGet, "/api/library/roots?sort=size", "", nil); status != http.StatusBadRequest || e.Code != "bad_query" {
 		t.Errorf("an order nobody knows: %d %s, want 400 bad_query", status, e.Code)
@@ -132,6 +140,54 @@ func TestUnknownTitle(t *testing.T) {
 	}
 }
 
+// TestPoster: a picture comes from the source once and from subflux's own copy after
+// that, and is another one when another install stands behind the source.
+func TestPoster(t *testing.T) {
+	r := newRig(t)
+	show := series("7", "Ex", 1)
+	r.library.Put(sourcetest.LibRoot{Root: show})
+	_, err := r.db.ConfirmScope(t.Context(), sonarr, 0, "an install")
+	r.must(err)
+	r.report(sonarr, show, episode(1, r.media+"/1.mkv"))
+	r.report(sonarr, series("8", "No picture", 2), episode(1, r.media+"/2.mkv"))
+	get := func(target string, header ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := func() *http.Request { return request(t, http.MethodGet, target, "", header...) }
+		rec := httptest.NewRecorder()
+		r.api.ServeHTTP(rec, req())
+		httpwiretest.Contract(t, r.api, []httpwiretest.Case{{Row: "library.poster", Request: req()}})
+		return rec
+	}
+	const at = "/api/library/roots/tvdb-1/poster"
+	first := get(at)
+	if first.Code != http.StatusOK || first.Header().Get("Content-Type") != "image/jpeg" || !strings.HasSuffix(first.Body.String(), "poster:7") {
+		t.Fatalf("the picture: %d %s %q", first.Code, first.Header().Get("Content-Type"), first.Body)
+	}
+	r.source.Fail("Poster", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("nobody may ask the source again")})
+	if again := get(at, "If-None-Match", first.Header().Get("ETag")); again.Code != http.StatusNotModified || again.Body.Len() != 0 {
+		t.Errorf("an unchanged picture: %d with %d bytes, want 304 with none", again.Code, again.Body.Len())
+	}
+	_, err = r.db.ConfirmScope(t.Context(), sonarr, 0, "another install")
+	r.must(err)
+	r.source.Fail("Poster", nil)
+	if doubtful := get(at); doubtful.Code != http.StatusServiceUnavailable {
+		t.Errorf("while nobody knows the number in another install: %d, want no picture", doubtful.Code)
+	}
+	r.source.Fail("Poster", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("it is asked")})
+	r.report(sonarr, show, episode(1, r.media+"/1.mkv"))
+	if other := get(at); other.Code != http.StatusServiceUnavailable {
+		t.Errorf("under the same number in another install: %d, want that one asked and not the old copy", other.Code)
+	}
+	r.source.Fail("Poster", nil)
+	r.report(sonarr, series("8", "No picture", 2), episode(1, r.media+"/2.mkv"))
+	for target, want := range map[string]string{"/api/library/roots/tvdb-2/poster": "image_not_found", "/api/library/roots/tvdb-9/poster": "root_unknown"} {
+		rec := get(target)
+		if e, err := httpwire.DecodeEnvelope(rec.Body.Bytes()); err != nil || rec.Code != http.StatusNotFound || string(e.Code) != want {
+			t.Errorf("%s = %d %s, want 404 %s", target, rec.Code, rec.Body, want)
+		}
+	}
+}
+
 func TestUnidentifiedSaysWhy(t *testing.T) {
 	r := newRig(t)
 	nameless := series("1", "Nameless", 0)
@@ -142,16 +198,16 @@ func TestUnidentifiedSaysWhy(t *testing.T) {
 	r.report(sonarr, series("2", "Twin", 7), episode(1, "/tv/a.mkv"))
 	r.report(sonarr, series("3", "Double", 7), episode(1, "/tv/b.mkv"))
 	got := get[httpwire.List[wirespec.UnidentifiedDoc]](r, "library.unidentified", "/api/library/unidentified").Items
-	doc := func(native, title string, n wirespec.NumberingDoc, item string, reason mediasource.Reason, others ...string) wirespec.UnidentifiedDoc {
+	doc := func(native, title string, n wirespec.NumberingDoc, item string, reason mediasource.Reason, others ...wirespec.ClaimantDoc) wirespec.UnidentifiedDoc {
 		return wirespec.UnidentifiedDoc{
-			Source: sonarr, Kind: media.Episode, Title: title, Year: 2020, Link: "https://sonarr.example/series/" + native, ItemTitle: item, Numbering: &n, Reason: reason, Others: append([]string{}, others...),
+			Source: sonarr, Kind: media.Episode, Title: title, Year: 2020, Link: "https://sonarr.example/series/" + native, ItemTitle: item, Numbering: &n, Reason: reason, Others: append([]wirespec.ClaimantDoc{}, others...),
 		}
 	}
 	one := wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: 1}
 	want := []wirespec.UnidentifiedDoc{
 		doc("1", "Nameless", wirespec.NumberingDoc{Scheme: media.None, Season: 1, Episode: 3}, "Episode 3", mediasource.ReasonNoID),
-		doc("2", "Twin", one, "Episode 1", mediasource.ReasonConflict, "Double"),
-		doc("3", "Double", one, "Episode 1", mediasource.ReasonConflict, "Twin"),
+		doc("2", "Twin", one, "Episode 1", mediasource.ReasonConflict, wirespec.ClaimantDoc{Source: sonarr, Title: "Double"}),
+		doc("3", "Double", one, "Episode 1", mediasource.ReasonConflict, wirespec.ClaimantDoc{Source: sonarr, Title: "Twin"}),
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("not placed\n%+v, want\n%+v", got, want)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/textfold"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -148,9 +149,12 @@ func handle(path string) string {
 
 // reporting is one title's save.
 type reporting struct {
-	tx  *sqlitestore.Tx
-	src string
-	now int64
+	tx *sqlitestore.Tx
+	// there says of old files whether they still are, and ask are those it lacks.
+	there map[string]bool
+	ask   []string
+	src   string
+	now   int64
 	// id is the title's row, 0 while it has none.
 	id int64
 	// other says that old was read from another install of the source.
@@ -170,17 +174,45 @@ type reporting struct {
 // made come from the whole old record against the whole new one. It answers
 // whether anything changed. A title whose order could not be read keeps its
 // record. New files wait to be searched, and with a cause all of the title's do.
-func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasource.Root, items []mediasource.Item, cause WorkCause) (changed bool, err error) {
+func (s *Store) report(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, items []mediasource.Item, cause WorkCause) (changed bool, err error) {
 	if cerr := checkReport(root, items); cerr != nil {
 		return false, cerr
 	}
-	next := rowsOf(root, items)
-	err = s.save(ctx, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
-		r := &reporting{tx: tx, src: string(src), now: s.now().UnixMilli()}
+	// Whether an old file is still there is looked up between two tries, since a
+	// save waits for no disk.
+	there := map[string]bool{}
+	for {
+		var ask []string
+		changed, ask, err = s.storeTitle(ctx, src, number, root, rowsOf(root, items), cause, there)
+		if len(ask) == 0 {
+			break
+		}
+		wait, cancel := context.WithTimeout(ctx, lookWait)
+		for _, path := range ask {
+			there[path] = s.there(wait, path)
+		}
+		cancel()
+	}
+	if err == nil && changed {
+		s.wake()
+	}
+	return changed, err
+}
+
+// errAsk ends a save that needs to know whether files are there.
+var errAsk = errtext.New("a report has to know which files are there")
+
+// storeTitle is one try of report. With paths to ask for it has stored nothing.
+func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, next titleRow, cause WorkCause, there map[string]bool) (changed bool, ask []string, err error) {
+	err = s.saveOf(ctx, src, number, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
+		r := &reporting{tx: tx, there: there, src: string(src), now: s.now().UnixMilli()}
 		if root.Outcome.Preserved || root.Outcome.Excluded {
 			changed, serr = r.preserve(ctx, root, &next)
 		} else {
 			changed, serr = r.replace(ctx, &next)
+		}
+		if ask = r.ask; len(ask) > 0 {
+			return errAsk
 		}
 		if serr == nil && r.id != 0 && !root.Outcome.Preserved && !root.Outcome.Excluded {
 			serr = r.putOrders(ctx, root)
@@ -193,10 +225,7 @@ func (s *Store) report(ctx context.Context, src media.SourceID, root *mediasourc
 		}
 		return r.enqueue(ctx, cause)
 	})
-	if err == nil && changed {
-		s.wake()
-	}
-	return changed, err
+	return changed, ask, err
 }
 
 // enqueue puts the title's videos in line; cause 0 asks for nothing.
@@ -408,15 +437,15 @@ type ourFile struct {
 
 // follow takes a video's row, so what is known of it, the records of our subtitles
 // and an unfinished write along with renames. A file another title still names
-// stays.
+// stays, and so does one that has not moved.
 func (r *reporting) follow(ctx context.Context, renames []rename) error {
 	var mine []rename
 	for _, n := range renames {
-		others, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.from, r.id)
+		stays, err := r.stays(ctx, n)
 		if err != nil {
 			return err
 		}
-		if !others {
+		if !stays {
 			mine = append(mine, n)
 		}
 	}
@@ -444,6 +473,26 @@ func (r *reporting) follow(ctx context.Context, renames []rename) error {
 		return err
 	}
 	return r.rename(ctx, ours)
+}
+
+// stays reports whether what belongs to the old file of n stays with it: another
+// title still names it, or n is no rename at all. Then the new path is a video of
+// another title and the old file is still there, so the source names another copy
+// now, as after an edit of its path mappings.
+func (r *reporting) stays(ctx context.Context, n rename) (bool, error) {
+	others, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.from, r.id)
+	if err != nil || others {
+		return others, err
+	}
+	known, err := exists(ctx, r.tx, "select 1 from videos v join entries e on e.video = v.id where v.path = ? and e.title <> ?", n.to, r.id)
+	if err != nil || !known {
+		return false, err
+	}
+	there, looked := r.there[n.from]
+	if !looked {
+		r.ask = append(r.ask, n.from)
+	}
+	return there, nil
 }
 
 // rename gives our subtitles their new names and videos. One whose name is taken
@@ -503,11 +552,7 @@ func (r *reporting) replan(ctx context.Context, from, to string) error {
 
 // search is what a person may call t.
 func (t *titleRow) search() string {
-	names := append(make([]string, 0, 1+len(t.Facts.Titles)), titlenorm.Normalize(t.Title))
-	for _, other := range t.Facts.Titles {
-		names = append(names, titlenorm.Normalize(other))
-	}
-	return strings.Join(names, "\n")
+	return textfold.Fold(strings.Join(append([]string{t.Title}, t.Facts.Titles...), "\n"))
 }
 
 // write stores t's rows and drops what it no longer lists.

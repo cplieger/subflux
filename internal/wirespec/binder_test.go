@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -19,8 +20,8 @@ import (
 // TestRowsTakeBothSchemes: every row that is not Public, the Keyed ones too,
 // takes the session and the API key.
 func TestRowsTakeBothSchemes(t *testing.T) {
-	for _, ep := range derived(t).Endpoints {
-		want := []string{"session", "api_key"}
+	for _, ep := range own(derived(t)) {
+		want := []string{accesswire.SchemeSession, accesswire.SchemeKey}
 		if ep.Access.Class == httpwire.Public {
 			want = nil
 		}
@@ -36,7 +37,7 @@ func TestRowsTakeBothSchemes(t *testing.T) {
 // row is served alone, unkeyed and public, over a placeholder document the
 // binder never reads, since only its body type is under test.
 func TestResyncBatchBoundedBeforeHandler(t *testing.T) {
-	ep := *row(t, wirespec.Table(), "files.resync")
+	ep := *row(t, table(t), "files.resync")
 	ep.Keyed, ep.Status, ep.Response, ep.Access, ep.Owners = false, 0, nil, httpwire.Access{Class: httpwire.Public}, nil
 	ran := false
 	api, err := httpwire.New(tableOf(ep), []httpwire.Binding{

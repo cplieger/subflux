@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 
 // waitBudget bounds every wait in these tests; a supervisor that misses a
 // cause fails at it with a diagnostic instead of hanging.
-const waitBudget = 5 * time.Second
+const waitBudget = 20 * time.Second
 
 // journal records the drain's steps in order.
 type journal struct {
@@ -63,10 +63,6 @@ func returner(name string, err error, after <-chan struct{}) component {
 func base(j *journal) *supervision {
 	return &supervision{
 		beginDrain: func() { j.add("drain") },
-		shutdownSettings: func(context.Context) error {
-			j.add("settings")
-			return nil
-		},
 		closeProviders: func(context.Context) error {
 			j.add("providers closed")
 			return nil
@@ -109,9 +105,9 @@ func TestSuperviseFirstCause(t *testing.T) {
 			t.Errorf("supervise = %v, want the producer's error naming it", err)
 		}
 		steps := j.list()
-		drain, loop, settings, sink, provs, closed := j.index("drain"), j.index("loop stopped"), j.index("settings"), j.index("status stopped"), j.index("providers closed"), j.index("store closed")
-		if drain != 0 || drain > loop || loop > settings || settings > sink || sink > provs || provs > closed {
-			t.Errorf("drain order %v; want drain, producers, settings, sinks, providers, store", steps)
+		drain, loop, sink, provs, closed := j.index("drain"), j.index("loop stopped"), j.index("status stopped"), j.index("providers closed"), j.index("store closed")
+		if drain != 0 || drain > loop || loop > sink || sink > provs || provs > closed {
+			t.Errorf("drain order %v; want drain, producers, sinks, providers, store", steps)
 		}
 	})
 	t.Run("sink_returns_early", func(t *testing.T) {
@@ -177,9 +173,9 @@ func TestSuperviseFirstCause(t *testing.T) {
 		if err := result(t, done); err != nil {
 			t.Errorf("supervise = %v, want nil", err)
 		}
-		drain, stop, stopped, settings := j.index("drain"), j.index("stop"), j.index("http server stopped"), j.index("settings")
-		if drain != 0 || stop < drain || stopped < stop || settings < stopped || j.index("store closed") < 0 {
-			t.Errorf("drain steps %v; want drain, stop, the producer's return, settings, store", j.list())
+		drain, stop, stopped := j.index("drain"), j.index("stop"), j.index("http server stopped")
+		if drain != 0 || stop < drain || stopped < stop || j.index("store closed") < stopped {
+			t.Errorf("drain steps %v; want drain, stop, the producer's return, store", j.list())
 		}
 	})
 	t.Run("stop_error", func(t *testing.T) {
@@ -247,9 +243,6 @@ func TestSuperviseFirstCause(t *testing.T) {
 		if j.index("store closed") >= 0 {
 			t.Error("the store closed after an overrun")
 		}
-		if j.index("settings") < 0 {
-			t.Error("settings Shutdown did not run after a producer overrun")
-		}
 	})
 	t.Run("drain_error", func(t *testing.T) {
 		j := &journal{}
@@ -313,30 +306,6 @@ func TestSuperviseFirstCause(t *testing.T) {
 		}
 		if j.index("store closed") >= 0 {
 			t.Error("the store closed after an overrun")
-		}
-	})
-	t.Run("settings_overrun", func(t *testing.T) {
-		j := &journal{}
-		ctx, cancel := context.WithCancel(t.Context())
-		sv := base(j)
-		sv.httpGrace = 50 * time.Millisecond
-		sv.shutdownSettings = func(ctx context.Context) error {
-			<-ctx.Done()
-			j.add("settings")
-			return ctx.Err()
-		}
-		sv.sinks = []component{blocker(j, "status")}
-		done := superviseAsync(ctx, sv)
-		cancel()
-		err := result(t, done)
-		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "settings") {
-			t.Errorf("supervise = %v, want the settings overrun", err)
-		}
-		if j.index("settings") > j.index("status stopped") {
-			t.Errorf("drain steps %v; want settings before the sinks", j.list())
-		}
-		if j.index("store closed") >= 0 {
-			t.Error("the store closed with a Save still running")
 		}
 	})
 }

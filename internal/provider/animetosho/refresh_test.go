@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/cplieger/animap/mapread"
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/slogx/capture"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/animetosho"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 )
@@ -148,7 +149,7 @@ func TestAnimapRefreshByTag(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			r := fresh(t)
 			before := len(r.gh.requests())
-			second := providertest.Build(t, animetosho.NewEntry(r.m), "")
+			second := providertest.Build(t, animetosho.NewEntry(r.m), provider.Account{})
 			if _, err := second.Search(r.ctx, episodeQuery(t, series, 1, 1)); err != nil {
 				t.Fatal(err)
 			}

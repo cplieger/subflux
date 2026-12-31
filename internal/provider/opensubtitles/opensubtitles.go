@@ -24,7 +24,6 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -41,12 +40,8 @@ const (
 	linkHost = "www.opensubtitles.com"
 	apiPath  = "/api/v1"
 
-	keyUsername  = "username"
-	keyPassword  = "password"
-	keyAPIKey    = "api_key"
-	keyUseHash   = "use_hash"
-	keyIncludeAI = "include_ai_translated"
-	keyIncludeMT = "include_machine_translated"
+	keyUsername = "username"
+	keyPassword = "password"
 
 	// A search stops after three pages or once 60 candidates are read.
 	maxPages      = 3
@@ -89,26 +84,20 @@ var languages = language.MustProviderMap(provider.WirePairs(
 // NewEntry is OpenSubtitles' row of the provider table.
 func NewEntry() provider.Entry {
 	return provider.Entry{
-		ID:      ID,
-		Summary: "Movie and TV subtitles from OpenSubtitles.com; needs an account and an API key.",
-		Hosts:   []string{apiHost, vipHost, linkHost},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyUsername, Label: "Username", Help: "Your opensubtitles.com account", Kind: formschema.String, Required: true},
-			{Key: keyPassword, Label: "Password", Help: "Your opensubtitles.com password", Kind: formschema.Secret, Required: true},
-			{Key: keyAPIKey, Label: "API key", Help: "From opensubtitles.com/consumers", Kind: formschema.Secret, Required: true},
-			{Key: keyUseHash, Label: "Match by file hash", Help: "Fast and exact when OpenSubtitles knows the file", Kind: formschema.Bool, Default: "true"},
-			{Key: keyIncludeAI, Label: "Include AI translations", Help: "Subtitles from OpenSubtitles' own AI translation pipeline", Kind: formschema.Bool, Default: "false"},
-			{Key: keyIncludeMT, Label: "Include machine translations", Help: "Older machine-translated uploads", Kind: formschema.Bool, Default: "false"},
-		}},
+		ID:        ID,
+		Summary:   "Movie and TV subtitles from OpenSubtitles.com; needs an account and an API key.",
+		Hosts:     []string{apiHost, vipHost, linkHost},
+		Login:     provider.PasswordLogin,
+		Options:   true,
 		Languages: languages,
 		Quirk:     quirk,
 		Schemes:   []media.Scheme{media.TVDB},
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
 			return &adapter{
 				c: c, pace: rate.NewLimiter(freeRate, 1),
-				user: v.String(keyUsername), password: v.Secret(keyPassword), key: v.Secret(keyAPIKey),
-				useHash: v.Bool(keyUseHash), includeAI: v.Bool(keyIncludeAI), includeMT: v.Bool(keyIncludeMT),
-			}, nil
+				user: acc.Username, password: acc.Password.Reveal(), key: acc.APIKey.Reveal(),
+				useHash: acc.Options.UseHash, includeAI: acc.Options.IncludeAI, includeMT: acc.Options.IncludeMT,
+			}
 		},
 	}
 }

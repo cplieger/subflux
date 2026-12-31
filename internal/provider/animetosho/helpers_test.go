@@ -353,7 +353,7 @@ func newRig(t testing.TB, gh *github, at *tosho) *rig {
 		}
 		gh.ServeHTTP(w, r)
 	}), hosts...)
-	return &rig{ctx: ctx, a: providertest.Build(t, animetosho.NewEntry(m), ""), m: m, gh: gh, at: at}
+	return &rig{ctx: ctx, a: providertest.Build(t, animetosho.NewEntry(m), provider.Account{}), m: m, gh: gh, at: at}
 }
 
 func episodeQuery(t testing.TB, series uint64, season, ep int) provider.Query {

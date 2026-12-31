@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -510,13 +511,9 @@ func TestInactiveSourceEndsPass(t *testing.T) {
 		stays bool
 	}{
 		{"a Save removed the source", func(t *testing.T, r *rig) {
-			if err := r.db.Activate(t.Context(), statedb.Activation{Languages: r.policy}); err != nil {
-				t.Fatal(err)
-			}
+			statedbtest.RemoveSource(t, r.db.Store, src)
 		}, func(t *testing.T, r *rig) {
-			if err := r.db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{src}, Languages: r.policy}); err != nil {
-				t.Fatal(err)
-			}
+			statedbtest.AddSources(t, r.db.Store, src)
 		}, false},
 		{"a commit fault", func(_ *testing.T, r *rig) { r.db.fault(nil, errors.New("bolt: commit failed")) }, func(_ *testing.T, r *rig) { r.db.fault(nil, nil) }, true},
 	} {
@@ -575,8 +572,8 @@ func TestNoChangeCheckWritesNothing(t *testing.T) {
 }
 
 // TestWholePassPreservedRootRetried: a whole pass yields a root whose join
-// cannot answer preserved; the source alert names it, and the retry reads
-// it once the join answers.
+// cannot answer preserved, which raises no alert, and the retry reads it once
+// the join answers.
 func TestWholePassPreservedRootRetried(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}}
@@ -589,9 +586,7 @@ func TestWholePassPreservedRootRetried(t *testing.T) {
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 2"}) {
 			t.Errorf("listed %v, want the second show alone", got)
 		}
-		if a, ok := r.alert(sourceAlert); !ok || a.Cause != status.CausePreserved {
-			t.Errorf("alert %+v, %v; want cause %q", a, ok, status.CausePreserved)
-		}
+		r.wantHeld(t, "after the whole pass", "Show 1")
 		j.mu.Lock()
 		clear(j.fail)
 		j.mu.Unlock()
@@ -603,16 +598,13 @@ func TestWholePassPreservedRootRetried(t *testing.T) {
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 1", "Show 2"}) {
 			t.Errorf("listed %v, want both shows once the join answers", got)
 		}
-		if _, ok := r.alert(sourceAlert); ok {
-			t.Error("the alert stayed after the join answered")
-		}
+		r.wantHeld(t, "after the join answered")
 	})
 }
 
-// TestRetiredPreservedRootAlertEnds: a preserved root removed from the
-// source is retired by the next whole pass, which ends its alert at once,
-// before any retry of it.
-func TestRetiredPreservedRootAlertEnds(t *testing.T) {
+// TestRetiredPreservedRootIsNamedNoMore: a preserved root removed from the
+// source is retired by the next whole pass, before any retry of it.
+func TestRetiredPreservedRootIsNamedNoMore(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}}
 		caps := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}, Folders: true}
@@ -621,18 +613,14 @@ func TestRetiredPreservedRootAlertEnds(t *testing.T) {
 		r.lib.Put(dvdShow(2))
 		r.start(t)
 		advance(30 * time.Second)
-		if _, ok := r.alert(sourceAlert); !ok {
-			t.Fatal("no alert for the preserved show")
-		}
+		r.wantHeld(t, "after the whole pass", "Show 1")
 		r.lib.Remove(dvdShow(1).Root.Native)
-		r.scanner.PassNow()
+		r.scanner.Rewalk([]media.SourceID{src})
 		advance(time.Second)
 		if got := r.listed(t); !slices.Equal(got, []string{"Show 2"}) {
 			t.Errorf("listed %v, want the second show alone", got)
 		}
-		if a, ok := r.alert(sourceAlert); ok {
-			t.Errorf("alert %+v stayed after the whole pass retired its show", a)
-		}
+		r.wantHeld(t, "after the whole pass that retired it")
 	})
 }
 

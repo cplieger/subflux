@@ -12,13 +12,12 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/masked"
 	"github.com/cplieger/jellyapi"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"go.yaml.in/yaml/v4"
 )
 
 const (
@@ -145,7 +144,7 @@ func TestLabelsNameMiss(t *testing.T) {
 // form would through the registry.
 func pingServer(t *testing.T, a *adapter, roots ...string) error {
 	t.Helper()
-	kind := mediaserver.AdapterKind{Type: "jellyfin", Schema: schema, New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
+	kind := mediaserver.AdapterKind{Type: "jellyfin", New: func(mediaserver.Config, mediasource.Deps) (mediaserver.Adapter, error) { return a, nil }}
 	read := func(context.Context) ([]string, []media.SourceID) { return roots, nil }
 	_, err := mediaserver.PingServer(t.Context(), []mediaserver.AdapterKind{kind}, mediasource.Deps{}, mediaserver.Config{ID: serverID, Type: "jellyfin"}, read, mediaserver.OSDir)
 	return err
@@ -363,37 +362,4 @@ func TestBaseURLPathKept(t *testing.T) {
 		t.Errorf("Folders = %v %v, want the recorded libraries read under /jellyfin", got, err)
 	}
 	wantLog(t, f, foldersLine)
-}
-
-// TestConfigRefusalsNameNoValue: a url or an API key jellyapi would refuse
-// is refused at its own field by a sentence that holds no part of it.
-func TestConfigRefusalsNameNoValue(t *testing.T) {
-	for _, c := range []struct{ name, url, key, field string }{
-		{"userinfo", "https://user:MARKER@jellyfin:8096", testKey, "url"},
-		{"query", "https://jellyfin:8096/?api_key=MARKER", testKey, "url"},
-		{"fragment", "https://jellyfin:8096/#MARKER", testKey, "url"},
-		{"scheme", "MARKER://jellyfin:8096", testKey, "url"},
-		{"key with a space", "http://jellyfin:8096", "MARKER key", "api_key"},
-		{"key with a quote", "http://jellyfin:8096", `MARKER"`, "api_key"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			doc := "- {id: living-room, type: jellyfin, url: '" + c.url + "', api_key: '" + c.key + "'}"
-			var n yaml.Node
-			if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
-				t.Fatal(err)
-			}
-			_, errs := mediaserver.ParseConfigs(n.Content[0], []mediaserver.AdapterKind{Kind})
-			if len(errs) != 1 || errs[0].Path != "media_servers[0]."+c.field || !strings.HasPrefix(errs[0].Message, "must be ") {
-				t.Fatalf("ParseConfigs = %v, want one refusal naming %s", errs, c.field)
-			}
-			if strings.Contains(strings.ToLower(errs[0].Message), "marker") {
-				t.Errorf("refusal %q holds the value", errs[0].Message)
-			}
-		})
-	}
-	t.Run("accepted", func(t *testing.T) {
-		if _, err := newJellyfin(jellyfinConfig(serverID, "http://[::1]:8096/jellyfin", testKey), mediasource.Deps{}); err != nil {
-			t.Errorf("newJellyfin of a bracketed IPv6 url with a base path: %v", err)
-		}
-	})
 }

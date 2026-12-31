@@ -1,6 +1,7 @@
 package testrig
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/accounts"
 )
 
 type healthBody struct {
@@ -66,17 +69,12 @@ func TestHealthzRoute(t *testing.T) {
 		}
 	}
 	t.Run("active", func(t *testing.T) {
-		healthy(t, Start(t, Options{Config: []byte(mediaLanguages)}))
+		r := Start(t, Options{})
+		english(t, r)
+		healthy(t, r)
 	})
 	t.Run("unconfigured", func(t *testing.T) {
 		healthy(t, Start(t, Options{}))
-	})
-	t.Run("failed_settings", func(t *testing.T) {
-		r := Start(t, Options{Config: []byte("server:\n  log_level: info\n")})
-		unhealthy(t, r, "The settings file did not load.")
-		if _, _, _, raw := healthz(t, r, http.MethodGet); strings.Contains(string(raw), "languages") {
-			t.Errorf("/healthz %q quotes the load error; it answers with no sign-in", raw)
-		}
 	})
 	t.Run("draining", func(t *testing.T) {
 		r, release := StartDraining(t)
@@ -109,10 +107,26 @@ func TestHealthzRoute(t *testing.T) {
 }
 
 // TestOpsListenerAnswersListedHosts: the ops listener answers a Host
-// server.allowed_hosts lists, localhost and any IP literal, and refuses any other
+// the settings name, localhost and any IP literal, and refuses any other
 // name, as the product listener does.
 func TestOpsListenerAnswersListedHosts(t *testing.T) {
-	r := Start(t, Options{Config: []byte("server:\n  allowed_hosts: [nas.lan]\n" + mediaLanguages)})
+	r := Start(t, Options{})
+	db, err := r.Store.Accounts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := r.SignIn.Reach.Change(ctx, tx, "a test", func(v *accounts.Reach) error {
+			v.Names, v.TrustedProxies = []string{"nas.lan"}, []string{}
+			return nil
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !eventually(func() bool { code, _ := fetch(t, r, r.OpsURL+"/readyz", "nas.lan"); return code == http.StatusOK }) {
+		t.Fatal("the saved name is not answered for")
+	}
 	for _, host := range []string{"nas.lan", "localhost", "192.0.2.9:8375", "[2001:db8::9]:8375"} {
 		if code, body := fetch(t, r, r.OpsURL+"/healthz", host); code != http.StatusOK || !strings.Contains(body, `"status":"ok"`) {
 			t.Errorf("/healthz with Host %s = %d %q, want 200 ok", host, code, body)
@@ -141,11 +155,11 @@ func TestOpsListenerAnswersListedHosts(t *testing.T) {
 // never moves subflux_http_requests_total, so an outage pages once, as the
 // target or probe going down, not also as product 5xx.
 func TestOpsRequestsStayOutOfHTTPMetrics(t *testing.T) {
-	r := Start(t, Options{Config: []byte("server:\n  log_level: info\n")})
+	r := Start(t, Options{})
 	_, before := ops(t, r, "/metrics")
 	for range 3 {
-		if code, _, _, _ := healthz(t, r, http.MethodGet); code != http.StatusServiceUnavailable {
-			t.Fatalf("/healthz over a failed file = %d, want 503", code)
+		if code, _, _, _ := healthz(t, r, http.MethodGet); code != http.StatusOK {
+			t.Fatalf("/healthz = %d, want 200", code)
 		}
 		ops(t, r, "/metrics")
 		ops(t, r, "/elsewhere")

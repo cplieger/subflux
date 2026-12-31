@@ -84,7 +84,7 @@ func TestUploadRefusesBeforeJob(t *testing.T) {
 		{name: "a variant the target does not list", f: search.UploadFile{Item: k1, Target: mustTag("en"), Variant: language.HI, Name: "a.srt", Bytes: srtBytes}, want: search.ErrVariantUnserved},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				ids := r.seed(show, nil, ep1, episode(2))
 				inst := ids[0]
 				if c.other {
@@ -103,7 +103,7 @@ func TestUploadRefusesBeforeJob(t *testing.T) {
 	copy(over, srt)
 	for name, b := range map[string][]byte{"over MaxBody": over, "empty": nil} {
 		t.Run(name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				inst := r.seed(show, nil, ep1)[0]
 				al := r.script(alignedAs(t, timing.Verified))
 				j := r.uploaded(r.engine(), inst, uploadOf(k1, "a.srt", b))
@@ -137,7 +137,7 @@ func TestUploadArchiveCaps(t *testing.T) {
 		{name: "a file ParseCues cannot read", data: func(*testing.T) []byte { return []byte("not a subtitle") }, align: unreadable, aligned: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				inst := r.seed(show, nil, ep1)[0]
 				e := r.engine()
 				al := r.script(c.align)
@@ -158,7 +158,7 @@ func TestUploadArchiveCaps(t *testing.T) {
 // another try may do.
 func TestUploadUnread(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		inst := r.seed(show, nil, ep1)[0]
 		e := r.engine()
 		r.script(alignedAs(t, timing.Verified))
@@ -174,7 +174,7 @@ func TestUploadUnread(t *testing.T) {
 func TestUploadDeliversLocked(t *testing.T) {
 	t.Parallel()
 	t.Run("a season pack's member for its item", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			const name = "Futurama S02\r\npack.zip"
 			pack := addic7ed()
 			inst := r.seedFuturama(5)
@@ -202,7 +202,7 @@ func TestUploadDeliversLocked(t *testing.T) {
 		})
 	})
 	t.Run("the uploaded item of a two-item instance", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			ep2 := episode(2)
 			ep2.VideoPath = ep1.VideoPath
 			inst := r.seed(show, nil, ep1, ep2)[0]
@@ -218,7 +218,7 @@ func TestUploadDeliversLocked(t *testing.T) {
 		})
 	})
 	t.Run("an Align refusal", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
 			e := r.engine()
 			r.script(refusedCut)
@@ -230,7 +230,7 @@ func TestUploadDeliversLocked(t *testing.T) {
 		})
 	})
 	t.Run("the variant's flags", func(t *testing.T) {
-		inRig(t, "default: [{tag: en, variants: [standard, hi]}]", func(t *testing.T, r *rig) {
+		inRig(t, "en:standard,hi", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
 			e := r.engine()
 			r.script(alignedAs(t, timing.Verified))
@@ -248,7 +248,7 @@ func TestUploadDeliversLocked(t *testing.T) {
 
 func TestUploadDuringDrain(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		inst := r.seed(show, nil, ep1)[0]
 		e := r.engine()
 		r.script(alignedAs(t, timing.Verified))
@@ -268,7 +268,7 @@ func TestDeliveredJobSucceedsThroughDrain(t *testing.T) {
 	t.Parallel()
 	for _, via := range []string{"download", "upload"} {
 		t.Run(via, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				_, inst, e, h := r.manual()
 				r.script(alignedAs(t, timing.Verified))
 				stop := r.drain(e)

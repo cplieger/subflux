@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"net/http"
+	"slices"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -14,6 +17,7 @@ func (s *server) library() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("library.roots", s.roots),
 		httpwire.Bind("library.root.get", s.root),
+		httpwire.BindProducer("library.poster", s.poster),
 		httpwire.Bind("library.items", s.items),
 		httpwire.Bind("library.item.get", s.item),
 		httpwire.Bind("library.unidentified", s.unidentified),
@@ -25,7 +29,8 @@ func (s *server) library() []httpwire.Binding {
 
 func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.RootsQuery, none, none]) (doc wirespec.RootPage, err error) {
 	q := &c.Query
-	f := statedb.RootFilter{Text: string(q.Q), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), MostMissing: q.Sort == wirespec.SortMissing}
+	order, down := httpwire.OrderOf(q.Sort, q.Q)
+	f := statedb.RootFilter{Find: q.Q.Pieces(), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), ByMissing: order == wirespec.SortMissing, Down: down}
 	doc.List, err = page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.RootRow], error) {
 		return s.Store.Roots(ctx, f, from, limit)
 	}, rootDoc)
@@ -33,9 +38,8 @@ func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.Roots
 		return doc, err
 	}
 	n, err := s.Store.CountRoots(ctx, f)
-	doc.Counts = &wirespec.RootCountsDoc{
-		Series: wirespec.Count(n.Series), Movies: wirespec.Count(n.Movies), Missing: wirespec.Count(n.Missing), Substitute: wirespec.Count(n.Substitute), Locked: wirespec.Count(n.Locked),
-	}
+	doc.Count("kind", map[string]int64{"episode": n.Series, "movie": n.Movies})
+	doc.Count("status", map[string]int64{"missing": n.Missing, "substitute": n.Substitute, "locked": n.Locked})
 	return doc, err
 }
 
@@ -56,6 +60,24 @@ func (s *server) root(ctx context.Context, c httpwire.Call[wirespec.RootParams, 
 		return wirespec.RootDoc{}, errRootUnknown()
 	}
 	return rootDoc(&row), nil
+}
+
+// poster answers the picture of the first source that is read now and surely has
+// this root under the number that is stored.
+func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.RootParams, none, none, none]) error {
+	titles, err := s.Store.SourceTitles(r.Context(), c.Params.Root)
+	switch {
+	case err != nil:
+		return err
+	case len(titles) == 0:
+		return refuse(w, r, errRootUnknown())
+	}
+	read := s.Sources().Sources()
+	i := slices.IndexFunc(titles, func(t statedb.SourceTitle) bool { return !t.Doubtful && slices.Contains(read, t.Source) })
+	if i < 0 {
+		return refuse(w, r, &httpwire.Error{Code: "image_unavailable", Message: "no source that is read now is known to have this title", RetryAfter: time.Minute})
+	}
+	return s.Posters.Serve(w, r, &titles[i])
 }
 
 func errRootUnknown() error { return refused("root_unknown", "no source has this title") }

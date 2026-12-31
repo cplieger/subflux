@@ -4,16 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
-	"strings"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"go.yaml.in/yaml/v4"
 )
 
 // Adapter answers for one configured server. New makes no request; the
@@ -38,198 +36,88 @@ type Adapter interface {
 // with no request sent, for a video no library folder holds.
 var ErrNotHeld = errtext.New("the media server holds no item at this path")
 
-// AdapterKind registers one server type.
+// AdapterKind registers one server type. New makes no request, and refuses a
+// Config in the words of Refused.
 type AdapterKind struct {
-	New    func(Config, mediasource.Deps) (Adapter, error)
-	Type   string
-	Schema formschema.Schema
+	New  func(Config, mediasource.Deps) (Adapter, error)
+	Type string
 }
 
-var errBadURL = &formschema.RefusedError{Fields: []formschema.FieldError{{
-	Path: "url", Code: errcode.FieldMalformed, Message: "must be an absolute http or https URL with a host and no user information, query or fragment",
-}}}
-
-// CheckURL refuses raw unless it is an absolute http or https URL with a
-// host and no user information, query or fragment, by a refusal of the url
-// field that names no value. An adapter's New checks its url with it.
-func CheckURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#") {
-		return errBadURL
-	}
-	return nil
-}
-
-// Config is one parsed media_servers entry. Each mapping's From is the
-// server's path and its To the local one.
-type Config struct {
-	Values       formschema.Values
-	ID           string
-	Type         string
-	PathMappings []mediasource.PathMapping
-}
-
-const (
-	section         = "media_servers"
-	maxServers      = 8
-	keyID           = "id"
-	keyType         = "type"
-	keyEnabled      = "enabled"
-	keyPathMappings = "path_mappings"
-	msgRequired     = "required"
-	msgScalar       = "must be a single value"
+// The refusals of a client's New, whose own words can name the key.
+var (
+	errAddress = errtext.New("the client refuses the address")
+	errKey     = errtext.New("the client refuses the key")
 )
 
-// ParseConfigs reads the media_servers section, n being its node or nil when
-// absent, by the sources section's rules (mediasource.ParseConfigs) with at
-// most 8 entries and no exclude_tags, its mappings also injective with from
-// and to swapped. It reports every refusal at once at its absolute path; an
-// entry with enabled: false is validated and left out of the result.
-func ParseConfigs(n *yaml.Node, kinds []AdapterKind) ([]Config, []formschema.FieldError) {
-	if n == nil || formschema.IsNull(n) {
-		return nil, nil
+// Refused is err, which a client's New answered, as one of them.
+func Refused(err error) error {
+	if _, ok := errors.AsType[*httpclient.BaseURLError](err); ok {
+		return errAddress
 	}
-	if n.Kind != yaml.SequenceNode {
-		return nil, []formschema.FieldError{{Path: section, Code: errcode.FieldMalformed, Message: "must be a list of media server entries"}}
+	return errKey
+}
+
+// Config is one media server as it is set up. Each mapping's From is the
+// server's path and its To the local one.
+type Config struct {
+	APIKey       masked.Secret
+	ID           string
+	Type         string
+	URL          string
+	PathMappings []mediasource.PathMapping
+	Enabled      bool
+}
+
+// secrets are what no text of the server may show.
+func (c *Config) secrets() []string {
+	if c.APIKey.IsZero() {
+		return nil
 	}
-	var errs []formschema.FieldError
-	if len(n.Content) > maxServers {
-		errs = append(errs, formschema.FieldError{Path: section, Code: errcode.FieldRange, Message: fmt.Sprintf("must list at most %d media servers", maxServers)})
+	return []string{c.APIKey.Reveal()}
+}
+
+// MaxServers is how many media servers there can be.
+const MaxServers = 8
+
+// Check answers what is wrong with c, whose key is looked at only when it has
+// one: a restored server waits for its key. Its mappings hold in both
+// directions, since a refresh maps a local path back.
+func (c *Config) Check(kinds []AdapterKind) errcode.FieldErrors {
+	var errs mediasource.Refusals
+	if !media.ValidID(c.ID) {
+		errs.Refuse("id", errcode.FieldMalformed)
 	}
-	var out []Config
-	first := map[string]int{}
-	for i, e := range n.Content {
-		cfg, enabled, eerrs := parseEntry(e, kinds)
-		if j, dup := first[cfg.ID]; dup && cfg.ID != "" {
-			eerrs = append(eerrs, formschema.FieldError{Path: keyID, Code: errcode.FieldDuplicate, Message: fmt.Sprintf("repeats the id of %s[%d]", section, j)})
-		} else if cfg.ID != "" {
-			first[cfg.ID] = i
-		}
-		errs = append(errs, formschema.Prefix(fmt.Sprintf("%s[%d]", section, i), eerrs)...)
-		if enabled && len(eerrs) == 0 {
-			out = append(out, cfg)
-		}
+	kind := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == c.Type })
+	if kind < 0 {
+		errs.Refuse("type", errcode.FieldEnum)
 	}
+	if c.URL == "" {
+		errs.Refuse("url", errcode.FieldRequired)
+	} else if kind >= 0 {
+		c.checkClient(&errs, kinds[kind])
+	}
+	errs.Mappings(c.PathMappings)
 	if len(errs) > 0 {
-		return nil, errs
+		return errcode.FieldErrors(errs)
 	}
-	return out, nil
+	if i := mediasource.Injective(swapped(c.PathMappings)); i >= 0 {
+		errs.Refuse(fmt.Sprintf("path_mappings[%d].from", i), errcode.FieldDuplicate)
+	}
+	return errcode.FieldErrors(errs)
 }
 
-func parseEntry(e *yaml.Node, kinds []AdapterKind) (Config, bool, []formschema.FieldError) {
-	if e.Kind != yaml.MappingNode {
-		return Config{}, false, []formschema.FieldError{{Code: errcode.FieldMalformed, Message: "must be a mapping"}}
-	}
-	var cfg Config
-	enabled := true
-	envelope, adapter := splitEntry(e)
-	var errs []formschema.FieldError
-	var err *formschema.FieldError
-	if cfg.ID, err = parseID(envelope[keyID]); err != nil {
-		errs = append(errs, *err)
-	}
-	kind, err := parseType(envelope[keyType], kinds)
-	if err != nil {
-		errs = append(errs, *err)
-	}
-	if v := envelope[keyEnabled]; v != nil && !formschema.IsNull(v) {
-		b, ok := formschema.ParseBool(v.Value)
-		if v.Kind != yaml.ScalarNode || !ok {
-			errs = append(errs, formschema.FieldError{Path: keyEnabled, Code: errcode.FieldMalformed, Message: "must be true or false"})
-		}
-		enabled = b
-	}
-	var merrs []formschema.FieldError
-	cfg.PathMappings, merrs = parseMappings(envelope[keyPathMappings])
-	errs = append(errs, merrs...)
-	for _, v := range envelope {
-		formschema.MarkPlain(v)
-	}
-	if kind == nil {
-		return cfg, enabled, errs
-	}
-	cfg.Type = kind.Type
-	vals, verrs := kind.Schema.Decode(adapter)
-	errs = append(errs, verrs...)
-	cfg.Values = vals
-	if len(errs) == 0 {
-		errs = newRefusals(kind, cfg)
-	}
-	return cfg, enabled, errs
-}
+// maxURL bounds an address in bytes, the page of the server that a browser shows
+// included.
+const maxURL = 2048
 
-// newRefusals is kind.New's refusal of cfg as field errors: a
-// *formschema.RefusedError's own fields, any other error at the entry.
-func newRefusals(kind *AdapterKind, cfg Config) []formschema.FieldError {
-	_, err := kind.New(cfg, mediasource.Deps{})
-	if r, ok := errors.AsType[*formschema.RefusedError](err); ok {
-		return r.Fields
-	}
-	if err != nil {
-		return []formschema.FieldError{{Code: errcode.FieldMalformed, Message: errtext.Line(err)}}
-	}
-	return nil
-}
-
-// splitEntry parts a mapping entry into its envelope values, by key, and the
-// adapter's own keys, as a mapping for its schema's Decode.
-func splitEntry(e *yaml.Node) (envelope map[string]*yaml.Node, adapter *yaml.Node) {
-	envelope = map[string]*yaml.Node{}
-	adapter = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	for i := 0; i+1 < len(e.Content); i += 2 {
-		k, v := e.Content[i], e.Content[i+1]
-		switch k.Value {
-		case keyID, keyType, keyEnabled, keyPathMappings:
-			envelope[k.Value] = v
-		default:
-			adapter.Content = append(adapter.Content, k, v)
-		}
-	}
-	return envelope, adapter
-}
-
-func parseID(v *yaml.Node) (string, *formschema.FieldError) {
+// checkClient refuses what kind's client refuses: it knows which address a browser shows
+// on the server's own page.
+func (c *Config) checkClient(errs *mediasource.Refusals, kind AdapterKind) {
+	_, err := kind.New(*c, mediasource.Deps{})
 	switch {
-	case v == nil || formschema.IsNull(v):
-		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldRequired, Message: msgRequired}
-	case v.Kind != yaml.ScalarNode:
-		return "", &formschema.FieldError{Path: keyID, Code: errcode.FieldMalformed, Message: msgScalar}
-	case !media.ValidID(v.Value):
-		code := errcode.FieldPattern
-		if v.Value == "" || len(v.Value) > media.MaxID {
-			code = errcode.FieldRange
-		}
-		return "", &formschema.FieldError{Path: keyID, Code: code, Message: fmt.Sprintf("must be 1 to %d characters of a-z, 0-9 and -, such as living-room", media.MaxID)}
+	case len(c.URL) > maxURL, errors.Is(err, errAddress):
+		errs.Refuse("url", errcode.FieldMalformed)
+	case err != nil && !c.APIKey.IsZero():
+		errs.Refuse("api_key", errcode.FieldMalformed)
 	}
-	return v.Value, nil
-}
-
-func parseType(v *yaml.Node, kinds []AdapterKind) (*AdapterKind, *formschema.FieldError) {
-	if v == nil || formschema.IsNull(v) {
-		return nil, &formschema.FieldError{Path: keyType, Code: errcode.FieldRequired, Message: msgRequired}
-	}
-	if v.Kind == yaml.ScalarNode {
-		if i := slices.IndexFunc(kinds, func(k AdapterKind) bool { return k.Type == v.Value }); i >= 0 {
-			return &kinds[i], nil
-		}
-	}
-	known := make([]string, len(kinds))
-	for i, k := range kinds {
-		known[i] = k.Type
-	}
-	slices.Sort(known)
-	return nil, &formschema.FieldError{Path: keyType, Code: errcode.FieldEnum, Message: "must be one of " + strings.Join(known, ", ")}
-}
-
-// parseMappings is mediasource.ParseMappings plus the reverse check Refresh
-// needs: no two local paths may map back to one server path.
-func parseMappings(v *yaml.Node) ([]mediasource.PathMapping, []formschema.FieldError) {
-	ms, errs := mediasource.ParseMappings(v)
-	if len(errs) > 0 {
-		return nil, errs
-	}
-	if j := mediasource.Injective(swapped(ms)); j >= 0 {
-		return nil, []formschema.FieldError{{Path: fmt.Sprintf("%s[%d].from", keyPathMappings, j), Code: errcode.FieldMalformed, Message: "overlaps an earlier mapping's from without nesting exactly under it, so two local paths would map to one server path"}}
-	}
-	return ms, nil
 }

@@ -8,21 +8,15 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
-	"go.yaml.in/yaml/v4"
 )
-
-var fakeSchema = formschema.Schema{Fields: []formschema.Field{
-	{Key: "url", Kind: formschema.String, Required: true},
-	{Key: "token", Kind: formschema.Secret},
-}}
 
 // The default layout: subflux's one root /m/movies, which the server's one
 // library folder /srv/movies pairs with.
@@ -107,8 +101,8 @@ var errBadURL = errtext.New("the url must be an absolute http or https URL")
 
 // fakeKind answers adapters[cfg.ID] from New, refusing a url of "bad".
 func fakeKind(adapters map[string]*fake) mediaserver.AdapterKind {
-	return mediaserver.AdapterKind{Type: "fake", Schema: fakeSchema, New: func(cfg mediaserver.Config, _ mediasource.Deps) (mediaserver.Adapter, error) {
-		if cfg.Values.String("url") == "bad" {
+	return mediaserver.AdapterKind{Type: "fake", New: func(cfg mediaserver.Config, _ mediasource.Deps) (mediaserver.Adapter, error) {
+		if cfg.URL == "bad" {
 			return nil, errBadURL
 		}
 		if a, ok := adapters[cfg.ID]; ok {
@@ -131,18 +125,9 @@ func cfg(id, url string, maps ...mediasource.PathMapping) mediaserver.Config {
 	return cfgToken(id, url, "", maps...)
 }
 
-// cfgToken is cfg with token as its Secret value.
+// cfgToken is cfg with token as its key.
 func cfgToken(id, url, token string, maps ...mediasource.PathMapping) mediaserver.Config {
-	vals, errs := fakeSchema.Decode(&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-		{Kind: yaml.ScalarNode, Value: "url"},
-		{Kind: yaml.ScalarNode, Value: url},
-		{Kind: yaml.ScalarNode, Value: "token"},
-		{Kind: yaml.ScalarNode, Value: token},
-	}})
-	if len(errs) > 0 {
-		panic(errs)
-	}
-	return mediaserver.Config{ID: id, Type: "fake", Values: vals, PathMappings: maps}
+	return mediaserver.Config{ID: id, Type: "fake", URL: url, APIKey: masked.NewSecret(token), PathMappings: maps}
 }
 
 // roots is subflux's media roots as the Set reads them, changeable while it
@@ -244,23 +229,3 @@ func (d errDir) ReadDir(name string) ([]fs.DirEntry, error) {
 }
 
 func (errDir) Stat(name string) (fs.FileInfo, error) { return mediaserver.OSDir.Stat(name) }
-
-func parseYAML(t testing.TB, doc string) *yaml.Node {
-	t.Helper()
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
-		t.Fatal(err)
-	}
-	if len(n.Content) == 0 {
-		return nil
-	}
-	return n.Content[0]
-}
-
-func errorAt(errs []formschema.FieldError, path string) (string, bool) {
-	i := slices.IndexFunc(errs, func(e formschema.FieldError) bool { return e.Path == path })
-	if i < 0 {
-		return "", false
-	}
-	return errs[i].Message, true
-}

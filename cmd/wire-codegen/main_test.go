@@ -3,12 +3,15 @@ package main
 import (
 	"encoding/json"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
-	"github.com/cplieger/subflux/internal/wirespec"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 // operation is what the tests read of one OpenAPI operation.
@@ -87,7 +90,17 @@ func TestGenerate(t *testing.T) {
 		}
 	}
 
-	for _, ep := range wirespec.Table().Endpoints {
+	if _, ok := ops["auth.login.password"]; !ok {
+		t.Error("the document lacks the calls for signing in")
+	}
+	if page := string(files["docs/api-reference.gen.md"]); strings.Contains(page, "/api/auth/login/password") || !strings.Contains(page, "/api/reference") {
+		t.Error("the page for GitHub has the calls of the sign-in, or does not say where they are")
+	}
+	if n := len(files["docs/api-reference.gen.md"]); n > 512<<10 {
+		t.Errorf("the page for GitHub has %d bytes; over 512 KB it is shown as plain text", n)
+	}
+
+	for _, ep := range table(t).Endpoints {
 		t.Run(ep.Name, func(t *testing.T) {
 			op, ok := ops[ep.Name]
 			if !ok {
@@ -99,9 +112,20 @@ func TestGenerate(t *testing.T) {
 			if asks != ep.Keyed || (op.Idempotency != nil) != ep.Keyed {
 				t.Errorf("the document asks for an Idempotency-Key: %v, with x-idempotency: %v; want %v for both", asks, op.Idempotency != nil, ep.Keyed)
 			}
-			if _, ok := op.Responses["202"]; ok != ep.Keyed {
-				t.Errorf("the document names status 202: %v, want %v", ok, ep.Keyed)
+			if _, ok := op.Responses["202"]; ok != (ep.Status == http.StatusAccepted) {
+				t.Errorf("the document names status 202: %v, want it for a call that starts a job", ok)
 			}
 		})
 	}
+}
+
+// table is subflux's table with the calls for the accounts.
+func table(t testing.TB) *httpwire.Table {
+	t.Helper()
+	tbl, stop, err := accountcalls.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	return tbl
 }

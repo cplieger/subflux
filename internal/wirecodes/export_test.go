@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 )
 
 // Own answers the codes subflux adds to the catalog, sorted.

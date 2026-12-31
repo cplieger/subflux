@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/cplieger/go/pathinside"
+	"github.com/cplieger/go/core/pathinside"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -690,17 +690,17 @@ func (r *resolution) report(server string, secrets []string) MappingReport {
 func (r *MappingReport) Text() string {
 	switch {
 	case r.Unreadable != "":
-		return "Connected. subflux can't read its folder " + r.Unreadable + ", so the mapping isn't checked."
+		return "Connected. subflux cannot read its folder " + r.Unreadable + ", so the mapping is not checked."
 	case !r.Known && len(r.Unanswered) == 1:
-		return "Connected. subflux doesn't know all its own folders yet (" + string(r.Unanswered[0]) + " hasn't answered), so the mapping isn't checked."
+		return "Connected. subflux does not know all its own folders yet (" + string(r.Unanswered[0]) + " has not answered), so the mapping is not checked."
 	case !r.Known && len(r.Unanswered) > 1:
 		ids := make([]string, len(r.Unanswered))
 		for i, id := range r.Unanswered {
 			ids[i] = string(id)
 		}
-		return "Connected. subflux doesn't know all its own folders yet (" + and(ids) + " haven't answered), so the mapping isn't checked."
+		return "Connected. subflux does not know all its own folders yet (" + and(ids) + " have not answered), so the mapping is not checked."
 	case !r.Known:
-		return "Connected. subflux doesn't know its own folders yet, because no media source reports a folder, so the mapping isn't checked."
+		return "Connected. subflux does not know its own folders yet, because no media source reports a folder, so the mapping is not checked."
 	}
 	pairs := make([]string, len(r.Pairs))
 	for i, p := range r.Pairs {

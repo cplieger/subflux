@@ -10,7 +10,7 @@ import (
 func TestContract(t *testing.T) {
 	providertest.Contract(t, providertest.Harness{
 		Entry:    entry(),
-		Values:   values,
+		Account:  values,
 		Query:    inception("zh-Hans", "en"),
 		Recorded: recorded(),
 		Refused: &site{routes: map[string]route{

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -24,7 +25,8 @@ import (
 // Equal bytes update only the record. A result past 16 MiB, or a file
 // timing cannot parse, is ErrFormatUnsupported with nothing changed. video is
 // the version of the video tm was fitted to, zero for whatever is there; with
-// another one in its place it is ErrExpectation.
+// another one in its place it is ErrExpectation. The record keeps the call's
+// httpwire.Attempt, by which the caller knows a save sent again.
 func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome, video statedb.VideoStamp) (_ statedb.FileRecord, err error) {
 	defer func() { err = told(err) }()
 	t, rendered, adopt, err := w.retimeInput(ctx, ref, expect, tm, video)
@@ -33,6 +35,10 @@ func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm
 	}
 	defer t.release()
 	rec := retimed(t, tm, outcome)
+	rec.By = statedb.Seen{}
+	if attempt := httpwire.Attempt(ctx); attempt != "" {
+		rec.By = statedb.Seen{Tag: expect.Version(), Attempt: attempt}
+	}
 	if bytes.Equal(rendered, t.bytes) {
 		rec.Identity = statedb.Identity{Size: t.info.Size(), MtimeNs: t.info.ModTime().UnixNano(), SHA256: t.sum}
 		return w.retimeRecord(ctx, t.b.video, &rec, adopt)

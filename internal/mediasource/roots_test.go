@@ -10,12 +10,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/slogx/capture"
-	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
-	"go.yaml.in/yaml/v4"
 )
 
 var errDown = errors.New("connection refused")
@@ -26,20 +25,6 @@ func failingFolders(context.Context) ([]string, error) {
 
 func folders(f ...string) func(context.Context) ([]string, error) {
 	return func(context.Context) ([]string, error) { return f, nil }
-}
-
-// arrValues decodes an entry's url and api_key by scriptKind's schema.
-func arrValues(t *testing.T, url, key string) formschema.Values {
-	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("url: "+url+"\napi_key: "+key+"\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	vals, errs := scriptKind("script", nil).Schema.Decode(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	return vals
 }
 
 // rebuild builds a Set of src (script s) and other (a script with no
@@ -58,7 +43,7 @@ func rebuild(t *testing.T, s *script, src mediasource.Config) *mediasource.Set {
 }
 
 func TestMediaRootsInheritedAcrossRebuild(t *testing.T) {
-	cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1")}
+	cfg := mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret("k1")}
 	prev := rebuild(t, &script{caps: allCaps, folders: folders("/tv")}, cfg)
 	if got := rootsOnly(prev.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
 		t.Fatalf("first Set roots %q, want [/tv]", got)
@@ -123,7 +108,7 @@ func instanced(instance string) func(context.Context) (mediasource.Probe, error)
 // reads the folders once and serves the new answer.
 func TestHeldRootsRereadOnSettle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1")}
+		cfg := mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret("k1")}
 		prev := rebuild(t, &script{caps: allCaps, answer: instanced("i1"), folders: folders("/tv")}, cfg)
 		defer prev.Close()
 		if got := rootsOnly(prev.MediaRoots(t.Context())); !slices.Equal(got, []string{"/tv"}) {
@@ -131,7 +116,7 @@ func TestHeldRootsRereadOnSettle(t *testing.T) {
 		}
 		var reads atomic.Int64
 		rekeyed := cfg
-		rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
+		rekeyed.APIKey = masked.NewSecret("k2")
 		next := rebuild(t, &script{caps: allCaps, answer: instanced("i1"), folders: func(context.Context) ([]string, error) {
 			reads.Add(1)
 			return []string{"/tv2"}, nil
@@ -146,7 +131,7 @@ func TestHeldRootsRereadOnSettle(t *testing.T) {
 }
 
 func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
-	cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1"), ExcludeTags: []string{"no-subflux"}}
+	cfg := mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret("k1"), ExcludeTags: []string{"no-subflux"}}
 	up := &script{caps: allCaps, answer: instanced("i1"), folders: folders("/tv"), tags: func(context.Context) (map[mediasource.TagRef]string, error) {
 		return map[mediasource.TagRef]string{"1": "no-subflux"}, nil
 	}}
@@ -165,7 +150,7 @@ func TestInheritAcrossKeyOnlyEdit(t *testing.T) {
 		}}
 	}
 	rekeyed := cfg
-	rekeyed.Values = arrValues(t, "http://sonarr:8989", "k2")
+	rekeyed.APIKey = masked.NewSecret("k2")
 	t.Run("an api_key edit answering the same instance keeps both caches", func(t *testing.T) {
 		next := rebuild(t, down("i1"), rekeyed)
 		next.Inherit(prev, nil)
@@ -400,7 +385,7 @@ func TestMediaRootsWithoutFolders(t *testing.T) {
 // keeps its last good probe while it is down.
 func TestInheritKeepsLastGoodProbe(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cfg := mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "k1")}
+		cfg := mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret("k1")}
 		prev := rebuild(t, &script{caps: allCaps, answer: instanced("i1")}, cfg)
 		defer prev.Close()
 		synctest.Wait()

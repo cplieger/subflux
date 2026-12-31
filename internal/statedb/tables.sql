@@ -1,14 +1,44 @@
 -- The library as the sources list it: kept, in every backup.
 create table sources(
   id          text primary key not null,
+  kind        text not null,
+  url         text not null,
+  public_url  text not null,
+  enabled     integer not null check(enabled in (0, 1)),
+  paths       text not null check(json_valid(paths)),
+  exclude_tags text check(json_valid(exclude_tags)),  -- null: nobody has chosen any
+  api_key     text,                         -- sealed; null: it has to be given again
+  key_number  integer not null,             -- the number the key was sealed under
+  tag         text not null,                -- new with every save
+  tag_from    text not null default '',     -- the tag its newest save started from
+  attempt     text not null default '',     -- what tells that save from every other
+  number      integer not null,             -- new with every change after which it is read anew
   proof       text,                         -- the install's own id, when it tells one
   pending     integer not null default 0,   -- the connection changed and nobody knows yet whose it is
-  entry       blob not null,                -- digests of the source's settings
-  connection  blob not null,
   cursor      blob,                         -- read up to here; null: the next read is a whole one
   cursor_kinds integer not null default 0,  -- a bit for each media.Kind
   read_whole  integer
 ) strict, without rowid;
+
+create table media_servers(
+  id          text primary key not null,
+  kind        text not null,
+  url         text not null,
+  enabled     integer not null check(enabled in (0, 1)),
+  paths       text not null check(json_valid(paths)),
+  api_key     text,
+  key_number  integer not null,
+  tag         text not null,
+  tag_from    text not null default '',
+  attempt     text not null default ''
+) strict, without rowid;
+
+-- One counter for both, which never gives a number twice.
+create table connection_numbers(
+  only integer primary key not null check(only = 1),
+  last integer not null
+) strict;
+insert into connection_numbers (only, last) values (1, 0);
 
 create table titles(
   id         integer primary key autoincrement,
@@ -21,7 +51,7 @@ create table titles(
   reason     integer not null default 0,    -- why it is not placed
   title      text not null,
   sorted     text not null,                 -- it as titlenorm spells it
-  search     text not null,                 -- it and its other titles, spelled so, one on each line
+  search     text not null,                 -- it and its other titles as textfold writes them, one on each line
   year       integer not null default 0,
   scheme     integer not null default 0,
   tvdb       integer not null default 0,
@@ -163,9 +193,7 @@ create table subtitles(
   size      integer not null,
   modified  integer not null,
   turn      integer not null,               -- the number of the write that made it
-  video_size integer not null default 0,    -- the version of the video it was made for
-  video_modified integer not null default 0,
-  video_file text not null default '',
+  video_size integer not null default 0,    -- of the video it was made for, 0: nobody could read it
   site      text not null default '',
   candidate blob,
   release   text not null default '',
@@ -261,10 +289,10 @@ create table rules(
   only       integer primary key not null check(only = 1),
   digest     blob not null,                 -- of the language rules and the ignored codecs
   generation integer not null,
-  counted    integer not null default 0     -- every title is counted under this generation
+  counted    integer not null default 0     -- every title is counted under this generation; below 1 not yet, another number each time that has to begin anew
 ) strict;
 
--- Until the shared job library brings its own tables.
+-- The work of minutes that people see, and what of it is still to be done.
 create table jobs(
   id          text primary key not null,
   owner       integer not null,

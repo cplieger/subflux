@@ -19,7 +19,7 @@ const mediaserverPath = "github.com/cplieger/subflux/internal/mediaserver"
 // which ServerText's own methods do for it instead.
 var textPackages = map[string]bool{
 	errtextPath: true, "fmt": true, "errors": true, "log": true, "log/slog": true,
-	"github.com/cplieger/subflux/internal/panicguard": true, "github.com/cplieger/go/textsafe": true,
+	"github.com/cplieger/subflux/internal/panicguard": true, "github.com/cplieger/go/core/textsafe": true,
 	"path": true, "path/filepath": true, "strings": true,
 }
 

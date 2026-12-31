@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -59,17 +58,15 @@ var languages = language.MustProviderMap(provider.WirePairs(
 // NewEntry is SubDL's row of the provider table.
 func NewEntry() provider.Entry {
 	return provider.Entry{
-		ID:      ID,
-		Summary: "Movie and TV subtitles from SubDL by IMDb or TMDB id or title; needs an API key.",
-		Hosts:   []string{apiHost, dlHost},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From subdl.com API registration", Kind: formschema.Secret, Required: true},
-		}},
+		ID:        ID,
+		Summary:   "Movie and TV subtitles from SubDL by IMDb or TMDB id or title; needs an API key.",
+		Hosts:     []string{apiHost, dlHost},
+		Login:     provider.KeyLogin,
 		Languages: languages,
 		Quirk:     quirk,
 		Schemes:   []media.Scheme{media.TVDB},
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, key: v.Secret(keyAPIKey)}, nil
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
+			return &adapter{c: c, key: acc.APIKey.Reveal()}
 		},
 	}
 }

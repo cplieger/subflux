@@ -1,6 +1,6 @@
 // Package wirecodes holds subflux's one error catalog: every code any of its
-// listeners answers, httpwire's and httpserver's included. It imports no
-// subflux package, so the settings host policy and the app's listeners reach
+// listeners answers, httpwire's, httpserver's and access's included. It imports no
+// subflux package, so the host policy and the app's listeners reach
 // it without importing internal/wirespec, which imports them.
 package wirecodes
 
@@ -9,14 +9,16 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpserver/v3/imagecache"
 	"github.com/cplieger/go/httpwire"
 )
 
 // AllowedHostsSetting names the setting both listeners' host policies parse,
 // which host_not_allowed's remediation names.
-const AllowedHostsSetting = "server.allowed_hosts"
+const AllowedHostsSetting = "reach.names"
 
 // Catalog is the catalog every listener and the API answer through.
 var Catalog = mustCatalog()
@@ -90,7 +92,16 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"search_capacity":     full(time.Minute, "Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held."),
 	"order_unavailable":   passing(http.StatusServiceUnavailable, 5*time.Minute, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."),
 	// Sources and settings.
-	"source_unknown": refused(http.StatusNotFound, "List sources at /api/sources/all."),
+	"source_unknown":        refused(http.StatusNotFound, "List sources at /api/sources."),
+	"media_server_unknown":  refused(http.StatusNotFound, "List media servers at /api/media-servers."),
+	"site_unknown":          refused(http.StatusNotFound, "List the subtitle sites at /api/sites."),
+	"single_sign_on_in_use": refused(http.StatusUnprocessableEntity, "Let the people who are linked to the login service use their passwords and passkeys again first: send the mode alongside to /api/auth/sso/apply."),
+	"address_missing":       refused(http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."),
+	"name_in_use":           refused(http.StatusUnprocessableEntity, "Open subflux by a name that stays, then save this again: you are using one that would go."),
+	"proxy_in_use":          refused(http.StatusUnprocessableEntity, "Open port 8374 of subflux without the proxy, and save this there: you came through a proxy it would no longer trust."),
+	"proxy_is_gateway":      refused(http.StatusUnprocessableEntity, "Keep port 8373 out of everybody's reach, or let that proxy call port 8374 over HTTPS and leave it out here: strangers can come from this address too, and could then claim to be any visitor."),
+	"people_stranded":       refused(http.StatusUnprocessableEntity, "Tell the people it concerns first: some of them sign in only in a way that would end."),
+	"address_first":         refused(http.StatusUnprocessableEntity, "Save the new address first, and the path mappings once the source has been read whole."),
 	"source_ambiguous": {
 		Status: http.StatusConflict, NoEffect: true, Detail: reflect.TypeFor[SourceChoice](),
 		Remediation: "Name one of the sources its detail lists in the source query parameter.",
@@ -99,14 +110,13 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"source_unsupported": refused(http.StatusBadRequest, "This source does not serve that kind of root."),
 	"scan_capacity":      full(30*time.Second, "Wait for this source's queued scans to start, then retry."),
 	"source_reloading":   passing(http.StatusServiceUnavailable, 5*time.Second, "Retry in a few seconds; new settings are being applied to this source."),
-	"activation_failed":  refused(http.StatusInternalServerError, "The previous settings stay live; check the store condition, then save again."),
-	"settings_closing":   refused(http.StatusServiceUnavailable, "subflux is shutting down; save again after it restarts."),
+	"connections_full":   refused(http.StatusConflict, "Delete one first: there can be 16 sources and 8 media servers."),
 }
 
 // mustCatalog panics on a refusal: its input is constant, so a refusal is a
 // build bug every test run reports.
 func mustCatalog() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(codes, httpwire.PlainSpecs(httpserver.HostRefusalSpecs(AllowedHostsSetting)))
+	c, err := httpwire.NewCatalog(codes, httpwire.PlainSpecs(httpserver.HostRefusalSpecs(AllowedHostsSetting)), httpwire.PlainSpecs(imagecache.CodeSpecs()), accesswire.Specs(), accesswire.RouteSpecs())
 	if err != nil {
 		panic(err)
 	}

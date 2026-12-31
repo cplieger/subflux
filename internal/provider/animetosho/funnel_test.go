@@ -103,7 +103,7 @@ func TestProviderStateNamesDNSCause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newFunnelRig(t)
 		ctx := providertest.Unresolvable(t.Context(), hosts...)
-		a := providertest.Build(t, animetosho.NewEntry(animemap.New()), "")
+		a := providertest.Build(t, animetosho.NewEntry(animemap.New()), provider.Account{})
 		b := r.f.Bind(animetosho.ID, "", 0)
 		q := animeQuery(t)
 		q.External.TVDB = 0
@@ -137,7 +137,7 @@ func TestAnimapAlertOutlivesFeedSuccess(t *testing.T) {
 			active = a
 			mu.Unlock()
 		})
-		a := providertest.Build(t, e, "")
+		a := providertest.Build(t, e, provider.Account{})
 		b := r.f.Bind(animetosho.ID, "", 0)
 		failUntil(t, down, b, searchWith(a, animeQuery(t)), r.alerted)
 		if err := b.Call(ctx, providercalls.Search, providercalls.Interactive, searchWith(a, animeQuery(t))); err != nil {

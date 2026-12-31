@@ -23,10 +23,10 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/cplieger/go/core/jsonx"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/jsonx/v2"
 	"github.com/cplieger/go/ssrf/v2"
-	"github.com/cplieger/go/textsafe"
 )
 
 const (
@@ -133,7 +133,7 @@ func say(format string, args []any) (Said, []error) {
 // line and cut to at most limit bytes with cut appended: redacting before
 // the cut leaves no prefix of a secret the cut split.
 func Redact(s Said, limit int, cut textsafe.Marker, secrets ...string) Said {
-	t, _ := textsafe.RedactSingleLineCapped(s.s, limit, cut, secrets...)
+	t, _ := textsafe.SanitizeSingleLineCapped(s.s, limit, cut, secrets...)
 	return Said{s: t, types: s.types}
 }
 

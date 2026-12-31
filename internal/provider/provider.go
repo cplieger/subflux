@@ -12,9 +12,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/rank"
@@ -29,7 +28,7 @@ type Entry struct {
 	// Quirk, nil for none, sees each non-2xx answer with at most 4 KiB of its
 	// body and returns a *Failure, or nil for the default classification.
 	Quirk func(*http.Response, []byte) error
-	New   func(Client, formschema.Values) (Adapter, error)
+	New   func(Client, Account) Adapter
 	// Data, nil for none, takes the engine's report for data the entry
 	// downloads: the entry calls report with whether that data is failing and
 	// its last good refresh, zero when none, at once and when each refresh of
@@ -43,8 +42,7 @@ type Entry struct {
 	// Exception; Build refuses it on any other entry.
 	UserAgent string
 	// Hosts is every host name the adapter may reach, exact names only.
-	Hosts  []string
-	Schema formschema.Schema
+	Hosts []string
 	// Credit is the credit line and link the provider's terms ask for
 	// wherever its results show, the zero Credit for none.
 	Credit Credit
@@ -62,19 +60,15 @@ type Entry struct {
 	// back-off of every op on a 403, 429 or 503, and the engine to 10 s
 	// between Automatic calls.
 	Exception bool
+	// Login is what a person needs at the provider.
+	Login Login
+	// Options marks a provider that reads Account.Options.
+	Options bool
 }
 
 // Credit is a provider's credit: Text one line of 1 to 120 bytes, URL an
 // absolute https URL; search.New refuses any other non-zero Credit.
 type Credit struct{ Text, URL string }
-
-// Config is one provider's settings section.
-type Config struct {
-	Values   formschema.Values
-	ID       ProviderID
-	Priority int
-	Enabled  bool
-}
 
 // Adapter is what Build returns. Search returns every candidate it read; when
 // a later page failed it returns them with that page's *Failure, so the funnel

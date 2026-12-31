@@ -2,31 +2,26 @@ package app
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/radarr"
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
 	"github.com/cplieger/subflux/internal/mediawrite"
-	"github.com/cplieger/subflux/internal/obs"
-	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/seriesorder"
-	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/skyhook"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -35,13 +30,6 @@ import (
 
 // sourceKinds are the media source adapters the binary registers.
 var sourceKinds = []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}
-
-// registries are what settings parses each section with: the adapter kinds,
-// the process's provider table, whose entries every engine shares, and the
-// store's folder at storePath.
-func registries(t *providers.Table, storePath string) settings.Registries {
-	return settings.Registries{StoreDir: storePath, Sources: sourceKinds, Providers: t.Entries}
-}
 
 // catalogueTimeout bounds a request on a catalogue's client; it sits above
 // the longest per-request budget, Root's 60 s, so that budget's own error is
@@ -52,26 +40,6 @@ const catalogueTimeout = 90 * time.Second
 // directory at storePath, which no source folder may hold.
 func sourceDeps(log *slog.Logger, storePath string, proxy proxyFunc) mediasource.Deps {
 	return mediasource.Deps{Proxy: proxy, Logger: log, StateDir: filepath.Dir(storePath)}
-}
-
-// saveCheck is Save's check: media sources refuse added or reconnected
-// entries that do not answer (mediasource.CheckSaved owns which), then
-// methods, the method guard's advisory pre-check, refuses a sign-in change
-// that would strand a user.
-func saveCheck(deps mediasource.Deps, methods func(context.Context, accounts.Config) []formschema.FieldError) settings.SaveCheck {
-	return func(ctx context.Context, prev, next settings.Active) []formschema.FieldError {
-		errs := mediasource.CheckSaved(ctx, sourceKinds, deps, prev.Sources, next.Sources)
-		return append(errs, methods(ctx, next.Auth)...)
-	}
-}
-
-// sourceIDs are a's source ids, in its order.
-func sourceIDs(a *settings.Active) []media.SourceID {
-	ids := make([]media.SourceID, len(a.Sources))
-	for i := range a.Sources {
-		ids[i] = a.Sources[i].ID
-	}
-	return ids
 }
 
 // retainSources configures ids as the source subject, so a removed
@@ -139,6 +107,11 @@ func (l *liveSources) RootOrigins(path string) []string {
 	return nil
 }
 
+// reachable is MediaRoots with the sources whose folders are not known.
+func (l *liveSources) reachable(ctx context.Context) ([]string, []media.SourceID) {
+	return l.load().MediaRoots(ctx)
+}
+
 // MediaRoots is the live Set's media roots; none and incomplete before
 // the first Set, whose sources are not known yet. A read the Set's
 // replacement overtook is read again from the replacement: closing the
@@ -156,85 +129,92 @@ func (l *liveSources) MediaRoots(ctx context.Context) ([]string, bool) {
 	}
 }
 
-// scopes is the store half of a source's scope: the reconcile of an entry's
-// fingerprints, and the roots of the current scope a catalogue change reads
-// otherwise.
-type scopes interface {
-	ReconcileScope(context.Context, media.SourceID, mediasource.Fingerprints) (statedb.ScopeChange, error)
-	RereadRoots(context.Context, media.SourceID, media.Scheme) ([]mediasource.NativeRef, error)
-}
-
-var _ scopes = (*statedb.Store)(nil)
-
-// forgetter is a catalogue's per-source memo, which a scope bump clears;
+// forgetter is a catalogue's per-source memo, which another install clears;
 // *seriesorder.Service implements it.
 type forgetter interface{ Forget(media.SourceID) }
 
 var _ forgetter = (*seriesorder.Service)(nil)
 
-// orderCatalogues answers the Set's order catalogues for a metadata
-// section.
-type orderCatalogues func(tmdbcatalogue.Config) []mediasource.OrderCatalogue
+// catalogues answers the Set's order catalogues: tvdb, built once, and TMDB's
+// with token, none without one.
+func catalogues(tvdb *seriesorder.Service, deps mediasource.Deps, store *statedb.Store) func(masked.Secret) []mediasource.OrderCatalogue {
+	return func(token masked.Secret) []mediasource.OrderCatalogue {
+		if token.IsZero() {
+			return []mediasource.OrderCatalogue{tvdb}
+		}
+		return []mediasource.OrderCatalogue{tvdb, seriesorder.New(tmdb(deps, token), store, deps.Logger)}
+	}
+}
 
-// mediaSources builds and rebuilds the Set it publishes to live, and runs
-// the Scanner over it; orders are the catalogues the live Set joins with.
+func tmdb(deps mediasource.Deps, token masked.Secret) *tmdbcatalogue.Reader {
+	return tmdbcatalogue.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, token.Reveal(), deps.Logger)
+}
+
+// newTVDB is TVDB's catalogue, over SkyHook.
+func newTVDB(deps mediasource.Deps, store *statedb.Store) *seriesorder.Service {
+	return seriesorder.New(seriesorder.SkyHook(skyhook.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, deps.Logger)), store, deps.Logger)
+}
+
+// usable are the sources of rows that can be read: on, with a key, and with
+// nothing this version refuses.
+func usable(rows []statedb.SourceRow) []statedb.SourceRow {
+	return slices.DeleteFunc(slices.Clone(rows), func(r statedb.SourceRow) bool { return !r.Enabled || unusable(&r) != "" })
+}
+
+// unusable is why a source that is on cannot be read, "" when it can.
+func unusable(r *statedb.SourceRow) health.Text {
+	switch {
+	case r.Key != settings.Usable:
+		return status.CauseKeyAgain
+	case len(r.Check(sourceKinds)) > 0:
+		return status.CauseSetting
+	}
+	return ""
+}
+
+// mediaSources is the live Set of the sources and the Scanner over it.
 type mediaSources struct {
-	catalogues orderCatalogues
+	catalogues func(masked.Secret) []mediasource.OrderCatalogue
 	orders     atomic.Pointer[[]mediasource.OrderCatalogue]
-	scopes     scopes
+	store      *statedb.Store
 	scan       *scan.Scanner
 	log        *slog.Logger
 	live       *liveSources
+	alerts     *status.Store
 	deps       mediasource.Deps
-	kinds      []mediasource.AdapterKind
-	key        []byte
+	// rows, token and schedule are the ones in force.
+	rows     []statedb.SourceRow
+	token    masked.Secret
+	schedule mediasource.Schedule
 }
 
-// newMediaSources builds the Set over a's sources and the catalogues of a's
-// metadata section, reconciles every source's scope in sc, publishes the Set
-// to live and builds the Scanner over it with a's schedule; d's Schedule and
-// Bumped are set here.
-// The Scanner is not running. Reconciling at boot sees an edit made while
-// subflux was stopped, or saved before a crash cut its reload short, and
-// such a source walks at its first good probe.
-func newMediaSources(ctx context.Context, a *settings.Active, kinds []mediasource.AdapterKind, deps mediasource.Deps, cats orderCatalogues, sc scopes, fingerprintKey func(context.Context) ([]byte, error), d scan.Deps, live *liveSources) (*mediaSources, error) {
-	orders := cats(a.Metadata)
-	set, err := mediasource.NewSet(kinds, a.Sources, deps, orders)
+// newMediaSources publishes the Set of first's sources to live, and builds the
+// Scanner over it.
+func newMediaSources(d *mediaSources, first *stored) (*mediaSources, error) {
+	d.rows, d.token, d.schedule = usable(first.sources), first.library.TMDBToken, first.library.Schedule
+	orders := d.catalogues(d.token)
+	d.orders.Store(&orders)
+	set, err := d.build(d.rows)
 	if err != nil {
 		return nil, err
 	}
-	log := deps.Logger
-	if log == nil {
-		log = slog.Default()
-	}
-	key, err := fingerprintKey(ctx)
-	if err != nil {
-		set.Close()
-		return nil, err
-	}
-	m := &mediaSources{catalogues: cats, scopes: sc, log: log, live: live, deps: deps, kinds: kinds, key: key}
-	m.orders.Store(&orders)
-	d.Schedule, d.Bumped = a.Scan, m.confirmBumped
-	var due []media.SourceID
-	for i := range a.Sources {
-		bumped, err := m.reconcileScope(ctx, &a.Sources[i])
-		if err != nil {
-			set.Close()
-			return nil, err
-		}
-		if bumped {
-			due = append(due, a.Sources[i].ID)
-		}
-	}
-	m.scan = scan.New(d, set)
-	m.scan.Rewalk(due)
-	live.publish(set, nil)
-	return m, nil
+	d.scan = scan.New(scan.Deps{Store: scan.Library{Store: d.store}, Status: d.alerts, Logger: d.log, Schedule: d.schedule, Bumped: d.moved}, set)
+	d.live.publish(set, nil)
+	return d, nil
 }
 
-// confirmBumped is the Scanner's Bumped: a scope ConfirmScope bumped drops
-// the source's order memos and restarts its refresh sink.
-func (m *mediaSources) confirmBumped(_ context.Context, id media.SourceID) {
+// build is a Set of rows, all of them usable.
+func (m *mediaSources) build(rows []statedb.SourceRow) (*mediasource.Set, error) {
+	configs := make([]mediasource.Config, len(rows))
+	for i := range rows {
+		configs[i] = rows[i].Config
+	}
+	return mediasource.NewSet(sourceKinds, configs, m.deps, *m.orders.Load())
+}
+
+// moved is the Scanner's Bumped: a source that turned out to be another install
+// drops its order memos and restarts its refresh sink.
+func (m *mediaSources) moved(_ context.Context, id media.SourceID) {
 	m.forget([]media.SourceID{id})
 	m.live.rescope(id)
 }
@@ -249,76 +229,117 @@ func (m *mediaSources) forget(ids []media.SourceID) {
 	}
 }
 
-// reconcileScope has the store judge cfg's scope by its fingerprints and
-// reports whether it bumped.
-func (m *mediaSources) reconcileScope(ctx context.Context, cfg *mediasource.Config) (bool, error) {
-	change, err := m.scopes.ReconcileScope(ctx, cfg.ID, mediasource.EntryFingerprints(m.kinds, cfg, m.key))
-	return change == statedb.ScopeBumped, err
+// edits sorts the sources of cur by what happened to them since old: anew are
+// those there were not or that are read anew, doubted those that may be another
+// install, and linked those with another public address alone.
+type edits struct {
+	anew, doubted, linked []media.SourceID
+	// saved says that some were saved as they were, which asks them again.
+	saved bool
 }
 
-// reloadSources publishes a Set rebuilt from cur's sources and catalogues
-// when either differs from old's or retired names a source, which restarts,
-// its rows gone; else it re-probes the live Set. Loops and sinks of removed,
-// edited and bumped sources stop before the Set goes live; each edited scope
-// is reconciled first, inheritance follows CompareEntry, and a display-only
-// edit walks again. A metadata edit has each source reread the roots TMDB's
-// catalogue reads otherwise. A NewSet refusal keeps the old Set and logs
-// ERROR. It reports whether cur is in force, false after a refusal or ctx's end.
-func (m *mediaSources) reloadSources(ctx context.Context, old, cur *settings.Active, retired []media.SourceID) bool {
-	before := slices.DeleteFunc(slices.Clone(old.Sources), func(c mediasource.Config) bool { return slices.Contains(retired, c.ID) })
-	recatalogued := old.Metadata != cur.Metadata
-	if len(before) == len(old.Sources) && reflect.DeepEqual(old.Sources, cur.Sources) && !recatalogued {
-		m.live.load().Renew()
-		return true
+func editsOf(old, cur []statedb.SourceRow) (e edits) {
+	for i := range cur {
+		c := &cur[i]
+		j := slices.IndexFunc(old, func(o statedb.SourceRow) bool { return o.ID == c.ID })
+		switch {
+		case j < 0:
+			e.anew = append(e.anew, c.ID)
+		case old[j].Number != c.Number && c.Pending && mediasource.Compare(&old[j].Config, &c.Config) == mediasource.EditConnection:
+			e.doubted = append(e.doubted, c.ID)
+		case old[j].Number != c.Number:
+			e.anew = append(e.anew, c.ID)
+		case old[j].PublicURL != c.PublicURL:
+			e.linked = append(e.linked, c.ID)
+		default:
+			e.saved = e.saved || old[j].Tag != c.Tag
+		}
+	}
+	return e
+}
+
+func (e *edits) none(old, cur []statedb.SourceRow) bool {
+	return len(e.anew)+len(e.doubted)+len(e.linked) == 0 && len(old) == len(cur)
+}
+
+// apply puts next's sources, their schedule and the TMDB token in force. The
+// loops of removed and changed sources have stopped before the new Set goes
+// live. On an error the Set before stays.
+func (m *mediaSources) apply(ctx context.Context, next *stored) error {
+	if next.library.Schedule != m.schedule {
+		m.schedule = next.library.Schedule
+		m.scan.SetSchedule(m.schedule)
+	}
+	rows := usable(next.sources)
+	e, recatalogued := editsOf(m.rows, rows), !m.token.Equal(next.library.TMDBToken)
+	m.report(next.sources)
+	if e.none(m.rows, rows) && !recatalogued {
+		m.rows = rows
+		if e.saved {
+			m.live.load().Renew()
+		}
+		return nil
 	}
 	kept := m.orders.Load()
 	if recatalogued {
-		orders := m.catalogues(cur.Metadata)
+		orders := m.catalogues(next.library.TMDBToken)
 		m.orders.Store(&orders)
 	}
-	set, err := mediasource.NewSet(m.kinds, cur.Sources, m.deps, *m.orders.Load())
+	set, err := m.build(rows)
 	if err != nil {
 		m.orders.Store(kept)
-		m.log.Error("the rebuilt media source set was refused; the previous one stays live", "err", errtext.Line(err), "error_type", errtext.Type(err))
-		return false
+		return err
 	}
 	prev := m.live.load()
-	e := changedSources(m.kinds, before, cur.Sources)
-	m.scan.Reload(set, e.changed, e.rekeyed, func() []media.SourceID {
-		bumped, err := m.reconcileEdited(ctx, cur.Sources, e.changed, e.rekeyed)
-		if err != nil {
-			return nil
-		}
-		for _, id := range retired {
-			if slices.Contains(e.changed, id) && !slices.Contains(bumped, id) {
-				bumped = append(bumped, id)
-			}
-		}
-		m.forget(bumped)
-		set.Inherit(prev, bumped)
-		m.live.publish(set, bumped)
-		return bumped
+	m.scan.Reload(set, e.anew, e.doubted, func() []media.SourceID {
+		m.forget(e.anew)
+		set.Inherit(prev, e.anew)
+		m.live.publish(set, e.anew)
+		return nil
 	})
 	if m.live.load() != set {
 		m.orders.Store(kept)
 		set.Close()
-		return false
+		return errtext.New("the scanner has stopped")
 	}
 	prev.Close()
-	m.scan.Rewalk(e.cosmetic)
+	m.rows, m.token = rows, next.library.TMDBToken
+	m.scan.Rewalk(e.linked)
 	if recatalogued {
-		m.reread(ctx, cur.Sources, media.TMDB)
+		m.reread(ctx, media.TMDB)
 	}
-	return true
+	return nil
 }
 
-// reread queues for each of cfgs' next change batch the roots a change to
+// report raises the condition of each source of rows that is on and cannot be
+// read; the Scanner reports the others'.
+func (m *mediaSources) report(rows []statedb.SourceRow) {
+	var ids []media.SourceID
+	for i := range rows {
+		if rows[i].Enabled {
+			ids = append(ids, rows[i].ID)
+		}
+	}
+	retainSources(m.alerts, ids)
+	for i := range rows {
+		if r := &rows[i]; r.Enabled {
+			if why := unusable(r); why != "" {
+				var facts health.Facts
+				facts.SetText(status.FactCause, why)
+				facts.SetNumber(status.FactOtherCount, 0)
+				m.alerts.Report(status.CodeSource, string(r.ID), true, facts)
+			}
+		}
+	}
+}
+
+// reread queues for each source's next change batch the roots a change to
 // scheme's catalogue reads otherwise; a source whose roots the store cannot
 // list reads them at its next whole pass.
-func (m *mediaSources) reread(ctx context.Context, cfgs []mediasource.Config, scheme media.Scheme) {
-	for i := range cfgs {
-		id := cfgs[i].ID
-		refs, err := m.scopes.RereadRoots(ctx, id, scheme)
+func (m *mediaSources) reread(ctx context.Context, scheme media.Scheme) {
+	for i := range m.rows {
+		id := m.rows[i].ID
+		refs, err := m.store.RereadRoots(ctx, id, scheme)
 		if err != nil {
 			if ctx.Err() == nil {
 				m.log.Warn("could not list the series a catalogue change reads again; the source's next full scan reads them", "source", id, "err", errtext.Line(err), "error_type", errtext.Type(err))
@@ -326,298 +347,5 @@ func (m *mediaSources) reread(ctx context.Context, cfgs []mediasource.Config, sc
 			continue
 		}
 		m.scan.Reread(id, refs)
-	}
-}
-
-// The reconcile retry: a store that cannot write holds the reload, the
-// edited sources unpublished, until it can or the process stops.
-const (
-	reconcileRetryFloor = time.Second
-	reconcileRetryMax   = 30 * time.Second
-)
-
-// reconcileEdited reconciles the scope of each source of cfgs that changed
-// or rekeyed names and answers the ones bumped. A reconcile the store fails
-// to commit logs ERROR and is retried on a doubling wait, so no entry is
-// published over rows of the entry it replaced; the error is ctx's once it
-// ends.
-func (m *mediaSources) reconcileEdited(ctx context.Context, cfgs []mediasource.Config, changed, rekeyed []media.SourceID) ([]media.SourceID, error) {
-	var bumped []media.SourceID
-	for i := range cfgs {
-		cfg := &cfgs[i]
-		if !slices.Contains(rekeyed, cfg.ID) && !slices.Contains(changed, cfg.ID) {
-			continue
-		}
-		b, err := m.reconcileRetrying(ctx, cfg)
-		if err != nil {
-			return nil, err
-		}
-		if b {
-			bumped = append(bumped, cfg.ID)
-		}
-	}
-	return bumped, nil
-}
-
-// reconcileRetrying is reconcileScope retried while the store fails to
-// commit. Any other error counts as a bump and ends it, so the reload
-// finishes: ErrSourceInactive means a later activation removed the source
-// and its rows, which the next wake applies, and a damaged scope row is
-// not repaired by waiting.
-func (m *mediaSources) reconcileRetrying(ctx context.Context, cfg *mediasource.Config) (bool, error) {
-	for wait := reconcileRetryFloor; ; wait = min(2*wait, reconcileRetryMax) {
-		b, err := m.reconcileScope(ctx, cfg)
-		switch {
-		case err == nil:
-			return b, nil
-		case ctx.Err() != nil:
-			return false, ctx.Err()
-		case !errors.Is(err, statedb.ErrCommit):
-			m.log.Error("could not judge the media source's scope; it restarts under a new one", "source", cfg.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
-			return true, nil
-		}
-		m.log.Error("could not record the media source's scope; the edit waits for the store", "source", cfg.ID, "retry_in", wait, "err", errtext.Line(err), "error_type", errtext.Type(err))
-		if err := httpclient.SleepCtx(ctx, wait); err != nil {
-			return false, err
-		}
-	}
-}
-
-// reloadSchedule hands a changed scan section to the Scanner, which
-// re-arms every loop and restarts none.
-func (m *mediaSources) reloadSchedule(old, cur *settings.Active) {
-	if cur.Scan != old.Scan {
-		m.scan.SetSchedule(cur.Scan)
-	}
-}
-
-// edits are cur's entries sorted by their edit from old's entry with the
-// same ID, in cur's order: changed holds the new and EntryChanged ones,
-// rekeyed the EntryRekeyed ones and cosmetic the EntryCosmetic ones. A
-// removed entry is in none, since Reload reads removals from the Set; a
-// display-only edit reaches nothing the loop reads, only stored links.
-type edits struct{ changed, rekeyed, cosmetic []media.SourceID }
-
-func changedSources(kinds []mediasource.AdapterKind, old, cur []mediasource.Config) edits {
-	var e edits
-	for i := range cur {
-		c := &cur[i]
-		j := slices.IndexFunc(old, func(o mediasource.Config) bool { return o.ID == c.ID })
-		if j < 0 {
-			e.changed = append(e.changed, c.ID)
-			continue
-		}
-		switch mediasource.CompareEntry(kinds, &old[j], c) {
-		case mediasource.EntryChanged:
-			e.changed = append(e.changed, c.ID)
-		case mediasource.EntryRekeyed:
-			e.rekeyed = append(e.rekeyed, c.ID)
-		case mediasource.EntryCosmetic:
-			e.cosmetic = append(e.cosmetic, c.ID)
-		case mediasource.EntrySame:
-		}
-	}
-	return e
-}
-
-// retirements are the sources each activation removed, until the sources
-// loop takes them: its wakes coalesce, so a removal and re-addition both
-// committed before one wake look like an edit of a source whose rows the
-// removal already deleted.
-type retirements struct {
-	last    []media.SourceID
-	ids     []media.SourceID
-	mu      sync.Mutex
-	started bool
-}
-
-// activated records an activation of ids; nil r records nothing.
-func (r *retirements) activated(ids []media.SourceID) {
-	if r == nil {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, id := range r.last {
-		if r.started && !slices.Contains(ids, id) && !slices.Contains(r.ids, id) {
-			r.ids = append(r.ids, id)
-		}
-	}
-	r.last, r.started = slices.Clone(ids), true
-}
-
-// take answers and clears the sources removed since the last take.
-func (r *retirements) take() []media.SourceID {
-	if r == nil {
-		return nil
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	ids := r.ids
-	r.ids = nil
-	return ids
-}
-
-// restore puts back ids a take answered, for a reload that did not apply.
-func (r *retirements) restore(ids []media.SourceID) {
-	if r == nil || len(ids) == 0 {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, id := range ids {
-		if !slices.Contains(r.ids, id) {
-			r.ids = append(r.ids, id)
-		}
-	}
-}
-
-// sourcesLoop owns the media sources from the first Active snapshot on: it
-// builds them then, runs their Scanner, and applies each later Active to
-// them. Settings may first become Active after boot, from setup or a failed
-// file, so the build waits for it.
-type sourcesLoop struct {
-	snapshot func() settings.Snapshot
-	build    func(context.Context, *settings.Active) (*mediaSources, error)
-	// wake is signalled after each settings commit; wakes coalesce, since
-	// apply reads the latest snapshot.
-	wake        chan struct{}
-	beforeApply func(context.Context)
-	retired     *retirements
-	cur         *mediaSources
-	prev        settings.Active
-}
-
-// catalogues answers the Set's order catalogues: TVDB's over SkyHook, built
-// once, and TMDB's with the metadata section's token, none without one;
-// store serves the evidence and the policy in force.
-func catalogues(deps mediasource.Deps, store *statedb.Store) orderCatalogues {
-	tvdb := seriesorder.New(seriesorder.SkyHook(skyhook.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, deps.Logger)), store, deps.Logger)
-	return func(md tmdbcatalogue.Config) []mediasource.OrderCatalogue {
-		if md.Token() == "" {
-			return []mediasource.OrderCatalogue{tvdb}
-		}
-		tmdb := tmdbcatalogue.New(&http.Client{Timeout: catalogueTimeout}, deps.Proxy, md.Token(), deps.Logger)
-		return []mediasource.OrderCatalogue{tvdb, seriesorder.New(tmdb, store, deps.Logger)}
-	}
-}
-
-// sourcesWiring is what the sources loop builds over and feeds. built, when
-// set, is handed each Scanner the loop builds; beforeApply, when set, runs
-// before each apply of a wake.
-type sourcesWiring struct {
-	snapshot    func() settings.Snapshot
-	store       *statedb.Store
-	key         func(context.Context) ([]byte, error) // of the sources' fingerprints
-	status      *status.Store
-	metrics     *obs.Metrics
-	live        *liveSources
-	built       func(*scan.Scanner)
-	beforeApply func(context.Context)
-	retired     *retirements
-	orders      orderCatalogues
-	deps        mediasource.Deps
-}
-
-// newSourcesLoop wires the loop's builds: the Set over w's deps and orders
-// published to w.live, the Scanner over w's store and status with its
-// series registered in w's metrics.
-func newSourcesLoop(w *sourcesWiring) *sourcesLoop {
-	return &sourcesLoop{
-		snapshot:    w.snapshot,
-		wake:        make(chan struct{}, 1),
-		beforeApply: w.beforeApply,
-		retired:     w.retired,
-		build: func(ctx context.Context, a *settings.Active) (*mediaSources, error) {
-			ms, err := newMediaSources(ctx, a, sourceKinds, w.deps, w.orders, w.store, w.key, scan.Deps{Store: scan.Library{Store: w.store}, Status: w.status, Logger: w.deps.Logger}, w.live)
-			if err != nil {
-				return nil, err
-			}
-			if err := w.metrics.Register(ms.scan.Collectors()...); err != nil {
-				ms.live.load().Close()
-				return nil, err
-			}
-			if w.built != nil {
-				w.built(ms.scan)
-			}
-			return ms, nil
-		},
-	}
-}
-
-// signal is the change loop's applied: it never blocks.
-func (l *sourcesLoop) signal() {
-	select {
-	case l.wake <- struct{}{}:
-	default:
-	}
-}
-
-// apply builds the sources on the first Active snapshot and reloads them
-// from each later one; a snapshot that is not Active changes nothing. Only
-// a build fails: at a programming fault or a store that cannot record the
-// sources' scopes. A reload that does not apply leaves prev and the taken
-// retirements, so the next snapshot's diff still holds its edits.
-func (l *sourcesLoop) apply(ctx context.Context) error {
-	a, ok := l.snapshot().Active()
-	if !ok {
-		return nil
-	}
-	return l.applyActive(ctx, &a)
-}
-
-func (l *sourcesLoop) applyActive(ctx context.Context, a *settings.Active) error {
-	retired := l.retired.take()
-	if l.cur == nil {
-		ms, err := l.build(ctx, a)
-		if err != nil {
-			return err
-		}
-		l.cur = ms
-	} else {
-		if !l.cur.reloadSources(ctx, &l.prev, a, retired) {
-			l.retired.restore(retired)
-			return nil
-		}
-		l.cur.reloadSchedule(&l.prev, a)
-	}
-	l.prev = *a
-	return nil
-}
-
-// run runs the Scanner once the sources are built and applies each wake
-// until ctx ends, then waits for the Scanner's return and closes the live
-// Set.
-func (l *sourcesLoop) run(ctx context.Context) error {
-	defer l.closeSet()
-	scanned := make(chan error, 1)
-	running := false
-	for {
-		if !running && l.cur != nil {
-			running = true
-			go func() { scanned <- l.cur.scan.Run(ctx) }()
-		}
-		select {
-		case <-ctx.Done():
-			if running {
-				return <-scanned
-			}
-			return nil
-		case err := <-scanned:
-			return err
-		case <-l.wake:
-			if l.beforeApply != nil {
-				l.beforeApply(ctx)
-			}
-			if err := l.apply(ctx); err != nil {
-				return err
-			}
-		}
-	}
-}
-
-func (l *sourcesLoop) closeSet() {
-	if l.cur != nil {
-		l.cur.live.load().Close()
 	}
 }

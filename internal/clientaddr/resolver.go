@@ -50,20 +50,14 @@ func forwardedHTTPS(req *http.Request) bool {
 	return strings.EqualFold(strings.TrimSpace(first), "https")
 }
 
-// addrOf maps res onto access's provenance: a trusted peer either forwarded
-// a client or none, and an untrusted one either sent forwarding headers or
-// is the client. Secure is secure's answer for req.
+// addrOf maps res onto access's provenance. The peer is the client itself unless
+// the request carries a forwarding header, whoever wrote it, or the peer is a
+// trusted proxy: one that forwards no client may still carry somebody else.
+// Secure is secure's answer for req.
 func addrOf(req *http.Request, res httpserver.ClientResolution) access.ClientAddr {
-	c := access.ClientAddr{Peer: res.Peer, Secure: secure(req, res)}
-	switch {
-	case res.Forwarded:
-		c.Via, c.Forwarded = access.ViaProxy, res.IP
-	case res.PeerTrusted:
-		c.Via = access.ViaProxyNoClient
-	case res.UntrustedForwarding:
-		c.Via = access.ViaUntrustedForwarding
-	default:
-		c.Via = access.ViaDirect
+	c := access.ClientAddr{Peer: res.Peer, Direct: !res.PeerTrusted && !res.ForwardingSeen, Secure: secure(req, res)}
+	if res.Forwarded {
+		c.Forwarded = res.IP
 	}
 	return c
 }

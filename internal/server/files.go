@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -75,10 +76,31 @@ func (s *server) saveTiming(ctx context.Context, c httpwire.Call[wirespec.FilePa
 		return doc, err
 	}
 	f, err := s.file(ctx, c.Params.Instance, c.Params.Name, wirespec.Version(c.IfMatch))
-	if err != nil {
+	if err == nil {
+		doc, err = s.retime(ctx, f.File, f.Expect, tm, nil, statedb.VideoStamp{})
+	}
+	return s.again(ctx, c.Params.Instance, c.Params.Name, c.IfMatch, doc, err)
+}
+
+// again is doc and err, the answer of a save of the subtitle name under tag, but
+// for a save that had landed before: it was sent again after its answer was lost,
+// and gets the file as it is now.
+func (s *server) again(ctx context.Context, inst statedb.InstanceID, name wirespec.FileName, tag string, doc wirespec.FileDoc, err error) (wirespec.FileDoc, error) {
+	attempt := httpwire.Attempt(ctx)
+	if attempt == "" || !errors.Is(err, mediawrite.ErrExpectation) {
 		return doc, err
 	}
-	return s.retime(ctx, f.File, f.Expect, tm, nil, statedb.VideoStamp{})
+	ours, ferr := s.Store.Files(ctx, inst)
+	if ferr != nil || !slices.ContainsFunc(ours, func(r statedb.FileRecord) bool {
+		return r.Name == string(name) && r.By == statedb.Seen{Tag: tag, Attempt: attempt}
+	}) {
+		return doc, err
+	}
+	f, ferr := s.found(ctx, inst, name)
+	if ferr != nil {
+		return doc, err
+	}
+	return known(&f, ours), nil
 }
 
 func (s *server) retime(ctx context.Context, ref mediawrite.FileRef, e mediawrite.Expectation, tm timing.Timing, o *timing.Outcome, video statedb.VideoStamp) (doc wirespec.FileDoc, err error) {

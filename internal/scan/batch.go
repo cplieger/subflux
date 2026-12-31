@@ -258,7 +258,7 @@ func appendNew(refs []mediasource.NativeRef, ref mediasource.NativeRef) []medias
 // retired by the completion when not. A completed pass over a preserved
 // root answers its cause.
 func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c *statedb.Cursor) error {
-	read := l.s.store.BeginRead(l.src, statedb.Scope{Titles: []mediasource.NativeRef{ref}, Kinds: []media.Kind{ref.Kind}})
+	read := l.s.store.BeginRead(l.src, statedb.Scope{Number: set.Number(l.src), Titles: []mediasource.NativeRef{ref}, Kinds: []media.Kind{ref.Kind}})
 	rctx, cancel := context.WithTimeout(ctx, rootTimeout)
 	root, items, found, err := set.Root(rctx, l.src, ref)
 	cancel()

@@ -2,7 +2,6 @@ package obs_test
 
 import (
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
-	"github.com/cplieger/go/slogx/capture"
 	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/obs"
 )
@@ -63,31 +61,6 @@ func TestRegisterSiblingCollector(t *testing.T) {
 	}
 	if err := m.Register(measure.NewCounter("panics_total", "Clash.", measure.UnitCount)); err == nil {
 		t.Error("a family clashing with a platform series registered")
-	}
-}
-
-func TestConfigModeGauge(t *testing.T) {
-	m := obs.New()
-	for _, mode := range []string{"unconfigured", "active", "failed"} {
-		m.SetConfigMode(mode)
-		body := scrape(t, m)
-		for _, other := range []string{"unconfigured", "failed", "active"} {
-			want := "0"
-			if other == mode {
-				want = "1"
-			}
-			if line := `subflux_config_mode{mode="` + other + `"} ` + want; !strings.Contains(body, line) {
-				t.Errorf("after SetConfigMode(%q) the exposition lacks %s", mode, line)
-			}
-		}
-	}
-	rec := capture.Default(t)
-	m.SetConfigMode("bogus")
-	if body := scrape(t, m); strings.Contains(body, "bogus") || !strings.Contains(body, `subflux_config_mode{mode="failed"} 1`) {
-		t.Errorf("an unknown mode changed the gauge:\n%s", body)
-	}
-	if rec.CountLevel(slog.LevelError, "the config mode is unknown") != 1 {
-		t.Errorf("logged %q, want one ERROR", rec.Messages())
 	}
 }
 

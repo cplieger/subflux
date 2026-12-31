@@ -14,20 +14,10 @@ import (
 	"github.com/cplieger/subflux/internal/status"
 )
 
-// PassNow makes every loop's scheduled whole pass due at once, with its
-// SystemOwner Scan job; a loop already walking runs one more whole pass
-// after the current one, and calls while a pass is pending coalesce.
-func (s *Scanner) PassNow() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, l := range s.loops {
-		l.q.markPassNow()
-		signal(l.poke)
-	}
-}
-
-// Rewalk is PassNow for the loops of ids alone, an id with no loop
-// skipped; before Run, their first whole pass runs at the first good probe
+// Rewalk makes the scheduled whole pass of ids' loops due at once, with its
+// SystemOwner Scan job; a loop already walking runs one more whole pass after
+// the current one, and calls while a pass is pending coalesce. An id with no
+// loop is skipped; before Run, their first whole pass runs at the first good probe
 // instead of after the startup delay.
 func (s *Scanner) Rewalk(ids []media.SourceID) {
 	s.mu.Lock()
@@ -144,7 +134,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 	if kinds != nil {
 		w.served = slices.Clone(kinds)
 	}
-	read := l.s.store.BeginRead(l.src, statedb.Scope{Kinds: w.served})
+	read := l.s.store.BeginRead(l.src, statedb.Scope{Number: set.Number(l.src), Kinds: w.served})
 	observe := func(r mediasource.Root, items []mediasource.Item) error {
 		if rerr := report(ctx, read, &r, items); rerr != nil {
 			return rerr

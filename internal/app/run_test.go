@@ -6,16 +6,10 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"go/ast"
-	"go/importer"
-	"go/parser"
-	"go/token"
-	"go/types"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,28 +20,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/accessadmin"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/slogx"
-	"github.com/cplieger/subflux/internal/accountdb"
+	"github.com/cplieger/go/sqlitestore"
+	sections "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
-	"github.com/cplieger/subflux/internal/clientaddr"
-	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/language"
-	"github.com/cplieger/subflux/internal/media"
-	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/obs"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
-	"github.com/cplieger/subflux/internal/status/statustest"
-	"go.yaml.in/yaml/v4"
+	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
 // syncBuffer is a log destination safe for the app's goroutines.
@@ -77,40 +68,40 @@ func shorten[T any](t *testing.T, v *T, to T) {
 }
 
 type booted struct {
-	svc    *settings.Service
-	status *status.Store
+	*Running
+	// stores are the process's own, for saves.
+	stores *stores
 	done   chan error
 	cancel context.CancelFunc
-	health *health.Status
 	paths  Paths
+	// jar keeps a browser's cookies between calls, nil for none, and hint is the
+	// account it knows to be signed in.
+	jar  http.CookieJar
+	hint string
 	// addr is the HTTPS port's address, plainAddr the HTTP port's.
 	addr, plainAddr string
 }
 
-// boot runs Run on a temp directory with config text (absent when empty)
-// and waits for a healthy verdict; mutate edits the Config first, and the
-// text is written before it, at the temp directory's paths.
-func boot(t *testing.T, text string, mutate func(*Config)) *booted {
+// boot runs Run on a temp directory, over what before saves in new stores when
+// it is not nil, and waits for a healthy verdict; mutate edits the Config first.
+func boot(t *testing.T, before func(*stores), mutate func(*Config)) *booted {
 	t.Helper()
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
-	dir := t.TempDir()
-	b := &booted{paths: testPaths(t, dir), done: make(chan error, 1)}
-	if text != "" {
-		if err := os.WriteFile(b.paths.Config, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, gotStatus, gotHealth := make(chan *settings.Service, 1), make(chan *status.Store, 1), make(chan *health.Status, 1)
-	cfg := Config{
-		Paths: b.paths, LogOutput: io.Discard, Settings: func(s *settings.Service) { got <- s },
-		Status: func(s *status.Store) { gotStatus <- s }, Health: func(h *health.Status) { gotHealth <- h },
-	}
-	cfg.HTTPS, cfg.Plain = loopbackListener(t), loopbackListener(t)
+	b := &booted{paths: testPaths(t, t.TempDir()), done: make(chan error, 1)}
+	running := make(chan *Running, 1)
+	cfg := Config{Paths: b.paths, LogOutput: io.Discard, Running: func(r *Running) { running <- r }, HTTPS: loopbackListener(t), Plain: loopbackListener(t)}
 	if mutate != nil {
 		mutate(&cfg)
 	}
 	b.paths = cfg.Paths
+	if before != nil {
+		s := openAll(t, b.paths)
+		before(s)
+		if err := s.close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	b.addr, b.plainAddr = cfg.HTTPS.Addr().String(), cfg.Plain.Addr().String()
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	b.cancel = cancel
@@ -123,12 +114,63 @@ func boot(t *testing.T, text string, mutate func(*Config)) *booted {
 			t.Error("Run did not return at cleanup")
 		}
 	})
-	b.health = <-gotHealth
-	b.svc, b.status = <-got, <-gotStatus
-	if !eventually(b.health.Healthy) {
+	select {
+	case b.Running = <-running:
+	case err := <-b.done:
+		b.done <- err
+		t.Fatalf("Run = %v before it served", err)
+	}
+	accts, err := b.Store.Accounts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.stores = &stores{library: b.Store, accounts: accts, settings: b.Settings, signIn: b.SignIn}
+	if !eventually(b.healthy) {
 		t.Fatal("the health verdict never turned healthy")
 	}
 	return b
+}
+
+// openAll opens the stores at paths with every site subflux knows.
+func openAll(t *testing.T, paths Paths) *stores {
+	t.Helper()
+	s, err := openStores(t.Context(), &paths, providers.New().Entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// put edits a section in its own save.
+func put[T any](t *testing.T, db *sqlitestore.DB, s *sections.Section[T], edit func(*T)) {
+	t.Helper()
+	if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := s.Change(ctx, tx, "a test", func(v *T) error { edit(v); return nil })
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tagOf is s's tag, which a save has to name.
+func tagOf[T any](t *testing.T, tx *sqlitestore.Tx, s *sections.Section[T]) string {
+	t.Helper()
+	now, err := s.Get(t.Context(), tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return now.Tag
+}
+
+// reach saves how subflux is reached.
+func (s *stores) reach(t *testing.T, r accounts.Reach) {
+	t.Helper()
+	put(t, s.accounts, s.signIn.Reach, func(v *accounts.Reach) { *v = r })
+}
+
+// named answers for names.
+func named(t *testing.T, names ...string) func(*stores) {
+	return func(s *stores) { s.reach(t, accounts.Reach{Names: names, TrustedProxies: []string{}}) }
 }
 
 // loopbackListener is a TCP listener on a free loopback port, closed when t
@@ -153,9 +195,9 @@ func testPaths(t *testing.T, dir string) Paths {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	return Paths{
-		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Accounts: filepath.Join(dir, "accounts.bolt"),
-		Socket: filepath.Join(sock, "admin.sock"),
-		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
+		Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"),
+		Socket:  filepath.Join(sock, "admin.sock"),
+		Posters: filepath.Join(dir, "posters"), TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
 }
 
@@ -184,22 +226,7 @@ func (b *booted) wait(t *testing.T) error {
 
 // healthy reports the process's own verdict, the one GET /healthz reads
 // first.
-func (b *booted) healthy() bool { return b.health.Healthy() }
-
-// validLanguages is the smallest languages section that parses, for a file
-// whose test is about another section: an absent one fails the file.
-const validLanguages = "languages:\n  default: [{tag: en}]\n"
-
-func saveText(t *testing.T, svc *settings.Service, text string) {
-	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-		t.Fatal(err)
-	}
-	if _, errs, err := svc.Save(t.Context(), doc.Content[0], svc.Snapshot().Revision()); err != nil || len(errs) != 0 {
-		t.Fatalf("Save(%q) = %v, %v", text, errs, err)
-	}
-}
+func (b *booted) healthy() bool { return b.Health.Healthy() }
 
 func TestRunReturnsBindError(t *testing.T) {
 	held, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -252,36 +279,27 @@ func logsName(t *testing.T, logs []byte, dir string) bool {
 	return false
 }
 
-// TestRunStoreFailureNamesNoPath pins the state store's open failure: the
-// ERROR line and the returned error never name the test's data directory,
-// which holds the store.
 // TestRunStoreFailureNamesNoPath: either database being damaged stops the start,
 // with words for it and no path.
 func TestRunStoreFailureNamesNoPath(t *testing.T) {
-	for _, c := range []struct {
-		name, msg string
-		file      func(Paths) string
-	}{
-		{"the library", "could not open the state store", func(p Paths) string { return filepath.Join(p.Store, "subflux.db") }},
-		{"the accounts", "could not open the accounts", func(p Paths) string { return p.Accounts }},
-	} {
-		t.Run(c.name, func(t *testing.T) {
+	for _, name := range []string{"subflux.db", "accounts.db"} {
+		t.Run(name, func(t *testing.T) {
 			prev := slog.Default()
 			t.Cleanup(func() { slog.SetDefault(prev) })
 			var logs syncBuffer
 			dir := t.TempDir()
 			paths := testPaths(t, dir)
-			if err := os.MkdirAll(filepath.Dir(c.file(paths)), 0o700); err != nil {
+			if err := openAll(t, paths).close(); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(c.file(paths), bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(paths.Store, name), bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
 			if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(errtext.Line(err), dir) {
 				t.Errorf("Run = %v, want the failure with no path", err)
 			}
-			if !strings.Contains(logs.String(), `"level":"ERROR","msg":"`+c.msg+`"`) {
+			if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not open what subflux keeps"`) {
 				t.Errorf("no ERROR for it:\n%s", logs.String())
 			}
 			if logsName(t, []byte(logs.String()), dir) {
@@ -395,64 +413,27 @@ func TestRunReturnsHTTPPortBindError(t *testing.T) {
 	storeReleased(t, paths)
 }
 
-// storeReleased fails t unless both databases open, so Run closed them: a lock Run
-// kept fails the first at once and the second after five seconds.
+// storeReleased fails t unless the key file and both databases open, so Run closed
+// them: a lock Run kept fails one of them.
 func storeReleased(t *testing.T, paths Paths) {
 	t.Helper()
-	if err := statedbtest.OpenAt(t, paths.Store).Close(context.Background()); err != nil {
-		t.Error(err)
-	}
-	accts, err := accountdb.Open(paths.Accounts)
-	if err != nil {
-		t.Fatalf("accountdb.Open after Run = %v, want the accounts closed", err)
-	}
-	if err := accts.Close(); err != nil {
+	if err := openAll(t, paths).close(); err != nil {
 		t.Error(err)
 	}
 }
 
 func TestBootFailureClosesStore(t *testing.T) {
-	cases := []struct {
-		arm  func(t *testing.T)
-		name string
-		want string
-	}{
-		{name: "activation", want: "activate the loaded settings", arm: func(t *testing.T) {
-			shorten(t, &wrapActivate, func(activateFunc) activateFunc {
-				return func(context.Context, settings.Active) error { return errors.New("store refused") }
-			})
-		}},
-		{name: "job_records", want: "unfinished jobs", arm: func(t *testing.T) {
-			shorten(t, &statusPersister, func(s *statedb.Store) status.Persister {
-				return &faultyPersister{Persister: s, unfinished: errors.New("read failed")}
-			})
-		}},
+	shorten(t, &statusPersister, func(s *statedb.Store) status.Persister {
+		return &faultyPersister{Persister: s, unfinished: errors.New("read failed")}
+	})
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	paths := testPaths(t, t.TempDir())
+	err := Run(t.Context(), Config{Paths: paths, HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: io.Discard})
+	if err == nil || !strings.Contains(err.Error(), "unfinished jobs") {
+		t.Errorf("Run = %v, want the job records named", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			c.arm(t)
-			prev := slog.Default()
-			t.Cleanup(func() { slog.SetDefault(prev) })
-			paths := testPaths(t, t.TempDir())
-			if err := os.WriteFile(paths.Config, []byte(validLanguages), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer ln.Close()
-			var verdict *health.Status
-			err = Run(t.Context(), Config{Paths: paths, HTTPS: ln, Plain: loopbackListener(t), LogOutput: io.Discard, Health: func(h *health.Status) { verdict = h }})
-			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Errorf("Run = %v, want an error naming %q", err, c.want)
-			}
-			if verdict == nil || verdict.Healthy() {
-				t.Error("the verdict was healthy after a failed boot")
-			}
-			storeReleased(t, paths)
-		})
-	}
+	storeReleased(t, paths)
 }
 
 // faultyPersister fails UnfinishedJobs with unfinished, and the next
@@ -497,7 +478,7 @@ func (l *failingListener) Accept() (net.Conn, error) {
 func holdRequest(t *testing.T, mutate func(*Config)) (b *booted, release chan struct{}) {
 	t.Helper()
 	entered, release := make(chan struct{}), make(chan struct{})
-	b = boot(t, "", func(c *Config) {
+	b = boot(t, nil, func(c *Config) {
 		c.Routes = func(mux *http.ServeMux) {
 			mux.HandleFunc("GET /slow", func(http.ResponseWriter, *http.Request) {
 				close(entered)
@@ -594,7 +575,7 @@ func TestBootLogsNoOpsAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	var logs syncBuffer
-	boot(t, "", func(c *Config) { c.LogOutput, c.OpsAddr = &logs, opsAddr })
+	boot(t, nil, func(c *Config) { c.LogOutput, c.OpsAddr = &logs, opsAddr })
 	if out := logs.String(); !strings.Contains(out, `"ops_listener":true`) || strings.Contains(out, opsAddr) {
 		t.Errorf("logs %q, want the ops listener named running without %s", out, opsAddr)
 	}
@@ -669,7 +650,7 @@ func TestTerminationDrains(t *testing.T) {
 	t.Run("slow_body_cut_at_read_timeout", func(t *testing.T) {
 		shorten(t, &readTimeout, 200*time.Millisecond)
 		readErr := make(chan error, 1)
-		b := boot(t, "", func(c *Config) {
+		b := boot(t, nil, func(c *Config) {
 			c.Routes = func(mux *http.ServeMux) {
 				mux.HandleFunc("POST /upload", func(_ http.ResponseWriter, r *http.Request) {
 					_, err := io.Copy(io.Discard, r.Body)
@@ -713,28 +694,6 @@ func TestTerminationDrains(t *testing.T) {
 	})
 }
 
-// fakeSource is a change source the test signals by hand.
-type fakeSource struct {
-	ch       chan struct{}
-	snap     settings.Snapshot
-	diverged atomic.Bool
-}
-
-func (f *fakeSource) Changed() <-chan struct{}    { return f.ch }
-func (f *fakeSource) Snapshot() settings.Snapshot { return f.snap }
-func (f *fakeSource) Diverged() bool              { return f.diverged.Load() }
-
-// newLoop is a change loop over src with a fresh level, registry and status
-// store, running a JSON handler and calling no hook.
-func newLoop(t *testing.T, src changeSource) *changeLoop {
-	t.Helper()
-	st, err := status.New(t.Context(), statustest.NewMemPersister())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &changeLoop{svc: src, level: new(slog.LevelVar), metrics: obs.New(), alerts: st, exposure: clientaddr.NewDetector(), running: slogx.JSON}
-}
-
 // hasCondition reports whether code's condition for an id among ids, or
 // for "" when none is given, is active.
 func hasCondition(st *status.Store, code status.ConditionCode, ids ...string) bool {
@@ -757,186 +716,6 @@ func conditionFacts(st *status.Store, code status.ConditionCode, ids ...string) 
 	return snap.Conditions[i].Facts, true
 }
 
-// restartPending is restart_pending's facts as "log_format=<f>" and
-// "auth=disabled", space-joined, "" when it is not raised.
-func restartPending(st *status.Store) string {
-	f, _ := conditionFacts(st, status.CodeRestartPending)
-	var parts []string
-	if v, ok := f.Text(status.FactLogFormat); ok {
-		parts = append(parts, status.FactLogFormat+"="+v)
-	}
-	if v, ok := f.Text(status.FactAuth); ok {
-		parts = append(parts, status.FactAuth+"="+v)
-	}
-	return strings.Join(parts, " ")
-}
-
-func TestChangeLoopRaisesConfigWhileDiverged(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	f := &fakeSource{ch: make(chan struct{}, 1), snap: settings.Load(path, settings.Registries{})}
-	applied := make(chan struct{})
-	l := newLoop(t, f)
-	l.applied = func() { applied <- struct{}{} }
-	go func() { _ = l.run(t.Context()) }()
-	step := func(diverged bool) {
-		t.Helper()
-		f.diverged.Store(diverged)
-		f.ch <- struct{}{}
-		select {
-		case <-applied:
-		case <-time.After(waitBudget):
-			t.Fatal("the loop did not apply the change")
-		}
-		if got := hasCondition(l.alerts, status.CodeConfig); got != diverged {
-			t.Errorf("Diverged %v: config alert active = %v", diverged, got)
-		}
-	}
-	step(true)
-	step(true)
-	step(false)
-}
-
-// TestRestartPendingNamesWhatChangesAtRestart: restart_pending is raised
-// while a commit holds a log format other than the running handler's, or
-// config.yaml's auth section carries disable_auth: true with the booted
-// bypass off, and its facts name each.
-func TestRestartPendingNamesWhatChangesAtRestart(t *testing.T) {
-	const (
-		format  = "log_format=json"
-		authOff = "auth=disabled"
-	)
-	dir := t.TempDir()
-	load := func(t *testing.T, text string) settings.Snapshot {
-		t.Helper()
-		path := filepath.Join(dir, "config.yaml")
-		if err := os.WriteFile(path, []byte(text+validLanguages), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return settings.Load(path, settings.Registries{})
-	}
-	type commit struct{ text, want string }
-	run := func(t *testing.T, commits []commit) {
-		t.Helper()
-		f := &fakeSource{ch: make(chan struct{}, 1)}
-		applied := make(chan struct{})
-		l := newLoop(t, f)
-		l.running, l.applied = slogx.Text, func() { applied <- struct{}{} }
-		go func() { _ = l.run(t.Context()) }()
-		for _, c := range commits {
-			f.snap = load(t, c.text)
-			f.ch <- struct{}{}
-			select {
-			case <-applied:
-			case <-time.After(waitBudget):
-				t.Fatal("the loop did not apply the commit")
-			}
-			if got := restartPending(l.alerts); got != c.want {
-				t.Errorf("running text, booted bypass off, commit %q: restart_pending %q, want %q", c.text, got, c.want)
-			}
-		}
-	}
-	t.Run("log format", func(t *testing.T) {
-		run(t, []commit{
-			{"server:\n  log_format: text\n  log_level: debug\n", ""},
-			{"server:\n  log_format: json\n", format},
-			{"server:\n  log_format: text\n", ""},
-		})
-	})
-	t.Run("disable_auth", func(t *testing.T) {
-		run(t, []commit{
-			{"server:\n  log_format: text\nauth:\n  disable_auth: false\n", ""},
-			{"server:\n  log_format: text\nauth:\n  disable_auth: true\n", authOff},
-			{"auth:\n  disable_auth: true\n", format + " " + authOff},
-			{"server:\n  log_format: text\nauth:\n  password_login: nope\n  disable_auth: true\n", ""},
-			{"server:\n  log_format: text\n  allowed_hosts: [other.example]\nauth:\n  passkey_origins: ['https://nas.example']\n  disable_auth: true\n", authOff},
-		})
-	})
-	t.Run("boot_format", func(t *testing.T) {
-		b := boot(t, "server:\n  log_format: text\n"+validLanguages, nil)
-		saveText(t, b.svc, "server:\n  log_format: json\n"+validLanguages)
-		if !eventually(func() bool { return hasCondition(b.status, status.CodeRestartPending) }) {
-			t.Error("booted with text, a commit switching to JSON raised no restart_pending")
-		}
-	})
-}
-
-func TestChangeLoopCallsAppliedPerCommit(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	svc := settings.NewService(path, settings.Registries{}, settings.Load(path, settings.Registries{}), nil, nil, nil)
-	level := new(slog.LevelVar)
-	calls := make(chan slog.Level, 1)
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() {
-		l := newLoop(t, svc)
-		l.level, l.applied = level, func() { calls <- level.Level() }
-		done <- l.run(ctx)
-	}()
-	levels := []string{"debug", "info", "warn", "error"}
-	want := map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}
-	for i := range 100 {
-		name := levels[i%len(levels)]
-		saveText(t, svc, "server:\n  log_level: "+name+"\n"+validLanguages)
-		select {
-		case got := <-calls:
-			if got != want[name] {
-				t.Fatalf("commit %d: applied saw level %v, want %v", i, got, want[name])
-			}
-		case <-time.After(waitBudget):
-			t.Fatalf("commit %d: applied was not called", i)
-		}
-		select {
-		case <-calls:
-			t.Fatalf("commit %d: applied was called twice", i)
-		default:
-		}
-	}
-	cancel()
-	if err := <-done; err != nil {
-		t.Errorf("changeLoop = %v", err)
-	}
-
-	t.Run("signal_without_commit", func(t *testing.T) {
-		f := &fakeSource{ch: make(chan struct{}, 1), snap: svc.Snapshot()}
-		n := make(chan struct{}, 2)
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		l := newLoop(t, f)
-		l.applied = func() { n <- struct{}{} }
-		go func() { _ = l.run(ctx) }()
-		f.ch <- struct{}{}
-		select {
-		case <-n:
-		case <-time.After(waitBudget):
-			t.Fatal("a Changed signal without a commit did not call applied")
-		}
-		select {
-		case <-n:
-			t.Error("one signal called applied twice")
-		case <-time.After(50 * time.Millisecond):
-		}
-	})
-	t.Run("nil_hook", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		svc := settings.NewService(path, settings.Registries{}, settings.Load(path, settings.Registries{}), nil, nil, nil)
-		level := new(slog.LevelVar)
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		l := newLoop(t, svc)
-		l.level = level
-		go func() { _ = l.run(ctx) }()
-		saveText(t, svc, "server:\n  log_level: debug\n"+validLanguages)
-		if !eventually(func() bool { return level.Level() == slog.LevelDebug }) {
-			t.Error("the loop with no hook did not apply the commit")
-		}
-	})
-	t.Run("only_reader", func(t *testing.T) {
-		if got := settingsChangedReaders(t); len(got) != 1 || got[0] != "changeLoop.run" {
-			t.Errorf("settings' Changed() is read by %v, want changeLoop.run alone", got)
-		}
-	})
-}
-
 func TestJobEndedDuringHTTPDrainIsPersisted(t *testing.T) {
 	faulty := &faultyPersister{}
 	shorten(t, &statusPersister, func(s *statedb.Store) status.Persister {
@@ -945,7 +724,7 @@ func TestJobEndedDuringHTTPDrainIsPersisted(t *testing.T) {
 	})
 	entered, release := make(chan status.JobID, 1), make(chan struct{})
 	var st atomic.Pointer[status.Store]
-	b := boot(t, "", func(c *Config) {
+	b := boot(t, nil, func(c *Config) {
 		c.Routes = func(mux *http.ServeMux) {
 			mux.HandleFunc("POST /job", func(w http.ResponseWriter, r *http.Request) {
 				j, err := st.Load().Begin(r.Context(), status.Job{Kind: status.Scan, Owner: status.SystemOwner}, nil)
@@ -959,7 +738,7 @@ func TestJobEndedDuringHTTPDrainIsPersisted(t *testing.T) {
 			})
 		}
 	})
-	st.Store(b.status)
+	st.Store(b.Status)
 	faulty.putFails.Store(1)
 	c := bundleClient(t, b)
 	go func() {
@@ -982,198 +761,31 @@ func TestJobEndedDuringHTTPDrainIsPersisted(t *testing.T) {
 	if err := b.wait(t); err != nil {
 		t.Fatalf("Run = %v, want nil", err)
 	}
-	s := statedbtest.OpenAt(t, b.paths.Store)
-	defer s.Close(context.Background())
-	j, ok, err := s.GetJob(t.Context(), id)
+	after := openAll(t, b.paths)
+	defer func() { _ = after.close() }()
+	j, ok, err := after.library.GetJob(t.Context(), id)
 	if err != nil || !ok || j.State != status.Done || j.Outcome != status.Succeeded {
 		t.Errorf("the job's record after the drain = %+v, %v, %v; want Done, Succeeded", j, ok, err)
 	}
 }
 
-func TestDrainCancelsBlockedSave(t *testing.T) {
-	shorten(t, &httpGrace, 200*time.Millisecond)
-	shorten(t, &drainBudget, time.Second)
-	var hold atomic.Bool
-	blocked := make(chan struct{})
-	shorten(t, &wrapActivate, func(f activateFunc) activateFunc {
-		return func(ctx context.Context, a settings.Active) error {
-			if hold.Load() {
-				close(blocked)
-				<-ctx.Done()
-				return ctx.Err()
-			}
-			return f(ctx, a)
-		}
-	})
-	b := boot(t, validLanguages, nil)
-	hold.Store(true)
-	saved := make(chan error, 1)
-	go func() {
-		var doc yaml.Node
-		if err := yaml.Unmarshal([]byte("server:\n  log_level: debug\n"+validLanguages), &doc); err != nil {
-			saved <- err
-			return
-		}
-		_, _, err := b.svc.Save(context.WithoutCancel(t.Context()), doc.Content[0], b.svc.Snapshot().Revision())
-		saved <- err
-	}()
-	select {
-	case <-blocked:
-	case <-time.After(waitBudget):
-		t.Fatal("the Save never reached activate")
-	}
-	b.cancel()
-	err := b.wait(t)
-	if err == nil || !strings.Contains(err.Error(), "settings save overran") {
-		t.Errorf("Run = %v, want the settings overrun", err)
-	}
-	select {
-	case err := <-saved:
-		if !errors.Is(err, settings.ErrActivation) {
-			t.Errorf("Save = %v, want ErrActivation", err)
-		}
-	case <-time.After(waitBudget):
-		t.Fatal("the blocked Save never returned")
-	}
-	if got, err := os.ReadFile(b.paths.Config); err != nil || string(got) != validLanguages {
-		t.Errorf("config.yaml after the cancelled Save = %q, %v; want the boot file", got, err)
-	}
-	if s, err := statedb.Open(t.Context(), statedb.Config{Dir: b.paths.Store, Version: "test"}); !errors.Is(err, statedb.ErrLocked) {
-		if err == nil {
-			_ = s.Close(context.Background())
-		}
-		t.Errorf("statedb.Open after the overrun = %v, want the store still held", err)
-	}
-}
-
-// settingsChangedReaders type-checks the package's non-test files and names
-// each function calling settings.Service's Changed, directly or through
-// changeSource; status.Store's Changed, a broadcast, does not count.
-func settingsChangedReaders(t *testing.T) []string {
-	t.Helper()
-	fset := token.NewFileSet()
-	names, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var files []*ast.File
-	for _, name := range names {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, f)
-	}
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}}
-	conf := types.Config{Importer: importer.ForCompiler(fset, "source", nil)}
-	if _, err := conf.Check("github.com/cplieger/subflux/internal/app", fset, files, info); err != nil {
-		t.Fatal(err)
-	}
-	reads := map[string]bool{
-		"(*github.com/cplieger/subflux/internal/settings.Service).Changed": true,
-		"(github.com/cplieger/subflux/internal/app.changeSource).Changed":  true,
-	}
-	var readers []string
-	for _, f := range files {
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-			name := fn.Name.Name
-			if fn.Recv != nil {
-				recv := fn.Recv.List[0].Type
-				if star, ok := recv.(*ast.StarExpr); ok {
-					recv = star.X
-				}
-				name = recv.(*ast.Ident).Name + "." + name
-			}
-			ast.Inspect(fn, func(n ast.Node) bool {
-				if sel, ok := n.(*ast.SelectorExpr); ok {
-					if m, ok := info.Uses[sel.Sel].(*types.Func); ok && reads[m.FullName()] {
-						readers = append(readers, name)
-					}
-				}
-				return true
-			})
-		}
-	}
-	return readers
-}
-
-// TestActivationOfSettings: the store keys coverage on the sources, the
-// language policy and the embedded formats the settings ignore, and records
-// the auth section's method record.
-func TestActivationOfSettings(t *testing.T) {
-	fake := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true})
-	kinds := []mediasource.AdapterKind{sourcetest.FakeKind("fake", fake)}
-	policy, errs := language.ParsePolicy(parseNode(t, "default: [{tag: pt-BR}]"))
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	emb, errs := embedded.ParseConfig(parseNode(t, "ignore_codecs: [srt, dvbsub, srt]"))
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	a := settings.Active{
-		Languages: policy,
-		Sources:   sourcesOf(t, kinds, "[{id: tv, type: fake, url: 'http://a', token: t1}, {id: films, type: fake, url: 'http://b', token: t2}]"),
-		Embedded:  emb,
-	}
-	got := activationOf(&a)
-	if got.Languages.Digest() != policy.Digest() {
-		t.Error("Languages is not the languages section's policy")
-	}
-	if want := []media.SourceID{"tv", "films"}; !slices.Equal(got.Sources, want) {
-		t.Errorf("Sources = %v, want %v", got.Sources, want)
-	}
-	if want := []string{"dvbsub", "srt"}; !slices.Equal(got.IgnoredCodecs, want) {
-		t.Errorf("IgnoredCodecs = %v, want %v", got.IgnoredCodecs, want)
-	}
-}
-
 func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 	logs := &syncBuffer{}
-	var accts *accounts.Service
-	ready, entered, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	signedIn := make(chan int, 1)
-	b := boot(t, "", func(c *Config) {
+	entered, release, told := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var accts atomic.Pointer[accounts.Service]
+	b := boot(t, nil, func(c *Config) {
 		c.LogOutput = logs
-		c.Accounts = func(a *accounts.Service) { accts = a }
 		c.Routes = func(mux *http.ServeMux) {
-			defer close(ready)
-			routes, err := accts.Routes(writeAuthError)
-			if err != nil {
-				t.Errorf("Routes: %v", err)
-				return
-			}
-			var login string
-			for _, r := range routes {
-				mux.Handle(r.Method+" "+r.Path, r.Handler)
-				if r.Name == "authLoginPassword" {
-					login = r.Path
-				}
-			}
-			// Held until the drain begins, then a sign-in that fails, served
-			// in-process while HTTP drains.
-			mux.HandleFunc("POST /hold", func(http.ResponseWriter, *http.Request) {
+			// Held until the drain begins, then a sign-in that fails.
+			mux.HandleFunc("POST /hold", func(_ http.ResponseWriter, r *http.Request) {
 				close(entered)
 				<-release
-				r := httptest.NewRequest(http.MethodPost, "https://nas.example"+login, strings.NewReader(`{"username":"eve","password":"wrong horse battery staple"}`))
-				r.Header.Set("Content-Type", "application/json")
-				r.Header.Set("Origin", "https://nas.example")
-				r.Header.Set("Sec-Fetch-Site", "same-origin")
-				r.RemoteAddr = "127.0.0.1:40000"
-				w := httptest.NewRecorder()
-				mux.ServeHTTP(w, r)
-				signedIn <- w.Code
+				accts.Load().Audit(r, access.AuditEvent{Kind: "login.failure"})
+				close(told)
 			})
 		}
 	})
-	<-ready
+	accts.Store(b.Accounts)
 	c := bundleClient(t, b)
 	go func() {
 		req, _ := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodPost, "https://"+b.addr+"/hold", http.NoBody)
@@ -1191,9 +803,7 @@ func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 		t.Fatal("the drain never began")
 	}
 	close(release)
-	if code := <-signedIn; code != http.StatusUnauthorized {
-		t.Fatalf("the sign-in during the drain answered %d, want 401", code)
-	}
+	<-told
 	if err := b.wait(t); err != nil {
 		t.Fatalf("Run = %v, want nil: both sinks done inside the budget", err)
 	}
@@ -1205,13 +815,13 @@ func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
 func TestSocketSetupFailureDegrades(t *testing.T) {
 	t.Run("a refused socket directory", func(t *testing.T) {
 		logs := &syncBuffer{}
-		b := boot(t, "", func(c *Config) {
+		b := boot(t, nil, func(c *Config) {
 			c.LogOutput = logs
 			if err := os.Chmod(filepath.Dir(c.Paths.Socket), 0o770); err != nil {
 				t.Fatal(err)
 			}
 		})
-		if !hasCondition(b.status, status.CodeAdminSocket) {
+		if !hasCondition(b.Status, status.CodeAdminSocket) {
 			t.Error("boot ran without the admin socket and raised no admin_socket")
 		}
 		if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not set up the admin socket; the local commands are unavailable"`) {
@@ -1222,155 +832,36 @@ func TestSocketSetupFailureDegrades(t *testing.T) {
 		}
 	})
 	t.Run("a socket set up answers", func(t *testing.T) {
-		b := boot(t, "", nil)
-		if hasCondition(b.status, status.CodeAdminSocket) {
+		b := boot(t, nil, nil)
+		if hasCondition(b.Status, status.CodeAdminSocket) {
 			t.Error("admin_socket raised with the socket set up")
 		}
-		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{Command: adminsock.SetupToken})
-		if err != nil || reply.Secret == "" {
-			t.Errorf("setup-token over the socket = %+v, %v; want a token", reply, err)
+		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &adminsock.Request{Command: adminsock.Store})
+		if err != nil || reply.Inspection == nil {
+			t.Errorf("store over the socket = %+v, %v; want an inspection", reply, err)
+		}
+		var token, said bytes.Buffer
+		if code := accessadmin.Run(t.Context(), accessadmin.Command{Program: "subflux", Socket: b.paths.Socket, Args: []string{"setup-token"}, Stdout: &token, Stderr: &said}); code != 0 || token.Len() == 0 {
+			t.Errorf("admin setup-token = %d, %q; want a token", code, said.String())
 		}
 	})
 }
 
-// TestSocketCreateUserIssuesATemporaryPassword pins create-user over the
-// socket: a body naming a password is refused with nothing stored, so the
-// same name then creates the owner and answers its temporary password.
-func TestSocketCreateUserIssuesATemporaryPassword(t *testing.T) {
-	b := boot(t, "", nil)
-	body := `{"command":"create-user","username":"alice","role":"admin","password":"correct horse battery staple 42"}`
-	if status, code := postRaw(t, b.paths.Socket, body); status != http.StatusBadRequest || code != "bad_request" {
-		t.Errorf("create-user naming a password = %d %s; want 400 bad_request", status, code)
-	}
-	for _, req := range []adminsock.Request{
-		{Command: adminsock.CreateUser, Username: "alice", Role: "admin"},
-		{Command: adminsock.CreateUser, Username: "bob"},
-	} {
-		reply, err := adminsock.Call(t.Context(), b.paths.Socket, &req)
-		if err != nil || reply.Secret == "" || reply.Issued == nil || reply.Issued.ExpiresAt.IsZero() {
-			t.Fatalf("create-user %s = %+v, %v; want a temporary password", req.Username, reply, err)
-		}
-	}
-}
-
-// postRaw POSTs body, as written, to the admin socket at path and answers
-// the status and the refusal's code.
-func postRaw(t *testing.T, path, body string) (int, string) {
-	t.Helper()
-	client := &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", path)
-		},
-	}}
-	defer client.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://admin-socket/", strings.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var e adminsock.Error
-	_ = json.NewDecoder(resp.Body).Decode(&e)
-	return resp.StatusCode, e.Code
-}
-
-func TestBootRaisesAuthDisabled(t *testing.T) {
-	for _, c := range []struct {
-		text string
-		want bool
-	}{
-		{validLanguages + "auth:\n  disable_auth: true\n", true},
-		{validLanguages, false},
-	} {
-		b := boot(t, c.text, nil)
-		if got := hasCondition(b.status, status.CodeAuthDisabled); got != c.want {
-			t.Errorf("boot of %q: auth_disabled %v, want %v", c.text, got, c.want)
-		}
-	}
-}
-
-func TestExposureResetOnServerSave(t *testing.T) {
-	dir := t.TempDir()
-	load := func(text string) settings.Snapshot {
-		t.Helper()
-		path := filepath.Join(dir, "config.yaml")
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return settings.Load(path, settings.Registries{})
-	}
-	det := clientaddr.NewDetector()
-	seen := func() bool {
-		_, ok := det.State(time.Now())
-		return ok
-	}
-	expose := func() {
-		h := clientaddr.Middleware(func() clientaddr.Resolver { return clientaddr.New(nil) }, det)(http.NotFoundHandler())
-		r := httptest.NewRequest(http.MethodGet, "http://nas.example/", nil)
-		r.RemoteAddr = "9.9.9.9:40000"
-		h.ServeHTTP(httptest.NewRecorder(), r)
-		if !seen() {
-			t.Fatal("a public client over plain HTTP recorded no exposure")
-		}
-	}
-	f := &fakeSource{ch: make(chan struct{}, 1), snap: load(validLanguages)}
-	applied := make(chan struct{})
-	l := newLoop(t, f)
-	l.exposure, l.applied = det, func() { applied <- struct{}{} }
-	l.server, l.serverOK = f.snap.Server()
-	go func() { _ = l.run(t.Context()) }()
-	for _, c := range []struct {
-		name, text string
-		reset      bool
-	}{
-		{"another section changed", validLanguages + "auth:\n  breached_passwords: true\n", false},
-		{"the server section failed, its fail-closed values the defaults", validLanguages + "server:\n  trusted_proxies: [~]\n", true},
-		{"the server section absent again", validLanguages, true},
-		{"trusted_proxies changed", validLanguages + "server:\n  trusted_proxies: [192.0.2.7]\n", true},
-		{"the same server section again", validLanguages + "server:\n  trusted_proxies: [192.0.2.7]\n", false},
-		{"log_level changed", validLanguages + "server:\n  trusted_proxies: [192.0.2.7]\n  log_level: debug\n", true},
-	} {
-		expose()
-		f.snap = load(c.text)
-		f.ch <- struct{}{}
-		select {
-		case <-applied:
-		case <-time.After(waitBudget):
-			t.Fatal("the loop did not apply the change")
-		}
-		if got := !seen(); got != c.reset {
-			t.Errorf("%s: exposure reset %v, want %v", c.name, got, c.reset)
-		}
-	}
-}
-
 func TestDrainsPreferDone(t *testing.T) {
-	dir := t.TempDir()
-	store := statedbtest.OpenAt(t, filepath.Join(dir, "sqlite-live"))
-	st, err := status.New(t.Context(), store)
+	paths := testPaths(t, t.TempDir())
+	all := openAll(t, paths)
+	t.Cleanup(func() { _ = all.close() })
+	st, err := status.New(t.Context(), all.library)
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "config.yaml")
-	snap := settings.Load(path, settings.Registries{})
-	svc := settings.NewService(path, settings.Registries{}, snap, nil, nil, nil)
 	m := obs.New()
-	db, err := accountdb.Open(filepath.Join(dir, "accounts.bolt"))
+	accts, err := newAccounts(t.Context(), &process{stores: all}, m, noProxies)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
-	accts, err := newAccounts(t.Context(), db, svc, m, nil, noProxies)
-	if err != nil {
-		t.Fatal(err)
-	}
-	backups := backup.New(backup.Deps{Open: func(keep int) (*statedb.Backups, error) { return store.Backups(filepath.Join(dir, "backups"), keep) }, Status: st, Metrics: m, Config: func() backup.Config { return backup.Config{} }})
-	sock := adminsock.New(adminsock.Deps{Accounts: accts, Settings: passwordLogin{svc}, Store: store})
-	paths := testPaths(t, dir)
+	backups := backup.New(backup.Deps{Open: func(keep int) (*statedb.Backups, error) { return all.library.Backups(paths.Backups, keep) }, Status: st, Metrics: m, Config: func() backup.Config { return backup.Config{} }})
+	sock := adminsock.New(adminsock.Deps{Accounts: http.NotFoundHandler(), Reach: all, Store: all.library})
 	ln, err := adminsock.Listen(paths.Socket, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -1382,7 +873,7 @@ func TestDrainsPreferDone(t *testing.T) {
 		{name: "backups", run: backups.Run},
 		{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }},
 		{name: "store health", run: func(ctx context.Context) error {
-			return storeHealth(ctx, func() statedb.WriteHealth { return bothHealth(store, db) }, st)
+			return storeHealth(ctx, all.library.WriteHealth, all.accounts.State, st)
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -1403,37 +894,65 @@ func TestDrainsPreferDone(t *testing.T) {
 
 func TestBootRunsBackups(t *testing.T) {
 	dir := t.TempDir()
-	boot(t, validLanguages+"backup: {path: "+dir+"}\n", nil)
-	if !eventually(func() bool {
-		names, _ := filepath.Glob(filepath.Join(dir, "subflux-*.db"))
-		return len(names) == 1
-	}) {
-		t.Error("a first start made no backup in the chosen folder")
+	first := boot(t, nil, nil)
+	owner(t, first)
+	first.cancel()
+	if err := first.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	boot(t, func(s *stores) {
+		put(t, s.library.DB(), s.settings.Backup, func(c *backup.Config) { c.Path = dir })
+	}, func(c *Config) { c.Paths = first.paths })
+	for _, file := range []string{"subflux", "accounts"} {
+		if !eventually(func() bool {
+			names, _ := filepath.Glob(filepath.Join(dir, "*"+file+"*.db"))
+			return len(names) >= 1
+		}) {
+			names, _ := filepath.Glob(filepath.Join(dir, "*"))
+			t.Errorf("the first start with an owner made no backup of %s in the chosen folder: %q", file, names)
+		}
 	}
 }
 
-// The auth section's client secret, the TMDB token and every Secret value
-// of every source and provider entry are configured secrets, so a root path
-// one source answers never shows another credential in the drain's overrun.
+// Every stored password and key is a secret of the log, so a folder one source
+// answers never shows another's key in the drain's overrun.
 func TestConfiguredSecrets(t *testing.T) {
-	snap := loaded(t, validLanguages+"auth: {oidc_client_secret: oidc-secret}\nmetadata: {tmdb_token: tmdb-token}\n"+
-		"sources:\n"+
-		"  - {id: tv, type: sonarr, url: 'http://sonarr:8989', api_key: tv-key}\n"+
-		"  - {id: films, type: radarr, url: 'http://radarr:7878', api_key: films-key}\n"+
-		"providers: {subdl: {settings: {api_key: subdl-key}}}\n")
-	if _, ok := snap.Active(); !ok {
-		failure, _ := snap.Failure()
-		t.Fatalf("the settings did not load: %v", failure)
+	all := openAll(t, testPaths(t, t.TempDir()))
+	t.Cleanup(func() { _ = all.close() })
+	statedbtest.AddSources(t, all.library, "tv") // with the key "key"
+	secret := func(db *sqlitestore.DB, set func(ctx context.Context, tx *sqlitestore.Tx) error) {
+		t.Helper()
+		if err := db.Save(t.Context(), set); err != nil {
+			t.Fatal(err)
+		}
 	}
-	secrets := configuredSecrets(snap, registries(providers.New(), filepath.Join(t.TempDir(), "sqlite-live")))
-	if got := slices.Sorted(slices.Values(secrets)); !slices.Equal(got, []string{"films-key", "oidc-secret", "subdl-key", "tmdb-token", "tv-key"}) {
-		t.Errorf("configuredSecrets = %q, want the client secret, the TMDB token and every source's and provider's key", got)
+	change := func(name, text string) map[string]sections.SecretChange {
+		return map[string]sections.SecretChange{name: sections.Replace(masked.NewSecret(text))}
+	}
+	secret(all.library.DB(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := all.settings.Metadata.Set(ctx, tx, "me", sections.Input[tmdbcatalogue.Metadata]{Tag: tagOf(t, tx, all.settings.Metadata), Secrets: change("tmdb_token", "tmdb-token")})
+		i := slices.IndexFunc(all.settings.Sites, func(s settings.Site) bool { return s.Entry.ID == "subdl" })
+		if err == nil {
+			_, err = all.settings.Sites[i].Section.Set(ctx, tx, "me", sections.Input[provider.Site]{Tag: tagOf(t, tx, all.settings.Sites[i].Section), Secrets: change("api_key", "subdl-key")})
+		}
+		return err
+	})
+	secret(all.accounts, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := all.signIn.SingleSignOn.Set(ctx, tx, "me", sections.Input[accounts.SingleSignOn]{Tag: tagOf(t, tx, all.signIn.SingleSignOn), Value: accounts.SingleSignOn{AllowedGroups: []string{}}, Secrets: change("client_secret", "sso-secret")})
+		return err
+	})
+	now, err := all.read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Sorted(slices.Values(now.secrets())); !slices.Equal(got, []string{"key", "sso-secret", "subdl-key", "tmdb-token"}) {
+		t.Errorf("secrets = %q, want every stored one", got)
 	}
 	writer := component{name: "media writer", outstanding: func() []string {
-		return []string{"/media/films-key/shows", "/media/subdl-key", "/media/oidc-secret", "/media/tmdb-token"}
+		return []string{"/media/subdl-key", "/media/sso-secret", "/media/tmdb-token"}
 	}}
-	held := stillRunning([]component{writer}, []<-chan struct{}{make(chan struct{})}, func() []string { return secrets })
-	if len(held) != 1 || strings.Contains(held[0], "films-key") || strings.Contains(held[0], "subdl-key") || strings.Contains(held[0], "oidc-secret") || strings.Contains(held[0], "tmdb-token") {
-		t.Errorf("held = %q, want the writer's roots with every configured secret redacted", held)
+	held := stillRunning([]component{writer}, []<-chan struct{}{make(chan struct{})}, now.secrets)
+	if len(held) != 1 || strings.Contains(held[0], "subdl-key") || strings.Contains(held[0], "sso-secret") || strings.Contains(held[0], "tmdb-token") {
+		t.Errorf("held = %q, want the writer's folders with every secret redacted", held)
 	}
 }

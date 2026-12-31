@@ -12,11 +12,10 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
-	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/wirecodes"
+	"github.com/cplieger/subflux/internal/wirespec"
 )
 
 //go:embed placeholder.html
@@ -25,15 +24,17 @@ var placeholder []byte
 // csp is every product answer's Content-Security-Policy.
 const csp = "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
-// productMux is the mux both product ports serve: the page, and the routes
-// routes adds.
-func productMux(routes func(*http.ServeMux)) *http.ServeMux {
+// productMux is the mux both product ports serve: the page, the API, and the
+// routes routes adds.
+func productMux(api http.Handler, routes func(*http.ServeMux)) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 		_, _ = w.Write(placeholder)
 	})
+	mux.Handle(wirespec.Prefix+"/", api)
+	mux.Handle("/.well-known/", api)
 	if routes != nil {
 		routes(mux)
 	}
@@ -64,14 +65,14 @@ func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.
 const hstsMaxAge = 365 * 24 * time.Hour
 
 // gateConfig is the one GateConfig both product ports' gates take: the
-// authority list certs holds, the trusted set, the account service's cookie
-// names as the credentials, the security headers and HSTS, every refusal
+// authority list certs holds, the trusted set, what the API takes for a
+// credential, the security headers and HSTS, every refusal
 // answered through the catalog.
-func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies) httpserver.GateConfig {
+func gateConfig(certs *httpserver.Certs, trusted *httpserver.TrustedProxies, names func() httpserver.CredentialNames) httpserver.GateConfig {
 	return httpserver.GateConfig{
 		Certs:           certs,
 		Trusted:         trusted,
-		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
+		CredentialNames: names,
 		Security:        []httpserver.SecurityOption{httpserver.WithCSP(csp), httpserver.WithReferrerPolicy("no-referrer")},
 		HSTS:            httpserver.HSTS{MaxAge: hstsMaxAge},
 		Errors:          wirecodes.Refuse(),
@@ -88,23 +89,19 @@ func clientIP(r *http.Request) string {
 	return a.IP().String()
 }
 
-// opsConfig is the ops listener on addr: GET /healthz over healthz, GET
-// /readyz over readyz and GET /metrics. It admits the Hosts of the server
-// section in force (settings.Server.OpsHosts), read per request so a save
-// applies to the next scrape, and its requests stay out of
+// opsConfig is the ops listener on addr: GET /healthz, GET
+// /readyz and GET /metrics, both over checks. It admits hosts, read per request
+// so a save applies to the next scrape, and its requests stay out of
 // http_requests_total, which counts the product ports' alone.
-func opsConfig(addr string, m *obs.Metrics, snapshot func() settings.Snapshot, healthz, readyz []health.Check) httpserver.OpsConfig {
+func opsConfig(addr string, m *obs.Metrics, hosts func() *httpserver.HostPolicy, checks ...health.Check) httpserver.OpsConfig {
 	return httpserver.OpsConfig{
-		HostPolicy: func() *httpserver.HostPolicy {
-			srv, _ := snapshot().Server()
-			return srv.OpsHosts()
-		},
-		Metrics: m.Handler(),
-		Healthz: health.CheckHandler(healthz...),
-		Readyz:  health.CheckHandler(readyz...),
-		Errors:  wirecodes.Refuse(),
-		Setting: OpsAddrSetting,
-		Addr:    addr,
+		HostPolicy: hosts,
+		Metrics:    m.Handler(),
+		Healthz:    health.CheckHandler(checks...),
+		Readyz:     health.CheckHandler(checks...),
+		Errors:     wirecodes.Refuse(),
+		Setting:    OpsAddrSetting,
+		Addr:       addr,
 	}
 }
 
@@ -147,20 +144,6 @@ func httpProducer(product []httpserver.Served, ops *httpserver.Ops, drain func()
 // routes answer with no sign-in.
 func servingCheck(verdict *health.Status) health.Check {
 	return health.Check{Signal: verdict, Reason: "subflux is starting or shutting down"}
-}
-
-// healthChecks are the verdict GET /healthz answers.
-func healthChecks(verdict *health.Status, svc *settings.Service) []health.Check {
-	return []health.Check{
-		servingCheck(verdict),
-		{Signal: health.SignalFunc(func() bool { return svc.Snapshot().Mode() != settings.Failed }), Reason: "The settings file did not load."},
-	}
-}
-
-// readyChecks are the verdict GET /readyz answers: the process serving
-// alone, whatever the settings.
-func readyChecks(verdict *health.Status) []health.Check {
-	return []health.Check{servingCheck(verdict)}
 }
 
 // healthProbeTimeout is the health subcommand's budget, below the image's

@@ -80,16 +80,16 @@ func TestPingServerReport(t *testing.T) {
 		},
 		{
 			name: "uncertain", roots: []string{"/incoming/Movies"}, libs: []string{"/srv/Archive", "/srv/Movies"}, cause: mediaserver.CauseUncertain,
-			text: "media server plex: connection test failed: plex has library folders subflux can't match to its own (number 1 among its video library folders); set path_mappings for this server",
+			text: "media server plex: connection test failed: plex has library folders subflux cannot match to its own (number 1 among its video library folders); set path_mappings for this server",
 		},
 		{
 			name: "no roots", libs: []string{"/data/movies"},
-			text: "Connected. subflux doesn't know its own folders yet, because no media source reports a folder, so the mapping isn't checked.",
+			text: "Connected. subflux does not know its own folders yet, because no media source reports a folder, so the mapping is not checked.",
 		},
 		{
 			name: "configured, no roots", libs: []string{"/data/movies"},
 			maps:      []mediasource.PathMapping{{From: "/data/movies", To: "/m/movies"}},
-			text:      "Connected. subflux doesn't know its own folders yet, because no media source reports a folder, so the mapping isn't checked.",
+			text:      "Connected. subflux does not know its own folders yet, because no media source reports a folder, so the mapping is not checked.",
 			refreshed: map[string]string{"/m/movies/F/F.mkv": "/data/movies/F/F.mkv"},
 		},
 		{
@@ -163,7 +163,7 @@ func TestPingServerReport(t *testing.T) {
 			f := &fake{}
 			f.setLibs("/data/movies")
 			rep, err := pingServer(t, e, f, cfg("plex", "http://a", maps...))
-			want := "Connected. subflux doesn't know all its own folders yet (radarr hasn't answered), so the mapping isn't checked."
+			want := "Connected. subflux does not know all its own folders yet (radarr has not answered), so the mapping is not checked."
 			if err != nil || rep.Known || rep.Text() != want {
 				t.Errorf("PingServer = %q %v known %v, want %q", rep.Text(), err, rep.Known, want)
 			}
@@ -199,7 +199,7 @@ func TestPartialRootsWait(t *testing.T) {
 
 	err := s.Refresh(t.Context(), "plex", video)
 	if se := serverErr(t, err); se.Cause != mediaserver.CauseRootsUnknown || se.Answered || !httpclient.IsTransient(err) ||
-		err.Error() != "media server plex: refresh failed: subflux doesn't know its own folders yet" {
+		err.Error() != "media server plex: refresh failed: subflux does not know its own folders yet" {
 		t.Errorf("Refresh = %v, want the transient roots-unknown error", err)
 	}
 	if got := f.calls(); len(got) != 0 {
@@ -212,7 +212,7 @@ func TestPartialRootsWait(t *testing.T) {
 		t.Errorf("alert %q raised with roots unknown", text)
 	}
 	rep, err := pingServer(t, e, f, cfg("plex", "http://a"))
-	if want := "Connected. subflux doesn't know all its own folders yet (down hasn't answered), so the mapping isn't checked."; err != nil || rep.Text() != want {
+	if want := "Connected. subflux does not know all its own folders yet (down has not answered), so the mapping is not checked."; err != nil || rep.Text() != want {
 		t.Errorf("PingServer = %q %v, want %q", rep.Text(), err, want)
 	}
 	if err := s.Refresh(t.Context(), "mapped", video); err != nil || !slices.Equal(mapped.calls(), []string{"/data/Movies/Film/Film.mkv"}) {
@@ -253,7 +253,7 @@ func TestRoundTwoReadFails(t *testing.T) {
 	denied.errs[b] = fs.ErrPermission
 	err = s.Refresh(t.Context(), "plex", video)
 	if se := serverErr(t, err); se.Cause != mediaserver.CauseRootsUnknown || !httpclient.IsTransient(err) ||
-		err.Error() != "media server plex: refresh failed: subflux can't read its folder "+b {
+		err.Error() != "media server plex: refresh failed: subflux cannot read its folder "+b {
 		t.Errorf("Refresh over an unreadable root = %v, want roots unknown naming %s", err, b)
 	}
 	if got := f.calls(); len(got) != 0 {
@@ -266,7 +266,7 @@ func TestRoundTwoReadFails(t *testing.T) {
 		t.Errorf("alert %q %v, want the held uncertain record untouched", text, raised)
 	}
 	rep, err = pingServer(t, e, f, cfg("plex", "http://a"))
-	if want := "Connected. subflux can't read its folder " + b + ", so the mapping isn't checked."; err != nil || rep.Text() != want {
+	if want := "Connected. subflux cannot read its folder " + b + ", so the mapping is not checked."; err != nil || rep.Text() != want {
 		t.Errorf("PingServer = %q %v, want %q", rep.Text(), err, want)
 	}
 

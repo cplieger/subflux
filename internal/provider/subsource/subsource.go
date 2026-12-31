@@ -17,11 +17,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/go/jsonx/v2"
+	"github.com/cplieger/go/core/jsonx"
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/subflux/internal/cache"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -86,16 +85,14 @@ var languages = language.MustProviderMap(provider.WirePairs(
 // NewEntry is SubSource's row of the provider table.
 func NewEntry() provider.Entry {
 	return provider.Entry{
-		ID:      ID,
-		Summary: "Movie and TV subtitles from SubSource by IMDb id; needs an API key.",
-		Hosts:   []string{apiHost},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From subsource.net API registration", Kind: formschema.Secret, Required: true},
-		}},
+		ID:        ID,
+		Summary:   "Movie and TV subtitles from SubSource by IMDb id; needs an API key.",
+		Hosts:     []string{apiHost},
+		Login:     provider.KeyLogin,
 		Languages: languages,
 		Schemes:   []media.Scheme{media.TVDB},
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, key: v.Secret(keyAPIKey), titles: cache.New(func(h titleHit) bool { return h.MovieID > 0 })}, nil
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
+			return &adapter{c: c, key: acc.APIKey.Reveal(), titles: cache.New(func(h titleHit) bool { return h.MovieID > 0 })}
 		},
 	}
 }

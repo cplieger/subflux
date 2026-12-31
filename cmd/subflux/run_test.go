@@ -79,7 +79,7 @@ func TestHealthHelper(t *testing.T) {
 		t.Skip("run as TestHealthProbe's child")
 	}
 	paths = app.Paths{
-		Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Accounts: filepath.Join(dir, "accounts.bolt"), Socket: filepath.Join(dir, "admin.sock"),
+		Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"), Posters: filepath.Join(dir, "posters"), Socket: filepath.Join(dir, "admin.sock"),
 		TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
 	os.Args = []string{"subflux", "health"}
@@ -108,12 +108,6 @@ func TestHealthProbe(t *testing.T) {
 		r := testrig.Start(t, testrig.Options{})
 		if code, stderr := probe(t, r.OpsAddr); code != 0 || stderr != "" {
 			t.Errorf("health = %d, %q; want 0 and no output", code, stderr)
-		}
-	})
-	t.Run("settings_failed", func(t *testing.T) {
-		r := testrig.Start(t, testrig.Options{Config: []byte("server:\n  log_level: info\n")})
-		if code, stderr := probe(t, r.OpsAddr); code != 1 || !strings.Contains(stderr, "503") {
-			t.Errorf("health = %d, %q; want 1 naming the 503", code, stderr)
 		}
 	})
 	t.Run("draining", func(t *testing.T) {

@@ -68,12 +68,12 @@ func (h *harness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.Confi
 		_, _ = w.Write([]byte("\xff\xd8\xff\xe0"))
 	})
 	h.url = h.srv.URL()
-	return arrtest.Config(t, "Sonarr", h.url, "")
+	return arrtest.Config("sonarr", h.url, "")
 }
 
 func (h *harness) Rotate(t testing.TB, _ mediasource.Config) mediasource.Config {
 	h.srv.RequireKey(arrtest.RotatedKey)
-	return arrtest.RotatedConfig(t, "Sonarr", h.url)
+	return arrtest.RotatedConfig("sonarr", h.url)
 }
 
 // Orders holds for episodes on v5 alone, the one recording whose features
@@ -83,7 +83,7 @@ func (h *harness) Orders(k media.Kind) bool { return k == media.Episode && h.dir
 func (h *harness) Refuse(t testing.TB) mediasource.Config {
 	srv := arrtest.Load(t, h.dir)
 	srv.Handle("/", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
-	return arrtest.Config(t, "Sonarr", srv.URL(), "")
+	return arrtest.Config("sonarr", srv.URL(), "")
 }
 
 // recorded is a deep copy of the first element of file's array keep picks.

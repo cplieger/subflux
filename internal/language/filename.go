@@ -31,19 +31,15 @@ func ReadFilename(segment string) (Tag, bool) {
 }
 
 // exceptionRow is on-disk spellings, each refused by Parse or read by it as
-// another tag, that mean tag (in English, meaning), with the evidence that
+// another tag, that mean tag, with the evidence that
 // they are in common use.
 type exceptionRow struct {
 	tag       string
-	meaning   string
 	evidence  string
 	spellings []string
 }
 
-type readException struct {
-	meaning string
-	tag     Tag
-}
+type readException struct{ tag Tag }
 
 const bazarrCustomLang = "https://github.com/morpheus65535/bazarr/blob/bfe4593b04caa16eb4a09c2a233777b0bd7723b6/bazarr/languages/custom_lang.py"
 
@@ -51,17 +47,17 @@ const bazarrCustomLang = "https://github.com/morpheus65535/bazarr/blob/bfe4593b0
 // ParsePolicy refuses those three as targets, so every target reads back from
 // its own file name.
 var exceptionRows = []exceptionRow{
-	{"pt-BR", "Brazilian Portuguese", "Bazarr custom_lang.py " + bazarrCustomLang + "#L26; OpenSubtitles.org's language id pob, https://www.opensubtitles.org/en/search/sublanguageid-pob", []string{"pb", "pob"}},
-	{"zh-Hant", "Traditional Chinese", "Bazarr custom_lang.py " + bazarrCustomLang + "#L154", []string{"cht", "zht", "tc", "hant", "zhhant", "big5"}},
-	{"zh-Hans", "Simplified Chinese", "Bazarr custom_lang.py " + bazarrCustomLang + "#L168", []string{"chs", "zhs", "gb", "hans", "zhhans"}},
-	{latinAmericanSpanish, "Latin American Spanish", "Bazarr custom_lang.py " + bazarrCustomLang + "#L230", []string{"ea", "spl", "es-la", "spa-la", "lat"}},
+	{"pt-BR", "Bazarr custom_lang.py " + bazarrCustomLang + "#L26; OpenSubtitles.org's language id pob, https://www.opensubtitles.org/en/search/sublanguageid-pob", []string{"pb", "pob"}},
+	{"zh-Hant", "Bazarr custom_lang.py " + bazarrCustomLang + "#L154", []string{"cht", "zht", "tc", "hant", "zhhant", "big5"}},
+	{"zh-Hans", "Bazarr custom_lang.py " + bazarrCustomLang + "#L168", []string{"chs", "zhs", "gb", "hans", "zhhans"}},
+	{latinAmericanSpanish, "Bazarr custom_lang.py " + bazarrCustomLang + "#L230", []string{"ea", "spl", "es-la", "spa-la", "lat"}},
 }
 
 // readExceptions is keyed by the ASCII-lowercased spelling.
 var readExceptions = func() map[string]readException {
 	table := map[string]readException{}
 	for _, r := range exceptionRows {
-		e := readException{tag: Tag{langtag.MustParse(r.tag)}, meaning: r.meaning}
+		e := readException{tag: Tag{langtag.MustParse(r.tag)}}
 		for _, k := range r.spellings {
 			table[k] = e
 		}

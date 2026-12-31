@@ -15,9 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/app"
-	"github.com/cplieger/subflux/internal/settings"
 )
 
 // readyBudget bounds how long Start waits for the app to start serving.
@@ -27,16 +25,11 @@ const readyBudget = 10 * time.Second
 type Options struct {
 	// Mutate edits app.Config before Run; later landings set their fakes here.
 	Mutate func(*app.Config)
-	// Config is written to the temp config path before boot; nil leaves it
-	// absent.
-	Config []byte
 }
 
 // Rig is one running app.
 type Rig struct {
-	// Settings is the app's settings service, for saves before an HTTP
-	// route exists.
-	Settings *settings.Service
+	*app.Running
 	// Client trusts the app's TLS trust bundle once Start returns.
 	Client *http.Client
 	done   chan error
@@ -50,8 +43,7 @@ type Rig struct {
 }
 
 // Start runs app.Run until the test ends, once the app has started and its
-// ops listener answers /healthz (a 503 over a settings file that did not load
-// included), and fails the test if Run returned an error other than the
+// ops listener answers /healthz, and fails the test if Run returned an error other than the
 // shutdown it caused.
 func Start(tb testing.TB, o Options) *Rig {
 	tb.Helper()
@@ -63,21 +55,16 @@ func Start(tb testing.TB, o Options) *Rig {
 	tb.Cleanup(func() { _ = os.RemoveAll(sock) })
 	r := &Rig{
 		Paths: app.Paths{
-			Config: filepath.Join(dir, "config.yaml"), Store: filepath.Join(dir, "sqlite-live"), Accounts: filepath.Join(dir, "accounts.bolt"),
-			Socket: filepath.Join(sock, "admin.sock"),
-			TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
+			Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"),
+			Socket:  filepath.Join(sock, "admin.sock"),
+			Posters: filepath.Join(dir, "posters"), TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 		},
 		Client: &http.Client{Timeout: readyBudget},
 		done:   make(chan error, 1),
 	}
-	if o.Config != nil {
-		if err := os.WriteFile(r.Paths.Config, o.Config, 0o600); err != nil {
-			tb.Fatal(err)
-		}
-	}
 	ln, plain := loopback(tb), loopback(tb)
 	r.URL = "https://" + ln.Addr().String()
-	got, gotHealth, gotOps := make(chan *settings.Service, 1), make(chan *health.Status, 1), make(chan net.Addr, 1)
+	running, gotOps := make(chan *app.Running, 1), make(chan net.Addr, 1)
 	cfg := app.Config{
 		Paths:     r.Paths,
 		HTTPS:     ln,
@@ -85,8 +72,7 @@ func Start(tb testing.TB, o Options) *Rig {
 		OpsAddr:   "127.0.0.1:0",
 		Ops:       func(a net.Addr) { gotOps <- a },
 		LogOutput: io.Discard,
-		Settings:  func(s *settings.Service) { got <- s },
-		Health:    func(h *health.Status) { gotHealth <- h },
+		Running:   func(p *app.Running) { running <- p },
 	}
 	if o.Mutate != nil {
 		o.Mutate(&cfg)
@@ -100,7 +86,7 @@ func Start(tb testing.TB, o Options) *Rig {
 			tb.Errorf("app.Run: %v", err)
 		}
 	})
-	if err := r.awaitReady(got, gotHealth, gotOps); err != nil {
+	if err := r.awaitReady(running, gotOps); err != nil {
 		tb.Fatal(err)
 	}
 	if err := r.trustBundle(); err != nil {
@@ -134,24 +120,20 @@ func (r *Rig) trustBundle() error {
 	return nil
 }
 
-func (r *Rig) awaitReady(got <-chan *settings.Service, gotHealth <-chan *health.Status, gotOps <-chan net.Addr) error {
-	var verdict *health.Status
+func (r *Rig) awaitReady(running <-chan *app.Running, gotOps <-chan net.Addr) error {
 	deadline := time.Now().Add(readyBudget)
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-r.done:
 			r.done <- err
 			return errors.Join(errors.New("testrig: app.Run returned during boot"), err)
-		case s := <-got:
-			r.Settings = s
-		case h := <-gotHealth:
-			verdict = h
+		case r.Running = <-running:
 		case a := <-gotOps:
 			r.OpsAddr = a.String()
 			r.OpsURL = "http://" + r.OpsAddr
 		default:
 		}
-		if r.Settings != nil && verdict != nil && r.OpsURL != "" && verdict.Healthy() && r.serving() {
+		if r.Running != nil && r.OpsURL != "" && r.Health.Healthy() && r.serving() {
 			return nil
 		}
 		time.Sleep(10 * time.Millisecond)

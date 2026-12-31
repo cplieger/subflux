@@ -15,7 +15,7 @@ import (
 
 	"github.com/cplieger/arrapi/v4"
 	arrsonarr "github.com/cplieger/arrapi/v4/sonarr"
-	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -336,7 +336,7 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 	t.Run("a connection dropped after detection sends nothing", func(t *testing.T) {
 		srv := arrtest.Load(t, v5Dir)
 		url, client := srv.URL(), srv.DropAfter("/api/v5/system/status")
-		a, err := sonarr.Kind.New(arrtest.Config(t, "Sonarr", url, ""), mediasource.Deps{HTTP: client})
+		a, err := sonarr.Kind.New(arrtest.Config("sonarr", url, ""), mediasource.Deps{HTTP: client})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -356,7 +356,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 		t.Run(c.dir, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				srv := arrtest.Load(t, c.dir)
-				cover := c.prefix + "/mediacover/" + itoa(c.id) + "/poster.jpg"
+				cover := c.prefix + "/mediacover/" + itoa(c.id) + "/poster-500.jpg"
 				srv.Handle(cover, func(w http.ResponseWriter, _ *http.Request) {
 					w.Header().Set("X-Application-Version", srv.Version())
 					w.Header().Set("Content-Type", "image/jpeg")
@@ -366,7 +366,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want, err := client.MediaCoverURL(t.Context(), c.id, "poster.jpg")
+				want, err := client.MediaCoverURL(t.Context(), c.id, "poster-500.jpg")
 				if err != nil || want != base+cover {
 					t.Fatalf("MediaCoverURL = %q %v, want %q", want, err, base+cover)
 				}
@@ -391,7 +391,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 }
 
 func TestPosterAnswers(t *testing.T) {
-	arrtest.Posters(t, sonarr.Kind, v5Dir, base, "/api/v5/mediacover/"+itoa(firefly)+"/poster.jpg", ref(firefly))
+	arrtest.Posters(t, sonarr.Kind, v5Dir, base, "/api/v5/mediacover/"+itoa(firefly)+"/poster-500.jpg", ref(firefly))
 }
 
 func TestHeaderlessAnswerIsAskedAgain(t *testing.T) {
@@ -556,8 +556,8 @@ func TestProbeOfUnusableStatus(t *testing.T) {
 			if !strings.Contains(err.Error(), c.says) {
 				t.Errorf("Probe = %q, want it to say %q", err, c.says)
 			}
-			cfg := arrtest.Config(t, "Sonarr", base, "")
-			_, err = mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{HTTP: srv.Client()}, cfg)
+			cfg := arrtest.Config("sonarr", base, "")
+			err = mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{HTTP: srv.Client()}, cfg)
 			if causeOf(err) != c.want {
 				t.Errorf("ProbeEntry = %v, want %v", err, c.want)
 			}

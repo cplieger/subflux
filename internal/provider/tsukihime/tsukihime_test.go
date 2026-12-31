@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/cplieger/animap/mapread"
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -394,7 +394,7 @@ func TestTsukiHimeSharesAnimeMap(t *testing.T) {
 				}
 			})
 		}
-		atA, thA := providertest.Build(t, at, ""), providertest.Build(t, th, "")
+		atA, thA := providertest.Build(t, at, provider.Account{}), providertest.Build(t, th, provider.Account{})
 		q := episode(t, sasakiTVDB, 2, 5, "en")
 		search := func() {
 			_, _ = atA.Search(ctx, q)

@@ -9,16 +9,17 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/cplieger/go/slogx/capture"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -74,16 +75,16 @@ type rig struct {
 }
 
 // inRig runs f in a synctest bubble over a fresh rig whose languages
-// section is policyYAML.
-func inRig(t *testing.T, policyYAML string, f func(t *testing.T, r *rig)) {
+// section is langs.
+func inRig(t *testing.T, langs string, f func(t *testing.T, r *rig)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, policyYAML)
+		r := newRig(t, langs)
 		f(t, r)
 	})
 }
 
-func newRig(t *testing.T, policyYAML string) *rig {
+func newRig(t *testing.T, langs string) *rig {
 	t.Helper()
 	r := &rig{t: t, dir: t.TempDir(), providers: map[provider.ProviderID]*scripted{}}
 	r.roots = []string{r.dir}
@@ -97,17 +98,14 @@ func newRig(t *testing.T, policyYAML string) *rig {
 	if err := os.WriteFile(filepath.Join(r.dir, ".root"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r.policy = parsePolicy(t, policyYAML)
+	r.policy = parsePolicy(t, langs)
 	var err error
 	if r.st, err = status.New(t.Context(), statustest.NewMemPersister()); err != nil {
 		t.Fatal(err)
 	}
 	r.open()
 	t.Cleanup(r.close)
-	cfg, errs := search.ParseConfig(nil, r.policy)
-	if errs != nil {
-		t.Fatal(errs)
-	}
+	cfg := search.NewSection().Default()
 	r.cfg = cfg
 	return r
 }
@@ -118,7 +116,8 @@ func (r *rig) open() {
 	r.t.Helper()
 	db := statedbtest.OpenAt(r.t, r.dbPath)
 	r.db = db
-	if err := db.Activate(r.t.Context(), statedb.Activation{Sources: []media.SourceID{"radarr", "sonarr", "sonarr-b"}, Languages: r.policy}); err != nil {
+	statedbtest.AddSources(r.t, db, "radarr", "sonarr", "sonarr-b")
+	if err := db.Activate(r.t.Context(), statedb.Activation{Languages: r.policy}); err != nil {
 		r.t.Fatal(err)
 	}
 	r.funnel = providercalls.NewFunnel(db, plainHasher{}, r.st, nil)
@@ -252,13 +251,9 @@ func (r *rig) setRoots(paths ...string) {
 	r.roots = paths
 }
 
-func parsePolicy(t *testing.T, text string) language.Policy {
+func parsePolicy(t *testing.T, langs string) language.Policy {
 	t.Helper()
-	p, errs := language.ParsePolicy(yamlNode(t, text))
-	if errs != nil {
-		t.Fatal(errs)
-	}
-	return p
+	return languagetest.Policy(t, strings.Fields(langs)...)
 }
 
 // show is a series root of the rig, in the aired order.
@@ -419,14 +414,14 @@ func (r *rig) provider(id provider.ProviderID, tags ...string) *scripted {
 	r.entries = append(r.entries, provider.Entry{
 		ID: id, Summary: "A provider the test scripts.", Hosts: []string{"api.example.test"},
 		Languages: language.MustProviderMap(provider.WirePairs(pairs...)),
-		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
+		New: func(c provider.Client, _ provider.Account) provider.Adapter {
 			s.mu.Lock()
 			s.client = c
 			s.mu.Unlock()
-			return s, nil
+			return s
 		},
 	})
-	r.cfgs = append(r.cfgs, provider.Config{ID: id, Enabled: true, Values: formschema.Values{}})
+	r.cfgs = append(r.cfgs, provider.Config{ID: id, Enabled: true})
 	r.providers[id] = s
 	return s
 }

@@ -5,17 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"reflect"
 	"slices"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
-	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
-	"go.yaml.in/yaml/v4"
 )
 
 // fakeHarness serves a Library through a Fake, counting the adapter calls
@@ -31,8 +29,8 @@ type fakeHarness struct {
 }
 
 func (h *fakeHarness) Kind() mediasource.AdapterKind {
-	return mediasource.AdapterKind{Type: "fake", Schema: sourcetest.FakeSchema, New: func(cfg mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
-		return &counted{Adapter: sourcetest.NewFake(h.lib, h.caps), h: h, token: cfg.Values.Secret("token")}, nil
+	return mediasource.AdapterKind{Type: "fake", New: func(cfg mediasource.Config, _ mediasource.Deps) (mediasource.Adapter, error) {
+		return &counted{Adapter: sourcetest.NewFake(h.lib, h.caps), h: h, token: cfg.APIKey.Reveal()}, nil
 	}}
 }
 
@@ -43,7 +41,7 @@ func (h *fakeHarness) Serve(t testing.TB, lib *sourcetest.Library) mediasource.C
 	for _, r := range schemeRoots(h) {
 		lib.Put(r)
 	}
-	return mediasource.Config{Values: fakeValues(t, "")}
+	return mediasource.Config{APIKey: masked.NewSecret("")}
 }
 
 // schemeRoots are a TVDB-only, a TMDB-only, an IMDb-only, a both-ids and an
@@ -90,12 +88,12 @@ func schemeRoots(h *fakeHarness) []sourcetest.LibRoot {
 }
 
 func (*fakeHarness) Refuse(t testing.TB) mediasource.Config {
-	return mediasource.Config{Values: fakeValues(t, "refused")}
+	return mediasource.Config{APIKey: masked.NewSecret("refused")}
 }
 
 func (h *fakeHarness) Rotate(t testing.TB, _ mediasource.Config) mediasource.Config {
 	h.rotated.Store(true)
-	return mediasource.Config{Values: fakeValues(t, "rotated")}
+	return mediasource.Config{APIKey: masked.NewSecret("rotated")}
 }
 
 func (h *fakeHarness) Orders(k media.Kind) bool { return h.caps.Kinds[k].Orders }
@@ -245,11 +243,11 @@ func TestFailRootOnlyThatRoot(t *testing.T) {
 func TestFakeKindServesTheFake(t *testing.T) {
 	f := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: movieOnly})
 	kind := sourcetest.FakeKind("fake-a", f)
-	if kind.Type != "fake-a" || !reflect.DeepEqual(kind.Schema, sourcetest.FakeSchema) {
-		t.Errorf("FakeKind = type %q, schema %+v; want fake-a over FakeSchema", kind.Type, kind.Schema)
+	if kind.Type != "fake-a" {
+		t.Errorf("FakeKind = type %q, want fake-a", kind.Type)
 	}
 	for _, token := range []string{"one", "two"} {
-		ad, err := kind.New(mediasource.Config{Type: "fake-a", Values: fakeValues(t, token)}, mediasource.Deps{})
+		ad, err := kind.New(mediasource.Config{Type: "fake-a", APIKey: masked.NewSecret(token)}, mediasource.Deps{})
 		if err != nil || ad != mediasource.Adapter(f) {
 			t.Errorf("New(token %s) = %v, %v; want the Fake itself", token, ad, err)
 		}
@@ -265,19 +263,6 @@ func TestFakeChangesExpired(t *testing.T) {
 	if !errors.As(err, &se) || se.Cause != mediasource.Expired {
 		t.Errorf("Changes from an unreadable cursor = %v, want expired", err)
 	}
-}
-
-func fakeValues(t testing.TB, token string) formschema.Values {
-	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte("token: "+token+"\n"), &doc); err != nil {
-		t.Fatal(err)
-	}
-	vals, errs := sourcetest.FakeSchema.Decode(doc.Content[0])
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	return vals
 }
 
 func TestPageFailingMidKind(t *testing.T) {

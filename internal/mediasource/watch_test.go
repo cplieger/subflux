@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -97,7 +98,7 @@ func TestWatchRefusesBadHint(t *testing.T) {
 				<-ctx.Done()
 				return &mediasource.SourceError{Cause: mediasource.Unreachable, Err: ctx.Err()}
 			}
-			set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+echoedKey+"'")})
+			set, _ := oneSet(t, s, mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret(echoedKey)})
 			var h heard
 			err := h.watch(t.Context(), set)
 			se, ok := errors.AsType[*mediasource.SourceError](err)
@@ -203,7 +204,7 @@ func TestWatchEnds(t *testing.T) {
 		s := &script{caps: allCaps, watch: func(context.Context, func(), func(mediasource.Hint)) error {
 			return &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.Errorf("frame for root %s refused", errtext.Numeric(echoedKey))}
 		}}
-		set, _ := oneSet(t, s, mediasource.Config{Values: arrValues(t, "http://sonarr:8989", "'"+echoedKey+"'")})
+		set, _ := oneSet(t, s, mediasource.Config{URL: "http://sonarr:8989", APIKey: masked.NewSecret(echoedKey)})
 		err := set.Watch(t.Context(), "src", func() {}, func(mediasource.Hint) {})
 		line := errtext.Line(err)
 		if se, ok := errors.AsType[*mediasource.SourceError](err); !ok || se.Cause != mediasource.Protocol || strings.Contains(line, echoedKey) || !strings.Contains(line, "[redacted]") {

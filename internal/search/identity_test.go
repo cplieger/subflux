@@ -66,7 +66,7 @@ func named(release string) provider.Candidate {
 
 func TestIdentityAcceptsAiredClaimOnDVDItem(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		aired := "Firefly.S01E03.Serenity.720p.HDTV.x264-A"
 		disc := "Firefly.S01E01.Serenity.720p.HDTV.x264-B"
 		untitled := "Firefly.S01E01.720p.HDTV.x264-C"
@@ -82,7 +82,7 @@ func TestIdentityAcceptsAiredClaimOnDVDItem(t *testing.T) {
 
 func TestIdentityRejectsTitleElsewhere(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, named("Firefly.S01E01.The.Train.Job.720p.HDTV.x264-A"))
 		inst := r.seedFirefly("Firefly.S01E01.1080p.BluRay.x264-GRP")
 		if got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard); len(got.Ranked) != 0 || got.Skip != search.NoCandidate {
@@ -93,7 +93,7 @@ func TestIdentityRejectsTitleElsewhere(t *testing.T) {
 
 func TestIdentityEvidenceStoreErrorFailsRun(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, named("Firefly.S01E01.Serenity"))
 		inst := r.seedFirefly("Firefly.S01E01.1080p.BluRay.x264-GRP")
 		r.evidenceErr = errStoreDown
@@ -125,7 +125,7 @@ func TestSingleNameByNumberNeverSkipsSameRelease(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				r.timing = timing.Config{Sync: true}
 				r.provider("p", "en").answer(nil, named(name)).serve(name, nil, srtBytes)
 				inst := c.seed(r)
@@ -141,7 +141,7 @@ func TestSingleNameByNumberNeverSkipsSameRelease(t *testing.T) {
 
 func TestEvidenceFromItemRoot(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		rootA, rootB := show, show
 		rootB.Native.ID = "b73"
 		e1, e2 := episode(1), episode(2)
@@ -157,7 +157,7 @@ func TestEvidenceFromItemRoot(t *testing.T) {
 			t.Errorf("asked %+v, want B's source and root", r.asked)
 		}
 	})
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		e1, e2 := episode(1), episode(2)
 		r.readings[evidenceKey{src: "sonarr", root: show.Native}] = new(airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, map[string][]media.Numbering{"dvd": {{Season: 1, Episode: 2}, {Season: 1, Episode: 1}}}))
 		r.provider("p", "en").answer(nil, named("Show.S01E02.Gamma.720p.HDTV.x264-A"))
@@ -186,7 +186,7 @@ func TestEvidenceOfAnotherSeriesUnread(t *testing.T) {
 		"a move to TMDB order":  {moved, media.TVDB, show.External.TVDB},
 	} {
 		t.Run(name, func(t *testing.T) {
-			inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
 				e1, e2 := episode(1), episode(2)
 				ev := airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, map[string][]media.Numbering{"dvd": {{Season: 1, Episode: 2}, {Season: 1, Episode: 1}}})
 				ev.Catalogue.Scheme, ev.Catalogue.ID = c.scheme, c.id
@@ -208,7 +208,7 @@ func TestEvidenceOfAnotherSeriesUnread(t *testing.T) {
 
 func TestIdentitySingleOrderSkipsTitles(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		e1, e2 := episode(1), episode(2)
 		r.readings[evidenceKey{src: "sonarr", root: show.Native}] = new(airedReading([]mediasource.Item{withTitle(e1, "Gamma"), withTitle(e2, "Delta")}, nil))
 		r.provider("p", "en").answer(nil, named("Show.S01E02.Gamma.720p.HDTV.x264-A"))
@@ -221,7 +221,7 @@ func TestIdentitySingleOrderSkipsTitles(t *testing.T) {
 
 func TestEvidenceMissingLanguageMatchedWithout(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: fr}]", func(t *testing.T, r *rig) {
+	inRig(t, "fr", func(t *testing.T, r *rig) {
 		c := named("Firefly.S01E01.Serenity.720p.HDTV.x264-A")
 		c.Lang = mustTag("fr")
 		wrong := named("Firefly.S01E01.The.Train.Job.720p.HDTV.x264-A")
@@ -250,7 +250,7 @@ var _ search.Evidence = rigEvidence{}
 // neither until a scan places it again.
 func TestInstanceOfTwoSeriesUnplaced(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst, e, h := r.manual()
 		other := show
 		other.Native.ID, other.External = "b73", media.ExternalIDs{TVDB: 555}

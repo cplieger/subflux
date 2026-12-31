@@ -5,29 +5,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/cplieger/access/account"
-	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
-	"github.com/cplieger/subflux/internal/app"
-	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
+	"github.com/cplieger/subflux/internal/testrig"
 )
 
 // socketFake answers the admin socket's commands and records each call.
 // The socket's goroutines read it, so a test changes it only through set.
 type socketFake struct {
 	err    error
-	issued accounts.IssuedPassword
-	login  adminsock.PasswordLogin
 	calls  []string
 	verify []bool
 	mu     sync.Mutex
@@ -55,46 +51,13 @@ func (f *socketFake) take() ([]string, []bool) {
 	return calls, opts
 }
 
-// issue records the call and answers the set issue with its secret.
-func (f *socketFake) issue(format string, a ...any) (accounts.IssuedPassword, error) {
-	err := f.record(format, a...)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	issued := f.issued
-	issued.Secret = "temp-pw"
-	return issued, err
+// ServeHTTP stands in for access's commands.
+func (f *socketFake) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	_ = f.record("accounts")
+	w.WriteHeader(http.StatusInternalServerError)
 }
 
-func (f *socketFake) TemporaryPassword(_ context.Context, u string) (accounts.IssuedPassword, error) {
-	return f.issue("temporary %s", u)
-}
-
-func (f *socketFake) ResetSecondFactor(_ context.Context, u string) (int64, error) {
-	return 1, f.record("reset %s", u)
-}
-
-func (f *socketFake) RelinkOIDC(_ context.Context, u string) (accounts.IssuedPassword, error) {
-	return f.issue("relink %s", u)
-}
-
-func (f *socketFake) CreateUser(_ context.Context, u, r string) (accounts.IssuedPassword, error) {
-	return f.issue("create %s %s", u, r)
-}
-
-func (f *socketFake) CreateKey(_ context.Context, u, l string, s []string) (accounts.IssuedKey, error) {
-	return accounts.IssuedKey{Secret: "sfx_key", UserID: 1, KeyID: 1}, f.record("key %s %s %v", u, l, s)
-}
-
-func (f *socketFake) SetupToken(context.Context) (string, error) {
-	return "setup-tok", f.record("setup")
-}
-
-func (f *socketFake) EnablePasswordLogin(context.Context) (adminsock.PasswordLogin, error) {
-	err := f.record("enable")
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.login, err
-}
+func (f *socketFake) ResetReach(context.Context) error { return f.record("reach") }
 
 func (f *socketFake) Inspect(_ context.Context, verify bool) (statedb.Inspection, error) {
 	f.mu.Lock()
@@ -143,7 +106,7 @@ func serveSocket(t *testing.T, d adminsock.Deps) {
 
 func fakeSocket(t *testing.T, f *socketFake) {
 	t.Helper()
-	serveSocket(t, adminsock.Deps{Accounts: f, Settings: f, Store: f, Certs: f})
+	serveSocket(t, adminsock.Deps{Accounts: f, Reach: f, Store: f, Certs: f})
 }
 
 // cli runs args and answers the exit code, stdout and stderr.
@@ -164,109 +127,33 @@ func jsonError(t *testing.T, stderr string) adminsock.Error {
 	return e
 }
 
-func TestCommandsReachTheSocket(t *testing.T) {
-	f := &socketFake{
-		login:  adminsock.PasswordLogin{Fields: []formschema.FieldError{{Path: "languages", Message: "must be a mapping"}}},
-		issued: accounts.IssuedPassword{ExpiresAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)},
-	}
+func TestReachReset(t *testing.T) {
+	f := &socketFake{}
 	fakeSocket(t, f)
-	for _, c := range []struct {
-		args       []string
-		call, out  string
-		code       int
-		errContain string
-	}{
-		{[]string{"temporary-password", "alice"}, "temporary alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their password, authenticator app, recovery code, sessions and API keys are revoked\n"},
-		{[]string{"reset-second-factor", "alice"}, "reset alice", "alice's authenticator app and recovery code are deleted and their sessions signed out; their password, passkeys and API keys are kept\n", 0, ""},
-		{[]string{"relink-oidc", "alice"}, "relink alice", "temp-pw\n", 0, "alice signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey; their single sign-on link is removed, and their password, authenticator app, recovery code, sessions and API keys are revoked\n"},
-		{[]string{"create-key", "alice", "--label", "ci", "--scope", "read", "--scope", "operate"}, "key alice ci [read operate]", "sfx_key\n", 0, ""},
-		{[]string{"create-user", "carol"}, "create carol user", "temp-pw\n", 0, "carol signs in once with it before 2026-12-02T09:00:00Z, then sets a password or passkey\n"},
-		{[]string{"create-user", "dave", "--role", "admin"}, "create dave admin", "temp-pw\n", 0, "use it over HTTPS\n"},
-		{[]string{"setup-token"}, "setup", "setup-tok\n", 0, ""},
-		{[]string{"enable-password-login"}, "enable", "", 1, "password sign-in was not turned on:\n  languages: must be a mapping\n"},
-	} {
-		t.Run(c.args[0], func(t *testing.T) {
-			code, out, errOut := cli(t, c.args...)
-			if code != c.code || out != c.out || !strings.Contains(errOut, c.errContain) {
-				t.Errorf("exit %d, stdout %q, stderr %q; want %d, %q, %q", code, out, errOut, c.code, c.out, c.errContain)
-			}
-			if calls, _ := f.take(); !slices.Equal(calls, []string{c.call}) {
-				t.Errorf("calls = %q, want %q", calls, c.call)
-			}
-		})
+	code, out, errOut := cli(t, "reach", "reset")
+	if calls, _ := f.take(); code != 0 || errOut != "" || !strings.Contains(out, "trusts no proxy") || !slices.Equal(calls, []string{"reach"}) {
+		t.Errorf("exit %d, stdout %q, stderr %q, calls %q; want 0, what is left, and one reset", code, out, errOut, calls)
 	}
-	t.Run("temporary-password names its transport and its use, and stdout holds the secret alone", func(t *testing.T) {
-		at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
-		defer f.set(func(f *socketFake) { f.issued = accounts.IssuedPassword{ExpiresAt: at} })
-		for _, c := range []struct {
-			name   string
-			issued accounts.IssuedPassword
-			want   []string
-			absent []string
-		}{
-			{"ordinary", accounts.IssuedPassword{ExpiresAt: at}, []string{"then sets a password or passkey", "use it over HTTPS\n"}, []string{"identity provider", "plain HTTP"}},
-			{"with its address", accounts.IssuedPassword{ExpiresAt: at, HTTPSOrigin: "https://subflux.example"}, []string{"then sets a password or passkey", "use it over HTTPS, at https://subflux.example\n"}, []string{"plain HTTP"}},
-			{"an owner's", accounts.IssuedPassword{ExpiresAt: at, Owner: true}, []string{"then sets a password;", "use it over HTTPS\n"}, []string{"passkey"}},
-			{"dormant", accounts.IssuedPassword{ExpiresAt: at, Dormant: true, PasswordKept: true}, []string{"starts account recovery by single sign-on, then links this account with their user name and this password", "their own password is kept", "use it over HTTPS\n"}, []string{"sets a password", "plain HTTP"}},
-		} {
-			f.set(func(f *socketFake) { f.issued = c.issued })
-			code, out, errOut := cli(t, "temporary-password", "alice")
-			f.take()
-			if code != 0 || out != "temp-pw\n" {
-				t.Errorf("%s: exit %d, stdout %q; want 0 and the secret alone", c.name, code, out)
-			}
-			for _, w := range append(c.want, "this build serves no sign-in page") {
-				if !strings.Contains(errOut, w) {
-					t.Errorf("%s: stderr %q, want it to say %q", c.name, errOut, w)
-				}
-			}
-			for _, w := range c.absent {
-				if strings.Contains(errOut, w) {
-					t.Errorf("%s: stderr %q says %q", c.name, errOut, w)
-				}
-			}
-		}
-	})
-	t.Run("a dormant relink-oidc names the recovery start and the removed link", func(t *testing.T) {
-		at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
-		defer f.set(func(f *socketFake) { f.issued = accounts.IssuedPassword{ExpiresAt: at} })
-		f.set(func(f *socketFake) { f.issued = accounts.IssuedPassword{ExpiresAt: at, Dormant: true} })
-		code, out, errOut := cli(t, "relink-oidc", "alice")
-		f.take()
-		want := "alice starts account recovery by single sign-on, then links this account with their user name and this password, once, before 2026-12-02T09:00:00Z; their single sign-on link is removed, and their sessions and API keys are revoked\n"
-		if code != 0 || out != "temp-pw\n" || !strings.Contains(errOut, want) {
-			t.Errorf("exit %d, stdout %q, stderr %q; want the secret and %q", code, out, errOut, want)
-		}
-	})
-	t.Run("create-user's note revokes nothing", func(t *testing.T) {
-		at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
-		defer f.set(func(f *socketFake) { f.issued = accounts.IssuedPassword{ExpiresAt: at} })
-		for _, issued := range []accounts.IssuedPassword{{ExpiresAt: at}, {ExpiresAt: at, Dormant: true}} {
-			f.set(func(f *socketFake) { f.issued = issued })
-			code, out, errOut := cli(t, "create-user", "carol")
-			f.take()
-			if code != 0 || out != "temp-pw\n" || strings.Contains(errOut, "revoked") {
-				t.Errorf("dormant %v: exit %d, stdout %q, stderr %q; want the secret alone and no revocation", issued.Dormant, code, out, errOut)
-			}
-		}
-	})
-	t.Run("enable-password-login with no file", func(t *testing.T) {
-		f.set(func(f *socketFake) { f.login = adminsock.PasswordLogin{AlreadyOn: true} })
-		code, out, _ := cli(t, "enable-password-login")
-		if code != 0 || out != "password sign-in is already on: subflux runs with no config.yaml; nothing was written\n" {
-			t.Errorf("exit %d, stdout %q", code, out)
-		}
-		f.take()
-	})
-	t.Run("an unknown user is a JSON error and exit 1", func(t *testing.T) {
-		f.set(func(f *socketFake) { f.err = account.ErrNotFound })
-		defer f.set(func(f *socketFake) { f.err = nil })
-		code, out, errOut := cli(t, "temporary-password", "nobody")
-		if e := jsonError(t, errOut); code != 1 || e.Code != "not_found" || out != "" {
-			t.Errorf("exit %d, stdout %q, error %+v", code, out, e)
-		}
-		f.take()
-	})
+	f.set(func(f *socketFake) { f.err = errtext.New("disk on fire") })
+	code, out, errOut = cli(t, "reach", "reset")
+	if e := jsonError(t, errOut); code != 1 || e.Code != "internal_error" || out != "" {
+		t.Errorf("a failed reset: exit %d, stdout %q, error %+v", code, out, e)
+	}
+}
+
+// TestAdminCommands: `subflux admin` is access's own, over the same socket.
+func TestAdminCommands(t *testing.T) {
+	f := &socketFake{}
+	fakeSocket(t, f)
+	if code, _, errOut := cli(t, "admin", "setup-token"); code != 1 || errOut == "" {
+		t.Errorf("a refused command: exit %d, stderr %q; want 1 with words", code, errOut)
+	}
+	if calls, _ := f.take(); !slices.Equal(calls, []string{"accounts"}) {
+		t.Errorf("calls = %q, want access's handler asked", calls)
+	}
+	if code, _, errOut := cli(t, "admin", "no-such-command"); code != 2 || !strings.Contains(errOut, "temporary-password") {
+		t.Errorf("an unknown one: exit %d, stderr %q; want 2 with the list", code, errOut)
+	}
 }
 
 func TestFingerprintCommandPrintsBothLines(t *testing.T) {
@@ -302,7 +189,7 @@ func TestCommandsWithoutSocketFail(t *testing.T) {
 	prev := paths
 	paths.Socket = filepath.Join(t.TempDir(), "absent.sock")
 	t.Cleanup(func() { paths = prev })
-	code, _, errOut := cli(t, "setup-token")
+	code, _, errOut := cli(t, "fingerprint")
 	if e := jsonError(t, errOut); code != 1 || !strings.Contains(e.Message, "is subflux running") {
 		t.Errorf("exit %d, error %+v", code, e)
 	}
@@ -315,7 +202,7 @@ func TestEachWordDispatches(t *testing.T) {
 			t.Errorf("%s --no-such-flag: exit %d, stdout %q, stderr %q; want 2 with its own usage", w, code, out, errOut)
 		}
 	}
-	for _, args := range [][]string{{"temporary-password"}, {"reset-second-factor"}, {"relink-oidc"}, {"create-key"}, {"create-key", "alice"}, {"create-key", "alice", "--label", ""}, {"temporary-password", "a", "b"}, {"setup-token", "x"}, {"fingerprint", "x"}, {"stage-root", "x"}, {"activate-root"}, {"activate-root", "a", "b"}} {
+	for _, args := range [][]string{{"reach"}, {"reach", "x"}, {"reach", "reset", "x"}, {"fingerprint", "x"}, {"stage-root", "x"}, {"activate-root"}, {"activate-root", "a", "b"}} {
 		if code, _, _ := cli(t, args...); code != 2 {
 			t.Errorf("%q: exit %d, want 2", args, code)
 		}
@@ -359,17 +246,18 @@ func TestStoreCommandPassesVerify(t *testing.T) {
 // TestStoreCommandRestores: with subflux stopped a person makes a backup, sees it in the
 // list and brings it back; while it runs the same words refuse.
 func TestStoreCommandRestores(t *testing.T) {
-	dir, was := t.TempDir(), paths
+	was := paths
 	t.Cleanup(func() { paths = was })
-	paths = app.Paths{Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups")}
-	st, err := statedb.Open(t.Context(), statedb.Config{Dir: paths.Store, Version: "test"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := testrig.Start(t, testrig.Options{})
+	paths = r.Paths
 	if code, _, errOut := cli(t, "store", "check"); code != 1 || errOut == "" {
 		t.Errorf("beside a running subflux: exit %d, stderr %q; want a refusal", code, errOut)
 	}
-	if err := st.Close(t.Context()); err != nil {
+	if err := r.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := filepath.Glob(filepath.Join(paths.Backups, "*.db"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"check"}, {"backup"}, {"backups"}} {
@@ -377,11 +265,16 @@ func TestStoreCommandRestores(t *testing.T) {
 			t.Fatalf("store %q: exit %d, %q, %q", args, code, out, errOut)
 		}
 	}
-	made, err := filepath.Glob(filepath.Join(paths.Backups, "subflux-*.db"))
-	if err != nil || len(made) != 1 {
-		t.Fatalf("backups %q, %v; want one", made, err)
+	made, err := filepath.Glob(filepath.Join(paths.Backups, "*.db"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code, out, errOut := cli(t, "store", "restore", filepath.Base(made[0])); code != 0 {
+	made = slices.DeleteFunc(made, func(name string) bool { return slices.Contains(before, name) })
+	i := slices.IndexFunc(made, func(name string) bool { return strings.Contains(filepath.Base(name), "subflux") })
+	if len(made) != 2 || i < 0 {
+		t.Fatalf("backups %q; want one of each database", made)
+	}
+	if code, out, errOut := cli(t, "store", "restore", filepath.Base(made[i])); code != 0 {
 		t.Errorf("restore: exit %d, %q, %q", code, out, errOut)
 	}
 	if code, _, errOut := cli(t, "store", "restore", "nothing.db"); code != 1 || errOut == "" {
@@ -391,7 +284,7 @@ func TestStoreCommandRestores(t *testing.T) {
 
 func TestStoreCommandPrintsInspection(t *testing.T) {
 	st := statedbtest.Open(t)
-	serveSocket(t, adminsock.Deps{Store: st})
+	serveSocket(t, adminsock.Deps{Accounts: http.NotFoundHandler(), Store: st})
 	code, out, errOut := cli(t, "store")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)

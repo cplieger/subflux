@@ -10,7 +10,6 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providertest"
 	"github.com/cplieger/subflux/internal/status"
@@ -50,8 +49,8 @@ func (getter) Fetch(context.Context, provider.Ref) ([]byte, error) {
 func getterEntry(host string, quirk func(*http.Response, []byte) error) provider.Entry {
 	return provider.Entry{
 		ID: prov, Summary: "A provider the test builds.", Hosts: []string{apiHost, feedHost}, Quirk: quirk,
-		New: func(c provider.Client, _ formschema.Values) (provider.Adapter, error) {
-			return getter{c: c, host: host}, nil
+		New: func(c provider.Client, _ provider.Account) provider.Adapter {
+			return getter{c: c, host: host}
 		},
 	}
 }
@@ -83,7 +82,7 @@ func TestQuirkRateLimitPausesOnce(t *testing.T) {
 			}
 			return &provider.Failure{Kind: provider.RateLimited, Msg: errtext.Say("the site is throttled")}
 		}
-		search := searchOf(providertest.Build(t, getterEntry(apiHost, quirk), ""))
+		search := searchOf(providertest.Build(t, getterEntry(apiHost, quirk), provider.Account{}))
 		b := newRig(t).f.Bind(prov, "", 0)
 
 		err := b.Call(ctx, Search, Interactive, search)
@@ -103,7 +102,7 @@ func TestProviderStateNamesDNSCause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		ctx := providertest.Unresolvable(t.Context(), feedHost)
-		search := searchOf(providertest.Build(t, getterEntry(feedHost, nil), ""))
+		search := searchOf(providertest.Build(t, getterEntry(feedHost, nil), provider.Account{}))
 		b := r.f.Bind(prov, "", 0)
 		var err error
 		for range healthThreshold {

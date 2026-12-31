@@ -6,8 +6,8 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/embedded"
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -19,7 +19,6 @@ import (
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 	"github.com/cplieger/subflux/internal/timing"
-	"go.yaml.in/yaml/v4"
 )
 
 // plainHasher fingerprints a credential as itself.
@@ -63,33 +62,16 @@ func newDeps(t *testing.T) search.Deps {
 	}
 }
 
-func yamlNode(t *testing.T, text string) *yaml.Node {
-	t.Helper()
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-		t.Fatal(err)
-	}
-	return doc.Content[0]
-}
-
 // policy targets en and pt-BR.
 func policy(t *testing.T) language.Policy {
 	t.Helper()
-	p, errs := language.ParsePolicy(yamlNode(t, "default: [{tag: en}, {tag: pt-BR}]"))
-	if errs != nil {
-		t.Fatal(errs)
-	}
-	return p
+	return languagetest.Policy(t, "en", "pt-BR")
 }
 
 // defaults is the search section at its defaults.
 func defaults(t *testing.T) search.Config {
 	t.Helper()
-	cfg, errs := search.ParseConfig(nil, policy(t))
-	if errs != nil {
-		t.Fatal(errs)
-	}
-	return cfg
+	return search.NewSection().Default()
 }
 
 // idle is an adapter that is never asked.
@@ -107,12 +89,12 @@ func testEntry(id provider.ProviderID) provider.Entry {
 		ID:      id,
 		Summary: "A provider the test builds.",
 		Hosts:   []string{"api.example.test"},
-		New:     func(provider.Client, formschema.Values) (provider.Adapter, error) { return idle{}, nil },
+		New:     func(provider.Client, provider.Account) provider.Adapter { return idle{} },
 	}
 }
 
 func enabled(id provider.ProviderID) provider.Config {
-	return provider.Config{ID: id, Enabled: true, Values: formschema.Values{}}
+	return provider.Config{ID: id, Enabled: true}
 }
 
 // newEngine is New's error over the defaults and policy.

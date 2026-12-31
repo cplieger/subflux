@@ -9,8 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cplieger/go/slogx/capture"
-	"github.com/cplieger/subflux/internal/formschema"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
@@ -132,7 +131,6 @@ func scriptKind(typ string, s *script) mediasource.AdapterKind {
 	return mediasource.AdapterKind{
 		Type:    typ,
 		Display: "Script",
-		Schema:  formschema.Schema{Fields: []formschema.Field{{Key: "url", Kind: formschema.String, Required: true}, {Key: "api_key", Kind: formschema.Secret, Required: true}}},
 		New:     func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) { return s, nil },
 	}
 }

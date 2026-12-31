@@ -10,21 +10,20 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/measure/v3"
-	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
-	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/seriesorder"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
-	"github.com/cplieger/subflux/internal/tmdbcatalogue"
 )
 
 // tokenReader is TMDB as its token decides: goodToken lists two episodes of
@@ -86,17 +85,16 @@ func tmdbSeries(ref mediasource.NativeRef, id uint64, o mediasource.Order, n int
 }
 
 // tokenRig is one source listing a TMDB series in a DVD episode group and
-// one in TMDB's own order, scanned over catalogues built from the metadata
-// section in force; tokens records each section's token a build read.
+// one in TMDB's own order, scanned over catalogues built with the token in
+// force; tokens records each build's.
 type tokenRig struct {
 	db     *statedb.Store
 	jobs   *status.Store
 	reg    *measure.Registry
 	m      *mediaSources
 	stop   func()
-	kinds  []mediasource.AdapterKind
 	tokens []string
-	a      settings.Active
+	token  masked.Secret
 	mu     sync.Mutex
 }
 
@@ -106,32 +104,32 @@ func newTokenRig(t *testing.T) *tokenRig {
 	lib.Put(tmdbSeries(dvdRoot, 1399, mediasource.Order{ID: "dvd", Label: "DVD", Catalogue: dvdGroup}, 2))
 	lib.Put(tmdbSeries(airedRoot, 2000, mediasource.Order{ID: "aired", Label: "Aired", KeyOrder: true}, 1))
 	f := sourcetest.NewFake(lib, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Episode: {Changes: true, Orders: true}}})
-	r := &tokenRig{kinds: []mediasource.AdapterKind{sourcetest.FakeKind("fake", f)}}
-	db := statedbtest.Open(t)
-	p, errs := language.ParsePolicy(parseNode(t, "default: [{tag: en}]"))
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	if err := db.Activate(t.Context(), statedb.Activation{Sources: []media.SourceID{"tv"}, Languages: p}); err != nil {
+	shorten(t, &sourceKinds, []mediasource.AdapterKind{sourcetest.FakeKind("fake", f)})
+	r := &tokenRig{db: statedbtest.Open(t)}
+	if err := r.db.Activate(t.Context(), statedb.Activation{Languages: languagetest.Policy(t, "en")}); err != nil {
 		t.Fatal(err)
 	}
+	addSource(t, r.db, "tv", "fake", "http://tv")
 	var err error
 	if r.jobs, err = status.New(t.Context(), statustest.NewMemPersister()); err != nil {
 		t.Fatal(err)
 	}
-	r.db = db
-	r.a = settings.Active{Sources: sourcesOf(t, r.kinds, "[{id: tv, type: fake, url: 'http://tv', token: t1}]"), Scan: rigSchedule}
 	return r
 }
 
-func (r *tokenRig) catalogues(md tmdbcatalogue.Config) []mediasource.OrderCatalogue {
+func (r *tokenRig) catalogues(token masked.Secret) []mediasource.OrderCatalogue {
 	r.mu.Lock()
-	r.tokens = append(r.tokens, md.Token())
+	r.tokens = append(r.tokens, token.Reveal())
 	r.mu.Unlock()
-	if md.Token() == "" {
+	if token.IsZero() {
 		return sourcetest.TVDBPlaces()
 	}
-	return append(sourcetest.TVDBPlaces(), seriesorder.New(tokenReader{md.Token()}, r.db, slog.New(slog.DiscardHandler)))
+	return append(sourcetest.TVDBPlaces(), seriesorder.New(tokenReader{token.Reveal()}, r.db, slog.New(slog.DiscardHandler)))
+}
+
+// now is what is stored.
+func (r *tokenRig) now(t *testing.T) *stored {
+	return storedSources(t, r.db, settings.Values{Schedule: rigSchedule, TMDBToken: r.token})
 }
 
 func (r *tokenRig) built() []string {
@@ -140,14 +138,14 @@ func (r *tokenRig) built() []string {
 	return slices.Clone(r.tokens)
 }
 
-// start builds the sources over r.a as boot does and runs their Scanner
-// past its boot walk.
+// start builds the sources as boot does and runs their Scanner past its boot
+// walk.
 func (r *tokenRig) start(t *testing.T) {
 	t.Helper()
 	log := slog.New(slog.DiscardHandler)
 	live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: r.db, Logger: log}), mediawrite.Deps{Store: r.db, Alerts: r.jobs, Policy: r.db.Policy, Logger: log})
 	var err error
-	if r.m, err = newMediaSources(t.Context(), &r.a, r.kinds, mediasource.Deps{Logger: log}, r.catalogues, r.db, testFingerprints, scan.Deps{Store: scan.Library{Store: r.db}, Status: r.jobs, Logger: log}, live); err != nil {
+	if r.m, err = newMediaSources(&mediaSources{catalogues: r.catalogues, store: r.db, log: log, live: live, alerts: r.jobs, deps: mediasource.Deps{Logger: log}}, r.now(t)); err != nil {
 		t.Fatal(err)
 	}
 	r.reg = measure.NewRegistry("subflux")
@@ -174,15 +172,10 @@ func (r *tokenRig) start(t *testing.T) {
 // change interval.
 func (r *tokenRig) save(t *testing.T, token string) {
 	t.Helper()
-	next := r.a
-	next.Metadata = tmdbcatalogue.Config{}
-	if token != "" {
-		next.Metadata = metadataWith(t, token)
+	r.token = masked.NewSecret(token)
+	if err := r.m.apply(t.Context(), r.now(t)); err != nil {
+		t.Fatal(err)
 	}
-	if !r.m.reloadSources(t.Context(), &r.a, &next, nil) {
-		t.Fatal("the save did not apply")
-	}
-	r.a = next
 	time.Sleep(rigSchedule.Change)
 	synctest.Wait()
 }

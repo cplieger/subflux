@@ -11,9 +11,9 @@ import (
 func TestContract(t *testing.T) {
 	ep01 := "/entry/4464/download/1 Litre of Tears ep01 (1280x720 WMV9).jp.srt"
 	providertest.Contract(t, providertest.Harness{
-		Entry:  jimaku.NewEntry(),
-		Values: values,
-		Query:  episode(6484),
+		Entry:   jimaku.NewEntry(),
+		Account: values,
+		Query:   episode(6484),
 		Recorded: &site{routes: map[string]string{
 			search("tv:6484", "false"): "search-tv-6484.json",
 			"/api/entries/4464/files":  "files-4464.json",

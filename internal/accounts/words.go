@@ -16,10 +16,6 @@ import (
 // access's types.
 func accessError(err error) error { return errtext.Wrap(err, accessWords) }
 
-// errAuthBackend is access.ErrAuthBackend with accessWords, the operand of
-// the store failures accounts' own reads return.
-var errAuthBackend = accessError(access.ErrAuthBackend)
-
 // accessWords is the words for the first access fact in err's chain, then
 // the HTTP status a discovery answered or the transport cause it holds, if
 // any.

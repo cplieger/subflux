@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/app"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -31,6 +32,10 @@ var usage = func() string {
 		_ = c.UnmarshalText([]byte(w))
 		b.WriteString(strings.TrimRight("\n  "+w+" "+commandUsage[c], " "))
 	}
+	b.WriteString("\nfor the accounts:")
+	for _, v := range accessadmin.Verbs() {
+		b.WriteString(strings.TrimRight("\n  admin "+v.Name+" "+v.Args, " "))
+	}
 	b.WriteString("\nwhile subflux is stopped:\n  store help|check|backup|backups|restore|back|confirm|reset")
 	return b.String()
 }()
@@ -51,6 +56,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case len(args) == 1 && slices.Contains([]string{"-h", "--help", "help"}, args[0]):
 		_, _ = fmt.Fprintln(stdout, usage)
 		return 0
+	}
+	if args[0] == "admin" {
+		return accessadmin.Run(ctx, accessadmin.Command{Program: "subflux", Socket: paths.Socket, Args: args[1:], Stdout: stdout, Stderr: stderr})
 	}
 	if len(args) > 1 && args[0] == adminsock.Store.String() && !strings.HasPrefix(args[1], "-") {
 		return app.StoreCommand(ctx, &paths, args[1:], stdout, stderr)

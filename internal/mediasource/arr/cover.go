@@ -7,8 +7,12 @@ import (
 	"github.com/cplieger/arrapi/v4"
 )
 
+// PosterFile is a poster 500 pixels high, some 50 KB. An app that has no copy of
+// that size answers the original, which can have some MB.
+const PosterFile = "poster-500.jpg"
+
 // MaxPosterBytes bounds one poster; a larger one is refused, never cut.
-const MaxPosterBytes = 2 << 20
+const MaxPosterBytes = 8 << 20
 
 // Poster is a MediaCover answer as the adapter's Poster returns it, err
 // through Classify.

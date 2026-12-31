@@ -1,0 +1,291 @@
+// Package accounts is the one place subflux composes the access library: how
+// people sign in and how subflux is reached, as sections of the accounts' file,
+// and the service over them.
+package accounts
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/core/textsafe"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/number"
+)
+
+// SignIn is how long a sign-in lasts and what a new password is held against.
+type SignIn struct {
+	CheckBreached bool `json:"check_breached_passwords"`
+	// IdleMs is how long a session lasts since its last use.
+	IdleMs number.Ms `json:"idle_ms"`
+	// TrustedIdleMs is the same for a device its user called trusted.
+	TrustedIdleMs number.Ms `json:"trusted_idle_ms"`
+}
+
+// SingleSignOn is the login service people may come by.
+type SingleSignOn struct {
+	Issuer        string   `json:"issuer"`
+	ClientID      string   `json:"client_id"`
+	ProviderName  string   `json:"provider_name"`
+	AllowedGroups []string `json:"allowed_groups"`
+	Enabled       bool     `json:"enabled"`
+	AutoProvision bool     `json:"auto_provision"`
+}
+
+// Reach is how subflux is reached besides by its bare address, which always
+// answers.
+type Reach struct {
+	// Address is the one address people use, "https://subflux.example.com",
+	// or empty. Passkeys and single sign-on hang on it.
+	Address string `json:"address"`
+	// Names are further host names it answers for, each with an optional port.
+	Names []string `json:"names"`
+	// TrustedProxies are the proxies in front, addresses or networks.
+	TrustedProxies []string `json:"trusted_proxies"`
+}
+
+// Hosts are the names of r beside the bare address, the one of its address among
+// them, as httpserver compares them.
+func (r *Reach) Hosts() []string {
+	var out []string
+	for _, n := range append(slices.Clone(r.Names), hostOf(r.Address)) {
+		if h := httpserver.CanonicalHost(n); h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// The fields a finding names in more than one place.
+const (
+	fieldAddress = "address"
+	fieldEnabled = "enabled"
+	fieldGroups  = "allowed_groups"
+	fieldProxies = "trusted_proxies"
+)
+
+const (
+	clientSecret = "client_secret"
+	callbackPath = "/api/auth/oidc/callback"
+	// groupsClaim is the claim SingleSignOn.AllowedGroups is held against.
+	groupsClaim = "groups"
+
+	maxURL       = 255 // keeps the sealed flow cookie near 2 KB
+	maxNameRunes = 64
+	maxEntries   = 32
+	maxGroup     = 255
+)
+
+var (
+	idleRange    = between(5*time.Minute, 24*time.Hour)
+	trustedRange = between(time.Hour, 90*24*time.Hour)
+)
+
+func between(low, high time.Duration) errcode.Range {
+	return errcode.Range{Min: new(low.Milliseconds()), Max: new(high.Milliseconds()), Of: errcode.RangeValue}
+}
+
+// Settings are the sections of the accounts' file.
+type Settings struct {
+	All          *settings.Settings
+	SignIn       *settings.Section[SignIn]
+	SingleSignOn *settings.Section[SingleSignOn]
+	Reach        *settings.Section[Reach]
+}
+
+// NewSettings puts the sections together; s seals their secret.
+func NewSettings(s *sealed.Sealer) (*Settings, error) {
+	c := &Settings{
+		SignIn: &settings.Section[SignIn]{
+			Name: "sign_in",
+			Default: func() SignIn {
+				return SignIn{IdleMs: number.Of(30 * time.Minute), TrustedIdleMs: number.Of(7 * 24 * time.Hour)}
+			},
+			Check: checkSignIn,
+		},
+		SingleSignOn: &settings.Section[SingleSignOn]{
+			Name: "single_sign_on", Local: true, Check: checkSingleSignOn,
+			Default: func() SingleSignOn { return SingleSignOn{AllowedGroups: []string{}} },
+			Secrets: []settings.Secret{{Name: clientSecret, For: []string{"issuer", "client_id"}}},
+		},
+		Reach: &settings.Section[Reach]{
+			Name: "reach", Local: true, Check: checkReach,
+			Default: func() Reach { return Reach{Names: []string{}, TrustedProxies: []string{}} },
+		},
+	}
+	all, err := settings.New(appName, s, c.SignIn, c.SingleSignOn, c.Reach)
+	if err != nil {
+		return nil, errtext.Errorf("could not put the sign-in settings together: %w", err)
+	}
+	c.All = all
+	return c, nil
+}
+
+// Values are the settings as they are stored, read as one.
+type Values struct {
+	secret masked.Secret
+	SSO    SingleSignOn
+	Reach  Reach
+	SignIn SignIn
+}
+
+// Read reads all sections through q. One whose stored values this version no
+// longer takes counts as never saved.
+func (c *Settings) Read(ctx context.Context, q sqlitestore.Queryer) (v Values, err error) {
+	if v.SignIn, err = valid(ctx, q, c.SignIn); err != nil {
+		return v, err
+	}
+	if v.SSO, err = valid(ctx, q, c.SingleSignOn); err != nil {
+		return v, err
+	}
+	if v.Reach, err = valid(ctx, q, c.Reach); err != nil {
+		return v, err
+	}
+	v.secret, _, err = c.SingleSignOn.Secret(ctx, q, clientSecret)
+	return v, err
+}
+
+func valid[T any](ctx context.Context, q sqlitestore.Queryer, s *settings.Section[T]) (T, error) {
+	st, err := s.Get(ctx, q)
+	if err == nil && len(st.Invalid) > 0 {
+		return s.Default(), nil
+	}
+	return st.Value, err
+}
+
+// Secrets are the values no log line may show.
+func (v *Values) Secrets() []masked.Secret {
+	if v.secret.IsZero() {
+		return nil
+	}
+	return []masked.Secret{v.secret}
+}
+
+func (v *Values) timeouts() access.SessionTimeouts {
+	return access.SessionTimeouts{Idle: v.SignIn.IdleMs.Duration(), TrustedIdle: v.SignIn.TrustedIdleMs.Duration()}
+}
+
+// singleSignOn reports whether people can come by the login service.
+func (v *Values) singleSignOn() bool {
+	return v.SSO.Enabled && v.Reach.Address != "" && !v.secret.IsZero()
+}
+
+// redirect is where the login service sends people back to.
+func (v *Values) redirect() string { return v.Reach.Address + callbackPath }
+
+func checkSignIn(f settings.Findings, v SignIn) {
+	inRange(f, "idle_ms", v.IdleMs, idleRange)
+	inRange(f, "trusted_idle_ms", v.TrustedIdleMs, trustedRange)
+}
+
+func inRange(f settings.Findings, path string, n number.Ms, r errcode.Range) {
+	if int64(n) < *r.Min || int64(n) > *r.Max {
+		f.RefuseRange(path, r, path)
+	}
+}
+
+func checkSingleSignOn(f settings.Findings, v SingleSignOn) {
+	// text refuses an empty value while single sign-on is on, and a wrong one always.
+	text := func(path, value string, ok func(string) bool) {
+		switch {
+		case value == "" && v.Enabled:
+			f.Refuse(path, errcode.FieldRequired, path, fieldEnabled)
+		case value != "" && (len(value) > maxURL || !ok(value)):
+			f.Refuse(path, errcode.FieldMalformed, path)
+		}
+	}
+	text("issuer", v.Issuer, issuerURL)
+	text("client_id", v.ClientID, func(s string) bool { return !unsafe(s) })
+	text("provider_name", v.ProviderName, func(s string) bool {
+		name, err := access.NormalizeDisplayName(s, maxNameRunes)
+		return err == nil && name == s
+	})
+	entries(f, fieldGroups, v.AllowedGroups, func(g string) bool { return len(g) <= maxGroup && !unsafe(g) })
+	if v.AutoProvision && len(v.AllowedGroups) == 0 {
+		// Else every identity the login service knows gets an account.
+		f.Refuse(fieldGroups, errcode.FieldRequired, fieldGroups, "auto_provision")
+	}
+}
+
+// entries refuses an empty, a wrong and a repeated entry of a list, and a list
+// too long.
+func entries(f settings.Findings, path string, all []string, ok func(string) bool) {
+	if len(all) > maxEntries {
+		f.RefuseRange(path, errcode.Range{Max: new(int64(maxEntries)), Of: errcode.RangeItems}, path)
+		return
+	}
+	for i, e := range all {
+		if e == "" || !ok(e) || slices.Contains(all[:i], e) {
+			f.Refuse(fmt.Sprintf("%s[%d]", path, i), errcode.FieldMalformed, path)
+		}
+	}
+}
+
+func checkReach(f settings.Findings, v Reach) {
+	if v.Address != "" && !publicOrigin(v.Address) {
+		f.Refuse(fieldAddress, errcode.FieldMalformed, fieldAddress)
+	}
+	entries(f, "names", v.Names, authorityHost)
+	entries(f, fieldProxies, v.TrustedProxies, func(string) bool { return true })
+	for _, i := range refusedProxies(v.TrustedProxies) {
+		f.Refuse(fmt.Sprintf("%s[%d]", fieldProxies, i), errcode.FieldMalformed, fieldProxies)
+	}
+}
+
+// refusedProxies are the places of the entries httpserver takes for no proxy:
+// malformed ones, and networks that hold everybody.
+func refusedProxies(entries []string) []int {
+	set, refused := httpserver.NewTrustedProxies(context.Background(), entries, slog.New(slog.DiscardHandler))
+	set.Close()
+	return refused
+}
+
+func unsafe(s string) bool {
+	return !utf8.ValidString(s) || strings.ContainsFunc(s, textsafe.IsUnsafeSingleLine)
+}
+
+func loopback(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	return strings.EqualFold(host, "localhost") || err == nil && ip.IsLoopback()
+}
+
+// issuerURL is OpenID Connect Discovery's rule for an issuer (section 4.1):
+// https, or http on a loopback host, with no query and no fragment.
+func issuerURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Host != "" && u.Opaque == "" && u.User == nil && u.RawQuery == "" && !u.ForceQuery && !strings.Contains(raw, "#") &&
+		!unsafe(raw) && (u.Scheme == "https" || u.Scheme == "http" && loopback(u.Hostname()))
+}
+
+// publicOrigin reports whether raw is an https origin as a browser writes it,
+// by a name httpserver can answer for.
+func publicOrigin(raw string) bool {
+	o, err := access.ParseOrigin(raw)
+	return err == nil && o.String() == raw && o.Scheme() == "https" && len(raw) <= maxURL && authorityHost(hostOf(raw))
+}
+
+// hostOf is the host of an origin, with its port.
+func hostOf(origin string) string { return strings.TrimPrefix(origin, "https://") }
+
+// authorityHost reports whether httpserver can answer for host.
+func authorityHost(host string) bool {
+	name := httpserver.CanonicalHost(host)
+	if name == "" {
+		return false
+	}
+	_, refused := httpserver.NewAuthorities(nil, []string{"https://" + name})
+	return len(refused.Aliases) == 0
+}

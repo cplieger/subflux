@@ -16,7 +16,7 @@ import (
 )
 
 // TestAlertRules holds alerts/promql.yaml to the registry serve builds, a
-// Scanner's series registered as the sources loop registers them. Released
+// Scanner's series registered as serve registers them. Released
 // makes dropping or renaming a shipped rule a decision written here.
 func TestAlertRules(t *testing.T) {
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
@@ -24,7 +24,6 @@ func TestAlertRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Configure(status.SubjectProvider, []string{"a", "b"})
-	st.Configure(status.SubjectTrustedProxy, []string{"0"})
 	var reason health.Facts
 	reason.SetText(status.FactReason, status.ReasonDNS)
 	st.Report(status.CodeProvider, "a", true, reason)
@@ -52,13 +51,16 @@ func TestAlertRules(t *testing.T) {
 		Codes: status.Codes,
 		NoRule: map[string]string{
 			string(status.CodeRestartPending):          "a requested restart, which the operator makes when convenient",
-			string(status.CodeAuthDisabled):            "a chosen setting, shown in the status header",
 			string(status.CodeBackup):                  "SubfluxBackupStale reads the backup series, which also catch a backup that never runs",
 			string(status.CodeTLSLeafFileUnwritten):    "the serving certificate in use still serves, and the status header shows the condition",
 			string(status.CodeTLSCandidateRootInvalid): "the live root keeps signing, stage-root and activate-root refuse the candidate in words, and the status header shows it",
-			string(status.CodeHostListRefused):         "an allowed_hosts entry the owner wrote into config.yaml, which a Save refuses, shown in the status header",
+			"tls_files_expiring":                       "never raised: subflux takes no certificate from outside",
+			"tls_files_failing":                        "never raised: subflux takes no certificate from outside",
 			"host_list_empty":                          "never raised: an empty host list is the supported first-run setup, reached by the IP address",
-			"host_setting_refused":                     "never raised: each allowed_hosts entry is checked before the ops host check is built",
+			"host_list_refused":                        "never raised: a save and a start check every name",
+			"host_setting_refused":                     "never raised: a save and a start check every name",
+			"trusted_proxies_refused":                  "never raised: a save and a start check every entry",
+			"trusted_proxies_unverifiable":             "never raised: each entry is one address",
 		},
 		Released: map[string]string{
 			"SubfluxTargetDown":                 "",
@@ -70,8 +72,9 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxScanStalled":                "",
 			"SubfluxStoreWriteFailing":          "",
 			"SubfluxBackupStale":                "",
-			"SubfluxConfigNotLive":              "",
-			"SubfluxConfigFailed":               "",
+			"SubfluxConfigNotLive":              "SubfluxSettingRefused",
+			"SubfluxConfigFailed":               "SubfluxSettingRefused",
+			"SubfluxSettingRefused":             "",
 			"SubfluxAdminSocketFailed":          "",
 			"SubfluxJobRecordsUnsaved":          "",
 			"SubfluxSubtitleWritesWaiting":      "",
@@ -79,8 +82,8 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxSourceDegraded":             "",
 			"SubfluxSourceOverlapping":          "removed: two sources may list the same videos",
 			"SubfluxMediaServerUnusable":        "",
-			"SubfluxTrustedProxyRefused":        "",
-			"SubfluxTrustedProxiesUnverifiable": "",
+			"SubfluxTrustedProxyRefused":        "removed: a save refuses such an entry",
+			"SubfluxTrustedProxiesUnverifiable": "removed: a save refuses a network, and only a network was in doubt",
 			"SubfluxTLSRootExpiring":            "",
 			"SubfluxTLSReissueFailing":          "",
 			"SubfluxConditionActive": "removed: split into one rule per code, SubfluxConfigNotLive, SubfluxAdminSocketFailed, " +

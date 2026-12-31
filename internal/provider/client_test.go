@@ -20,6 +20,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/ssrf/v2"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -196,9 +197,9 @@ func TestCredentialedRedirectRefused(t *testing.T) {
 				}), a, x)
 				s := &scripted{}
 				if tc.secret != "" {
-					providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+tc.secret)
+					providertest.Build(t, entry(s, []string{a, x}, provider.KeyLogin), provider.Account{APIKey: masked.NewSecret(tc.secret)})
 				} else {
-					providertest.Build(t, entry(s, []string{a, x}), "")
+					providertest.Build(t, entry(s, []string{a, x}), provider.Account{})
 				}
 				req, err := http.NewRequestWithContext(ctx, tc.method, "https://"+a+"/start", strings.NewReader(tc.body))
 				if err != nil {
@@ -276,9 +277,9 @@ func TestKeylessHopFollowed(t *testing.T) {
 				}), a, x)
 				s := &scripted{}
 				if tc.secret != "" {
-					providertest.Build(t, entry(s, []string{a, x}, keyField), "api_key: "+tc.secret)
+					providertest.Build(t, entry(s, []string{a, x}, provider.KeyLogin), provider.Account{APIKey: masked.NewSecret(tc.secret)})
 				} else {
-					providertest.Build(t, entry(s, []string{a, x}), "")
+					providertest.Build(t, entry(s, []string{a, x}), provider.Account{})
 				}
 				req := request(t, ctx, http.MethodGet, "https://"+a+"/start")
 				if tc.ua != "" {
@@ -441,9 +442,9 @@ func TestHTTPClientRobotsRedirect(t *testing.T) {
 					}
 				}), hostA, hostX)
 				s := &scripted{}
-				e := entry(s, []string{hostA, hostX}, keyField)
+				e := entry(s, []string{hostA, hostX}, provider.KeyLogin)
 				e.Exception, e.UserAgent = true, exceptionUA
-				providertest.Build(t, e, "api_key: "+escapedSecret)
+				providertest.Build(t, e, provider.Account{APIKey: masked.NewSecret(escapedSecret)})
 				hc := s.c.HTTPClient()
 				for range 2 {
 					resp, err := hc.Do(request(t, ctx, http.MethodGet, "https://"+hostA+"/file"))
@@ -489,7 +490,7 @@ func TestDoFollowsKeyedReturn(t *testing.T) {
 			}
 		}), hostA, hostX)
 		s := &scripted{}
-		providertest.Build(t, entry(s, []string{hostA, hostX}, keyField), "api_key: "+escapedSecret)
+		providertest.Build(t, entry(s, []string{hostA, hostX}, provider.KeyLogin), provider.Account{APIKey: masked.NewSecret(escapedSecret)})
 		req := request(t, ctx, http.MethodGet, "https://"+hostA+"/start")
 		req.Header["referer"] = []string{"https://" + hostA + "/private?t=1"}
 		if _, err := send(s.c, req); err != nil {
@@ -531,7 +532,7 @@ func keyedSite(t *testing.T) *keyedHosts {
 		k.atA.Add(1)
 		http.Redirect(w, r, "https://"+hostX+"/file", http.StatusFound)
 	}), hostA, hostX)
-	providertest.Build(t, entry(k.s, []string{hostA, hostX}, keyField), "api_key: "+escapedSecret)
+	providertest.Build(t, entry(k.s, []string{hostA, hostX}, provider.KeyLogin), provider.Account{APIKey: masked.NewSecret(escapedSecret)})
 	return k
 }
 
@@ -719,7 +720,7 @@ func TestClientOwnsUserAgent(t *testing.T) {
 	}
 	e := entry(&scripted{}, []string{host})
 	e.UserAgent = "Mozilla/5.0"
-	if _, err := provider.Build(e, providertest.Config(t, e, ""), new(provider.Robots), nil); err == nil {
+	if _, err := provider.Build(e, providertest.Config(e, provider.Account{}), new(provider.Robots), nil); err == nil {
 		t.Error("built an entry that is no Exception with its own User-Agent")
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/rank"
@@ -33,7 +32,6 @@ var mirrors = []mirror{
 	{Doc: wirespec.FlagsDoc{}, Owner: language.Flags{}},
 	{Doc: wirespec.ExternalIDsDoc{}, Owner: media.ExternalIDs{}},
 	{Doc: wirespec.NumberingDoc{}, Owner: media.Numbering{}},
-	{Doc: wirespec.FieldDoc{}, Owner: formschema.Field{}, Skip: []string{"Identity"}},
 	{Doc: wirespec.JobDoc{}, Owner: status.Job{}, Skip: []string{"Rest"}, Rename: map[string]string{"Owner": "OwnerID"}},
 }
 

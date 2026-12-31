@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
@@ -19,8 +20,10 @@ const (
 	host    = "jimaku.cc"
 	foreign = "foreign.example.test"
 	key     = "test-key-0123456789"
-	values  = "api_key: " + key
 )
+
+// values is an account the site takes.
+var values = provider.Account{APIKey: masked.NewSecret(key)}
 
 var ja = mustTag("ja")
 

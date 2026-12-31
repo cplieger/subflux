@@ -7,15 +7,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/cplieger/arrapi/v4"
 	"github.com/cplieger/arrapi/v4/arrtest"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr"
-	"go.yaml.in/yaml/v4"
 )
 
 // Key is the API key every test entry sends, and RotatedKey the one an
@@ -31,34 +30,14 @@ func Status(code int, message string) *mediasource.SourceError {
 	return arr.Classify(&arrapi.StatusError{Code: code, Path: "/api/v3/system/status", Message: message, Body: `{"message":"` + message + `"}`})
 }
 
-// Config is an entry for app at url sending Key, decoded by arr.Schema as
-// ParseConfigs would; publicURL "" leaves public_url unset.
-func Config(t testing.TB, app, url, publicURL string) mediasource.Config {
-	t.Helper()
-	return config(t, app, url, publicURL, Key)
+// Config is a source of kind app, "sonarr", at url sending Key.
+func Config(app, url, publicURL string) mediasource.Config {
+	return mediasource.Config{ID: media.SourceID(app), Type: app, URL: url, PublicURL: publicURL, APIKey: masked.NewSecret(Key)}
 }
 
 // RotatedConfig is Config at url sending RotatedKey.
-func RotatedConfig(t testing.TB, app, url string) mediasource.Config {
-	t.Helper()
-	return config(t, app, url, "", RotatedKey)
-}
-
-func config(t testing.TB, app, url, publicURL, key string) mediasource.Config {
-	t.Helper()
-	doc := "url: " + url + "\napi_key: " + key + "\n"
-	if publicURL != "" {
-		doc += "public_url: " + publicURL + "\n"
-	}
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
-		t.Fatal(err)
-	}
-	vals, errs := arr.Schema(app).Decode(n.Content[0])
-	if len(errs) > 0 {
-		t.Fatalf("arrtest: %v", errs)
-	}
-	return mediasource.Config{Values: vals, ID: media.SourceID(strings.ToLower(app)), Type: strings.ToLower(app)}
+func RotatedConfig(app, url string) mediasource.Config {
+	return mediasource.Config{ID: media.SourceID(app), Type: app, URL: url, APIKey: masked.NewSecret(RotatedKey)}
 }
 
 // Server is arrapi's stand-in, serving a recording of ours.

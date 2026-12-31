@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -18,7 +18,6 @@ import (
 // Bounds the Set enforces on every adapter answer and ParseConfigs on every
 // entry.
 const (
-	maxSources      = 16
 	maxNativeID     = 64
 	maxTitleBytes   = 512
 	maxOrderBytes   = 64

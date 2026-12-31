@@ -23,36 +23,47 @@ func tags(t *testing.T, raws ...string) []Tag {
 	return out
 }
 
-const chainSection = `
-languages:
-  default:
-    - tag: en
-  rules:
-    - audio: ja
-      targets:
-        - tag: en
-          variants: [hi]
-    - audio: es
-      targets: []
-    - audio: pt
-      targets:
-        - tag: pt
-    - audio: pt-BR
-      targets:
-        - tag: pt-BR
-    - audio: fr
-      targets:
-        - tag: fr
-    - audio: fr-CA
-      targets:
-        - tag: fr-CA
-    - audio: nb
-      targets:
-        - tag: nb
-`
+// aPolicy is for the given languages.
+func aPolicy(s Settings) Policy { return NewPolicy(&s) }
+
+// rule answers audio with targets, wanted's text.
+func rule(t *testing.T, audio string, targets ...string) Rule {
+	t.Helper()
+	return Rule{Audio: mustParse(t, audio), Targets: wanted(t, targets...)}
+}
+
+// wanted reads "en" or "en:hi,forced".
+func wanted(t *testing.T, langs ...string) []Wanted {
+	t.Helper()
+	out := make([]Wanted, len(langs))
+	for i, l := range langs {
+		tag, variants, _ := strings.Cut(l, ":")
+		out[i] = Wanted{Tag: mustParse(t, tag), Variants: []Variant{Standard}, HICounts: true}
+		if variants == "" {
+			continue
+		}
+		out[i].Variants = nil
+		for v := range strings.SplitSeq(variants, ",") {
+			out[i].Variants = append(out[i].Variants, map[string]Variant{"standard": Standard, "hi": HI, "forced": Forced}[v])
+		}
+	}
+	return out
+}
+
+func chain(t *testing.T) Policy {
+	t.Helper()
+	return aPolicy(Settings{Default: wanted(t, "en"), Rules: []Rule{
+		rule(t, "ja", "en:hi"), rule(t, "es"), rule(t, "pt", "pt"), rule(t, "pt-BR", "pt-BR"), rule(t, "fr", "fr"), rule(t, "fr-CA", "fr-CA"), rule(t, "nb", "nb"),
+	}})
+}
+
+func aSettings(t *testing.T) Settings {
+	t.Helper()
+	return Settings{CloseVarieties: true, Default: wanted(t, "pt-BR:standard,forced", "en"), Rules: []Rule{rule(t, "ja", "en:hi"), rule(t, "es")}}
+}
 
 func TestTargetsForSkipRule(t *testing.T) {
-	p := mustPolicy(t, chainSection)
+	p := chain(t)
 	t.Run("on the original language", func(t *testing.T) {
 		if got := p.TargetsFor(mustParse(t, "es"), tags(t, "ja")); len(got) != 0 {
 			t.Errorf("TargetsFor = %v; want nothing", tagsOf(got))
@@ -66,7 +77,7 @@ func TestTargetsForSkipRule(t *testing.T) {
 }
 
 func TestTargetsFor(t *testing.T) {
-	p := mustPolicy(t, chainSection)
+	p := chain(t)
 	for _, r := range []struct {
 		name     string
 		original string
@@ -110,23 +121,7 @@ func TestTargetsFor(t *testing.T) {
 }
 
 func TestTargetsUnion(t *testing.T) {
-	p := mustPolicy(t, `
-languages:
-  default:
-    - tag: pt-BR
-      variants: [forced]
-    - tag: en
-  rules:
-    - audio: ja
-      targets:
-        - tag: en
-          variants: [hi, standard]
-        - tag: ja
-    - audio: ko
-      targets:
-        - tag: pt-BR
-          variants: [standard]
-`)
+	p := aPolicy(Settings{Default: wanted(t, "pt-BR:forced", "en"), Rules: []Rule{rule(t, "ja", "en:hi,standard", "ja"), rule(t, "ko", "pt-BR:standard")}})
 	got := p.Targets()
 	if want := []string{"pt-BR", "en", "ja"}; !slices.Equal(tagsOf(got), want) {
 		t.Fatalf("Targets() = %v; want %v", tagsOf(got), want)
@@ -142,7 +137,7 @@ languages:
 }
 
 func TestTargetsForReturnsCopy(t *testing.T) {
-	p := mustPolicy(t, validSection)
+	p := aPolicy(aSettings(t))
 	for name, get := range map[string]func() []Target{
 		"TargetsFor": func() []Target { return p.TargetsFor(Tag{}, nil) },
 		"Targets":    p.Targets,
@@ -160,31 +155,25 @@ func TestTargetsForReturnsCopy(t *testing.T) {
 }
 
 func TestDigest(t *testing.T) {
-	base := mustPolicy(t, validSection).Digest()
-	t.Run("equal sections", func(t *testing.T) {
-		reformatted := strings.ReplaceAll(validSection, "[standard, forced]", "\n        - standard\n        - forced")
-		if got := mustPolicy(t, reformatted).Digest(); got != base {
-			t.Errorf("an equal section reformatted moved the digest")
-		}
-	})
-	for name, change := range map[string][2]string{
-		"switch":         {"close_varieties: true", "close_varieties: false"},
-		"tag":            {"tag: pt-BR", "tag: pt-PT"},
-		"variant":        {"[standard, forced]", "[standard, hi]"},
-		"hi counts":      {"    - tag: en\n  rules", "    - tag: en\n      hi_counts: false\n  rules"},
-		"variant order":  {"[standard, forced]", "[forced, standard]"},
-		"audio":          {"audio: ja", "audio: ko"},
-		"rule targets":   {"targets: []", "targets: [{tag: es}]"},
-		"default order":  {"    - tag: pt-BR\n      variants: [standard, forced]\n    - tag: en\n", "    - tag: en\n    - tag: pt-BR\n      variants: [standard, forced]\n"},
-		"a target moved": {"      variants: [standard, forced]\n    - tag: en\n", "      variants: [standard, forced]\n"},
+	base := aPolicy(aSettings(t)).Digest()
+	if aPolicy(aSettings(t)).Digest() != base {
+		t.Error("equal settings have two digests")
+	}
+	for name, change := range map[string]func(*Settings){
+		"switch":         func(s *Settings) { s.CloseVarieties = false },
+		"tag":            func(s *Settings) { s.Default[0].Tag = mustParse(t, "pt-PT") },
+		"variant":        func(s *Settings) { s.Default[0].Variants[1] = HI },
+		"hi counts":      func(s *Settings) { s.Default[1].HICounts = false },
+		"variant order":  func(s *Settings) { slices.Reverse(s.Default[0].Variants) },
+		"audio":          func(s *Settings) { s.Rules[0].Audio = mustParse(t, "ko") },
+		"rule targets":   func(s *Settings) { s.Rules[1].Targets = wanted(t, "es") },
+		"default order":  func(s *Settings) { slices.Reverse(s.Default) },
+		"a target moved": func(s *Settings) { s.Default = s.Default[:1] },
 	} {
 		t.Run(name, func(t *testing.T) {
-			doc := strings.Replace(validSection, change[0], change[1], 1)
-			if doc == validSection {
-				t.Fatalf("change %q not applied", change[0])
-			}
-			if mustPolicy(t, doc).Digest() == base {
-				t.Errorf("changing %q left the digest", change[0])
+			s := aSettings(t)
+			if change(&s); aPolicy(s).Digest() == base {
+				t.Error("the change left the digest")
 			}
 		})
 	}
@@ -193,4 +182,38 @@ func TestDigest(t *testing.T) {
 			t.Errorf("zero Policy digest %x", (Policy{}).Digest())
 		}
 	})
+}
+
+func TestHICounts(t *testing.T) {
+	for text, want := range map[string]bool{"en": true, "en:standard,hi": false, "en:standard,forced": true} {
+		for _, asked := range []bool{true, false} {
+			s := Settings{Default: wanted(t, text)}
+			s.Default[0].HICounts = asked
+			p := aPolicy(s)
+			for _, got := range [][]Target{p.TargetsFor(Tag{}, nil), p.Targets()} {
+				if len(got) != 1 || got[0].HICounts() != (want && asked) {
+					t.Errorf("%s, asked %v: targets %+v, want HICounts %v", text, asked, got, want && asked)
+				}
+			}
+		}
+	}
+}
+
+// A wanted language has to be readable from the name of its file, and the
+// Mandarin that is spoken names no script, so it matches a rule alone.
+func TestNameable(t *testing.T) {
+	for _, tag := range append(slices.Clone(collidingTags), "zh") {
+		if mustParse(t, tag).nameable() {
+			t.Errorf("%s can be wanted", tag)
+		}
+	}
+	for _, tag := range []string{"en", "pt-BR", "zh-Hant", "es-419", "ku-Arab-IQ"} {
+		if !mustParse(t, tag).nameable() {
+			t.Errorf("%s cannot be wanted", tag)
+		}
+	}
+	p := aPolicy(Settings{Rules: []Rule{rule(t, "zh", "zh-Hant")}})
+	if got := p.TargetsFor(mustParse(t, "cmn"), nil); len(got) != 1 || got[0].Tag.String() != "zh-Hant" {
+		t.Errorf("TargetsFor(cmn) = %v; want zh-Hant", got)
+	}
 }

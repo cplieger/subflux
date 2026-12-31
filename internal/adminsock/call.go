@@ -8,8 +8,8 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/ownersock"
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
 )
 

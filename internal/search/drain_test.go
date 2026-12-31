@@ -126,7 +126,7 @@ func TestDeferredWorkSurvivesSwap(t *testing.T) {
 // restarts as given, and checks the next engine runs it once its
 // not-before passes, never before.
 func deferredReplays(t *testing.T, restart func(*rig)) {
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst := r.deliverable()
 		r.rootGone()
 		stop := r.drain(r.engine())
@@ -157,7 +157,7 @@ func deferredReplays(t *testing.T, restart func(*rig)) {
 
 func TestDeferCapAcrossRestart(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		_, inst := r.deliverable()
 		r.rootGone()
 		stop := r.drain(r.engine())
@@ -222,7 +222,7 @@ var errStoreDown = errors.New("statedb: commit failed: disk unavailable")
 func TestRunStoreErrorBacksOff(t *testing.T) {
 	t.Parallel()
 	short := func(t *testing.T, d time.Duration, want []time.Duration) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			_, inst := r.deliverable()
 			f := &failing{start: time.Now(), d: d, err: errStoreDown}
 			e := r.engine()
@@ -244,7 +244,7 @@ func TestRunStoreErrorBacksOff(t *testing.T) {
 		short(t, 4*time.Second, []time.Duration{0, time.Second, 3 * time.Second, 7 * time.Second})
 	})
 	long := func(t *testing.T, restartAt time.Duration) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			_, inst := r.deliverable()
 			f := &failing{start: time.Now(), d: 10 * time.Minute, err: errStoreDown}
 			e := r.engine()
@@ -336,7 +336,7 @@ func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
 	const acked = "the work is acknowledged; its instance's stored record does not decode"
 	corrupt := fmt.Errorf("%w: instance record", statedb.ErrCorrupt)
 	t.Run("at the third", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
 			s := &scriptedRuns{errs: []error{corrupt, corrupt, corrupt, corrupt}}
 			e := r.engine()
@@ -359,7 +359,7 @@ func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
 		})
 	})
 	t.Run("a success restarts the count", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
 			s := &scriptedRuns{errs: []error{corrupt, corrupt, nil, corrupt, corrupt, corrupt}}
 			e := r.engine()
@@ -385,7 +385,7 @@ func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
 		})
 	})
 	t.Run("no other store error acknowledges", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
 			s := &scriptedRuns{errs: []error{corrupt, corrupt, errStoreDown, corrupt, corrupt}}
 			e := r.engine()
@@ -407,7 +407,7 @@ func TestCorruptRowAcknowledgedAfterThree(t *testing.T) {
 func TestDrainedFetchRecordsFailed(t *testing.T) {
 	t.Parallel()
 	t.Run("recorded", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p, inst := r.deliverable()
 			p.onFetch = func(ctx context.Context) error {
 				<-ctx.Done()
@@ -429,7 +429,7 @@ func TestDrainedFetchRecordsFailed(t *testing.T) {
 		})
 	})
 	t.Run("a failing write replays", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			p, inst := r.deliverable()
 			p.onFetch = func(ctx context.Context) error {
 				if err := r.db.Close(context.Background()); err != nil {
@@ -513,7 +513,7 @@ func (r *rig) instances(n int) []statedb.InstanceID {
 // while a poll's read still lists that row: the poll must not run it again.
 func TestStaleReadNeverRestartsEndedRun(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		ids := r.instances(2)
 		first, other := ids[0], ids[1]
 		g := newGatedRuns()
@@ -555,7 +555,7 @@ func TestStaleReadNeverRestartsEndedRun(t *testing.T) {
 
 func TestReenqueueDuringRunPolledAgain(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		inst := r.seed(show, nil, ep1)[0]
 		g := newGatedRuns()
 		first := true
@@ -583,7 +583,7 @@ func TestReenqueueDuringRunPolledAgain(t *testing.T) {
 
 func TestItemRowNotBehindFullRunLimit(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		ids := r.instances(search.RunsInFlight + 20 + 1)
 		g := newGatedRuns()
 		e := r.engine()
@@ -609,7 +609,7 @@ func TestItemRowNotBehindFullRunLimit(t *testing.T) {
 
 func TestDrainerNeverBlocksOnFullGroup(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		ids := r.instances(search.ItemRunsInFlight + 3)
 		g := newGatedRuns()
 		e := r.engine()
@@ -636,7 +636,7 @@ func TestDrainerNeverBlocksOnFullGroup(t *testing.T) {
 
 func TestOneRunPerInstance(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		inst := r.seed(show, nil, ep1)[0]
 		g := newGatedRuns()
 		e := r.engine()
@@ -661,7 +661,7 @@ func TestOneRunPerInstance(t *testing.T) {
 
 func TestNextWorkErrorBacksOff(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		_, inst := r.deliverable()
 		start := time.Now()
 		var (
@@ -707,7 +707,7 @@ func TestNextWorkErrorBacksOff(t *testing.T) {
 // after the search it ended has returned.
 func TestDrainClosesAdapters(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst := r.deliverable()
 		var entered atomic.Bool
 		p.onSearch = func(ctx context.Context) error {
@@ -754,7 +754,7 @@ func TestDrainClosesUnderOneDeadline(t *testing.T) {
 		return time.Since(start)
 	}
 	t.Run("every adapter hanging", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			r.provider("p", "en").onClose = hang
 			r.provider("q", "en").onClose = hang
 			r.provider("s", "en").onClose = hang
@@ -767,7 +767,7 @@ func TestDrainClosesUnderOneDeadline(t *testing.T) {
 		})
 	})
 	t.Run("a slow adapter beside a hanging one", func(t *testing.T) {
-		inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+		inRig(t, "en", func(t *testing.T, r *rig) {
 			r.provider("p", "en").onClose = hang
 			r.provider("q", "en").onClose = func(ctx context.Context) error {
 				select {
@@ -792,7 +792,7 @@ func TestDrainClosesUnderOneDeadline(t *testing.T) {
 
 func TestDrainTwiceRefused(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		e := r.engine()
 		stop := r.drain(e)
 		synctest.Wait()
@@ -807,7 +807,7 @@ func TestDrainTwiceRefused(t *testing.T) {
 
 func TestSwapReleasesBindings(t *testing.T) {
 	t.Parallel()
-	inRig(t, "default: [{tag: en}]", func(t *testing.T, r *rig) {
+	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst := r.deliverable()
 		e := r.engine()
 		h := handleOf(t, r.candidates(e, inst, "en"))

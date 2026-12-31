@@ -3,11 +3,13 @@ package providercalls
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/subflux/internal/provider"
 )
 
 // probe reports whether Probe ran its fn.
@@ -176,6 +178,34 @@ func TestProbeCallerLeft(t *testing.T) {
 		}
 		if called, _, err := probe(t, r.f, "", nil); !called || err != nil {
 			t.Errorf("after a left Probe: ran %v, err %v; want no pause", called, err)
+		}
+	})
+}
+
+// TestProbeWaitsNoLongerThanForAnAnswer: a test behind calls that hold every slot of
+// a site ends with words for a person, and one gets the slot that comes free.
+func TestProbeWaitsNoLongerThanForAnAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 0)
+		free := make(chan struct{})
+		var busy sync.WaitGroup
+		for range 2 {
+			busy.Go(func() {
+				_ = b.Call(t.Context(), Fetch, Interactive, func(context.Context) error { <-free; return nil })
+			})
+		}
+		synctest.Wait()
+		start := time.Now()
+		called, _, err := probe(t, r.f, "", nil)
+		fail, ok := errors.AsType[*provider.Failure](err)
+		if called || !ok || fail.Kind != provider.Transient || time.Since(start) != Test.deadline() {
+			t.Errorf("behind a busy site: ran %v, err %v after %v; want a failure after %v", called, err, time.Since(start), Test.deadline())
+		}
+		close(free)
+		busy.Wait()
+		if called, _, err := probe(t, r.f, "", nil); !called || err != nil {
+			t.Errorf("once it is free: ran %v, err %v", called, err)
 		}
 	})
 }

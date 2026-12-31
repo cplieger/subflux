@@ -50,10 +50,14 @@ func coverageDoc(c *statedb.CoverageRow) wirespec.CoverageDoc {
 	}
 }
 
+func claimant(c *statedb.Claimant) wirespec.ClaimantDoc {
+	return wirespec.ClaimantDoc{Source: c.Source, Title: c.Title}
+}
+
 func unidentifiedDoc(r *statedb.UnidentifiedRow) wirespec.UnidentifiedDoc {
 	d := wirespec.UnidentifiedDoc{
 		Source: r.Source, Kind: r.Root.Native.Kind, Title: r.Root.Title, Year: wirespec.Count(r.Root.Year), Link: r.Root.Link, ItemTitle: r.Item.Title,
-		Reason: r.Item.Unidentified, Others: each(r.Others, func(c *statedb.Claimant) string { return c.Title }),
+		Reason: r.Item.Unidentified, Others: each(r.Others, claimant),
 	}
 	if d.Reason == mediasource.ReasonNone {
 		d.Reason = r.Root.Unidentified

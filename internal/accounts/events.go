@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 )
 
 // auditQueue is the audit sink's bound: an event past it is counted and
@@ -80,6 +80,7 @@ func (a *auditSink) log(e *access.AuditEvent) {
 		"kind", textsafe.SanitizeSingleLine(e.Kind),
 		"success", e.Success,
 		"username", textsafe.SanitizeSingleLine(e.Username),
+		"unknown_name", e.UnknownName,
 		"user", e.UserID,
 		"ip", textsafe.SanitizeSingleLine(e.IP),
 		"method", textsafe.SanitizeSingleLine(string(e.Method)),

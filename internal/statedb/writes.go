@@ -28,6 +28,9 @@ type FileRecord struct {
 	Generation uint64
 	Flags      language.Flags
 	Locked     bool
+	// By is what the save that made it had seen, when a client can send that one
+	// again.
+	By Seen
 }
 
 // Identity is a file's size, time and content hash as written.
@@ -92,6 +95,7 @@ type recordFacts struct {
 	Origin  *origin `json:",omitempty"`
 	Ordinal int     `json:",omitempty"`
 	Locked  bool    `json:",omitempty"`
+	By      Seen    `json:",omitzero"`
 }
 
 // planned is a record as an unfinished write holds it.
@@ -108,7 +112,7 @@ func planOf(rec *FileRecord) (*planned, error) {
 		return nil, errtext.Errorf("the subtitle record of instance %d is refused: %w", rec.Inst, err)
 	}
 	p := &planned{
-		Facts:  recordFacts{Form: form, Ordinal: rec.Ordinal, Locked: rec.Locked},
+		Facts:  recordFacts{Form: form, Ordinal: rec.Ordinal, Locked: rec.Locked, By: rec.By},
 		Timing: timing.AppendTiming(nil, rec.Timing), Tag: rec.Tag.String(), Flags: flagBits(rec.Flags), Identity: rec.Identity,
 	}
 	if rec.Provenance != nil {
@@ -124,7 +128,7 @@ func (p *planned) record(inst InstanceID, name string, generation uint64) (FileR
 	}
 	r := FileRecord{
 		Timing: t, Name: name, Tag: tagOf(p.Tag), Identity: p.Identity, Ordinal: p.Facts.Ordinal, Inst: inst,
-		Generation: generation, Flags: flagsOf(p.Flags), Locked: p.Facts.Locked,
+		Generation: generation, Flags: flagsOf(p.Flags), Locked: p.Facts.Locked, By: p.Facts.By,
 	}
 	if p.Facts.Origin != nil {
 		r.Provenance = new(p.Facts.Origin.provenance())
@@ -241,9 +245,10 @@ func placed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) error {
 }
 
 // sure reports whether the sources leave no doubt which episodes or film inst is:
-// one has told so since it is the install it is, and none says otherwise.
+// one that nobody doubts to be the same install has told so, and none says otherwise.
 func sure(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) (bool, error) {
-	known, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and t.other_install = 0 and t.name is not null and (e.season >= 0 or t.kind = 2)", inst)
+	known, err := exists(ctx, tx, `select 1 from entries e join titles t on t.id = e.title join sources s on s.id = t.source
+		where e.video = ? and t.other_install = 0 and s.pending = 0 and t.name is not null and (e.season >= 0 or t.kind = 2)`, inst)
 	if err != nil || !known {
 		return false, err
 	}
@@ -253,14 +258,9 @@ func sure(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) (bool, error
 
 // clashes reports whether what the sources say of inst cannot all be true: two
 // titles of one source with one number, two episodes of one title at one place, or
-// two sources that call the file different episodes. One that knows no number or
-// place contradicts nobody.
+// two sources that call the file different episodes.
 func clashes(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) (bool, error) {
-	return exists(ctx, tx, `select 1 from entries e join titles t on t.id = e.title where e.video = ?1 and (
-		exists (select 1 from titles o where o.name = t.name and o.source = t.source and o.id <> t.id)
-		or e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video is not null and o.video <> e.video)
-		or t.name is not null and (e.season >= 0 or t.kind = 2) and exists (select 1 from entries o join titles ot on ot.id = o.title
-			where o.video = ?1 and ot.source <> t.source and ot.name is not null and (o.season >= 0 or ot.kind = 2) and not exists (select 1 from entries m where m.title = t.id and m.video = ?1 and ot.name = t.name and m.season = o.season and m.episode = o.episode)))`, inst)
+	return exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and ("+clashing+" or ("+doubled+") or ("+disagreeing+"))", inst)
 }
 
 // BeginRetime stores rec, the record of a file of ours under another timing, or
@@ -452,6 +452,10 @@ func undelivered(tries []Download) []Download {
 	return tries
 }
 
+// changedVideos is the kind of change of a video whose subtitles changed: its path,
+// then the names it goes by.
+const changedVideos = "written"
+
 // landed brings up to date what hangs on the subtitles of the video at path, if
 // the library still has it.
 func (s *Store) landed(ctx context.Context, tx *sqlitestore.Tx, path string) error {
@@ -464,10 +468,8 @@ func (s *Store) landed(ctx context.Context, tx *sqlitestore.Tx, path string) err
 	if err != nil {
 		return err
 	}
-	if len(names) > 0 {
-		if _, err := tx.Changed(ctx, "written", names...); err != nil {
-			return err
-		}
+	if _, err := tx.Changed(ctx, changedVideos, append([]string{path}, names...)...); err != nil {
+		return err
 	}
 	return s.settle(ctx, tx, inst)
 }
@@ -576,13 +578,12 @@ func (s *Store) putRecord(ctx context.Context, tx *sqlitestore.Tx, p *plan) erro
 	}
 	id := &p.record.Identity
 	row, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into subtitles
-		(folder, name, video, language, flags, target, variant, sum, size, modified, video_size, video_modified, video_file, site, candidate, release, choice, timing, saved_at, turn)
+		(folder, name, video, language, flags, target, variant, sum, size, modified, video_size, site, candidate, release, choice, timing, saved_at, turn)
 		values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
-			coalesce((select l.probed_size from looks l join videos v on v.id = l.video where v.path = ?3), 0), coalesce((select l.probed_modified from looks l join videos v on v.id = l.video where v.path = ?3), 0),
-			coalesce((select e.file from entries e join videos v on v.id = e.video where v.path = ?3 limit 1), ''), ?11, ?12, ?13, ?14, ?15, ?16, ?18)
+			coalesce((select l.probed_size from looks l join videos v on v.id = l.video where v.path = ?3), 0), ?11, ?12, ?13, ?14, ?15, ?16, ?18)
 		on conflict (folder, name) do update set video = excluded.video, language = excluded.language, flags = excluded.flags,
 			target = case when ?17 then excluded.target else target end, variant = case when ?17 then excluded.variant else variant end,
-			sum = excluded.sum, size = excluded.size, modified = excluded.modified, video_size = excluded.video_size, video_modified = excluded.video_modified, video_file = excluded.video_file,
+			sum = excluded.sum, size = excluded.size, modified = excluded.modified, video_size = excluded.video_size,
 			site = case when ?17 then excluded.site else site end, candidate = case when ?17 then excluded.candidate else candidate end, release = case when ?17 then excluded.release else release end,
 			choice = excluded.choice, timing = excluded.timing, saved_at = excluded.saved_at, turn = excluded.turn
 		returning id`,

@@ -1,260 +1,169 @@
 package mediasource_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"net/url"
-	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/formschema"
-	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"go.yaml.in/yaml/v4"
+	"github.com/cplieger/subflux/internal/mediasource/radarr"
+	"github.com/cplieger/subflux/internal/mediasource/sonarr"
 )
 
-// arrKind is an arr-shaped kind: url and api_key required, public_url
-// optional, New refusing a url that is not http or https. news counts New
-// calls and keeps the Deps each was given.
-type arrKind struct {
-	news []mediasource.Deps
-	s    *script
+func aSource() mediasource.Config {
+	return mediasource.Config{ID: "tv", Type: "sonarr", URL: "http://sonarr:8989", APIKey: masked.NewSecret("k1"), Enabled: true}
 }
 
-var arrSchema = formschema.Schema{Fields: []formschema.Field{
-	{Key: "url", Kind: formschema.String, Required: true, Identity: formschema.IdentityConnection},
-	{Key: "api_key", Kind: formschema.Secret, Required: true},
-	{Key: "public_url", Kind: formschema.String, Identity: formschema.IdentityDisplay},
-}}
+func TestConfigCheck(t *testing.T) {
+	kinds := []mediasource.AdapterKind{sonarr.Kind, radarr.Kind}
+	long := strings.Repeat("a", 65)
+	many := make([]mediasource.PathMapping, 33)
+	for i := range many {
+		many[i] = mediasource.PathMapping{From: fmt.Sprintf("/%d", i), To: fmt.Sprintf("/to/%d", i)}
+	}
+	for name, c := range map[string]struct {
+		edit func(*mediasource.Config)
+		want string // path and code of each refusal
+	}{
+		"a whole one":             {func(*mediasource.Config) {}, ""},
+		"no key yet":              {func(c *mediasource.Config) { c.APIKey = masked.Secret{} }, ""},
+		"a path in the address":   {func(c *mediasource.Config) { c.URL, c.PublicURL = "https://home/sonarr", "https://tv.example.com/" }, ""},
+		"an id with a capital":    {func(c *mediasource.Config) { c.ID = "TV" }, "id malformed"},
+		"no id":                   {func(c *mediasource.Config) { c.ID = "" }, "id malformed"},
+		"an unknown kind":         {func(c *mediasource.Config) { c.Type = "plex" }, "type enum"},
+		"no address":              {func(c *mediasource.Config) { c.URL = "" }, "url required"},
+		"another protocol":        {func(c *mediasource.Config) { c.URL = "ftp://sonarr" }, "url malformed"},
+		"an address with no host": {func(c *mediasource.Config) { c.URL = "http://:8989" }, "url malformed"},
+		"a user in the address":   {func(c *mediasource.Config) { c.URL = "http://me:pw@sonarr" }, "url malformed"},
+		"a query":                 {func(c *mediasource.Config) { c.URL = "http://sonarr?apikey=x" }, "url malformed"},
+		"a fragment":              {func(c *mediasource.Config) { c.PublicURL = "http://sonarr/#x" }, "public_url malformed"},
+		"a key with a space":      {func(c *mediasource.Config) { c.APIKey = masked.NewSecret("a key") }, "api_key malformed"},
+		"33 mappings":             {func(c *mediasource.Config) { c.PathMappings = many }, "path_mappings range"},
+		"a relative path":         {func(c *mediasource.Config) { c.PathMappings = []mediasource.PathMapping{{From: "tv", To: "/m/../tv"}} }, "path_mappings[0].from malformed, path_mappings[0].to malformed"},
+		"one folder twice": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/tv", To: "/a"}, {From: "/tv", To: "/b"}}
+		}, "path_mappings[1].from duplicate"},
+		"two folders in one": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/tv", To: "/m"}, {From: "/anime", To: "/m"}}
+		}, "path_mappings[1].to duplicate"},
+		"a folder in another, on both sides alike": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/data", To: "/m"}, {From: "/data/tv", To: "/m/tv"}}
+		}, ""},
+		"a folder in another, the inner one first": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/data/tv", To: "/m/tv"}, {From: "/data", To: "/m"}}
+		}, ""},
+		"a folder in another under another name": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/data", To: "/m"}, {From: "/data/tv", To: "/m/shows"}}
+		}, "path_mappings[1].to duplicate"},
+		"the same, the inner one first": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/data/tv", To: "/m/shows"}, {From: "/data", To: "/m"}}
+		}, "path_mappings[1].to duplicate"},
+		"two folders, one in the other": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/a", To: "/m"}, {From: "/b", To: "/m/sub"}}
+		}, "path_mappings[1].to duplicate"},
+		"two folders that begin alike": {func(c *mediasource.Config) {
+			c.PathMappings = []mediasource.PathMapping{{From: "/a", To: "/m"}, {From: "/b", To: "/m2"}}
+		}, ""},
+		"no tag at all": {func(c *mediasource.Config) { c.ExcludeTags = []string{} }, ""},
+		"an empty tag":  {func(c *mediasource.Config) { c.ExcludeTags = []string{" "} }, "exclude_tags[0] malformed"},
+		"a long tag":    {func(c *mediasource.Config) { c.ExcludeTags = []string{long} }, "exclude_tags[0] malformed"},
+		"one tag twice": {func(c *mediasource.Config) { c.ExcludeTags = []string{"Kids", "kids"} }, "exclude_tags[1] duplicate"},
+		"33 tags":       {func(c *mediasource.Config) { c.ExcludeTags = make([]string, 33) }, "exclude_tags range"},
+		"more than one": {func(c *mediasource.Config) { c.ID, c.URL = "", "" }, "id malformed, url required"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := aSource()
+			c.edit(&cfg)
+			if got := said(cfg.Check(kinds)); got != c.want {
+				t.Errorf("Check = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
 
-func (k *arrKind) kind(typ string) mediasource.AdapterKind {
-	return mediasource.AdapterKind{Type: typ, Schema: arrSchema, New: func(cfg mediasource.Config, deps mediasource.Deps) (mediasource.Adapter, error) {
-		k.news = append(k.news, deps)
-		raw := cfg.Values.String("url")
-		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			return nil, &formschema.FieldError{Path: "url", Code: errcode.FieldMalformed, Message: "must be an absolute http or https URL"}
+func said(errs errcode.FieldErrors) string {
+	out := make([]string, len(errs))
+	for i, e := range errs {
+		out[i] = e.Path + " " + string(e.Code)
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestCompare(t *testing.T) {
+	for name, c := range map[string]struct {
+		edit func(*mediasource.Config)
+		want mediasource.Edit
+	}{
+		"nothing":            {func(*mediasource.Config) {}, mediasource.EditNone},
+		"switched off":       {func(c *mediasource.Config) { c.Enabled = false }, mediasource.EditNone},
+		"the public address": {func(c *mediasource.Config) { c.PublicURL = "https://tv" }, mediasource.EditLink},
+		"the key":            {func(c *mediasource.Config) { c.APIKey = masked.NewSecret("k2") }, mediasource.EditConnection},
+		"both addresses":     {func(c *mediasource.Config) { c.URL, c.PublicURL = "http://s:2", "https://tv" }, mediasource.EditConnection},
+		"the kind":           {func(c *mediasource.Config) { c.Type = "radarr" }, mediasource.EditContent},
+		"a mapping and the key": {func(c *mediasource.Config) {
+			c.PathMappings, c.APIKey = []mediasource.PathMapping{{From: "/tv", To: "/m"}}, masked.NewSecret("k2")
+		}, mediasource.EditContent},
+		"no tag instead of none chosen": {func(c *mediasource.Config) { c.ExcludeTags = []string{} }, mediasource.EditContent},
+	} {
+		t.Run(name, func(t *testing.T) {
+			prev, cur := aSource(), aSource()
+			if c.edit(&cur); mediasource.Compare(&prev, &cur) != c.want {
+				t.Errorf("Compare = %d, want %d", mediasource.Compare(&prev, &cur), c.want)
+			}
+		})
+	}
+}
+
+func TestProbeEntry(t *testing.T) {
+	probe := func(t *testing.T, s *script, typ string) error {
+		t.Helper()
+		return mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{scriptKind("script", s)}, mediasource.Deps{}, mediasource.Config{ID: "s", Type: typ})
+	}
+	t.Run("the source's own refusal, named as a Set's", func(t *testing.T) {
+		err := probe(t, &script{probe: func(context.Context) error { return &mediasource.SourceError{Cause: mediasource.Unauthorized} }}, "script")
+		se, ok := errors.AsType[*mediasource.SourceError](err)
+		if !ok || se.Cause != mediasource.Unauthorized || se.Source != "s" || se.Op != "Probe" {
+			t.Errorf("ProbeEntry = %#v, want unauthorized of s in Probe", err)
 		}
-		if k.s == nil {
-			return &script{caps: allCaps}, nil
+	})
+	t.Run("an unknown kind", func(t *testing.T) {
+		if err := probe(t, &script{}, "plex"); err == nil {
+			t.Error("probed")
+		} else if _, ok := errors.AsType[*mediasource.SourceError](err); ok {
+			t.Errorf("ProbeEntry = %v, want a plain error", err)
 		}
-		return k.s, nil
-	}}
-}
-
-func arrKinds(k *arrKind) []mediasource.AdapterKind {
-	return []mediasource.AdapterKind{k.kind("sonarr"), k.kind("radarr")}
-}
-
-func parseYAML(t testing.TB, doc string) *yaml.Node {
-	t.Helper()
-	var n yaml.Node
-	if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
-		t.Fatal(err)
-	}
-	if len(n.Content) == 0 {
-		return nil
-	}
-	return n.Content[0]
-}
-
-func errorAt(errs []formschema.FieldError, path string) (string, bool) {
-	i := slices.IndexFunc(errs, func(e formschema.FieldError) bool { return e.Path == path })
-	if i < 0 {
-		return "", false
-	}
-	return errs[i].Message, true
-}
-
-// codeAt is the code of errs' field at path.
-func codeAt(errs []formschema.FieldError, path string) errcode.Code {
-	if i := slices.IndexFunc(errs, func(e formschema.FieldError) bool { return e.Path == path }); i >= 0 {
-		return errs[i].Code
-	}
-	return ""
-}
-
-func TestConfigIDUsesSourceIDCheck(t *testing.T) {
-	var want media.SourceID
-	wantMsg := want.UnmarshalText([]byte("Sonarr")).Error()
-	_, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: Sonarr, type: sonarr, url: 'http://s', api_key: k}"), arrKinds(&arrKind{}))
-	if got, ok := errorAt(errs, "sources[0].id"); !ok || got != wantMsg {
-		t.Errorf("error at sources[0].id = %q (%v), want SourceID.UnmarshalText's %q; all: %v", got, ok, wantMsg, errs)
-	}
-}
-
-func TestParseConfigsRefusals(t *testing.T) {
-	var doc strings.Builder
-	doc.WriteString(`
-- {id: Sonarr, type: sonarr, url: 'http://a', api_key: k}
-- {id: dup, type: sonarr, url: 'http://a', api_key: k}
-- {id: dup, type: sonarr, url: 'http://a', api_key: k}
-- {id: p, type: plex, url: 'http://a', api_key: k}
-- {id: rel, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: tv, to: /media}]}
-- {id: lf, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: "/tv\nx", to: /media}]}
-- {id: rep, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: /tv, to: /m1}, {from: /tv, to: /m2}]}
-- {id: alias, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: /arr-a, to: /media}, {from: /arr-b, to: /media}]}
-- {id: nest, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: /data, to: /m}, {from: /data/tv, to: /m/shows}]}
-- {id: long, type: sonarr, url: 'http://a', api_key: k, exclude_tags: [` + strings.Repeat("x", 65) + `]}
-- {id: case, type: sonarr, url: 'http://a', api_key: k, exclude_tags: [Keep, keep]}
-- {id: extra, type: sonarr, url: 'http://a', api_key: k, colour: red}
-- {id: ftp, type: sonarr, url: 'ftp://x', api_key: k}
-- {id: nokey, type: radarr, url: 'http://a'}
-- {id: onoff, type: sonarr, url: 'http://a', api_key: k, enabled: maybe}
-- {id: tomany, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: /a, to: /b, via: /c}]}
-- {id: e16, type: sonarr, url: 'http://a', api_key: k}
-- {id: e17, type: sonarr, url: 'http://a', api_key: k}
-- {id: big, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: /` + strings.Repeat("x", 4096) + `, to: /media}]}
-`)
-	_, errs := mediasource.ParseConfigs(parseYAML(t, doc.String()), arrKinds(&arrKind{}))
-	want := []string{
-		"sources",
-		"sources[0].id",
-		"sources[2].id",
-		"sources[3].type",
-		"sources[4].path_mappings[0].from",
-		"sources[5].path_mappings[0].from",
-		"sources[6].path_mappings[1].from",
-		"sources[7].path_mappings[1].to",
-		"sources[8].path_mappings[1].to",
-		"sources[9].exclude_tags[0]",
-		"sources[10].exclude_tags[1]",
-		"sources[11].colour",
-		"sources[12].url",
-		"sources[13].api_key",
-		"sources[14].enabled",
-		"sources[15].path_mappings[0].via",
-		"sources[18].path_mappings[0].from",
-	}
-	for _, p := range want {
-		if _, ok := errorAt(errs, p); !ok {
-			t.Errorf("no error at %s", p)
+	})
+	t.Run("a client that refuses the key names it nowhere", func(t *testing.T) {
+		cfg := aSource()
+		cfg.APIKey = masked.NewSecret("MARKER key")
+		if err := mediasource.ProbeEntry(t.Context(), []mediasource.AdapterKind{sonarr.Kind}, mediasource.Deps{}, cfg); err == nil || strings.Contains(errtext.Line(err), "MARKER") {
+			t.Errorf("ProbeEntry = %v, want a refusal without the key", err)
 		}
-	}
-	if len(errs) != len(want) {
-		t.Errorf("%d errors, want %d: %v", len(errs), len(want), errs)
-	}
-	for path, want := range map[string]errcode.Code{"sources[4].path_mappings[0].from": errcode.FieldMalformed, "sources[18].path_mappings[0].from": errcode.FieldRange} {
-		if got := codeAt(errs, path); got != want {
-			t.Errorf("code at %s = %q, want %q", path, got, want)
-		}
-	}
-	if msg, _ := errorAt(errs, "sources[3].type"); msg != "must be one of radarr, sonarr" {
-		t.Errorf("unknown type message %q, want the known types listed", msg)
-	}
-	if msg, _ := errorAt(errs, "sources[12].url"); !strings.HasPrefix(msg, "must be") || strings.Contains(msg, "ftp://x") {
-		t.Errorf("New's refusal %q, want its field's sentence without the URL", msg)
-	}
+	})
+	t.Run("one that hangs is unreachable at 10s", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			err := probe(t, &script{probe: func(ctx context.Context) error {
+				<-ctx.Done()
+				return &mediasource.SourceError{Cause: mediasource.Protocol, Err: ctx.Err()}
+			}}, "script")
+			if causeOf(t, err) != mediasource.Unreachable || time.Since(start) != 10*time.Second {
+				t.Errorf("ProbeEntry = %v after %v, want unreachable at 10s", err, time.Since(start))
+			}
+		})
+	})
 }
 
-func TestParseConfigsAccepts(t *testing.T) {
-	doc := `
-- {id: sib, type: sonarr, url: 'http://a', api_key: k, path_mappings: [{from: /tv, to: /media/tv}, {from: /movies, to: /media/movies}]}
-- {id: nested, type: radarr, url: 'http://b', api_key: k, path_mappings: [{from: /data, to: /m}, {from: /data/tv, to: /m/tv}]}
-`
-	cfgs, errs := mediasource.ParseConfigs(parseYAML(t, doc), arrKinds(&arrKind{}))
-	if len(errs) > 0 || len(cfgs) != 2 {
-		t.Fatalf("ParseConfigs = %d configs, errors %v; want both accepted", len(cfgs), errs)
-	}
-	if cfgs[1].ID != "nested" || cfgs[1].Type != "radarr" || cfgs[1].Index != 1 || len(cfgs[1].PathMappings) != 2 {
-		t.Errorf("second config %+v, want nested radarr at index 1 with two mappings", cfgs[1])
-	}
-	if key := cfgs[0].Values.Secret("api_key"); key != "k" {
-		t.Errorf("api_key %q, want the adapter's decoded value", key)
-	}
-	for _, n := range []string{"", "~", "sources: null"} {
-		node := parseYAML(t, n)
-		if n == "sources: null" {
-			node = node.Content[1]
-		}
-		if cfgs, errs := mediasource.ParseConfigs(node, nil); cfgs != nil || errs != nil {
-			t.Errorf("ParseConfigs(%q) = %v %v, want no sources", n, cfgs, errs)
-		}
-	}
-	if _, errs := mediasource.ParseConfigs(parseYAML(t, "{a: b}"), nil); len(errs) != 1 || errs[0].Path != "sources" {
-		t.Errorf("a mapping section: %v, want one error at sources", errs)
-	}
-}
-
-func TestExcludeTagsDefaults(t *testing.T) {
-	cases := map[string][]string{
-		"":                               nil,
-		", exclude_tags: null":           nil,
-		", exclude_tags: []":             {},
-		", exclude_tags: [no-subflux]":   {"no-subflux"},
-		", exclude_tags: [' Anime ', X]": {"anime", "x"},
-	}
-	for tail, want := range cases {
-		cfgs, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: s, type: sonarr, url: 'http://a', api_key: k"+tail+"}"), arrKinds(&arrKind{}))
-		if len(errs) > 0 || len(cfgs) != 1 || !slices.Equal(cfgs[0].ExcludeTags, want) || (cfgs[0].ExcludeTags == nil) != (want == nil) {
-			t.Errorf("exclude_tags%q = %#v %v, want one entry with %#v: absent, explicit and empty are three values", tail, cfgs, errs, want)
-		}
-	}
-}
-
-func TestEnvelopeNullsAreAbsent(t *testing.T) {
-	cfgs, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: s, type: sonarr, url: 'http://a', api_key: k, enabled: ~, path_mappings: null, exclude_tags: null}"), arrKinds(&arrKind{}))
-	if len(errs) > 0 || len(cfgs) != 1 || cfgs[0].PathMappings != nil || cfgs[0].ExcludeTags != nil {
-		t.Errorf("ParseConfigs = %+v %v, want one enabled entry with no mappings and no exclude list", cfgs, errs)
-	}
-}
-
-func TestEnabledFalseKeptInDocument(t *testing.T) {
-	doc := `
-- {id: off, type: sonarr, url: 'http://a', api_key: k, enabled: false, path_mappings: [{from: /tv, to: /media}], exclude_tags: [x]}
-- {id: on, type: radarr, url: 'http://b', api_key: k, enabled: true}
-`
-	k := &arrKind{}
-	root := parseYAML(t, doc)
-	cfgs, errs := mediasource.ParseConfigs(root, arrKinds(k))
-	if len(errs) > 0 || len(cfgs) != 1 || cfgs[0].ID != "on" || cfgs[0].Index != 1 {
-		t.Fatalf("ParseConfigs = %+v %v, want only the enabled entry, at index 1", cfgs, errs)
-	}
-	out, err := yaml.Marshal(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(out), "enabled: !plain false") || !strings.Contains(string(out), "id: !plain off") {
-		t.Errorf("document after parsing:\n%s\nwant the disabled entry kept, its envelope scalars plain", out)
-	}
-	if strings.Contains(string(out), "api_key: !plain") {
-		t.Errorf("document marks the api_key plain:\n%s", out)
-	}
-	for i, d := range k.news {
-		if d.HTTP != nil || d.Logger != nil {
-			t.Errorf("New call %d got Deps %+v, want the zero Deps", i, d)
-		}
-	}
-	if len(k.news) != 2 {
-		t.Errorf("%d New calls, want one per entry, the disabled one included", len(k.news))
-	}
-	_, errs = mediasource.ParseConfigs(parseYAML(t, "- {id: off, type: sonarr, url: 'ftp://a', api_key: k, enabled: false}"), arrKinds(k))
-	if _, ok := errorAt(errs, "sources[0].url"); !ok {
-		t.Errorf("a disabled entry with a bad url: %v, want it validated", errs)
-	}
-}
-
-// TestConstructorDiagnosticReachesNoFieldError pins that a constructor's
-// error that is no *formschema.FieldError shows as PublicText: an own
-// sentence naming an application and an API route stays in the log.
-func TestConstructorDiagnosticReachesNoFieldError(t *testing.T) {
-	kind := mediasource.AdapterKind{Type: "sonarr", Schema: arrSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) {
-		return nil, &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.New("Sonarr answered GET /api/v3/system/status with HTML")}
-	}}
-	_, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: s, type: sonarr, url: 'http://s', api_key: k}"), []mediasource.AdapterKind{kind})
-	msg, ok := errorAt(errs, "sources[0]")
-	if !ok || strings.Contains(msg, "Sonarr") || strings.Contains(msg, "/api/") {
-		t.Errorf("error at sources[0] = %q (%v), want no application or route; all: %v", msg, ok, errs)
-	}
-}
-
-func TestParseConfigsAdapterRefusalHoldsNoLibraryText(t *testing.T) {
-	kind := mediasource.AdapterKind{Type: "sonarr", Schema: arrSchema, New: func(mediasource.Config, mediasource.Deps) (mediasource.Adapter, error) {
-		return nil, fmt.Errorf("library: %s", "https://u:MARKER@h")
-	}}
-	_, errs := mediasource.ParseConfigs(parseYAML(t, "- {id: s, type: sonarr, url: 'http://s', api_key: k}"), []mediasource.AdapterKind{kind})
-	if msg, ok := errorAt(errs, "sources[0]"); !ok || strings.Contains(msg, "MARKER") {
-		t.Errorf("error at sources[0] = %q (%v), want one naming no library text; all: %v", msg, ok, errs)
+func TestScheduleBounds(t *testing.T) {
+	s := mediasource.NewScheduleSection().Default().Schedule()
+	if s != (mediasource.Schedule{Change: 30 * time.Second, Whole: 24 * time.Hour}) {
+		t.Errorf("the start values are %+v", s)
 	}
 }

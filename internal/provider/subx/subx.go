@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 )
@@ -23,25 +22,21 @@ const (
 	host   = "subx-api.duckdns.org"
 	apiURL = "https://" + host + "/api/subtitles"
 
-	keyAPIKey = "api_key"
-
 	maxListBody = 2 << 20
 )
 
 // NewEntry is SubX's row of the provider table.
 func NewEntry() provider.Entry {
 	return provider.Entry{
-		ID:      ID,
-		Summary: "Spanish subtitles from Subdivx's catalogue through SubX by IMDb id or title; needs an API key.",
-		Hosts:   []string{host},
-		Schema: formschema.Schema{Fields: []formschema.Field{
-			{Key: keyAPIKey, Label: "API key", Help: "From your SubX profile's API keys", Kind: formschema.Secret, Required: true},
-		}},
+		ID:        ID,
+		Summary:   "Spanish subtitles from Subdivx's catalogue through SubX by IMDb id or title; needs an API key.",
+		Hosts:     []string{host},
+		Login:     provider.KeyLogin,
 		Languages: languages,
 		Schemes:   []media.Scheme{media.TVDB},
 		Exception: true,
-		New: func(c provider.Client, v formschema.Values) (provider.Adapter, error) {
-			return &adapter{c: c, key: v.Secret(keyAPIKey)}, nil
+		New: func(c provider.Client, acc provider.Account) provider.Adapter {
+			return &adapter{c: c, key: acc.APIKey.Reveal()}
 		},
 	}
 }

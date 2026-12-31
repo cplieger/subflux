@@ -8,12 +8,10 @@ import (
 	"log/slog"
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/cplieger/subflux/internal/formschema"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
@@ -23,8 +21,7 @@ type Harness interface {
 	Kind() mediasource.AdapterKind
 	// Serve starts a fake upstream over lib for the test's lifetime,
 	// answering from lib's state at each request, and returns an entry
-	// pointing at it. Serve and Refuse return Values decoded by Kind's
-	// Schema, as ParseConfigs would.
+	// pointing at it.
 	Serve(t testing.TB, lib *Library) mediasource.Config
 	// Refuse returns an entry whose upstream refuses the credential.
 	Refuse(t testing.TB) mediasource.Config
@@ -45,15 +42,11 @@ type Harness interface {
 
 const contractID media.SourceID = "contract"
 
-// secretKey names a field that must be a Secret.
-var secretKey = regexp.MustCompile(`(key|token|password|secret)$`)
-
 // Contract runs the adapter suite through a Set over h's kind; each case
 // is a subtest named for the behaviour it pins.
 func Contract(t *testing.T, h Harness) {
 	t.Helper()
 	kind := h.Kind()
-	t.Run("schema", func(t *testing.T) { checkSchema(t, kind.Schema) })
 	lib := &Library{}
 	cfg := h.Serve(t, lib)
 	cfg.ID, cfg.Type = contractID, kind.Type
@@ -111,19 +104,6 @@ type contract struct {
 	lib  *Library
 	set  *mediasource.Set
 	caps mediasource.Capabilities
-}
-
-func checkSchema(t *testing.T, s formschema.Schema) {
-	seen := map[string]bool{}
-	for _, f := range s.Fields {
-		if f.Key == "" || seen[f.Key] {
-			t.Errorf("schema key %q is empty or repeated", f.Key)
-		}
-		seen[f.Key] = true
-		if secretKey.MatchString(f.Key) && f.Kind != formschema.Secret {
-			t.Errorf("schema key %q names a credential but is not a Secret", f.Key)
-		}
-	}
 }
 
 func contractSet(t *testing.T, kind mediasource.AdapterKind, cfg *mediasource.Config) *mediasource.Set {

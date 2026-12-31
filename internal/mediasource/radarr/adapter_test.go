@@ -189,7 +189,7 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 	t.Run("a connection dropped after detection sends nothing", func(t *testing.T) {
 		srv := arrtest.Load(t, dir)
 		url, client := srv.URL(), srv.DropAfter("/api/v3/system/status")
-		a, err := radarr.Kind.New(arrtest.Config(t, "Radarr", url, ""), mediasource.Deps{HTTP: client})
+		a, err := radarr.Kind.New(arrtest.Config("radarr", url, ""), mediasource.Deps{HTTP: client})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +217,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		jpeg := []byte("\xff\xd8\xff\xe0 poster")
 		srv := arrtest.Load(t, dir)
-		cover := "/api/v3/mediacover/" + itoa(totoro) + "/poster.jpg"
+		cover := "/api/v3/mediacover/" + itoa(totoro) + "/poster-500.jpg"
 		srv.Handle(cover, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("X-Application-Version", srv.Version())
 			w.Header().Set("Content-Type", "image/jpeg")
@@ -240,7 +240,7 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 }
 
 func TestPosterAnswers(t *testing.T) {
-	arrtest.Posters(t, radarr.Kind, dir, base, "/api/v3/mediacover/"+itoa(totoro)+"/poster.jpg", ref(totoro))
+	arrtest.Posters(t, radarr.Kind, dir, base, "/api/v3/mediacover/"+itoa(totoro)+"/poster-500.jpg", ref(totoro))
 }
 
 func TestAudioTracksFromList(t *testing.T) {

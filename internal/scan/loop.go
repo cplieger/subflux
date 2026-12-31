@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -20,7 +21,7 @@ type loop struct {
 	s     *Scanner
 	q     *admission
 	hints *hints
-	// poke asks for a due whole pass now (a request, PassNow); rearm
+	// poke asks for a due whole pass now (a request, Rewalk); rearm
 	// recomputes the next wake (SetSchedule); rekey drops the whole-pass
 	// and tick backoffs (Reload of a rekeyed edit); probed says the
 	// source's snapshot changed.
@@ -53,6 +54,10 @@ type loop struct {
 	// stored are the store's conditions for the source, read again once
 	// storedStale says a write since may have moved them.
 	stored []condition
+	// storedHeld are the titles the store keeps for an order nobody can tell now,
+	// read with stored, and noOrder those and the ones no read has got yet.
+	storedHeld map[mediasource.NativeRef]string
+	noOrder    atomic.Pointer[[]string]
 
 	// retry holds the roots whose read failed while the source still
 	// answered, at most one entry per root; it lives in memory, since a
@@ -434,7 +439,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 	if l.confirmedSet == set && l.confirmedInstance == instance {
 		return nil
 	}
-	bumped, err := l.s.store.ConfirmScope(ctx, l.src, instance)
+	bumped, err := l.s.store.ConfirmScope(ctx, l.src, set.Number(l.src), instance)
 	if err != nil {
 		if ctx.Err() == nil {
 			l.s.log.Warn("cannot confirm the source's scope", "source", l.src, "error", errtext.Line(err), "error_type", errtext.Type(err))
