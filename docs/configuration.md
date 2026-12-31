@@ -27,7 +27,7 @@ Three more calls help with everything at once:
 - `api "$url/settings/export" > settings.json` writes everything you have set up to a file, without a password or a key. How people sign in, how subflux is reached, the backups and the log are not in it.
 - `api --json @settings.json "$url/settings/import"` takes such a file in, all of it or nothing. The sections of the file replace those of today. A media source or a media server that is there already stays as it is, and a new one waits for its key.
 
-After an update, a stored value that the new version no longer takes raises the `config` condition. subflux uses the defaults for that section until you save it again. Without valid languages or search settings it searches nothing.
+After an update, a stored value that the new version no longer takes raises the `config` condition. subflux uses the defaults for that section until you save it again. While that is one of `languages`, `search`, `timing`, `post_processing` and `embedded_subtitles`, it searches nothing by itself, since a default can be what you had switched off. A search you start goes on.
 
 ## General
 

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base32"
 	"encoding/json"
+	"fmt"
 	"math"
 	"path/filepath"
 	"slices"
@@ -53,7 +54,7 @@ const form = 1
 // titleRow and entryRow are a report as its rows.
 type titleRow struct {
 	Kind, Year, Reason, Scheme int
-	Native, Name, Title        string
+	Native, Name, Title, Shown string
 	TVDB, TMDB, IMDb           int64
 	Spoken                     string
 	Excluded                   bool
@@ -80,6 +81,7 @@ type entryRow struct {
 func rowsOf(root *mediasource.Root, items []mediasource.Item) titleRow {
 	t := titleRow{
 		Kind: int(root.Native.Kind), Native: idText(root.Native.ID), Title: root.Title, Year: root.Year,
+		Shown:  cmp.Or(root.FirstShown, fmt.Sprintf("%04d", root.Year)),
 		Reason: int(root.Unidentified), Scheme: int(root.Scheme),
 		TVDB: whole(root.External.TVDB), TMDB: whole(root.External.TMDB), IMDb: whole(root.External.IMDb),
 		Facts: titleFacts{Form: form, Language: root.Language.String(), Link: root.Link, Titles: root.AltTitles, Order: root.Order, Labels: root.Labels},
@@ -622,13 +624,13 @@ func (r *reporting) write(ctx context.Context, t *titleRow, digest []byte) error
 		r.since = r.now
 	}
 	id, _, err := sqlitestore.One(ctx, r.tx, scanInt, `insert into titles
-		(source, kind, native, name, name_since, name_last, reason, title, sorted, search, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at)
-		values (?, ?, ?, nullif(?, ''), ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(source, kind, native, name, name_since, name_last, reason, title, sorted, search, year, shown, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at)
+		values (?, ?, ?, nullif(?, ''), ?, nullif(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict (source, kind, native) do update set name = excluded.name, name_since = excluded.name_since, name_last = excluded.name_last,
-		reason = excluded.reason, title = excluded.title, sorted = excluded.sorted, search = excluded.search, year = excluded.year, scheme = excluded.scheme,
+		reason = excluded.reason, title = excluded.title, sorted = excluded.sorted, search = excluded.search, year = excluded.year, shown = excluded.shown, scheme = excluded.scheme,
 		tvdb = excluded.tvdb, tmdb = excluded.tmdb, imdb = excluded.imdb, spoken = excluded.spoken, excluded = excluded.excluded,
 		facts = excluded.facts, digest = excluded.digest, read_at = excluded.read_at, other_install = 0 returning id`,
-		r.src, t.Kind, t.Native, t.Name, r.since, last, t.Reason, t.Title, titlenorm.Normalize(t.Title), t.search(), t.Year, t.Scheme, t.TVDB, t.TMDB, t.IMDb,
+		r.src, t.Kind, t.Native, t.Name, r.since, last, t.Reason, t.Title, titlenorm.Normalize(t.Title), t.search(), t.Year, t.Shown, t.Scheme, t.TVDB, t.TMDB, t.IMDb,
 		t.Spoken, t.Excluded, string(facts), digest, r.now)
 	if err != nil {
 		return err

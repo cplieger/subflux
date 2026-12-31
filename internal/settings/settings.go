@@ -116,25 +116,24 @@ type Values struct {
 	Schedule       mediasource.Schedule
 	PostProcessing timing.CleanOptions
 	Timing         timing.Config
+	// Paused says that the search does nothing by itself, since a section it goes by has
+	// to be looked at first.
+	Paused bool
 }
 
 // Read reads all sections through q. One whose stored values this version no
-// longer takes counts as never saved. So without a word on the languages nothing
-// is searched, and the same holds while it is the search that has to be looked at.
+// longer takes counts as never saved. While that is one the search goes by, it is
+// paused: a start value can be what a person had switched off.
 func (c *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (Values, error) {
 	r := reader{ctx: ctx, q: q}
-	schedule, _ := get(&r, c.Scan)
-	languages, _ := get(&r, c.Languages)
-	searching, ok := get(&r, c.Search)
-	if !ok {
-		languages = c.Languages.Default()
+	languages := get(&r, c.Languages)
+	v := Values{
+		Languages: language.NewPolicy(&languages), Search: get(&r, c.Search), Timing: get(&r, c.Timing),
+		PostProcessing: get(&r, c.PostProcessing), Embedded: get(&r, c.Embedded),
 	}
-	v := Values{Schedule: schedule.Schedule(), Languages: language.NewPolicy(&languages), Search: searching}
-	v.Timing, _ = get(&r, c.Timing)
-	v.PostProcessing, _ = get(&r, c.PostProcessing)
-	v.Embedded, _ = get(&r, c.Embedded)
-	v.Backups, _ = get(&r, c.Backups)
-	v.Log, _ = get(&r, c.Log)
+	v.Paused = r.wrong
+	schedule := get(&r, c.Scan)
+	v.Schedule, v.Backups, v.Log = schedule.Schedule(), get(&r, c.Backups), get(&r, c.Log)
 	if r.err == nil {
 		v.TMDBToken, _, r.err = c.Metadata.Secret(ctx, q, tmdbcatalogue.SecretToken)
 	}
@@ -152,7 +151,7 @@ func (c *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (Values, err
 // TimeZone is the one that is saved, or the container's.
 func (c *Sections) TimeZone(ctx context.Context, q sqlitestore.Queryer) (*time.Location, error) {
 	r := reader{ctx: ctx, q: q}
-	g, _ := get(&r, c.General)
+	g := get(&r, c.General)
 	if r.err != nil {
 		return nil, r.err
 	}
@@ -173,20 +172,23 @@ type reader struct {
 	ctx context.Context //nolint:containedctx // one Read's own
 	q   sqlitestore.Queryer
 	err error
+	// wrong says that a value read so far was not valid.
+	wrong bool
 }
 
-// get is s as stored, or its start values with false when they are not valid.
-func get[T any](r *reader, s *settings.Section[T]) (v T, ok bool) {
+// get is s as stored, or its start values when they are not valid.
+func get[T any](r *reader, s *settings.Section[T]) (v T) {
 	if r.err != nil {
-		return v, false
+		return v
 	}
 	stored, err := s.Get(r.ctx, r.q)
 	if err != nil {
 		r.err = err
-		return v, false
+		return v
 	}
 	if len(stored.Invalid) > 0 {
-		return s.Default(), false
+		r.wrong = true
+		return s.Default()
 	}
-	return stored.Value, true
+	return stored.Value
 }

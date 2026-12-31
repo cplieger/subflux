@@ -2609,7 +2609,7 @@ Errors of library.root.get
 
 Find library roots
 
-Series and movies by title, one page per call. Every condition narrows the list\: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. sort=first\_shown is by the day a series was first shown and by the year of a movie, so sort=-first\_shown lists the newest first. A title whose place in that order changes between two pages can be left out or come twice. With counts=true, missing\_subtitles is how many subtitles lack in all the titles these conditions leave.
+Series and movies by title, one page per call. Every condition narrows the list\: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. sort=first\_shown is by the day a series was first shown or a movie came out in cinemas, online or on disc, and by the year where the source knows no day, so sort=-first\_shown lists the newest first. A title whose place in that order changes between two pages can be left out or come twice. With counts=true, missing\_subtitles is how many subtitles lack in all the titles these conditions leave.
 
 Access\: an API key with scope `view`
 

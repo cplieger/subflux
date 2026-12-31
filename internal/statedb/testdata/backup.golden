@@ -22,6 +22,6 @@ sources: id, kind, url, public_url, enabled, paths, exclude_tags, api_key = NULL
 storewire_answers: call, expires_at, credential, request, status, code, run_id, content_type, etag, location, retry_after_ms, body
 subtitles: id, folder, name, video, language, flags, target, variant, sum, size, modified, turn, video_size, site, candidate, release, choice, timing, saved_at
 title_languages: name, languages, since
-titles: id, source, kind, native, name, name_last, name_since, reason, title, sorted, search, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at, other_install
+titles: id, source, kind, native, name, name_last, name_since, reason, title, sorted, search, year, shown, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at, other_install
 videos: id, path, handle, release
 waits: name, season, episode, site, target, times, not_before

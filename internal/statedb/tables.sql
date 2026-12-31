@@ -53,6 +53,7 @@ create table titles(
   sorted     text not null,                 -- it as titlenorm spells it
   search     text not null,                 -- it and its other titles as textfold writes them, one on each line
   year       integer not null default 0,
+  shown      text not null default '0000',  -- the day it was first shown, or its year: both compare as text
   scheme     integer not null default 0,
   tvdb       integer not null default 0,
   tmdb       integer not null default 0,

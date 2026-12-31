@@ -35,7 +35,7 @@ type RootsQuery struct {
 type RootSort string
 
 // The orders beside the title: by how many subtitles one lacks, and by the day a series was
-// first shown, a film by its year.
+// first shown or a film came out, by its year where nobody knows the day.
 const (
 	SortMissing    = "missing"
 	SortFirstShown = "first_shown"

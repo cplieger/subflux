@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="eddab2bff9000daa">
+<meta name="document-digest" content="823652ffd29ee2ad">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -8576,7 +8576,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opLibraryRoots"><code>GET /api/library/roots</code> library.roots</h3>
 <p>Find library roots</p>
-<p>Series and movies by title, one page per call. Every condition narrows the list: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. sort=first_shown is by the day a series was first shown and by the year of a movie, so sort=-first_shown lists the newest first. A title whose place in that order changes between two pages can be left out or come twice. With counts=true, missing_subtitles is how many subtitles lack in all the titles these conditions leave.</p>
+<p>Series and movies by title, one page per call. Every condition narrows the list: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. sort=first_shown is by the day a series was first shown or a movie came out in cinemas, online or on disc, and by the year where the source knows no day, so sort=-first_shown lists the newest first. A title whose place in that order changes between two pages can be left out or come twice. With counts=true, missing_subtitles is how many subtitles lack in all the titles these conditions leave.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>

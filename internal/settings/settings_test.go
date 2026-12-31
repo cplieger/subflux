@@ -23,7 +23,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/rank"
-	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/timing"
 )
@@ -281,11 +280,40 @@ func TestReadPutsInForce(t *testing.T) {
 	if v.TMDBToken.Reveal() != "a token" || !slices.ContainsFunc(v.Secrets(), func(s masked.Secret) bool { return s.Reveal() == "a token" }) {
 		t.Error("the token is not read, or not said to be a secret")
 	}
-	// A value this version no longer takes has to be looked at. Until then nothing
-	// is searched: a wrong minimum would let worse subtitles in.
-	r.exec(`update settings_sections set body = json_set(body, '$.scan_delay_ms', 1) where name = 'search'`)
-	if v = r.read(); len(v.Languages.Targets()) != 0 || v.Search.MinFit != search.NewSection().Default().MinFit {
-		t.Errorf("with a wrong search section: %v, %+v; want no language wanted", v.Languages.Targets(), v.Search)
+	if v.Paused {
+		t.Error("the search is paused, and nothing is wrong")
+	}
+}
+
+// TestPausedWhileUnread: a section the search goes by that this version no longer takes has
+// to be looked at. Until then subflux searches nothing by itself, since a start value can be
+// what a person had switched off.
+func TestPausedWhileUnread(t *testing.T) {
+	for name, c := range map[string]struct {
+		save   func(*rig) string
+		broken string
+		paused bool
+	}{
+		"languages":          {func(r *rig) string { return save(r, r.Languages, `{}`, nil) }, `'$.default', 'en'`, true},
+		"search":             {func(r *rig) string { return save(r, r.Search, `{}`, nil) }, `'$.scan_delay_ms', 1`, true},
+		"timing":             {func(r *rig) string { return save(r, r.Timing, `{"sync":false}`, nil) }, `'$.sync', 'no'`, true},
+		"post_processing":    {func(r *rig) string { return save(r, r.PostProcessing, `{"strip_tags":false}`, nil) }, `'$.strip_hi', 'no'`, true},
+		"embedded_subtitles": {func(r *rig) string { return save(r, r.Embedded, `{}`, nil) }, `'$.ignore_codecs', 'srt'`, true},
+		"log":                {func(r *rig) string { return save(r, r.Log, `{}`, nil) }, `'$.level', 'loud'`, false}, // changes nothing outside
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			if refused := c.save(r); refused != "" {
+				t.Fatal(refused)
+			}
+			if r.read().Paused {
+				t.Fatal("paused, and nothing is wrong")
+			}
+			r.exec("update settings_sections set body = json_set(body, " + c.broken + ") where name = '" + name + "'")
+			if got := r.read().Paused; got != c.paused {
+				t.Errorf("paused = %v, want %v", got, c.paused)
+			}
+		})
 	}
 }
 

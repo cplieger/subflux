@@ -16,22 +16,18 @@ func TestRootFilter(t *testing.T) {
 	l := newLibrary(t, "sonarr", "radarr")
 	l.recount(policyOf(t, "en", "fr"))
 	heist := series("1", 1)
-	heist.Title, heist.AltTitles = "La casa de papel", []string{"Money Heist"}
+	heist.Title, heist.AltTitles, heist.FirstShown = "La casa de papel", []string{"Money Heist"}, "2017-05-02"
 	l.report("sonarr", heist, ep("1", 1, "/tv/heist.mkv"))
 	dark := series("2", 2)
-	dark.Title = "Dark"
+	dark.Title, dark.FirstShown = "Dark", "2017-12-01"
 	l.report("sonarr", dark, ep("2", 1, "/tv/dark1.mkv"), ep("3", 2, "/tv/dark2.mkv"))
-	movie := func(native, title string, tmdb uint64) {
+	movie := func(native, title string, tmdb uint64, year int) { // nobody knows the day
 		f := film(native, tmdb)
-		f.Title = title
+		f.Title, f.Year = title, year
 		l.report("radarr", f, mediasource.Item{Native: mediasource.NativeID(native), Variant: "f", VideoPath: "/m/" + native + ".mkv", Title: title})
 	}
-	movie("4", "Amélie", 4)
-	movie("5", "Zorro", 5)
-	for title, day := range map[string]string{"La casa de papel": "2017-05-02", "Dark": "2017-12-01"} {
-		l.exec("update entries set aired = ? where title = (select id from titles where title = ?)", day, title)
-	}
-	l.exec("update titles set year = case title when 'Amélie' then 2001 else 2019 end where kind = 2")
+	movie("4", "Amélie", 4, 2001)
+	movie("5", "Zorro", 5, 2019)
 	has := func(path string, langs ...string) {
 		var files []LocalFile
 		for _, lang := range langs {

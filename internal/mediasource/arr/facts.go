@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cplieger/arrapi/v4"
 	"github.com/cplieger/subflux/internal/language"
@@ -49,6 +50,15 @@ func AudioLangs(mi *arrapi.MediaInfo) []language.Tag {
 		out = append(out, t)
 	}
 	return out
+}
+
+// FirstDay is the earliest of days, zero ones left out, as "2002-12-20"; "" for none.
+func FirstDay(days ...time.Time) string {
+	days = slices.DeleteFunc(slices.Clone(days), time.Time.IsZero)
+	if len(days) == 0 {
+		return ""
+	}
+	return slices.MinFunc(days, time.Time.Compare).Format(time.DateOnly)
 }
 
 // AltTitles drops empty titles and case-insensitive duplicates of primary

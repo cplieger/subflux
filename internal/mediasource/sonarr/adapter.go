@@ -192,6 +192,8 @@ func (a *Adapter) root(s *arrsonarr.Series) mediasource.Root {
 		Order:     mediasource.Order{ID: s.Order.Type, Label: s.Order.Name},
 		External:  media.ExternalIDs{TVDB: arr.External(s.IDs.TVDB), TMDB: arr.External(s.IDs.TMDB), IMDb: arr.IMDb(s.IDs.IMDb)},
 		Year:      max(s.Year, 0),
+
+		FirstShown: arr.FirstDay(s.FirstAired),
 	}
 	switch {
 	case r.External.TVDB != 0:

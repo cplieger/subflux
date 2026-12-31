@@ -109,6 +109,9 @@ func (e *Engine) poll(ctx context.Context, polls *backoff) (time.Duration, bool)
 	limit := min(workBatch+len(e.inFlight)+len(e.retries), maxPoll)
 	clear(e.leftSince)
 	e.mu.Unlock()
+	if e.paused {
+		limit = maxPoll // what somebody waits for can stand far behind
+	}
 	rows, err := e.next(ctx, limit)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -125,9 +128,18 @@ func (e *Engine) poll(ctx context.Context, polls *backoff) (time.Duration, bool)
 	}
 	now := time.Now()
 	for _, w := range rows {
-		e.start(ctx, w, now)
+		if !e.paused || e.awaited(w.Inst) {
+			e.start(ctx, w, now)
+		}
 	}
 	return e.soonest(now)
+}
+
+// awaited reports whether somebody waits for a search of inst.
+func (e *Engine) awaited(inst statedb.InstanceID) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.waiters[inst]) > 0
 }
 
 // start runs w on its cause's group unless its instance is running,
