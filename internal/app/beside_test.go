@@ -182,23 +182,23 @@ func TestDamagedLibrary(t *testing.T) {
 			t.Errorf("GET %s = %d %v", path, code, doc)
 		}
 	}
-	agreed := []string{}
-	for {
-		words, err := json.Marshal(map[string]any{"run": run, "agreed": agreed})
-		if err != nil {
-			t.Fatal(err)
-		}
-		code, asked := sendAPI(t, hurt, http.MethodPost, "/api/backups/restore", "", string(words))
-		if reason, _ := asked["reason"].(string); code == http.StatusConflict && reason != "" && !slices.Contains(agreed, reason) {
-			agreed = append(agreed, reason) // a person says yes to each
-			continue
-		}
-		if code != http.StatusAccepted {
-			t.Fatalf("bringing a backup back = %d %v", code, asked)
-		}
-		break
+	_, list := askAPI(t, hurt, "/api/backups/runs", "")
+	runs, _ := list["runs"].([]any)
+	at := slices.IndexFunc(runs, func(r any) bool { return r.(map[string]any)["run"] == run })
+	if at < 0 {
+		t.Fatalf("the backup %s is not among %v", run, list)
 	}
-	t.Log("agreed to", agreed)
+	asks := runs[at].(map[string]any)["asks"].([]any) // a person says yes to each
+	if !slices.Contains(asks, any("today_unreadable:subflux")) {
+		t.Errorf("the backup asks %v, want a yes to what cannot be read today", asks)
+	}
+	words, err := json.Marshal(map[string]any{"run": run, "agreed": asks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, asked := sendAPI(t, hurt, http.MethodPost, "/api/backups/restore", "", string(words)); code != http.StatusAccepted {
+		t.Fatalf("bringing a backup back = %d %v", code, asked)
+	}
 	if err := hurt.wait(t); err != nil {
 		t.Fatalf("Run = %v, want an end that Docker starts again after", err)
 	}

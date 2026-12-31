@@ -66,7 +66,7 @@ This replaces everything people have saved since that backup, and subflux starts
 
 3. Wait until subflux answers again. `change` in `person "$url/backups/state"` then has an `ended`. A `refused` beside it says why nothing was changed.
 
-A call that answers `backup_not_agreed` names in `reason` what you have to agree to first, such as a backup of another subflux in the same folder. Send it again with that word: `{"run": "<run>", "agreed": ["other_store"]}`.
+`asks` beside a backup in the list has what you have to agree to first: `other_store` for a backup of another subflux in the same folder, or `today_unreadable:subflux` when the library of today cannot be read, so that what only it has is lost. Send the words along: `{"run": "<run>", "agreed": ["today_unreadable:subflux"]}`. Without them the call answers `backup_not_agreed`.
 
 ### Say that the settings are right
 

@@ -157,7 +157,7 @@ func checkLanguages(f settings.Findings, ls []language.Tag) {
 
 // Read is e as s holds it, switched off when this version no longer takes it.
 func (e *Entry) Read(ctx context.Context, q sqlitestore.Queryer, s *Section) (Config, error) {
-	stored, err := s.Get(ctx, q)
+	stored, err := s.Stored(ctx, q)
 	if err != nil {
 		return Config{}, err
 	}

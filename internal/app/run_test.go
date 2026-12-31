@@ -157,7 +157,7 @@ func put[T any](t *testing.T, db *sqlitestore.DB, s *sections.Section[T], edit f
 // tagOf is s's tag, which a save has to name.
 func tagOf[T any](t *testing.T, tx *sqlitestore.Tx, s *sections.Section[T]) string {
 	t.Helper()
-	now, err := s.Get(t.Context(), tx)
+	now, err := s.Stored(t.Context(), tx)
 	if err != nil {
 		t.Fatal(err)
 	}

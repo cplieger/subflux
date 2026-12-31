@@ -157,7 +157,7 @@ func siteRow(s *settings.Site) settingsapi.Row {
 // unwanted refuses a least fit for a language nobody wants, which would do
 // nothing. One that was there before stays.
 func (c *Config) unwanted(ctx context.Context, q sqlitestore.Queryer, f *settingsapi.Findings, _ *search.Config, now search.Config) error {
-	st, err := c.Settings.Languages.Get(ctx, q)
+	st, err := c.Settings.Languages.Stored(ctx, q)
 	if err != nil {
 		return err
 	}

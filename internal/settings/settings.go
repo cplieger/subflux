@@ -4,6 +4,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/slogx"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -97,7 +99,7 @@ func New(s *sealed.Sealer, sites []provider.Entry) (*Sections, error) {
 		own[i] = c.Sites[i].Section
 	}
 	var err error
-	if c.All, err = settings.New("subflux", s, append(own, c.General, c.Scan, c.Languages, c.Search, c.Timing, c.PostProcessing, c.Embedded, c.Backups, c.Metadata, c.Log)...); err != nil {
+	if c.All, err = settings.New("subflux", s, httpwire.FieldsRefused, append(own, c.General, c.Scan, c.Languages, c.Search, c.Timing, c.PostProcessing, c.Embedded, c.Backups, c.Metadata, c.Log)...); err != nil {
 		return nil, errtext.Errorf("could not put the settings together: %w", err)
 	}
 	return c, nil
@@ -180,14 +182,11 @@ func get[T any](r *reader, s *settings.Section[T]) (v T) {
 	if r.err != nil {
 		return v
 	}
-	stored, err := s.Get(r.ctx, r.q)
-	if err != nil {
-		r.err = err
-		return v
-	}
-	if len(stored.Invalid) > 0 {
+	v, err := s.Get(r.ctx, r.q)
+	if errors.Is(err, settings.ErrInvalid) {
 		r.wrong = true
 		return s.Default()
 	}
-	return stored.Value
+	r.err = err
+	return v
 }
