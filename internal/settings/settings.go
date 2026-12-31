@@ -45,7 +45,7 @@ func (l Log) SlogFormat() slogx.Format {
 
 func newLogSection() *settings.Section[Log] {
 	return &settings.Section[Log]{
-		Name:    "log",
+		Name: "log", Local: true,
 		Default: func() Log { return Log{Level: "info", Format: "json"} },
 		Check: func(f settings.Findings, l Log) {
 			if _, ok := logLevels[l.Level]; !ok {
@@ -67,6 +67,7 @@ type Site struct {
 // Sections are the sections beside the library.
 type Sections struct {
 	All            *settings.Settings
+	General        *settings.Section[General]
 	Scan           *settings.Section[mediasource.ScheduleSettings]
 	Languages      *settings.Section[language.Settings]
 	Search         *settings.Section[search.Config]
@@ -84,7 +85,7 @@ type Sections struct {
 // sites.
 func New(s *sealed.Sealer, sites []provider.Entry) (*Sections, error) {
 	c := &Sections{
-		Scan: mediasource.NewScheduleSection(), Languages: language.NewSection(), Search: search.NewSection(), Timing: timing.NewSection(),
+		General: newGeneralSection(), Scan: mediasource.NewScheduleSection(), Languages: language.NewSection(), Search: search.NewSection(), Timing: timing.NewSection(),
 		PostProcessing: mediawrite.NewSection(), Embedded: embedded.NewSection(), Backups: backupapi.Section(), Metadata: tmdbcatalogue.NewSection(),
 		Log: newLogSection(), Sites: make([]Site, len(sites)),
 	}
@@ -94,7 +95,7 @@ func New(s *sealed.Sealer, sites []provider.Entry) (*Sections, error) {
 		own[i] = c.Sites[i].Section
 	}
 	var err error
-	if c.All, err = settings.New("subflux", s, append(own, c.Scan, c.Languages, c.Search, c.Timing, c.PostProcessing, c.Embedded, c.Backups, c.Metadata, c.Log)...); err != nil {
+	if c.All, err = settings.New("subflux", s, append(own, c.General, c.Scan, c.Languages, c.Search, c.Timing, c.PostProcessing, c.Embedded, c.Backups, c.Metadata, c.Log)...); err != nil {
 		return nil, errtext.Errorf("could not put the settings together: %w", err)
 	}
 	return c, nil
