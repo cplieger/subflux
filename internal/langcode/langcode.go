@@ -34,11 +34,20 @@ import (
 // It is not an ISO 639 code. Subflux invented it so that a Brazilian target
 // stays distinguishable from a European Portuguese one inside a two-letter code
 // space, and it is load-bearing well beyond memory: it appears in user
-// configuration, in the subtitle filename on disk (movie.pb.srt), and in the
-// bbolt state key. langtag rejects it for the same reason it rejects any tag the
+// configuration and in the bbolt state key; a subtitle file is named by
+// InFileName. langtag rejects it for the same reason it rejects any tag the
 // IANA registry does not list, so it is translated at the boundary instead of
 // being handed to Parse.
 const BrazilianPortuguese = "pb"
+
+// InFileName is how code stands in the name of a subtitle file: Plex reads
+// "movie.pt-BR.srt" as Brazilian Portuguese and does not know "pb".
+func InFileName(code string) string {
+	if code == BrazilianPortuguese {
+		return brazilianPortugueseTag
+	}
+	return code
+}
 
 // brazilianPortugueseTag is the BCP 47 tag that BrazilianPortuguese
 // stands for. Any canonicalization landing on this tag yields the internal code.

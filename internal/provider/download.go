@@ -60,6 +60,15 @@ func ExtractAndValidate(data []byte, want epmarker.Target) ([]byte, error) {
 		}
 		return data, nil
 	default:
-		return nil, httpx.Permanent(err)
+		return nil, refusal(err)
 	}
+}
+
+// refusal is err as the answer to a download: permanent, but where nothing is
+// known of the archive.
+func refusal(err error) error {
+	if errors.Is(err, archive.ErrReader) {
+		return err
+	}
+	return httpx.Permanent(err)
 }

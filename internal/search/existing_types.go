@@ -1,6 +1,9 @@
 package search
 
-import "github.com/cplieger/subflux/internal/subflux"
+import (
+	"github.com/cplieger/subflux/internal/subflux"
+	"github.com/cplieger/subflux/internal/subtitlefile"
+)
 
 const sourceExternal = subflux.SourceExternal
 
@@ -30,6 +33,17 @@ type externalSub struct {
 	Lang   string
 	HI     bool
 	Forced bool
+}
+
+// sameAddress reports whether o has the language, the variant and the number
+// that a request for s names.
+func (s externalSub) sameAddress(o externalSub) bool {
+	return s.Lang == o.Lang && s.variant() == o.variant() &&
+		subtitlefile.ManualOrdinal(s.Path) == subtitlefile.ManualOrdinal(o.Path)
+}
+
+func (s externalSub) variant() subflux.Variant {
+	return subtitlefile.VariantFromFlags(subtitlefile.Tags{HearingImpaired: s.HI, Forced: s.Forced})
 }
 
 // hasSubtitle checks if a usable subtitle exists for the given target.

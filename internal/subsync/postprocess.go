@@ -19,7 +19,8 @@ type PostProcessOptions struct {
 	StripTags bool
 
 	// NormalizeEncoding converts the subtitle to UTF-8 from any detected encoding
-	// (UTF-16 LE/BE, Windows-1252, ISO-8859-1). Also strips UTF-8 BOM.
+	// (UTF-16 LE/BE, Windows-1252, ISO-8859-1), escaped letters such as
+	// "N&atilde;o" included. Also strips UTF-8 BOM.
 	NormalizeEncoding bool
 
 	// NormalizeLineEndings converts all line endings to CRLF (SRT standard)
@@ -106,7 +107,7 @@ func cleanCueText(text string, opts PostProcessOptions) string {
 // to raw subtitle bytes. Call this before parsing, or on the final output.
 func PostProcessBytes(data []byte, opts PostProcessOptions) []byte {
 	if opts.NormalizeEncoding {
-		data = subtitleenc.Normalize(data)
+		data = decodeLetters(subtitleenc.Normalize(data))
 	}
 	if opts.NormalizeLineEndings {
 		data = normalizeLineEndings(data)

@@ -4,8 +4,10 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/langcode"
 	"github.com/cplieger/subflux/internal/subflux"
 	"github.com/cplieger/subflux/internal/subtitleext"
 	"github.com/cplieger/subflux/internal/subtitlefile"
@@ -68,6 +70,18 @@ func detectEmbeddedTracks(ctx context.Context, videoPath string, detector TrackD
 	return nil
 }
 
+// addressed is sub with "pt-BR" and "pob" in its name read as "pb". Beside one that
+// is "pb" already they stay as written, for two under one address could not be
+// told apart.
+func (e *existingSubs) addressed(sub externalSub) externalSub {
+	as := sub
+	as.Lang = langcode.BrazilianPortuguese
+	if langcode.Canonical(sub.Lang) != as.Lang || slices.ContainsFunc(e.External, as.sameAddress) {
+		return sub
+	}
+	return as
+}
+
 // scanExternalSubs finds external subtitle files on disk and populates result.External.
 // The recognized extensions come from the subtitle-extension authority's
 // onDisk capability view (internal/subtitleext).
@@ -86,9 +100,10 @@ func scanExternalSubs(videoPath string, result *existingSubs) {
 			continue
 		}
 		sub := parseExternalSubPath(match, base, ext)
-		if sub.Lang != "" {
-			result.External = append(result.External, sub)
+		if sub.Lang == "" {
+			continue
 		}
+		result.External = append(result.External, result.addressed(sub))
 	}
 	if len(result.External) > 0 {
 		langs := make([]string, len(result.External))

@@ -1,6 +1,7 @@
 package epmarker_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -589,4 +590,19 @@ func TestTarget_MatchesBareEpisode(t *testing.T) {
 			t.Error("Any().MatchesBareEpisode() = true, want false")
 		}
 	})
+}
+
+// TestClaimsOfManySeasons: in a pack of several seasons each one has the range, and a
+// name with more seasons than any show has claims what it spells out.
+func TestClaimsOfManySeasons(t *testing.T) {
+	if got := epmarker.Claims("Show.S01E01-E03.S02E01"); len(got) != 6 {
+		t.Errorf("a pack of two seasons claims %v, want each season's three", got)
+	}
+	var b strings.Builder
+	for season := range 200 {
+		fmt.Fprintf(&b, "S%dE1.", season)
+	}
+	if n := len(epmarker.Claims(b.String() + "E1-E9")); n != 200 {
+		t.Errorf("%d claims of a name with 200 seasons, want its 200", n)
+	}
 }

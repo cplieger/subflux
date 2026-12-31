@@ -27,8 +27,8 @@
     "knip": "6.40.0",
     "playwright": "1.64.0",
     "prettier": "3.9.9",
-    "stylelint": "17.16.0",
-    "stylelint-config-standard": "40.0.0",
+    "stylelint": "18.3.0",
+    "stylelint-config-standard": "41.1.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.71.1",
     "vitest": "5.0.3"

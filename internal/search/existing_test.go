@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/cplieger/slogx/capture"
@@ -206,6 +207,13 @@ func TestParseExternalSubPath(t *testing.T) {
 			"/path/movie",
 			".srt",
 			externalSub{Path: "/path/movie.en.srt", Lang: "en"},
+		},
+		{
+			"three letters stay as they were",
+			"/path/movie.eng.srt",
+			"/path/movie",
+			".srt",
+			externalSub{Path: "/path/movie.eng.srt", Lang: "eng"},
 		},
 		{
 			"language with HI",
@@ -914,4 +922,35 @@ func TestDetectExisting_logs_only_what_it_found(t *testing.T) {
 			t.Errorf(`detectExisting(no external subs) logged msg="external subtitles found" %d times, want 0`, n)
 		}
 	})
+}
+
+// TestDetectExisting_brazilian_portuguese: each spelling counts as "pb", and two files
+// that a request could not tell apart stay as they are named.
+func TestDetectExisting_brazilian_portuguese(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ files, want []string }{
+		{[]string{"pt-BR.srt"}, []string{"pb"}},
+		{[]string{"pt-br.forced.srt", "pt.srt"}, []string{"pb", "pt"}},
+		{[]string{"pb.srt", "pob.srt", "pt-BR.srt"}, []string{"pb", "pob", "pt-BR"}},
+		{[]string{"pb.srt", "pt-BR.2.srt", "pt-BR.hi.srt"}, []string{"pb", "pb", "pb"}},
+		{[]string{"pb.hi.2.srt", "pt-BR.hi.forced.2.srt"}, []string{"pb", "pt-BR"}},
+	} {
+		dir := t.TempDir()
+		for _, name := range tc.files {
+			if err := os.WriteFile(filepath.Join(dir, "movie."+name), []byte("sub"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		found, err := detectExisting(t.Context(), filepath.Join(dir, "movie.mkv"), noopDetector{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, sub := range found.External {
+			got = append(got, sub.Lang)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%q read as %q, want %q", tc.files, got, tc.want)
+		}
+	}
 }

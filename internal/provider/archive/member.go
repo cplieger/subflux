@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -196,17 +195,31 @@ func summarizeInts(nums []int) string {
 	return strings.Join(parts, ", ")
 }
 
-// claimSummary renders the distinct episodes the members claim. Empty when
-// nothing claims an episode, which is the signal noMatchRefusal keys on.
-func claimSummary(names []string) string {
+// maxClaims is how many episodes a refusal counts; no show has as many.
+const maxClaims = 5000
+
+// distinctClaims are the episodes the members claim, each once, up to maxClaims.
+func distinctClaims(names []string) []epmarker.Marker {
 	var all []epmarker.Marker
+	seen := map[epmarker.Marker]bool{}
 	for _, n := range names {
 		for _, m := range epmarker.Claims(filepath.Base(n)) {
-			if !slices.Contains(all, m) {
+			if len(all) == maxClaims {
+				return all
+			}
+			if !seen[m] {
+				seen[m] = true
 				all = append(all, m)
 			}
 		}
 	}
+	return all
+}
+
+// claimSummary renders the distinct episodes the members claim. Empty when
+// nothing claims an episode, which is the signal noMatchRefusal keys on.
+func claimSummary(names []string) string {
+	all := distinctClaims(names)
 	if len(all) == 0 {
 		return ""
 	}

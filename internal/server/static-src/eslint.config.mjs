@@ -29,6 +29,8 @@ export default [
       // Test fixtures that aren't real code
       "**/test-stubs/**",
       "**/__mocks__/**",
+      // The shared settings, which are checked where they are written
+      "eslint.config.base.mjs",
     ],
   },
   // 2. Strictest official preset combination (typed linting required).

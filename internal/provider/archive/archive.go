@@ -48,6 +48,10 @@ const (
 // describes an archive that DID open.
 var ErrNotArchive = errors.New("not a readable zip or rar archive")
 
+// ErrReader says that the reader of rar files did not get to an answer, which
+// says nothing about the file: another try may read it.
+var ErrReader = errors.New("the reader of rar files gave no answer")
+
 // Extract returns the subtitle for want from an archive.
 //
 // Tries ZIP first, then RAR, using magic bytes to skip a probe that cannot
@@ -59,8 +63,9 @@ var ErrNotArchive = errors.New("not a readable zip or rar archive")
 // first readable subtitle, which is what a movie download wants.
 //
 // A nil error means the returned bytes are the answer. An error matching
-// ErrNotArchive means nothing here could read the data; any other error
-// describes an archive that opened and had no subtitle for this target.
+// ErrNotArchive means nothing here could read the data, and one matching
+// ErrReader that nothing is known of it; any other error describes an archive
+// that opened and had no subtitle for this target.
 func Extract(data []byte, want epmarker.Target) ([]byte, error) {
 	if looksLikeSubtitle(data) && !hasSignature(data) {
 		return data, nil
@@ -69,6 +74,9 @@ func Extract(data []byte, want epmarker.Target) ([]byte, error) {
 	content, err := extractFromContainer(data, want)
 	if err == nil {
 		return content, nil
+	}
+	if errors.Is(err, ErrReader) {
+		return nil, err
 	}
 
 	if looksLikeSubtitle(data) {
@@ -85,13 +93,13 @@ func extractFromContainer(data []byte, want epmarker.Target) ([]byte, error) {
 	case hasZIPMagic(data):
 		return extractWith(zipMembers, data, want)
 	case hasRARMagic(data):
-		return extractWith(rarMembers, data, want)
+		return extractRAR(data, want)
 	default:
 		content, zipErr := extractWith(zipMembers, data, want)
 		if zipErr == nil {
 			return content, nil
 		}
-		content, rarErr := extractWith(rarMembers, data, want)
+		content, rarErr := extractRAR(data, want)
 		if rarErr == nil {
 			return content, nil
 		}

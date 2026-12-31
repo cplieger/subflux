@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/subflux/internal/langcode"
 	"github.com/cplieger/subflux/internal/subflux"
 	"pgregory.net/rapid"
 )
@@ -246,7 +247,7 @@ func TestPath_always_contains_language_code(t *testing.T) {
 
 		got := Path(videoPath, Tags{Lang: lang, HearingImpaired: hi, Forced: forced})
 
-		if !strings.Contains(got, "."+lang+".") {
+		if !strings.Contains(got, "."+langcode.InFileName(lang)+".") {
 			t.Errorf("Path(%q, %q, %v, %v) = %q, should contain .%s.",
 				videoPath, lang, hi, forced, got, lang)
 		}
@@ -301,7 +302,7 @@ func TestManualPath_always_contains_language_code(t *testing.T) {
 
 		got := ManualPath(videoPath, n, Tags{Lang: lang})
 
-		if !strings.Contains(got, "."+lang+".") {
+		if !strings.Contains(got, "."+langcode.InFileName(lang)+".") {
 			t.Errorf("ManualPath(%q, %q, %d) = %q, should contain .%s.",
 				videoPath, lang, n, got, lang)
 		}
