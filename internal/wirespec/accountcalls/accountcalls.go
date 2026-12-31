@@ -30,9 +30,7 @@ import (
 func Table(ctx context.Context) (t *httpwire.Table, stop func(), err error) {
 	authn, e1 := access.New(accesstest.Direct(accesstest.NewMemStore()), access.Config{Cookie: accounts.Cookies()})
 	hasher, e2 := access.NewHasher(access.HasherConfig{})
-	limits := ratelimit.DefaultConfig()
-	limits.Devices = access.NewEphemeralSealer()
-	limiter, e3 := ratelimit.New(ctx, limits)
+	limiter, e3 := ratelimit.New(ctx, ratelimit.DefaultConfig())
 	rate, e4 := httpserver.NewKeyedRateLimiter(httpserver.KeyedRate{})
 	err = errors.Join(e1, e2, e3, e4)
 	if err != nil {

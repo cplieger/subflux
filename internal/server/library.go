@@ -40,7 +40,9 @@ func (s *server) library() []httpwire.Binding {
 
 func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.RootsQuery, none, none]) (doc wirespec.RootPage, err error) {
 	q := &c.Query
-	f := statedb.RootFilter{Text: string(q.Q), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), Sort: q.Sort}
+	order, down := httpwire.OrderOf(q.Sort, q.Q)
+	by := map[string]statedb.RootOrder{wirespec.SortMissing: statedb.ByMissing, wirespec.SortFirstShown: statedb.ByFirstShown}[order]
+	f := statedb.RootFilter{Find: q.Q.Pieces(), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), By: by, Down: down}
 	doc.List, err = page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.RootRow], error) {
 		return s.Store.Roots(ctx, f, from, limit)
 	}, rootDoc)
@@ -48,9 +50,9 @@ func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.Roots
 		return doc, err
 	}
 	n, err := s.Store.CountRoots(ctx, f)
-	doc.Counts = &wirespec.RootCountsDoc{
-		Series: wirespec.Count(n.Series), Movies: wirespec.Count(n.Movies), Missing: wirespec.Count(n.Missing), Substitute: wirespec.Count(n.Substitute), Locked: wirespec.Count(n.Locked), MissingSubtitles: wirespec.Count(n.Subtitles),
-	}
+	doc.Count("kind", map[string]int64{"episode": n.Series, "movie": n.Movies})
+	doc.Count("status", map[string]int64{"missing": n.Missing, "substitute": n.Substitute, "locked": n.Locked})
+	doc.MissingSubtitles = new(wirespec.Count(n.Subtitles))
 	return doc, err
 }
 
@@ -200,7 +202,7 @@ func (s *server) history(ctx context.Context, c httpwire.Call[none, wirespec.His
 		f = statedb.ItemHistory(*item)
 	}
 	f.Season = seasonOf(q.Season)
-	f.Text, f.Site, f.Kind, f.Target, f.Result = string(q.Q), string(or(q.Site)), or(q.Kind), or(q.Target), or(q.Result)
+	f.Find, f.Site, f.Kind, f.Target, f.Result = q.Q.Pieces(), string(or(q.Site)), or(q.Kind), or(q.Target), or(q.Result)
 	return page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.Download], error) {
 		if root != nil && item != nil && item.Root() != *root {
 			return statedb.Page[statedb.Download]{}, nil // the item is none of the title's

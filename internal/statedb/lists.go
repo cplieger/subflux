@@ -13,7 +13,6 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/titlenorm"
 )
 
 // CoverageCount is one wanted pair over a title's files that no tag leaves out:
@@ -203,44 +202,30 @@ func (s *Standing) UnmarshalText(b []byte) error {
 // Values lists the words MarshalText writes.
 func (Standing) Values() []string { return enumtext.Values(standingNames) }
 
-// RootSort is the order of titles.
-type RootSort uint8
+// RootOrder is what titles are sorted by.
+type RootOrder uint8
 
-// The orders: by title, which is meant without one, and from its end; those that lack
-// most first; by the day a series was first shown, a film by its year.
+// The orders: by title, by how many subtitles a title lacks, and by the day a series was
+// first shown, a film by its year.
 const (
-	SortTitle RootSort = iota + 1
-	SortMissing
-	SortTitleBack
-	SortNewest
-	SortOldest
+	ByTitle RootOrder = iota
+	ByMissing
+	ByFirstShown
 )
-
-var rootSortNames = []string{SortTitle: "title", SortMissing: wordMissing, SortTitleBack: "title_desc", SortNewest: "newest", SortOldest: "oldest"}
-
-// MarshalText is title, missing, title_desc, newest or oldest.
-func (o RootSort) MarshalText() ([]byte, error) { return enumtext.Marshal(rootSortNames, "order", o) }
-
-// UnmarshalText reads MarshalText's words and refuses every other text.
-func (o *RootSort) UnmarshalText(b []byte) error {
-	return enumtext.Unmarshal(rootSortNames, "order", b, o)
-}
-
-// Values lists the words MarshalText writes.
-func (RootSort) Values() []string { return enumtext.Values(rootSortNames) }
 
 // RootFilter chooses titles; its zero value chooses all.
 type RootFilter struct {
-	Text     string // part of one of its names, as titlenorm compares
+	Find     []string // each is a part of one of its names, as textfold writes them
 	Target   language.Tag
 	Kind     media.Kind
 	Standing Standing // for Target when that is set, else for any
-	Sort     RootSort
+	By       RootOrder
+	Down     bool // from the other end
 }
 
 // RootCounts are the titles a filter would leave with another Kind or Standing in
 // place of its own, and the subtitles that lack in those it leaves.
-type RootCounts struct{ Series, Movies, Missing, Substitute, Locked, Subtitles int }
+type RootCounts struct{ Series, Movies, Missing, Substitute, Locked, Subtitles int64 }
 
 const (
 	oneRoot  = "titles t where t.name is not null and t.id = (select o.id from titles o where o.name = t.name order by o.source, o.id limit 1)"
@@ -252,9 +237,9 @@ const (
 // list is the query f makes of the titles under the rules of generation.
 func (f *RootFilter) list(generation int64) *list {
 	l := &list{from: oneRoot, order: []string{"t.sorted", "t.name"}}
-	if text := titlenorm.Normalize(f.Text); text != "" {
+	for _, piece := range f.Find {
 		l.from += " and instr(t.search, ?) > 0"
-		l.args = append(l.args, text)
+		l.args = append(l.args, piece)
 	}
 	if f.Kind != 0 {
 		l.from += " and t.kind = ?"
@@ -272,17 +257,21 @@ func (f *RootFilter) list(generation int64) *list {
 	return l
 }
 
-// Roots answers up to limit of the titles f chooses, by title.
+// Roots answers up to limit of the titles f chooses.
 func (s *Store) Roots(ctx context.Context, f RootFilter, from From, limit int) (Page[RootRow], error) {
 	generation := s.generation()
 	l := f.list(generation)
-	switch f.Sort {
-	case SortMissing:
-		l.order = append([]string{fmt.Sprintf("-coalesce((select sum(m.lacking) from missing m where m.name = t.name and m.rules = %d), 0)", generation)}, l.order...)
-	case SortNewest, SortOldest:
+	l.desc = f.Down
+	switch f.By {
+	case ByMissing:
+		sign := ""
+		if f.Down {
+			sign, l.desc = "-", false // titles that lack as many stand by title
+		}
+		l.order = append([]string{fmt.Sprintf(sign+"coalesce((select sum(m.lacking) from missing m where m.name = t.name and m.rules = %d), 0)", generation)}, l.order...)
+	case ByFirstShown:
 		l.order = append([]string{firstShown}, l.order...)
 	}
-	l.desc = f.Sort == SortTitleBack || f.Sort == SortNewest
 	return pageOf(ctx, s, l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]RootRow, error) {
 		out := make([]RootRow, 0, len(places))
 		for _, place := range places {
@@ -306,7 +295,7 @@ func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err
 	generation := s.generation()
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		for _, one := range []struct {
-			to       *int
+			to       *int64
 			kind     media.Kind
 			standing Standing
 		}{
@@ -322,7 +311,7 @@ func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err
 			if e != nil {
 				return e
 			}
-			*one.to = n
+			*one.to = int64(n)
 		}
 		l := f.list(generation)
 		lacking, args := "select coalesce(sum(m.lacking), 0) from missing m where m.rules = ?", []any{generation}
@@ -331,7 +320,7 @@ func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err
 			args = append(args, f.Target.String())
 		}
 		n, _, e := sqlitestore.One(ctx, tx, scanInt, lacking+" and m.name in (select t.name from "+l.from+")", append(args, l.args...)...)
-		c.Subtitles = int(n)
+		c.Subtitles = int64(n)
 		return e
 	})
 	return c, err

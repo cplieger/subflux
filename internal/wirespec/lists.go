@@ -18,46 +18,46 @@ type ItemsQuery struct {
 	httpwire.Page
 }
 
-// RootsQuery chooses titles and pages them. Q is part of one of a title's names,
-// without regard to case and accents. Status chooses the titles of which some
+// RootsQuery chooses titles and pages them. Status chooses the titles of which some
 // video lacks a subtitle, has only a close one, or has one a person locked, in
-// Target when that is given. Counts asks for RootPage's.
+// Target when that is given.
 type RootsQuery struct {
 	Kind   *media.Kind       `json:"kind,omitempty"`
 	Status *statedb.Standing `json:"status,omitempty"`
 	Target *language.Tag     `json:"target,omitempty"`
-	Q      SearchText        `json:"q,omitempty"`
-	Sort   statedb.RootSort  `json:"sort,omitempty"`
+	Q      httpwire.Search   `json:"q,omitempty"`
+	Sort   RootSort          `json:"sort,omitempty"`
 	httpwire.Page
-	Counts bool `json:"counts,omitempty"`
+	httpwire.AskCounts
 }
 
-// SearchText is what a person types to find something.
-type SearchText string
+// RootSort is the order of titles.
+type RootSort string
 
-// Bytes bounds a SearchText.
-func (SearchText) Bytes() (lo, hi int) { return 0, 256 }
+// The orders: by title, by how many subtitles a title lacks, and by the day a series was
+// first shown, a film by its year.
+const (
+	SortTitle      = "title"
+	SortMissing    = "missing"
+	SortFirstShown = "first_shown"
+)
 
-// RootPage is a page of titles. Counts are the titles the query would choose
-// with another kind or status in place of its own, when it asked for them.
+// Values lists the orders.
+func (RootSort) Values() []string { return httpwire.Orders(SortTitle, SortMissing, SortFirstShown) }
+
+// Bytes bounds a RootSort.
+func (RootSort) Bytes() (lo, hi int) { return 1, 16 }
+
+// RootPage is a page of titles. MissingSubtitles is how many subtitles lack in all the
+// query chooses, when it asked for the counts.
 type RootPage struct {
 	httpwire.List[RootDoc]
-	Counts *RootCountsDoc `json:"counts,omitempty"`
-}
-
-// RootCountsDoc is statedb.RootCounts; MissingSubtitles counts subtitles, not titles.
-type RootCountsDoc struct {
-	Series           Count `json:"series"`
-	Movies           Count `json:"movies"`
-	Missing          Count `json:"missing"`
-	Substitute       Count `json:"substitute"`
-	Locked           Count `json:"locked"`
-	MissingSubtitles Count `json:"missing_subtitles"`
+	httpwire.Counted
+	MissingSubtitles *Count `json:"missing_subtitles,omitempty"`
 }
 
 // HistoryQuery chooses tries and pages them: those of one root, one item or the
-// whole library. Q is part of one of the title's names, without regard to case and
-// accents, or of the release's name.
+// whole library.
 type HistoryQuery struct {
 	Root   *media.RootKey     `json:"root,omitempty"`
 	Item   *media.Key         `json:"item,omitempty"`
@@ -65,7 +65,7 @@ type HistoryQuery struct {
 	Kind   *media.Kind        `json:"kind,omitempty"`
 	Target *language.Tag      `json:"target,omitempty"`
 	Result *statedb.TryResult `json:"result,omitempty"`
-	Q      SearchText         `json:"q,omitempty"`
+	Q      httpwire.Search    `json:"q,omitempty"`
 	Site   *SiteID            `json:"site,omitempty"`
 	httpwire.Page
 }

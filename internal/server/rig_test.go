@@ -64,6 +64,8 @@ func (everyone) Admit(r *http.Request, _ string, _ httpwire.Access, _ bool) http
 
 func (everyone) Codes(httpwire.Access) []errcode.Code { return nil }
 
+func (everyone) Person(context.Context, string) error { return nil }
+
 func (everyone) CountsHolds() {}
 
 func (everyone) MayRead(_ context.Context, _ httpwire.Principal, reads []httpwire.Access) ([]bool, error) {

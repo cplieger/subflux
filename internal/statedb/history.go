@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -14,7 +13,6 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/timing"
-	"github.com/cplieger/subflux/internal/titlenorm"
 )
 
 // RunID names one search run, which numbers its attempts from 1.
@@ -196,7 +194,7 @@ func (TryResult) Values() []string { return enumtext.Values(tryResultNames) }
 // of all; its zero value chooses all.
 type HistoryFilter struct {
 	at     place
-	Text   string // part of one of the title's names, as titlenorm compares, or of the release's
+	Find   []string // each is a part of one of the title's names or of the release's, as textfold writes them
 	Site   string
 	Target language.Tag
 	Kind   media.Kind
@@ -217,10 +215,9 @@ func (f *HistoryFilter) list() *list {
 	case at.name != "":
 		and("h.id in (select try from history_episodes where name = ? and season = ? and episode = ?)", at.name, at.season, at.episode)
 	}
-	if text := strings.TrimSpace(f.Text); text != "" {
-		title := titlenorm.Normalize(text)
-		and(`(instr(lower(h.release), lower(?)) > 0 or ? <> '' and h.id in
-			(select e.try from history_episodes e where e.name in (select t.name from titles t where instr(t.search, ?) > 0)))`, text, title, title)
+	for _, piece := range f.Find {
+		and(`(instr(lower(h.release), ?) > 0 or h.id in
+			(select e.try from history_episodes e where e.name in (select t.name from titles t where instr(t.search, ?) > 0)))`, piece, piece)
 	}
 	if f.Site != "" {
 		and("h.site = ?", f.Site)

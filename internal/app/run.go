@@ -9,12 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -201,7 +199,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	ctx, restart := context.WithCancel(ctx)
 	defer restart()
-	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, backups: cfg.Paths.Backups, posters: cfg.Paths.Posters}
+	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
@@ -223,8 +221,8 @@ type process struct {
 	providers *providers.Table
 	stores    *stores
 	orders    func(masked.Secret) []mediasource.OrderCatalogue
-	// backups is the folder of the backups in which another subflux may have left some.
-	backups string
+	// found reports whether a backup of another subflux is there, nil until its calls are.
+	found func(ctx context.Context) bool
 	// posters is the folder of the titles' pictures.
 	posters string
 	// restart begins the drain, for Docker to start the container again.
@@ -308,7 +306,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Metrics: m, Logger: slog.Default(), Settings: enforcer.backups, SetUp: accts.SetUp})
+	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Metrics: m, Logger: slog.Default(), Settings: enforcer.backups, Zone: p.stores.timeZone, SetUp: accts.SetUp})
 	api, err := newAPI(ctx, cfg, p, accts, st, w, enforcer, det)
 	if err != nil {
 		return nil, err
@@ -587,12 +585,6 @@ func authClient(proxy proxyFunc) *http.Client {
 	return httpclient.New(authHTTPTimeout, httpclient.WithProxy(proxy))
 }
 
-// holdsBackups reports whether dir has something in it. What cannot be read counts.
-func holdsBackups(dir string) bool {
-	found, err := os.ReadDir(dir)
-	return len(found) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist)
-}
-
 // stopOnError is err joined with stop's error when err is set, for a defer
 // that stops what a failed serve started; nil stays nil and stop never runs.
 func stopOnError(err error, stop func() error) error {
@@ -613,7 +605,7 @@ func newAccounts(ctx context.Context, p *process, m *obs.Metrics, trusted func()
 		Keys:      p.stores.keys.Sealer(),
 		Resolver:  func() clientaddr.Resolver { return clientaddr.New(trusted()) },
 		Forwarder: httpserver.NewForwarderCheck().IsForwarder,
-		Copy:      func(context.Context) bool { return p.stores.leftBehind || holdsBackups(p.backups) },
+		Copy:      func(ctx context.Context) bool { return p.found == nil || p.found(ctx) },
 		Metrics:   m,
 		Breach:    authClient(p.proxy),
 		OIDC:      authClient(p.proxy),

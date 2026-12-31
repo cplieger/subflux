@@ -165,9 +165,9 @@ func setupRows() []httpwire.Endpoint {
 func libraryRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
-			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
+			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true, Searches: []string{"title", "alt_titles"},
 			Query: reflect.TypeFor[RootsQuery](), Response: reflect.TypeFor[RootPage](), Owners: storeOwners(),
-			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort is title, title_desc, missing for those that lack most first, or newest or oldest by the day a series was first shown and by the year of a movie. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query, and in missing_subtitles how many subtitles lack in the titles it leaves, in target when that is given.",
+			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. sort=first_shown is by the day a series was first shown and by the year of a movie, so sort=-first_shown lists the newest first. A title whose place in that order changes between two pages can be left out or come twice. With counts=true, missing_subtitles is how many subtitles lack in all the titles these conditions leave.",
 		},
 		{
 			Name: "library.root.get", Method: http.MethodGet, Path: "/library/roots/{root}", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory},
@@ -253,9 +253,9 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "Compare two release names", Description: "How well a subtitle's release name fits a video's, as a search grades it, with each fact it goes by. It asks no site and needs no video. A search can know more than the names: a file hash that matches makes any of them exact, and the frame rate counts when a site gives it.",
 		},
 		{
-			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), Changes: []string{ListHistory}, List: true,
+			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), Changes: []string{ListHistory}, List: true, Searches: []string{"title", "alt_titles", "release"},
 			Query: reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[httpwire.List[HistoryDoc]](), Owners: storeOwners(),
-			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: q is part of the title, whatever the case and the accents, or of the name of the release; kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.",
+			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.",
 		},
 	}
 }

@@ -51,7 +51,7 @@ create table titles(
   reason     integer not null default 0,    -- why it is not placed
   title      text not null,
   sorted     text not null,                 -- it as titlenorm spells it
-  search     text not null,                 -- it and its other titles, spelled so, one on each line
+  search     text not null,                 -- it and its other titles as textfold writes them, one on each line
   year       integer not null default 0,
   scheme     integer not null default 0,
   tvdb       integer not null default 0,

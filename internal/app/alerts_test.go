@@ -54,6 +54,8 @@ func TestAlertRules(t *testing.T) {
 			string(status.CodeBackup):                  "SubfluxBackupStale reads the backup series, which also catch a backup that never runs",
 			string(status.CodeTLSLeafFileUnwritten):    "the serving certificate in use still serves, and the status header shows the condition",
 			string(status.CodeTLSCandidateRootInvalid): "the live root keeps signing, stage-root and activate-root refuse the candidate in words, and the status header shows it",
+			"tls_files_expiring":                       "never raised: subflux takes no certificate from outside",
+			"tls_files_failing":                        "never raised: subflux takes no certificate from outside",
 			"host_list_empty":                          "never raised: an empty host list is the supported first-run setup, reached by the IP address",
 			"host_list_refused":                        "never raised: a save and a start check every name",
 			"host_setting_refused":                     "never raised: a save and a start check every name",

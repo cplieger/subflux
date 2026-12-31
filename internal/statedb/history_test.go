@@ -173,13 +173,13 @@ func TestHistoryFilter(t *testing.T) {
 		f    HistoryFilter
 		want []int
 	}{
-		"all":                            {HistoryFilter{}, []int{4, 3, 2, 1}},
-		"a word of another title":        {HistoryFilter{Text: "money he"}, []int{2, 1}},
-		"a word without its accent":      {HistoryFilter{Text: "AMELIE"}, []int{3}},
-		"a part of the release":          {HistoryFilter{Text: "bluray"}, []int{3}},
-		"a title no source lists":        {HistoryFilter{Text: "gone.s01"}, []int{4}},
-		"a sign SQL reads as any":        {HistoryFilter{Text: "%"}, nil},
-		"blanks are no word":             {HistoryFilter{Text: "  "}, []int{4, 3, 2, 1}},
+		"all":                                        {HistoryFilter{}, []int{4, 3, 2, 1}},
+		"a word of another title":                    {HistoryFilter{Find: []string{"money", "he"}}, []int{2, 1}},
+		"a word without its accent":                  {HistoryFilter{Find: []string{"amelie"}}, []int{3}},
+		"a part of the release":                      {HistoryFilter{Find: []string{"bluray"}}, []int{3}},
+		"a title no source lists":                    {HistoryFilter{Find: []string{"gone.s01"}}, []int{4}},
+		"a sign SQL reads as any":                    {HistoryFilter{Find: []string{"%"}}, nil},
+		"a word of the title and one of the release": {HistoryFilter{Find: []string{"amelie", "bluray"}}, []int{3}},
 		"films":                          {HistoryFilter{Kind: media.Movie}, []int{3}},
 		"episodes":                       {HistoryFilter{Kind: media.Episode}, []int{4, 2, 1}},
 		"a language":                     {HistoryFilter{Target: fr}, []int{3, 2}},
@@ -189,8 +189,8 @@ func TestHistoryFilter(t *testing.T) {
 		"what was saved":                 {HistoryFilter{Result: TryDelivered}, []int{4, 2}},
 		"what was refused of one site":   {HistoryFilter{Result: TryRefused, Site: "opensubtitles"}, []int{3}},
 		"French of one title":            {func() HistoryFilter { f := RootHistory(episode.Root()); f.Target = fr; return f }(), []int{2}},
-		"a word, a kind and a language":  {HistoryFilter{Text: "heist", Kind: media.Episode, Target: tag("en")}, []int{1}},
-		"a word of a title and no match": {HistoryFilter{Text: "heist", Kind: media.Movie}, nil},
+		"a word, a kind and a language":  {HistoryFilter{Find: []string{"heist"}, Kind: media.Episode, Target: tag("en")}, []int{1}},
+		"a word of a title and no match": {HistoryFilter{Find: []string{"heist"}, Kind: media.Movie}, nil},
 	} {
 		if got := l.tries(c.f); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", what, got, c.want)
