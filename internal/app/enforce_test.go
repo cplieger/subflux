@@ -293,7 +293,7 @@ func TestSearchFollowsSaves(t *testing.T) {
 		t.Errorf("still without its key it says %q", got)
 	}
 	if err := e.stores.library.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		now, err := site.Get(ctx, tx)
+		now, err := site.Stored(ctx, tx)
 		if err != nil {
 			return err
 		}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/provider"
@@ -25,7 +26,7 @@ func TestReadWhatWasSaved(t *testing.T) {
 	t.Cleanup(func() { _ = keys.Close() })
 	e := provider.Entry{ID: "all", Login: provider.PasswordLogin, Options: true}
 	section := e.NewSection()
-	all, err := settings.New("test", keys.Sealer(), section)
+	all, err := settings.New("test", keys.Sealer(), httpwire.FieldsRefused, section)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +54,7 @@ func TestReadWhatWasSaved(t *testing.T) {
 	}
 	want := provider.Site{Enabled: true, Priority: 3, Username: "me", Options: provider.Options{IncludeAI: true}}
 	if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		now, err := section.Get(ctx, tx)
+		now, err := section.Stored(ctx, tx)
 		if err != nil {
 			return err
 		}
