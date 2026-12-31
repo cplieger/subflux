@@ -134,7 +134,7 @@ func (l *loop) refreshStored(ctx context.Context) {
 	sc, err := l.s.store.SourceConditions(ctx, l.src)
 	if err != nil {
 		if ctx.Err() == nil {
-			l.s.log.Warn("cannot read the source's stored conditions", "source", l.src, "error", errtext.Line(err))
+			l.s.log.Warn("source.conditions.unread", "source_id", l.src, "error", errtext.Line(err))
 		}
 		return
 	}

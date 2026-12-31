@@ -15,7 +15,7 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 | `subflux_panics_total` | web server | request handlers that crashed and were answered with a 500 |
 | `subflux_condition{code,id}` | status | one series for each condition code and each subject it can be about, 1 while that condition is active and 0 otherwise; a code with no subject has no `id` label, and a removed subject's series goes away |
 | `subflux_build_info{version}` | build | always 1, labelled with the running version |
-| `subflux_tls_root_expiry_seconds` | web server | the seconds until the local TLS root in `/config/tls` expires, negative once it has; the root is created valid for ten years |
+| `subflux_tls_root_expiry_seconds` | web server | the seconds until the local TLS root in `/data/tls` expires, negative once it has; the root is created valid for ten years |
 | `subflux_auth_events_dropped_total` | accounts | sign-in audit lines (failed sign-ins, refusals and rate limits) dropped because their log queue was full; a rising count means a burst of refused requests outran the log |
 | `subflux_scan_last_complete_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, or when its scan loop started before one has; a removed source's series goes away |
 | `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
@@ -30,7 +30,9 @@ The `id` label of `subflux_condition` names what a condition is about: a subtitl
 
 ## Logs
 
-subflux writes structured logs to the container log, with UTC timestamps. The saved log format is JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. A saved log level takes effect at once.
+subflux writes structured logs to the container log, with UTC timestamps. The message of each line is a fixed name of three words, such as `search.subtitle.delivered` or `backup.run.failed`, so a filter or an alert of yours can rely on it. What a person should know beside the name stands in `detail`, what went wrong in `error`, and the ids in fields such as `source_id`, `instance_id` and `job_id`. A sign-in or a change of an account is a line that begins with `auth.`, with `user_id` and `client_ip`.
+
+The saved log format is JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. A saved log level takes effect at once.
 
 ## Knowing the app is alive
 
@@ -59,6 +61,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxSourceDegraded` | a media source subflux reaches has reported a problem for 15m | warning |
 | `SubfluxSeriesOrderUnread` | the episode list of a series could not be read for 15m, so its new and renumbered episodes wait | warning |
 | `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
+| `SubfluxTrustedProxiesUnverifiable` | the host's default gateway addresses could not be read or watched for 15m, so no listed network is trusted | warning |
 | `SubfluxTLSRootExpiring` | the local TLS root has been inside its last 90 days for 15m | warning |
 | `SubfluxTLSReissueFailing` | re-issuing the HTTPS certificate has failed for 15m, longer than one retry | warning |
 
@@ -77,7 +80,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
 | `store` | a database does not open, or a write to the library or to the accounts failed | `SubfluxStoreWriteFailing` |
 | `backup` | something is wrong with the nightly backups. The `state` fact says what: `folder_gone` when the folder you chose for them is not there, such as a share that is not mounted, `failed`, `late` by more than two hours, or `old_stay` when an old backup cannot be removed, so the folder grows | none; `SubfluxBackupStale` pages when no backup succeeds for 50 hours |
-| `admin_socket` | the admin socket could not be opened | `SubfluxAdminSocketFailed` |
+| `admin_socket` | the admin socket could not be opened, such as in a `/data` that is a folder of macOS or Windows | `SubfluxAdminSocketFailed` |
 | `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
 | `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxProviderDataStale` |
@@ -86,11 +89,11 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `trusted_proxies_refused` | never raised: subflux checks each trusted proxy when you save it | none |
-| `trusted_proxies_unverifiable` | never raised: the log says when subflux cannot check a network in `trusted_proxies`, which counts for nothing until it can | none |
+| `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `trusted_proxies` lists a network, so no listed network is trusted. A proxy listed by its address is | `SubfluxTrustedProxiesUnverifiable` |
 | `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](https.md#rotating-the-root) | `SubfluxTLSRootExpiring` |
 | `tls_reissue_failed` | re-issuing the HTTPS certificate failed, and the previous one is still served | `SubfluxTLSReissueFailing` |
-| `tls_leaf_file_unwritten` | a write of the HTTPS certificate to `/config/tls/leaf.pem` failed, as [The local root and the serving certificate](https.md#the-local-root-and-the-serving-certificate) explains | none |
-| `tls_candidate_root_invalid` | the staged candidate root, `/config/tls/root.candidate.pem`, does not load; see [Rotating the root](https.md#rotating-the-root) | none |
+| `tls_leaf_file_unwritten` | a write of the HTTPS certificate to `/data/tls/leaf.pem` failed, as [The local root and the serving certificate](https.md#the-local-root-and-the-serving-certificate) explains | none |
+| `tls_candidate_root_invalid` | the staged candidate root, `/data/tls/root.candidate.pem`, does not load; see [Rotating the root](https.md#rotating-the-root) | none |
 | `host_list_refused` | never raised: subflux checks each host name when you save it | none |
 | `host_list_empty` | never raised: subflux with no host name is reached by its IP address | none |
 | `host_setting_refused` | never raised: subflux checks each host name when you save it | none |

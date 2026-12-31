@@ -362,7 +362,7 @@ func (r *rig) warns(msg string) int { return strings.Count(r.logs.String(), msg)
 func (r *rig) warnsOf(tvdb int) []string {
 	var out []string
 	for line := range strings.Lines(r.logs.String()) {
-		if strings.Contains(line, fmt.Sprintf(" series=%d ", tvdb)) {
+		if strings.Contains(line, fmt.Sprintf(" series_id=%d ", tvdb)) {
 			out = append(out, line)
 		}
 	}
@@ -482,7 +482,7 @@ func TestJoinCancelledAnswersContextError(t *testing.T) {
 		if !errors.Is(err, context.Canceled) || errors.Is(err, mediasource.ErrOrderUnavailable) {
 			t.Fatalf("Join error %v, want context.Canceled", err)
 		}
-		if n := r.warns("did not answer"); n != 0 {
+		if n := r.warns("order.titles.unanswered"); n != 0 {
 			t.Errorf("a cancelled Join logged %d WARNs", n)
 		}
 		r.sky.take()

@@ -165,8 +165,8 @@ func TestStoredCursorOfOtherCoverageWalks(t *testing.T) {
 		instance string
 		kinds    []media.Kind
 	}{
-		{"another instance", "a", []media.Kind{media.Movie}},
-		{"other kinds", "b", []media.Kind{media.Episode, media.Movie}},
+		{"source.instance.changed", "a", []media.Kind{media.Movie}},
+		{"scan.cursor.partial", "b", []media.Kind{media.Episode, media.Movie}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

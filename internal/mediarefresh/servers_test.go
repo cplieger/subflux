@@ -347,7 +347,7 @@ func TestServerHasNoneOfTheVideos(t *testing.T) {
 		after(settle)
 		s.logs.mu.Lock()
 		defer s.logs.mu.Unlock()
-		if got := s.logs.buf.String(); strings.Count(got, "has none of the videos") != 1 || !strings.Contains(got, "videos=2") {
+		if got := s.logs.buf.String(); strings.Count(got, "refresh.videos.missing") != 1 || !strings.Contains(got, "videos=2") {
 			t.Errorf("the log says %s, want one line for both videos", got)
 		}
 	})

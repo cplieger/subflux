@@ -46,7 +46,7 @@ func TestAdapterPanicFailsTheCall(t *testing.T) {
 	if text, ok := alert(st, "plex"); !ok || text != status.StateUnreachable {
 		t.Errorf("alert %q raised %v, want the failed read", text, ok)
 	}
-	if v, ok := rec.AttrValue("a media server adapter panicked", "panic_type"); !ok || v != "*errors.errorString" {
+	if v, ok := rec.AttrValue("media_server.adapter.panicked", "panic_type"); !ok || v != "*errors.errorString" {
 		t.Errorf("panic_type = %q, %v; want the logged panic's type", v, ok)
 	}
 	for _, r := range rec.Records() {

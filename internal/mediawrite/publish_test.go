@@ -55,7 +55,7 @@ func TestPublishNeverOverwrites(t *testing.T) {
 			if got := readFile(t, l.path(rec.Name)); got != srtOf("hello") {
 				t.Errorf("the delivery reads %q", got)
 			}
-			logged := slices.ContainsFunc(append(logs.messages(slog.LevelInfo), logs.messages(slog.LevelWarn)...), func(s string) bool { return strings.Contains(s, m.logged) })
+			logged := slices.ContainsFunc(append(logs.messages(slog.LevelInfo), logs.messages(slog.LevelWarn)...), func(s string) bool { return s == "write.publish.chosen" })
 			if !logged {
 				t.Errorf("no log names the %s publish mode", m.logged)
 			}

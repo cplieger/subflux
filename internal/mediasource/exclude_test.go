@@ -154,10 +154,10 @@ func TestUnmatchedLabelWarnsOncePerPass(t *testing.T) {
 	if _, _, _, err := set.Root(t.Context(), "src", series("1")); err != nil {
 		t.Fatal(err)
 	}
-	if n := rec.Count("name no tag"); n != 2 {
+	if n := rec.Count("source.tags.unmatched"); n != 2 {
 		t.Errorf("%d unmatched-label WARNs over two passes and a Root, want 2", n)
 	}
-	if v, _ := rec.AttrValue("name no tag", "fields"); v != "[exclude_tags[1]]" {
+	if v, _ := rec.AttrValue("source.tags.unmatched", "fields"); v != "[exclude_tags[1]]" {
 		t.Errorf("WARN names %s, want [exclude_tags[1]] alone: the default label is silent", v)
 	}
 
@@ -279,7 +279,7 @@ func TestUnmatchedLabelLogsNoLabel(t *testing.T) {
 	if err := set.Items(t.Context(), "src", allKinds, (&walkLog{}).yield, mediasource.Unread{}); err != nil {
 		t.Fatal(err)
 	}
-	if !rec.Contains("name no tag") {
+	if !rec.Contains("source.tags.unmatched") {
 		t.Fatalf("logs %q, want the unmatched-label WARN", rec.Messages())
 	}
 	for _, r := range rec.Records() {

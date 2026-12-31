@@ -4,7 +4,7 @@ This page lists every setting of subflux with its default and its limits, the co
 
 ## Where settings live
 
-subflux keeps its settings in its own database under `/config`. No settings file is read. You change them through the API, until the web page returns. Each setting belongs to a section, and a section is always saved whole.
+subflux keeps its settings in its own database under `/data`. No settings file is read. You change them through the API, until the web page returns. Each setting belongs to a section, and a section is always saved whole.
 
 The examples use the short commands from [Prepare the shell](setup.md#1-prepare-the-shell). Read a section, change the values you want, and send back everything that stands in `value`:
 
@@ -292,7 +292,12 @@ subflux reads these once at its start.
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8373 or 8374 | `:8375` |
+| `DATA_DIR` | The folder inside the container for everything subflux keeps, as a whole path. Mount your folder at the same path | `/data` |
+| `KEY_PATH` | The file with the key that encrypts stored passwords and API keys, as a whole path. Set it to keep the key apart from the databases, in a folder of its own that only the container user can open | `/data/keys/subflux.key` |
+| `ADMIN_SOCKET` | The socket through which the commands below reach the running subflux, in a folder of its own that only the container user can open | `/data/admin/admin.sock` |
+| `LISTEN_ADDR` | The address the HTTPS port listens on. The HTTP port redirects to the same number, so publish it under that number | `:8374` |
+| `PLAIN_LISTEN_ADDR` | The address the HTTP port listens on | `:8373` |
+| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container | `:8375` |
 | `TZ` | The time zone for the hour of the nightly backup, such as `Europe/Paris`, while the setting [`time_zone`](#general) is empty | `UTC` |
 | `HTTPS_PROXY` | The proxy for `https` requests, such as `http://proxy.lan:3128`. It cannot read what goes through it | _(unset)_ |
 | `HTTP_PROXY` | The proxy for `http` requests. It can read them, with the API keys in them, so name your own servers in `NO_PROXY` | _(unset)_ |
@@ -308,7 +313,7 @@ subflux sends everything it asks for through these proxies: Sonarr, Radarr, Plex
 
 ## Command line
 
-`subflux --help` prints this list. With no arguments, `subflux` runs the server, and `subflux health` is the check that Docker runs.
+`subflux help` prints a list of the commands, `subflux help <command>` says what one does, and `subflux version` prints the version. With no arguments, `subflux` runs the server, and `subflux health` is the check that Docker runs.
 
 These commands ask the running subflux. Run each with `docker exec subflux /subflux <command>`, without `--user`, since every other user is refused.
 
@@ -319,12 +324,14 @@ These commands ask the running subflux. Run each with `docker exec subflux /subf
 | `admin reset-second-factor <user>` | Deletes the authenticator app and the recovery code of somebody who lost them, and signs them out |
 | `admin relink-oidc <user>` | Removes the link to an account at the single sign-on provider that is lost, and prints a temporary password. It takes the same two options |
 | `admin create-key [<user>] --label <text> --right <name>...` | Prints a new API key of an owner. Name the owner if there are several. [API keys](hardening.md#api-keys-and-their-rights) lists the rights |
-| `reach reset` | Empties `names` and `trusted_proxies`, for the day a wrong one keeps everybody out. The address stays |
-| `store [--verify]` | Prints the counts and sizes of the library database, as [Looking at the database](database-maintenance.md#looking-at-the-database) describes |
-| `fingerprint` | Prints the fingerprints of the local root and of the certificate that port 8374 serves |
-| `stage-root` | Makes a new local root beside the one in use, the first step of [Rotating the root](https.md#rotating-the-root) |
-| `activate-root <fingerprint>` | Puts that new root in use |
+| `admin set-address <https://name>` | Saves the `address` of [Give subflux its address](hardening.md#give-subflux-its-address) from the server, for the day nobody can open subflux by the old one, which goes on answering. `none` takes it away |
+| `admin allowed-hosts <name>,...` | Puts these host names in the place of the ones in `names`, for the day nobody can open subflux to change them there. `none` empties the list. The address stays |
+| `admin trusted-proxies <address>,...` | Does the same for the addresses and networks in `trusted_proxies` |
+| `admin store-status [--verify]` | Prints the counts and sizes of the library database, as [Looking at the database](database-maintenance.md#looking-at-the-database) describes |
+| `admin fingerprint` | Prints the fingerprints of the local root and of the certificate that port 8374 serves |
+| `admin stage-root` | Makes a new local root beside the one in use, the first step of [Rotating the root](https.md#rotating-the-root) |
+| `admin activate-root <fingerprint>` | Puts that new root in use |
 
-A password, code or key is all that a command prints to the standard output. What to do with it goes to the error output, so a script can write `key=$(docker exec …)`. A refusal says why and changes nothing.
+A password, a code or an API key is all that a command prints to the standard output. What to do with it goes to the error output, so a script can write `key=$(docker exec …)`. A refusal says why and changes nothing.
 
 `store check`, `store backup`, `store backups`, `store restore`, `store back`, `store confirm` and `store reset` work while subflux is stopped. [Database maintenance](database-maintenance.md) shows how to run them.

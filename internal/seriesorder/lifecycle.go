@@ -178,8 +178,8 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 			st.titles[key] = titleMemo{until: time.Now().Add(titleRetryAfter)}
 			if !st.titleWarned[lang] {
 				st.titleWarned[lang] = true
-				s.log.Warn("the episode list did not answer a series' titles; they are asked again in an hour",
-					"source", q.Source, "series", q.ID, "language", lang, "err", errtext.Line(err), "", errtext.Detail(err))
+				s.log.Warn("order.titles.unanswered", "detail", "the episode list did not answer a series' titles; they are asked again in an hour",
+					"source_id", q.Source, "series_id", q.ID, "language", lang, "error", errtext.Line(err), "", errtext.Detail(err))
 			}
 		})
 		return nil
@@ -256,8 +256,8 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 	s.prune(id, readings)
 	joined, unplaced := l.joined(&cands[chosen])
 	if unplaced > 0 {
-		s.log.Warn("some episodes have no key-order place in the episode list and stay unidentified",
-			"source", l.q.Source, "series", l.q.ID, "episodes", unplaced)
+		s.log.Warn("order.episodes.unplaced", "detail", "some episodes have no key-order place in the episode list and stay unidentified",
+			"source_id", l.q.Source, "series_id", l.q.ID, "episodes", unplaced)
 	}
 	return joined, ev, nil
 }
@@ -301,8 +301,8 @@ func (s *Service) unavailable(l *listing, cands []mediasource.SeriesEvidence, fe
 	s.with(idOf(l.q), func(st *rootState) {
 		if !st.disagreeWarned {
 			st.disagreeWarned = true
-			s.log.Warn("a series is listed otherwise than its episode list lists it, so its key-order places cannot be read",
-				"source", l.q.Source, "series", l.q.ID, "episodes", n)
+			s.log.Warn("order.series.mismatched", "detail", "a series is listed otherwise than its episode list lists it, so its key-order places cannot be read",
+				"source_id", l.q.Source, "series_id", l.q.ID, "episodes", n)
 		}
 	})
 	return &unavailableError{reason: reason}
@@ -315,8 +315,8 @@ func (s *Service) unknown(l *listing, reason errtext.Said) error {
 	s.with(idOf(l.q), func(st *rootState) {
 		if !st.disagreeWarned {
 			st.disagreeWarned = true
-			s.log.Warn("the episode list does not list a series' order, so its episodes stay unidentified",
-				"source", l.q.Source, "series", l.q.ID, "reason", reason.String())
+			s.log.Warn("order.series.unknown", "detail", "the episode list does not list a series' order, so its episodes stay unidentified",
+				"source_id", l.q.Source, "series_id", l.q.ID, "reason", reason.String())
 		}
 	})
 	return &unknownError{reason: reason}

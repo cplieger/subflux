@@ -149,7 +149,7 @@ func TestCompletionErrorArms(t *testing.T) {
 		if sent := r.sky.take(); fetches(sent) != 1 || sentIn(sent, "deu") != 1 {
 			t.Errorf("an age fetch sent %v, want one fetch and deu asked afresh", sent)
 		}
-		if n := r.warns("did not answer a series' titles"); n != 1 {
+		if n := r.warns("order.titles.unanswered"); n != 1 {
 			t.Errorf("%d title failure WARNs over one streak, want 1", n)
 		}
 	})

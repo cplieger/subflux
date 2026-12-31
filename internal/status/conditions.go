@@ -32,10 +32,11 @@ const (
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 
-	CodeTLSRootExpiring         ConditionCode = "tls_root_expiring"
-	CodeTLSReissueFailed        ConditionCode = "tls_reissue_failed"
-	CodeTLSLeafFileUnwritten    ConditionCode = "tls_leaf_file_unwritten"
-	CodeTLSCandidateRootInvalid ConditionCode = "tls_candidate_root_invalid"
+	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
+	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
+	CodeTLSReissueFailed           ConditionCode = "tls_reissue_failed"
+	CodeTLSLeafFileUnwritten       ConditionCode = "tls_leaf_file_unwritten"
+	CodeTLSCandidateRootInvalid    ConditionCode = "tls_candidate_root_invalid"
 )
 
 // Subject is what a condition's id names.
@@ -224,7 +225,7 @@ type condKey struct {
 func (s *Store) Report(code ConditionCode, id string, active bool, facts health.Facts) {
 	spec := codeOf(code)
 	if spec == nil || (spec.Subject == "") != (id == "") {
-		slog.Error("a condition that does not fit its code was dropped", "code", string(code))
+		slog.Error("condition.facts.unfit", "detail", "a condition that does not fit its code was dropped", "code", string(code))
 		return
 	}
 	k := condKey{code, id}
@@ -258,7 +259,7 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 // programming fault: logged at ERROR, and nothing changes.
 func (s *Store) Configure(subject Subject, ids []string) {
 	if !slices.ContainsFunc(Codes, func(c health.Code) bool { return c.Subject == string(subject) && subject != "" }) {
-		slog.Error("conditions of an unknown subject were configured", "subject", string(subject))
+		slog.Error("condition.subject.unknown", "subject", string(subject))
 		return
 	}
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))

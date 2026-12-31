@@ -50,7 +50,7 @@ func (a *auditSink) enqueue(_ *http.Request, e access.AuditEvent) {
 	}
 	a.mu.Unlock()
 	if warn {
-		a.logger.Warn("the audit queue is full; audit events are being dropped", "queue", auditQueue)
+		a.logger.Warn("auth.log.dropped", "detail", "the audit queue is full; audit events are being dropped", "queue", auditQueue)
 	}
 }
 
@@ -73,19 +73,18 @@ func (a *auditSink) run(ctx context.Context) {
 	}
 }
 
-// log writes e as one INFO line, every string made single-line safe: a
-// username or reason can carry text a client chose.
+// log writes e as one INFO line named by its kind, such as auth.login.failure. Every
+// string is made single-line safe: a username or reason can carry text a client chose.
 func (a *auditSink) log(e *access.AuditEvent) {
-	a.logger.Info("audit event",
-		"kind", textsafe.SanitizeSingleLine(e.Kind),
+	a.logger.Info("auth."+textsafe.SanitizeSingleLine(e.Kind),
 		"success", e.Success,
 		"username", textsafe.SanitizeSingleLine(e.Username),
 		"unknown_name", e.UnknownName,
-		"user", e.UserID,
-		"ip", textsafe.SanitizeSingleLine(e.IP),
+		"user_id", e.UserID,
+		"client_ip", textsafe.SanitizeSingleLine(e.IP),
 		"method", textsafe.SanitizeSingleLine(string(e.Method)),
 		"reason", textsafe.SanitizeSingleLine(e.Reason),
-		"session", textsafe.SanitizeSingleLine(e.SessionID),
-		"key", e.KeyID,
+		"session_id", textsafe.SanitizeSingleLine(e.SessionID),
+		"api_key_id", e.KeyID,
 	)
 }

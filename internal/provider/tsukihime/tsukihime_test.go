@@ -221,7 +221,7 @@ func TestTsukiHimeLookups(t *testing.T) {
 				t.Errorf("candidates %v, want none", refs(got))
 			}
 		})
-		msg := capture.Message("no file of the TsukiHime torrent is the landing's episode")
+		msg := capture.Message("provider.episode.unmatched")
 		if n := logs.CountLevel(slog.LevelDebug, string(msg)); n != 1 {
 			t.Fatalf("%d DEBUG lines, want 1", n)
 		}
@@ -297,7 +297,7 @@ func TestTsukiHimeLookups(t *testing.T) {
 				t.Errorf("candidates %v, want both files offered", r)
 			}
 		})
-		if n := logs.CountLevel(slog.LevelDebug, "no file of the TsukiHime torrent is the landing's episode"); n != 0 {
+		if n := logs.CountLevel(slog.LevelDebug, "provider.episode.unmatched"); n != 0 {
 			t.Errorf("%d DEBUG lines, want none", n)
 		}
 	})

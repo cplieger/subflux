@@ -366,7 +366,7 @@ func TestPanicFailsJob(t *testing.T) {
 	if !errors.Is(err, syncsched.ErrSyncFailed) || got.Timing != (timing.Identity{}) || got.Outcome.Verdict != timing.Unverified {
 		t.Errorf("Align through a panic = %#v %+v, %v; want Identity, Unverified beside ErrSyncFailed", got.Timing, got.Outcome, err)
 	}
-	if err == nil || !strings.Contains(err.Error(), "the alignment panicked") || strings.Contains(err.Error(), "*errors.errorString") {
+	if err == nil || !strings.Contains(err.Error(), "sync.subtitle.panicked") || strings.Contains(err.Error(), "*errors.errorString") {
 		t.Errorf("Align through a panic = %v, want the failure in fixed words, without the panic value's type", err)
 	}
 	out := logs.String()

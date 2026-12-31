@@ -34,7 +34,7 @@ func outboundProxy() (proxyFunc, error) {
 			set = append(set, k)
 		}
 	}
-	slog.Info("outbound proxy settings", "set", strings.Join(set, ", "))
+	slog.Info("outbound.proxy.set", "set", strings.Join(set, ", "))
 	return proxy, nil
 }
 

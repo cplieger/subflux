@@ -443,6 +443,7 @@ func TestWhoALoginServiceLeavesOut(t *testing.T) {
 	if n, against := r.judgeSingleSignOn(other); n != 1 || against != nil {
 		t.Errorf("another login service: %d, %q; want 1", n, against)
 	}
+	r.must(r.account.ApplySSO(t.Context(), account.OutOfBand("test"), account.SSOForLinked))
 	off := on
 	off.Enabled = false
 	if _, against := r.saveSingleSignOn(off, secret); !slices.Equal(against, found{"enabled", string(CodeSingleSignOnInUse)}) {
@@ -528,7 +529,7 @@ func TestALateLoginService(t *testing.T) {
 		}
 	}
 	wait("it is not asked again", func() bool { return tries.Load() > 2 })
-	if n := rec.Count("single sign-on is not ready"); n != 1 {
+	if n := rec.Count("auth.provider.unavailable"); n != 1 {
 		t.Errorf("the log says so %d times, want once for all tries", n)
 	}
 	if r.sso.ready(&v) != nil {
@@ -536,10 +537,34 @@ func TestALateLoginService(t *testing.T) {
 	}
 	up.Store(1)
 	wait("it is not used once it answers", func() bool { return r.sso.ready(&v) != nil })
-	wait("linked people still come by a password", func() bool {
-		mode, chosen, err := r.account.SSO(t.Context())
-		return err == nil && chosen && mode == account.SSOForLinked
-	})
+}
+
+// TestSetAddressFromTheServer: the address changes with nobody signed in, and the old one
+// goes on answering.
+func TestSetAddressFromTheServer(t *testing.T) {
+	r := newRig(t)
+	r.owner()
+	r.setReach(Reach{Address: home, Names: []string{"nas.lan"}})
+	reached := func() Reach {
+		r.inForceNow()
+		return r.values.Load().Reach
+	}
+	if _, err := r.SetAddress(t.Context(), "https://new.example:8443"); err != nil {
+		t.Fatal(err)
+	}
+	if got := reached(); got.Address != "https://new.example:8443" || !slices.Equal(got.Names, []string{"nas.lan", hostOf(home)}) {
+		t.Errorf("reached by %+v, want the new address, and the old one as a further name", got)
+	}
+	_, err := r.SetAddress(t.Context(), "http://new.example")
+	if bad, ok := errors.AsType[errcode.FieldErrors](err); !ok || bad[0].Path != "address" {
+		t.Errorf("an address in clear: %v, want it refused at address", err)
+	}
+	if _, err := r.SetAddress(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := reached(); got.Address != "" || len(got.Names) != 3 {
+		t.Errorf("reached by %+v, want no address and three names", got)
+	}
 }
 
 func TestSingleSignOnNeedsAnAddress(t *testing.T) {
@@ -559,8 +584,8 @@ func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 	if p == nil {
 		t.Fatal("no login service")
 	}
-	if mode, set, err := r.account.SSO(t.Context()); err != nil || !set || mode != account.SSOForLinked {
-		t.Errorf("how it is used: %v, %v, %v; want for linked people alone", mode, set, err)
+	if mode, set, err := r.account.SSO(t.Context()); err != nil || set || mode != account.SSOAlongside {
+		t.Errorf("how it is used: %v, %v, %v; want beside the password, chosen by nobody", mode, set, err)
 	}
 	if r.inForceNow(); r.sso.ready(r.values.Load()) != p {
 		t.Error("each save asks the login service anew")
@@ -572,9 +597,9 @@ func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 		t.Errorf("%d secrets to keep out of the log, want the client's", len(got))
 	}
 	// What an owner has chosen since stays.
-	r.must(r.account.ApplySSO(t.Context(), account.OutOfBand("test"), account.SSOAlongside))
+	r.must(r.account.ApplySSO(t.Context(), account.OutOfBand("test"), account.SSOForLinked))
 	r.inForceNow()
-	if mode, _, err := r.account.SSO(t.Context()); err != nil || mode != account.SSOAlongside {
+	if mode, _, err := r.account.SSO(t.Context()); err != nil || mode != account.SSOForLinked {
 		t.Errorf("how it is used after an owner's choice: %v, %v", mode, err)
 	}
 }
@@ -675,7 +700,7 @@ func TestAudit(t *testing.T) {
 	dropped := &droppedCount{}
 	a := newAuditSink(dropped, logger)
 	for range auditQueue + 3 {
-		a.enqueue(nil, access.AuditEvent{Kind: "login", Username: "ada\nlevel=ERROR", UnknownName: true})
+		a.enqueue(nil, access.AuditEvent{Kind: "login.failure", Username: "ada\nlevel=ERROR", UnknownName: true})
 	}
 	if dropped.n != 3 {
 		t.Errorf("%d counted, want 3", dropped.n)
@@ -685,7 +710,7 @@ func TestAudit(t *testing.T) {
 	a.run(ended)
 	events, name, unknown := 0, "", false
 	for _, line := range rec.Records() {
-		if line.Message != "audit event" {
+		if line.Message != "auth.login.failure" {
 			continue
 		}
 		events++

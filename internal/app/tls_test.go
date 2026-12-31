@@ -408,8 +408,8 @@ func TestHTTPPortServesTwoThings(t *testing.T) {
 		}{
 			"an unlisted host":        {plainAsk{path: "/", host: "evil.example"}, http.StatusForbidden, httpwire.CodeHostNotAllowed, false},
 			"an Authorization header": {plainAsk{path: "/", host: "nas.lan", header: http.Header{"Authorization": {"Bearer " + secret}}}, http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true},
-			"the session cookie":      {plainAsk{path: "/", host: "nas.lan", header: cookie("__Host-sfx_session")}, http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true},
-			"the device cookie":       {plainAsk{path: "/", host: "nas.lan", header: cookie("__Host-sfx_session_device")}, http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true},
+			"the session cookie":      {plainAsk{path: "/", host: "nas.lan", header: cookie("__Host-subflux_session")}, http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true},
+			"the device cookie":       {plainAsk{path: "/", host: "nas.lan", header: cookie("__Host-subflux_session_device")}, http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true},
 			"a write over its limit": {
 				plainAsk{method: http.MethodPost, path: "/api/auth/setup/password", host: "nas.lan", body: big},
 				http.StatusForbidden, httpwire.CodeAuthHTTPSRequired, true,
@@ -567,7 +567,7 @@ func runRefusesRoot(t *testing.T, paths Paths, file, words string) {
 		Refusal    adminsock.RootRefusal
 	}
 	for l := range strings.Lines(logs.String()) {
-		if json.Unmarshal([]byte(l), &line) == nil && line.Msg == "could not open the TLS certificates" {
+		if json.Unmarshal([]byte(l), &line) == nil && line.Msg == "tls.certificate.unopened" {
 			break
 		}
 	}

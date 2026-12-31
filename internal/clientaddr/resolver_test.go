@@ -60,7 +60,7 @@ func TestLocalIsTheDirectSocketPeer(t *testing.T) {
 		{"unlisted peer sending X-Forwarded-For", request("192.168.1.5:5000", "X-Forwarded-For", "192.168.1.9"), false},
 		{"unlisted peer sending X-Real-IP", request("192.168.1.5:5000", "X-Real-IP", "127.0.0.1"), false},
 		{"unlisted peer sending Forwarded", request("192.168.1.5:5000", "Forwarded", "for=127.0.0.1"), false},
-		{"public client", request("203.0.113.7:5000"), false},
+		{"http.client.public", request("203.0.113.7:5000"), false},
 		{"IPv4-mapped public peer", request("[::ffff:203.0.113.7]:5000"), false},
 		{"carrier-grade NAT peer", request("100.64.0.1:5000"), false},
 		{"IPv4 link-local peer", request("169.254.1.1:5000"), false},

@@ -52,7 +52,7 @@ func (h *hostList) apply(r *accounts.Reach) error {
 		return err
 	}
 	if err != nil {
-		slog.Warn("the serving certificate could not be written to its file; the new certificate is served", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Warn("tls.certificate.unwritten", "detail", "the serving certificate could not be written to its file; the new certificate is served", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	h.put(hosts)
 	return nil

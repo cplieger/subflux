@@ -26,7 +26,7 @@ import (
 const appName = "subflux"
 
 // cookies is the cookie configuration access sets every cookie under.
-var cookies = access.CookieConfig{Name: "sfx_session"}
+var cookies = access.CookieConfig{Name: appName + "_session"}
 
 // Cookies are the settings of the cookies the account service sets.
 func Cookies() access.CookieConfig { return cookies }
@@ -258,7 +258,7 @@ func (s *Service) rules(v *Values, p *oidc.Provider) account.Rules {
 		HTTPSOrigin:                  v.Reach.Address,
 		RecentAuth:                   10 * time.Minute,
 		ForbiddenWords:               []string{appName},
-		KeyPrefix:                    "sfx_",
+		KeyPrefix:                    appName + "_",
 		MaxSessionsPerUser:           50,
 		RevokeKeysOnCredentialChange: true,
 		MethodUsable: func(_ context.Context, _ account.Tx, u *access.User, m access.Method) bool {

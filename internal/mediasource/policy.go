@@ -83,7 +83,7 @@ func (a *answer) refuse(err error) *SourceError {
 
 // guard runs call, one adapter call, under panicguard.
 func (a *answer) guard(call func() error) error {
-	return panicguard.Run(a.log, "a media source adapter panicked", call, "source", a.src.id, "op", a.op)
+	return panicguard.Run(a.log, "source.adapter.panicked", call, "source_id", a.src.id, "op", a.op)
 }
 
 // adapterError gives an adapter's error the call's Source and Op, the
@@ -256,7 +256,7 @@ func (a *answer) warnCut(field string) {
 		return
 	}
 	a.cut = true
-	a.log.Warn("source answer cut to its bounds", "source", a.src.id, "op", a.op, "field", field)
+	a.log.Warn("source.answer.cut", "source_id", a.src.id, "op", a.op, "field", field)
 }
 
 type itemRef struct{ native, variant NativeID }

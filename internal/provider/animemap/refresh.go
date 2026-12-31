@@ -94,7 +94,7 @@ func (m *Map) refresh(ctx context.Context, c provider.Client) {
 	r := result{held: m.held, out: mapread.Failed}
 	m.mu.Unlock()
 	rf := refresher(c)
-	if err := panicguard.Run(slog.Default(), "the anime map refresh panicked", func() error {
+	if err := panicguard.Run(slog.Default(), "anime_map.refresh.panicked", func() error {
 		r.held, r.index, r.out, r.err = rf.Refresh(ctx, r.held)
 		return nil
 	}); err != nil {
@@ -124,7 +124,7 @@ func (m *Map) finish(r *result) {
 	switch r.out {
 	case mapread.Loaded:
 		m.index = r.index
-		slog.Info("the anime map is indexed", "tag", r.held.Tag)
+		slog.Info("anime_map.file.indexed", "tag", r.held.Tag)
 		fallthrough
 	case mapread.Unchanged:
 		m.good, m.streak = now, false
@@ -146,7 +146,7 @@ func (m *Map) logFailure(r *result) {
 	if r.out == mapread.Failed {
 		class = "transient"
 	}
-	attrs := []any{"class", class, "held", r.held.Tag, "err", causeLine(r.err)}
+	attrs := []any{"detail", "the anime map in use stays", "class", class, "held", r.held.Tag, "error", causeLine(r.err)}
 	if r.out != mapread.Failed {
 		attrs = append(attrs, "tag", r.held.Refused.Tag)
 	}
@@ -157,9 +157,9 @@ func (m *Map) logFailure(r *result) {
 		attrs = append(attrs, "version", ve.Found)
 	}
 	if r.out == mapread.Rejected || !m.streak {
-		slog.Warn("the anime map refresh failed, keeping the held one", attrs...)
+		slog.Warn("anime_map.refresh.failed", attrs...)
 	} else {
-		slog.Debug("the anime map refresh failed, keeping the held one", attrs...)
+		slog.Debug("anime_map.refresh.failed", attrs...)
 	}
 	m.streak = true
 }

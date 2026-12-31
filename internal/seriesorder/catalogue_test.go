@@ -62,7 +62,7 @@ func TestJoinAbsentOrderUnknown(t *testing.T) {
 	if sent := r.sky.take(); len(sent) != 0 {
 		t.Errorf("second join sent %v; want nothing, the reading's lack holds", sent)
 	}
-	if n := r.warns("does not list a series' order"); n != 1 {
+	if n := r.warns("order.series.unknown"); n != 1 {
 		t.Errorf("%d WARNs for the unknown order; want one per streak", n)
 	}
 }
@@ -146,7 +146,7 @@ func TestOrderTextNeverLogged(t *testing.T) {
 	if n := r.warns("stay unidentified"); n != 2 {
 		t.Errorf("%d WARNs, want the unknown order's and the unplaced episodes'", n)
 	}
-	if n := r.warns("listed otherwise"); n != 1 {
+	if n := r.warns("order.series.mismatched"); n != 1 {
 		t.Errorf("%d disagreement WARNs, want 1", n)
 	}
 }

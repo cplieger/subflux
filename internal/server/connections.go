@@ -198,7 +198,7 @@ func (s *server) testing(ctx context.Context, kind, address string) {
 	if u, err := url.Parse(address); err == nil {
 		at = u.Scheme + "://" + u.Host
 	}
-	s.log().Info("trying a connection", "type", kind, "address", at, "by", s.Who(ctx))
+	s.log().Info("connection.test.started", "type", kind, "address", at, "by", s.Who(ctx))
 }
 
 func sourceReason(c mediasource.Cause) wirespec.TestReason {

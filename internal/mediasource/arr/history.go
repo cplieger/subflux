@@ -152,7 +152,7 @@ func inWindow(recs []Record, lower, now time.Time, log *slog.Logger) []Record {
 		}
 	}
 	if ahead > 0 {
-		log.Warn("history records dated ahead of the clock left out until their date comes", "records", ahead)
+		log.Warn("source.history.ahead", "detail", "history records dated ahead of the clock left out until their date comes", "records", ahead)
 	}
 	return out
 }

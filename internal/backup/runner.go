@@ -119,7 +119,7 @@ func (r *Runner) night(ctx context.Context, on bool) {
 		return
 	}
 	if err := r.d.Backups.Make(ctx); err != nil && ctx.Err() == nil {
-		r.d.Logger.Warn("could not look through the databases", "error", errtext.Line(err), "", errtext.Detail(err))
+		r.d.Logger.Warn("backup.check.failed", "detail", "could not look through the databases", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 
@@ -129,22 +129,22 @@ func (r *Runner) make(ctx context.Context) {
 	defer cancel()
 	j, err := r.d.Status.Begin(ctx, status.Job{Kind: status.Backup, Owner: status.SystemOwner}, cancel)
 	if err != nil {
-		r.d.Logger.Warn("could not record the backup job; it waits", "error", errtext.Line(err), "", errtext.Detail(err))
+		r.d.Logger.Warn("backup.job.unrecorded", "detail", "could not record the backup job; it waits", "error", errtext.Line(err), "", errtext.Detail(err))
 		return
 	}
 	r.d.Status.Update(j.ID, func(j *status.Job) { j.State = status.Running })
-	r.d.Logger.Info("the backup started", "job", string(j.ID))
+	r.d.Logger.Info("backup.run.started", "job_id", string(j.ID))
 	err = r.d.Backups.Make(jobCtx)
 	switch {
 	case err == nil:
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome = status.Done, status.Succeeded })
-		r.d.Logger.Info("the backup completed", "job", string(j.ID))
+		r.d.Logger.Info("backup.run.completed", "job_id", string(j.ID))
 	case jobCtx.Err() != nil:
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome = status.Done, status.Cancelled })
-		r.d.Logger.Info("the backup was cancelled", "job", string(j.ID))
+		r.d.Logger.Info("backup.run.cancelled", "job_id", string(j.ID))
 	default:
 		r.d.Metrics.IncBackupFailure()
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, errtext.Of(err) })
-		r.d.Logger.Error("the backup failed; it is tried again in 15 minutes", "job", string(j.ID), "error", errtext.Line(err), "", errtext.Detail(err))
+		r.d.Logger.Error("backup.run.failed", "detail", "the backup failed; it is tried again in 15 minutes", "job_id", string(j.ID), "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }

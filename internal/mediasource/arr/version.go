@@ -22,6 +22,6 @@ func (v *Version) Note(log *slog.Logger, version string, api arrapi.API) {
 	v.last = version
 	v.mu.Unlock()
 	if changed {
-		log.Info("source server version changed", "api", string(api))
+		log.Info("source.version.changed", "api", string(api))
 	}
 }

@@ -423,7 +423,7 @@ func TestPathRule(t *testing.T) {
 			if err != nil || len(got) != 1 || got[0] != "/tv" {
 				t.Errorf("Folders = %q %v, want [/tv]", got, err)
 			}
-			if rec.Count("folders dropped") != 1 {
+			if rec.Count("source.folders.dropped") != 1 {
 				t.Errorf("WARNs %q, want one for the dropped folders", rec.Messages())
 			}
 		})
@@ -478,7 +478,7 @@ func TestCountCuts(t *testing.T) {
 	if got := items[0].Tags; len(got) != 64 || got[1] != "2" {
 		t.Errorf("tags %d with second %q, want 64 valid tags, the bad one dropped", len(got), got[1])
 	}
-	if n := rec.Count("source answer cut"); n != 1 {
+	if n := rec.Count("source.answer.cut"); n != 1 {
 		t.Errorf("%d cut WARNs, want one per call", n)
 	}
 }
@@ -504,7 +504,7 @@ func TestAudioLangsCut(t *testing.T) {
 	if got := items[0].AudioLangs; len(got) != 16 || got[1] != en {
 		t.Errorf("%d audio languages, want 16 with the zero tag dropped", len(got))
 	}
-	if rec.Count("source answer cut") != 1 {
+	if rec.Count("source.answer.cut") != 1 {
 		t.Errorf("WARNs %q, want one cut", rec.Messages())
 	}
 }

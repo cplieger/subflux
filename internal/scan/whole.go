@@ -42,15 +42,12 @@ func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, 
 	if !ok {
 		return errNoVerdict
 	}
-	what := "whole pass"
-	if kinds != nil {
-		what = "walk of the kinds without a change cursor"
-	}
+	log := l.s.log.With("source_id", l.src, "whole", kinds == nil) // else it reads the kinds without a change cursor
 	start, walkedBefore := time.Now(), l.gapWalked
 	if d.reconcile {
 		l.gapWalked = start
 	}
-	l.s.log.Info("the "+what+" started", "source", l.src)
+	log.Info("scan.pass.started")
 	w := l.walk(passCtx, set, probe, pj, kinds)
 	end := time.Now()
 	switch {
@@ -60,27 +57,27 @@ func (l *loop) whole(ctx context.Context, set sources, probe mediasource.Probe, 
 			l.gapAt = time.Time{}
 		}
 		pj.end(status.Succeeded, status.Cause{})
-		l.s.log.Info("the "+what+" completed", "source", l.src, "roots", w.roots)
+		log.Info("scan.pass.completed", "roots", w.roots)
 		return nil
 	case ctx.Err() != nil:
 		pj.end(status.Interrupted, status.Cause{})
-		l.s.log.Info("the "+what+" was interrupted", "source", l.src)
+		log.Info("scan.pass.interrupted")
 		return errNoVerdict
 	case passCtx.Err() != nil:
 		l.cancelled(d, end)
 		pj.end(status.Cancelled, status.Cause{})
-		l.s.log.Info("the "+what+" was cancelled", "source", l.src)
+		log.Info("scan.pass.cancelled")
 		return errNoVerdict
 	case kinds != nil:
 		l.gapWalked = walkedBefore
 		l.gapFailed(w.err, end)
 		pj.end(status.Failed, mediasource.PublicText(w.err).Text())
-		l.s.log.Warn("the "+what+" failed", "source", l.src, "error", errtext.Line(w.err), "", errtext.Detail(w.err), "retry_in", l.gapBackoff)
+		log.Warn("scan.pass.failed", "error", errtext.Line(w.err), "", errtext.Detail(w.err), "retry_in", l.gapBackoff)
 		return w.err
 	default:
 		l.failed(&w, end)
 		pj.end(status.Failed, mediasource.PublicText(w.err).Text())
-		l.s.log.Warn("the "+what+" failed", "source", l.src, "error", errtext.Line(w.err), "", errtext.Detail(w.err), "retry_in", l.backoff)
+		log.Warn("scan.pass.failed", "error", errtext.Line(w.err), "", errtext.Detail(w.err), "retry_in", l.backoff)
 		return w.err
 	}
 }
@@ -313,7 +310,7 @@ func (l *loop) abandon(ctx context.Context, read Read, c *statedb.Cursor) {
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
 	if err := read.End(fctx, statedb.End{Cursor: c}); err != nil {
-		l.s.log.Warn("cannot close a failed scan pass", "source", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
+		l.s.log.Warn("scan.pass.unclosed", "source_id", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 

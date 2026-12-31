@@ -106,7 +106,7 @@ func TestRefreshAfterReadUnderSameProbeReadsNothing(t *testing.T) {
 		if n := reads.Load(); n != 1 {
 			t.Errorf("%d folder reads, want 1: the refresh came under the probe the read ran under", n)
 		}
-		if n := rec.Count("source folders dropped"); n != 1 {
+		if n := rec.Count("source.folders.dropped"); n != 1 {
 			t.Errorf("%d dropped-folders WARNs, want 1", n)
 		}
 	})
@@ -133,7 +133,7 @@ func TestRefreshAfterRefusalUnderSameProbeReadsNothing(t *testing.T) {
 		if n := reads.Load(); n != 1 {
 			t.Errorf("%d folder reads, want 1: the refusal came under the probe the refresh names", n)
 		}
-		if n := rec.Count("source folders refused: too many"); n != 1 {
+		if n := rec.Count("source.folders.refused"); n != 1 {
 			t.Errorf("%d too-many WARNs, want 1", n)
 		}
 	})
@@ -569,7 +569,7 @@ func TestFoldersRefuseStateDir(t *testing.T) {
 	if got := rootsOnly(set.MediaRoots(t.Context())); !slices.Equal(got, []string{"/config/media", "/configx", "/tv"}) {
 		t.Errorf("MediaRoots = %q, want [/config/media /configx /tv]", got)
 	}
-	if rec.Count("source folders dropped") != 1 {
+	if rec.Count("source.folders.dropped") != 1 {
 		t.Errorf("WARNs %q, want one for the dropped folders", rec.Messages())
 	}
 }
@@ -642,7 +642,7 @@ func TestFoldersHoldingSecretKeepLast(t *testing.T) {
 			if strings.Contains(line, key) {
 				t.Errorf("log line %q carries the secret", line)
 			}
-			warned = warned || r.Level == slog.LevelWarn && strings.Contains(r.Message, "credential")
+			warned = warned || r.Level == slog.LevelWarn && r.Message == "source.folders.refused"
 		}
 		if !warned {
 			t.Errorf("WARNs %q, want one naming the refused credential", rec.Messages())

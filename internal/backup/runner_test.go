@@ -199,9 +199,9 @@ func (r *rig) outcomes() (out []status.Outcome) {
 	for _, l := range r.logs {
 		for _, rec := range l.Records() {
 			switch {
-			case strings.HasPrefix(rec.Message, "the backup completed"):
+			case strings.HasPrefix(rec.Message, "backup.run.completed"):
 				out = append(out, ok)
-			case strings.HasPrefix(rec.Message, "the backup failed"):
+			case strings.HasPrefix(rec.Message, "backup.run.failed"):
 				out = append(out, bad)
 			}
 		}

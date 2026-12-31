@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
-	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/oidc"
 	"github.com/cplieger/subflux/internal/errtext"
 )
@@ -77,7 +76,7 @@ func (s *Service) keep(ctx context.Context) {
 	for failed := false; ctx.Err() == nil; {
 		err := s.use(ctx)
 		if err != nil && !failed && ctx.Err() == nil {
-			s.deps.Logger.Warn("single sign-on is not ready; subflux goes on trying", "setting", "single_sign_on.issuer",
+			s.deps.Logger.Warn("auth.provider.unavailable", "detail", "single sign-on is not ready; subflux goes on trying", "setting", "single_sign_on.issuer",
 				"retry_in", providerRetry, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		var again <-chan time.Time
@@ -93,23 +92,12 @@ func (s *Service) keep(ctx context.Context) {
 	}
 }
 
-// use builds the login service in force. With single sign-on on for the first time,
-// whoever is linked comes by it alone from then on, but for an owner; what an owner
-// has chosen since stays.
+// use builds the login service in force. It comes beside the other ways to sign in, until
+// an owner chooses otherwise.
 func (s *Service) use(ctx context.Context) error {
 	v := s.values.Load()
 	if !v.singleSignOn() {
 		return nil
 	}
-	if err := s.sso.build(ctx, v); err != nil {
-		return err
-	}
-	_, chosen, err := s.account.SSO(ctx)
-	if err == nil && !chosen {
-		err = s.account.ApplySSO(ctx, account.OutOfBand(appName), account.SSOForLinked)
-	}
-	if err != nil {
-		return errtext.Errorf("could not set how single sign-on is used: %w", accessError(err))
-	}
-	return nil
+	return s.sso.build(ctx, v)
 }

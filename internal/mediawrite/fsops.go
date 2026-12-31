@@ -123,7 +123,7 @@ func probeWritable(ctx context.Context, root *os.Root, log *slog.Logger) error {
 		return errtext.Errorf("the write probe %s: %w", errtext.Own(probeStepWords(res.Phase)), res.Err)
 	}
 	if _, err := filesafe.CleanupStaleTempsInRoot(ctx, root, staleTempAge); err != nil {
-		log.Warn("sweeping the write probe's temps failed", "err", errtext.Line(err), "", errtext.Detail(err))
+		log.Warn("write.probe.unswept", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	return nil
 }

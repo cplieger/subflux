@@ -115,12 +115,12 @@ func (e *Engine) poll(ctx context.Context, polls *backoff) (time.Duration, bool)
 			return 0, false
 		}
 		if polls.fail() == 1 {
-			e.log.Warn("reading the work queue failed", "err", errtext.Line(err), "", errtext.Detail(err))
+			e.log.Warn("search.queue.unread", "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		return polls.wait, true
 	}
 	if polls.failures > 0 {
-		e.log.Info("reading the work queue recovered", "failures", polls.failures)
+		e.log.Info("search.queue.recovered", "failures", polls.failures)
 		*polls = backoff{}
 	}
 	now := time.Now()
@@ -237,6 +237,6 @@ func closeAdapter(ctx context.Context, log *slog.Logger, e *provider.Entry, a pr
 		return
 	}
 	if err := c.Close(ctx); err != nil {
-		log.Warn("a provider's goroutines outlived its close", "provider", e.ID, "error", errtext.Line(err), "", errtext.Detail(err))
+		log.Warn("provider.close.timed_out", "detail", "a provider's goroutines outlived its close", "provider", e.ID, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }

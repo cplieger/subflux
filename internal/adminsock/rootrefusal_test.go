@@ -112,7 +112,7 @@ func TestRootVerbRefusals(t *testing.T) {
 		s := openRootStore(t)
 		e := rootRefusal(t, serveRoot(t, s), &Request{Command: ActivateRoot, Fingerprint: other})
 		live := FingerprintText(s.certs.RootFingerprint())
-		if e.Message != "no candidate root is staged and the fingerprint is not the live root's; run stage-root first" || e.Root.Given != other || e.Root.RootFile != live {
+		if e.Message != "no candidate root is staged and the fingerprint is not the live root's; run admin stage-root first" || e.Root.Given != other || e.Root.RootFile != live {
 			t.Errorf("refusal = %q %+v", e.Message, e.Root)
 		}
 	})
@@ -124,7 +124,7 @@ func TestRootVerbRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		e := rootRefusal(t, path, &Request{Command: ActivateRoot, Fingerprint: other})
-		if e.Message != "the fingerprint is not the staged candidate root's; give the candidate line stage-root prints" || e.Root.Candidate != staged.Fingerprints.Candidate {
+		if e.Message != "the fingerprint is not the staged candidate root's; give the candidate line admin stage-root prints" || e.Root.Candidate != staged.Fingerprints.Candidate {
 			t.Errorf("refusal = %q %+v", e.Message, e.Root)
 		}
 	})
@@ -170,8 +170,8 @@ func TestRootReasonWords(t *testing.T) {
 		httpserver.RootFileUnreadable:       "root.pem in the TLS directory does not load",
 		httpserver.RootCandidateWithoutRoot: "root.pem is gone while a candidate root is staged",
 		httpserver.RootCandidateUnreadable:  "the staged candidate root, root.candidate.pem, does not load",
-		httpserver.RootFingerprintUnknown:   "no candidate root is staged and the fingerprint is not the live root's; run stage-root first",
-		httpserver.RootFingerprintNotStaged: "the fingerprint is not the staged candidate root's; give the candidate line stage-root prints",
+		httpserver.RootFingerprintUnknown:   "no candidate root is staged and the fingerprint is not the live root's; run admin stage-root first",
+		httpserver.RootFingerprintNotStaged: "the fingerprint is not the staged candidate root's; give the candidate line admin stage-root prints",
 		httpserver.RootFileNotLive:          "root.pem holds another root than the one subflux serves; put back your copy of root.pem whose fingerprint the live field names",
 		httpserver.RootStatesDisagree:       "root.pem, the root subflux serves and the staged candidate root are three different roots; put back your copy of root.pem whose fingerprint the live field names",
 		httpserver.RootKeyFileMovedAside:    "a key file write found another file and moved it aside to the sibling name; inspect and remove it, then run the command again",

@@ -247,7 +247,7 @@ func (s *Set) startRead(src *source, again bool, under uint64) chan struct{} {
 			var err error
 			_, gen, err = s.folders(readCtx, src.id, again)
 			if _, known := src.roots.load(); err != nil && first && !known && !lostFolders(src) && !s.isClosed() {
-				s.log.Warn("source folders unread; its roots are unknown until a probe reads them", "source", src.id, "err", errtext.Line(err), "", errtext.Detail(err))
+				s.log.Warn("source.folders.unread", "detail", "source folders unread; its roots are unknown until a probe reads them", "source_id", src.id, "error", errtext.Line(err), "", errtext.Detail(err))
 			}
 		}()
 		if src.roots.takeTrail() && gen < src.probe.snapshot().Generation {

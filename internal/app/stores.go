@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
@@ -30,9 +31,6 @@ type stores struct {
 	settings *settings.Sections
 	signIn   *accounts.Settings
 	backups  *statedb.Backups
-	// leftBehind says that something of somebody was there at the start: a library,
-	// or a state that a reset or a restore has replaced.
-	leftBehind bool
 }
 
 // hasDatabases reports whether a database, or what goes with one, is in the folder of
@@ -72,13 +70,8 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if s.library, err = statedb.Open(ctx, c); err != nil {
 		return nil, err
 	}
-	used, err := s.library.Used(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s.leftBehind = used || c.Replaced(ctx)
 	if made && found {
-		slog.Warn("the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
+		slog.Warn("store.key.lost", "detail", "the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
@@ -128,19 +121,27 @@ func openKeys(ctx context.Context, path string) (keys *sealed.KeyFile, made bool
 	return keys, true, nil
 }
 
-// ResetReach empties the further names and the trusted proxies, for the day a
-// wrong one keeps everybody out. The address stays: passkeys and single sign-on
-// hang on it.
-func (s *stores) ResetReach(ctx context.Context) error {
+// AllowHosts puts names in the place of the further names subflux answers for. The
+// address stays: passkeys and single sign-on hang on it.
+func (s *stores) AllowHosts(ctx context.Context, names []string) error {
+	return s.changeReach(ctx, adminsock.AllowedHosts, func(r *accounts.Reach) { r.Names = append([]string{}, names...) })
+}
+
+// TrustProxies puts proxies in the place of the trusted ones.
+func (s *stores) TrustProxies(ctx context.Context, proxies []string) error {
+	return s.changeReach(ctx, adminsock.TrustedProxies, func(r *accounts.Reach) { r.TrustedProxies = append([]string{}, proxies...) })
+}
+
+func (s *stores) changeReach(ctx context.Context, by adminsock.Command, change func(*accounts.Reach)) error {
 	err := s.accounts.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := s.signIn.Reach.Change(ctx, tx, "subflux reach reset", func(r *accounts.Reach) error {
-			r.Names, r.TrustedProxies = []string{}, []string{}
+		_, err := s.signIn.Reach.Change(ctx, tx, "subflux admin "+by.String(), func(r *accounts.Reach) error {
+			change(r)
 			return nil
 		})
 		return err
 	})
 	if err != nil {
-		return errtext.Errorf("could not reset how subflux is reached: %w", err)
+		return errtext.Errorf("could not change how subflux is reached: %w", err)
 	}
 	return nil
 }

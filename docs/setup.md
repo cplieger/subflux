@@ -46,14 +46,14 @@ The answer begins with `{"signed_in":`.
 
 ## 3. Create an API key
 
-The commands below sign in with a key, which may change the settings and the connections but not the accounts.
+The commands below sign in with an API key, which may change the settings and the connections but not the accounts.
 
 ```bash
 key=$(docker exec subflux /subflux admin create-key --label setup \
   --right view --right settings --right connections)
 ```
 
-subflux shows a key only once, and the variable is gone when you close the shell. You can always make another one.
+subflux shows an API key only once, and the variable is gone when you close the shell. You can always make another one.
 
 ## 4. Choose your languages
 
@@ -153,4 +153,4 @@ An empty `"conditions":[]` means subflux knows of none. [Monitoring](monitoring.
 
 subflux now reads your library and searches for what is missing. After a few minutes `api "$url/history"` shows the first subtitle it has saved, and the file lies next to its video, such as `Movie.en.srt`.
 
-The same calls drive everything else subflux does. The [API reference](api-reference.gen.md) lists them. subflux shows the same page at `https://<host address>:8374/api/reference`, with the calls for signing in, people and API keys as well.
+The same calls drive everything else subflux does. The [API reference](api-reference.md) lists them. subflux shows the same page at `https://<host address>:8374/api/reference`, with the calls for signing in, people and API keys as well.

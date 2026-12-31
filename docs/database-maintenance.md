@@ -1,27 +1,27 @@
 # Database maintenance
 
-This page covers the two databases subflux keeps, their backups, what an update does to them, what to do when one cannot be opened, and how to look at their size. The commands use `/opt/appdata/subflux`, the host folder the example `compose.yaml` mounts at `/config`. Use your own folder if it differs.
+This page covers the two databases subflux keeps, their backups, what an update does to them, what to do when one cannot be opened, and how to look at their size. The commands use `/opt/appdata/subflux`, the host folder the example `compose.yaml` mounts at `/data`. Use your own folder if it differs.
 
 ## The files
 
 | File | What it holds |
 | --- | --- |
-| `/config/sqlite-live/subflux.db` | your library as the media sources list it, the locks, the download history, the subtitles subflux manages with the text each had before subflux timed it, the jobs, and all settings but those of the sign-in |
-| `/config/sqlite-live/accounts.db` | the people who sign in, their sessions and API keys, how subflux is reached, and the security log |
+| `/data/sqlite-live/subflux.db` | your library as the media sources list it, the locks, the download history, the subtitles subflux manages with the text each had before subflux timed it, the jobs, and all settings but those of the sign-in |
+| `/data/sqlite-live/accounts.db` | the people who sign in, their sessions and API keys, how subflux is reached, and the security log |
 
 Both databases have more files beside them while subflux runs, such as `subflux.db-wal`, which holds the newest saves. They belong together, so never move, copy or delete one alone.
 
 **Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Save the [backups](#backups) subflux makes instead.
 
-The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not open it there. When nothing is mounted at `/config`, a new subflux ends at its start with `the data folder is not mounted`.
+The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not open it there. When nothing is mounted at `/data`, a new subflux ends at its start with `the data folder is not mounted`.
 
 ## Backups
 
-subflux makes a backup of both databases every night, into `/config/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
+subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
-**No backup holds a password, a key or a token,** of you or of a service. So keep a copy of `/config/keys` and of `/config/tls/root.pem` in another safe place. Without its key file, subflux makes a new one at the next start, says so in its log, and asks for each password and key again. Authenticator apps do not work then either: `admin temporary-password <name> --reset-second-factor` lets their owners in.
+**No backup holds a password, a key or a token,** of you or of a service. So keep a copy of `/data/keys` and of `/data/tls/root.pem` in another safe place. Without its key file, subflux makes a new one at the next start, says so in its log, and asks for each password and key again. Authenticator apps do not work then either: `admin temporary-password <name> --reset-second-factor` lets their owners in.
 
 The calls below come from two pages. `api` and its key are those of [Set up subflux with commands](setup.md), and `person` is somebody signed in who may manage users, as in [Give subflux its address](hardening.md#give-subflux-its-address).
 
@@ -51,7 +51,7 @@ The answer names the attempt. `api "$url/backups/attempts/<attempt>"` has `ended
    person --json '{"folder": "nas"}' "$url/backups/move"
    ```
 
-The backups that are there already stay where they are. subflux remembers the folder in `/config/backups` and not in its database, so it still finds your backups after the database is lost. When the share is away, no backup is made anywhere else, and the condition `backup` says so.
+The backups that are there already stay where they are. subflux remembers the folder in `/data/backups` and not in its database, so it still finds your backups after the database is lost. When the share is away, no backup is made anywhere else, and the condition `backup` says so.
 
 ### Bring one back
 
@@ -94,7 +94,7 @@ While a database cannot be opened, nobody can sign in and nothing is searched. T
 `could not open the accounts` means `accounts.db`, and `could not open the state store` means `subflux.db`. The reasons and what to do:
 
 - `another program has the database open`: a second subflux runs on the same folder. Stop it and start the container again.
-- `the database lies on a network share, where it cannot work: move its folder to a local disk`: mount a folder of the host's own disk at `/config`.
+- `the database lies on a network share, where it cannot work: move its folder to a local disk`: mount a folder of the host's own disk at `/data`.
 - `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Stop the container and put back the ones that do, or bring a [backup](#backups) back.
 - `another build of subflux wrote the database`: an update before version 1.0 can need a new database, and says so in its release notes. [Start over](#start-over-with-an-empty-library), or set `image:` in your `compose.yaml` back to the version you had.
 - `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version.
@@ -126,10 +126,9 @@ If the disk fails in the middle of a save, nobody can know whether that save is 
 
 ## Looking at the database
 
-`subflux store` asks the running subflux for the library database's counts and sizes. Run it with `docker exec subflux /subflux store`.
+`docker exec subflux /subflux admin store-status` asks the running subflux for the library database's counts and sizes. It changes nothing.
 
-- `subflux store` reads the counts and sizes and changes nothing.
-- `subflux store --verify` also reads the whole file for damage and counts the missing subtitles of every title again. On a large library this takes a while.
+With `--verify` it also reads the whole file for damage and counts the missing subtitles of every title again. On a large library this takes a while.
 
 It prints one JSON object, with no name, stored value or secret in it:
 
@@ -143,4 +142,4 @@ It prints one JSON object, with no name, stored value or secret in it:
 
 ## Files of older versions
 
-Versions before this one kept everything in `/config/subflux.bolt`, with `subflux.bolt.lock` and copies ending in `.old` beside it, and versions before those in `subflux.db`. subflux never reads or deletes them. Nothing in them is carried over, neither the settings nor the locks, the history or the accounts. Keep them for as long as you may want to go back to that version. After that you can delete them with `sudo rm -f /opt/appdata/subflux/subflux.bolt* /opt/appdata/subflux/subflux*.db*`.
+Versions before this one kept everything in `/config`, in `subflux.bolt`, with `subflux.bolt.lock` and copies ending in `.old` beside it, and versions before those in `subflux.db`. subflux never reads or deletes them. Nothing in them is carried over, neither the settings nor the locks, the history or the accounts. Keep them for as long as you may want to go back to that version. After that you can delete them with `sudo rm -f /opt/appdata/subflux/subflux.bolt* /opt/appdata/subflux/subflux*.db*`.

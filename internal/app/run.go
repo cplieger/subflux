@@ -3,21 +3,18 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
@@ -65,17 +62,42 @@ type Paths struct {
 	TLSDir, TrustBundle string
 }
 
-// DefaultPaths are the container layout.
-var DefaultPaths = Paths{
-	Store: "/config/sqlite-live", Backups: "/config/backups", Place: "/backups", Keys: "/config/keys/key", Posters: "/config/posters",
-	Socket: adminsock.Path, TLSDir: "/config/tls", TrustBundle: "/config/tls-public/bundle.pem",
+// The variables that move what subflux keeps, its key file and its admin socket.
+const (
+	dataDirSetting = "DATA_DIR"
+	keyPathSetting = "KEY_PATH"
+	socketSetting  = "ADMIN_SOCKET"
+)
+
+// PathsFrom is the container layout, moved by the variables getenv answers.
+func PathsFrom(getenv func(string) string) Paths {
+	in := func(name string) string { return filepath.Join(cmp.Or(getenv(dataDirSetting), "/data"), name) }
+	return Paths{
+		Store: in("sqlite-live"), Backups: in("backups"), Place: "/backups", Posters: in("posters"),
+		Keys: cmp.Or(getenv(keyPathSetting), in("keys/subflux.key")), Socket: cmp.Or(getenv(socketSetting), in("admin/admin.sock")),
+		TLSDir: in("tls"), TrustBundle: in("tls-public/bundle.pem"),
+	}
+}
+
+// check refuses a path that would depend on where the process was started.
+func (p *Paths) check() error {
+	for _, c := range []struct{ setting, path string }{{dataDirSetting, p.Store}, {keyPathSetting, p.Keys}, {socketSetting, p.Socket}} {
+		if !filepath.IsAbs(c.path) {
+			return errtext.Errorf("%s must be a whole path that begins with /", errtext.Own(c.setting))
+		}
+	}
+	return nil
 }
 
 // StoreCommand runs args on the databases while subflux is stopped: check them,
 // make a backup, or bring one back. It answers the exit code.
 func StoreCommand(ctx context.Context, p *Paths, args []string, stdout, stderr io.Writer) int {
+	err := p.check()
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "subflux: "+errtext.Line(err))
+		return 1
+	}
 	s := &stores{}
-	var err error
 	if s.keys, _, err = openKeys(ctx, p.Keys); err == nil {
 		defer func() { _ = s.close() }()
 		var c statedb.Config
@@ -111,7 +133,10 @@ type Config struct {
 	// OpsAddr is the ops listener's address (OpsAddr reads it from
 	// OPS_LISTEN_ADDR); blank opens no ops listener.
 	OpsAddr string
-	Paths   Paths
+	// HTTPSAddr and PlainAddr are the addresses of the HTTPS and the HTTP port, from
+	// ListenSetting and PlainListenSetting; blank is the default.
+	HTTPSAddr, PlainAddr string
+	Paths                Paths
 }
 
 // Running is what a test sees of the process.
@@ -159,25 +184,28 @@ var statusPersister = func(s *statedb.Store) status.Persister { return s }
 // cmd/subflux exits 1 on any error.
 func Run(ctx context.Context, cfg Config) error {
 	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo})
-	if err := checkListenAddrs(cfg.HTTPS, cfg.Plain, cfg.OpsAddr); err != nil {
-		slog.Error("the listener addresses are refused", "error", errtext.Line(err), "", errtext.Detail(err))
+	if err := checkListenAddrs(&cfg); err != nil {
+		slog.Error("http.address.refused", "error", errtext.Line(err), "", errtext.Detail(err))
+		return err
+	}
+	if err := cfg.Paths.check(); err != nil {
+		slog.Error("app.path.refused", "error", errtext.Line(err))
 		return err
 	}
 	proxy, err := outboundProxy()
 	if err != nil {
-		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("outbound.proxy.refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
 	}
 	ctx, restart := context.WithCancel(ctx)
 	defer restart()
-	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths), posters: cfg.Paths.Posters}
+	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
-	p.copied = p.copied || p.stores.leftBehind
 	sv, err := serve(ctx, &cfg, p)
 	if err != nil {
-		slog.Error("could not start", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("app.start.failed", "error", errtext.Line(err), "", errtext.Detail(err))
 		return errors.Join(err, p.stores.close())
 	}
 	p.health.Set(true)
@@ -193,8 +221,8 @@ type process struct {
 	providers *providers.Table
 	stores    *stores
 	orders    func(masked.Secret) []mediasource.OrderCatalogue
-	// copied says that an older subflux has left a copy of what it kept.
-	copied bool
+	// found reports whether a backup of another subflux is there, nil until its calls are.
+	found func(ctx context.Context) bool
 	// posters is the folder of the titles' pictures.
 	posters string
 	// restart begins the drain, for Docker to start the container again.
@@ -269,10 +297,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		})
 	}()
 	if err = enforcer.enforce(ctx); err != nil {
-		slog.Error("the settings are not all in force at the start", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("settings.apply.failed", "detail", "the settings are not all in force at the start", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	if !accts.SetUp(ctx) {
-		slog.Warn("nobody has an account yet, so subflux waits for its first one; `subflux admin setup-token` prints the code for it, and docs/setup.md has the steps")
+		slog.Warn("auth.owner.missing", "detail", "nobody has an account yet, so subflux waits for its first one; `subflux admin setup-token` prints the code for it, and docs/setup.md has the steps")
 	}
 	err = m.Register(w.collectors()...)
 	if err != nil {
@@ -308,12 +336,14 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{name: "store health", run: func(ctx context.Context) error {
 			return storeHealth(ctx, store.WriteHealth, p.stores.accounts.State, st)
 		}},
-		{name: "trusted proxies", run: proxies.run},
+		{name: "trusted proxies", run: func(ctx context.Context) error {
+			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
+		}},
 		{name: "tls certificates", run: tlsConds.run},
 	}
 	if sockLn, ok := listenAdminSocket(cfg.Paths.Socket, st); ok {
 		sock := adminsock.New(adminsock.Deps{
-			Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, Logger: slog.Default(), Program: "subflux"}),
+			Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, Logger: slog.Default(), Program: "subflux"}),
 			Reach:    p.stores, Store: store, Certs: certs, Logger: slog.Default(),
 		})
 		producers = append(producers, component{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, sockLn) }})
@@ -324,7 +354,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			Writer: w.live.writer, Health: p.health, Gather: m.Registry().Gather,
 		})
 	}
-	slog.Info("HTTP server listening", "https_addr", ports.https.Addr().String(), "http_addr", ports.plain.Addr().String(), "ops_listener", ports.ops.Addr() != nil)
+	slog.Info("app.server.started", "https_addr", ports.https.Addr().String(), "http_addr", ports.plain.Addr().String(), "ops_listener", ports.ops.Addr() != nil)
 	return &supervision{
 		producers: producers,
 		sinks: []component{
@@ -340,12 +370,29 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}, nil
 }
 
-// The product ports' names in httpserver's listener calls, since no setting
-// holds their addresses.
+// The variables that hold the product ports' addresses.
 const (
-	httpsListener = "the HTTPS port"
-	plainListener = "the HTTP port"
+	ListenSetting      = "LISTEN_ADDR"
+	PlainListenSetting = "PLAIN_LISTEN_ADDR"
 )
+
+// https is the HTTPS port's setting.
+func (c *Config) https() httpserver.ListenSetting {
+	return portSetting(ListenSetting, c.HTTPS, c.HTTPSAddr, httpsAddr)
+}
+
+// plain is the HTTP port's setting.
+func (c *Config) plain() httpserver.ListenSetting {
+	return portSetting(PlainListenSetting, c.Plain, c.PlainAddr, plainAddr)
+}
+
+// portSetting is the setting name at ln's address when set, else at addr, else at def.
+func portSetting(name string, ln net.Listener, addr, def string) httpserver.ListenSetting {
+	if ln != nil {
+		addr = ln.Addr().String()
+	}
+	return httpserver.ListenSetting{Name: name, Addr: httpserver.ListenAddr(addr, def)}
+}
 
 // tlsFixedName is the DNS name every serving certificate carries, the TLS
 // server name a proxy on another machine sends.
@@ -355,7 +402,7 @@ const tlsFixedName = "subflux.internal"
 // and cfg's routes, each behind its gate; the HTTP port's redirects to the
 // HTTPS port's number.
 func productServers(m *obs.Metrics, certs *httpserver.Certs, proxies *proxySet, det *clientaddr.Detector, api *httpwire.API, cfg *Config) (https, plain *http.Server, err error) {
-	port, err := listenPort(cfg.HTTPS, httpsAddr)
+	port, err := portNumber(cfg.https())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -381,7 +428,7 @@ func endLines(api *httpwire.API, grace time.Duration) {
 	ctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	if err := api.Shutdown(ctx); err != nil {
-		slog.Warn("the live lists did not end in time", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Warn("live.lists.timed_out", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 
@@ -395,21 +442,14 @@ func productServer(h http.Handler) *http.Server {
 	return srv
 }
 
-// listenAddr is ln's address when set, else def.
-func listenAddr(ln net.Listener, def string) string {
-	if ln != nil {
-		return ln.Addr().String()
-	}
-	return def
-}
-
-// listenPort is the port number of listenAddr(ln, def).
-func listenPort(ln net.Listener, def string) (int, error) {
-	_, port, err := net.SplitHostPort(listenAddr(ln, def))
+// portNumber is the number of the port in s, which the HTTP port redirects to.
+func portNumber(s httpserver.ListenSetting) (int, error) {
+	_, port, _ := net.SplitHostPort(s.Addr)
+	n, err := strconv.Atoi(port)
 	if err != nil {
-		return 0, err
+		return 0, errtext.Errorf("%s must end in the number of a port, such as :8374", errtext.Own(s.Name))
 	}
-	return strconv.Atoi(port)
+	return n, nil
 }
 
 // openTransport builds the trusted-proxy set over r's entries, then opens
@@ -437,35 +477,35 @@ func openCerts(ctx context.Context, paths *Paths, r *accounts.Reach) (*httpserve
 	}
 	said := adminsock.RootError(err)
 	if r := adminsock.RootRefusalOf(err); r != nil {
-		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "", errtext.Detail(err), "refusal", r)
+		slog.Error("tls.certificate.unopened", "error", errtext.Line(said), "", errtext.Detail(err), "refusal", r)
 	} else {
-		slog.Error("could not open the TLS certificates", "error", errtext.Line(said), "", errtext.Detail(err))
+		slog.Error("tls.certificate.unopened", "error", errtext.Line(said), "", errtext.Detail(err))
 	}
 	return nil, errtext.Errorf("could not open the TLS certificates: %w", said)
 }
 
-// listenHTTPS is ln serving TLS from certs, or the HTTPS port bound when ln
-// is nil.
-func listenHTTPS(ctx context.Context, ln net.Listener, certs *httpserver.Certs) (net.Listener, error) {
-	if ln != nil {
-		return tls.NewListener(ln, certs.TLSConfig()), nil
+// listenHTTPS is cfg's listener serving TLS from certs, or the HTTPS port bound when it
+// has none.
+func listenHTTPS(ctx context.Context, cfg *Config, certs *httpserver.Certs) (net.Listener, error) {
+	if cfg.HTTPS != nil {
+		return tls.NewListener(cfg.HTTPS, certs.TLSConfig()), nil
 	}
-	ln, err := httpserver.ListenTLS(ctx, httpserver.ListenSetting{Name: httpsListener, Addr: httpsAddr}, certs)
+	ln, err := httpserver.ListenTLS(ctx, cfg.https(), certs)
 	if err != nil {
-		slog.Error("could not bind the HTTPS port", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("http.port.bind_failed", "detail", "could not bind the HTTPS port", "setting", ListenSetting, "error", errtext.Line(err), "", errtext.Detail(err))
 		return nil, errtext.Errorf("could not bind the HTTPS port: %w", err)
 	}
 	return ln, nil
 }
 
-// listenPlain is ln, or the HTTP port bound when ln is nil.
-func listenPlain(ctx context.Context, ln net.Listener) (net.Listener, error) {
-	if ln != nil {
-		return ln, nil
+// listenPlain is cfg's listener, or the HTTP port bound when it has none.
+func listenPlain(ctx context.Context, cfg *Config) (net.Listener, error) {
+	if cfg.Plain != nil {
+		return cfg.Plain, nil
 	}
-	ln, err := httpserver.Listen(ctx, httpserver.ListenSetting{Name: plainListener, Addr: plainAddr})
+	ln, err := httpserver.Listen(ctx, cfg.plain())
 	if err != nil {
-		slog.Error("could not bind the HTTP port", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("http.port.bind_failed", "detail", "could not bind the HTTP port", "setting", PlainListenSetting, "error", errtext.Line(err), "", errtext.Detail(err))
 		return nil, errtext.Errorf("could not bind the HTTP port: %w", err)
 	}
 	return ln, nil
@@ -480,17 +520,17 @@ type boundPorts struct {
 // bindListeners binds the HTTPS port, the HTTP port, then the ops listener
 // of oc; on an error none is open.
 func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc httpserver.OpsConfig) (boundPorts, error) {
-	https, err := listenHTTPS(ctx, cfg.HTTPS, certs)
+	https, err := listenHTTPS(ctx, cfg, certs)
 	if err != nil {
 		return boundPorts{}, err
 	}
-	plain, err := listenPlain(ctx, cfg.Plain)
+	plain, err := listenPlain(ctx, cfg)
 	if err != nil {
 		return boundPorts{}, errors.Join(err, https.Close())
 	}
 	ops, err := httpserver.ListenOps(ctx, oc)
 	if err != nil {
-		slog.Error("could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("http.port.bind_failed", "detail", "could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "", errtext.Detail(err))
 		return boundPorts{}, errors.Join(errtext.Errorf("could not bind the ops listener (%s): %w", OpsAddrSetting, err), https.Close(), plain.Close())
 	}
 	if cfg.Ops != nil {
@@ -499,35 +539,29 @@ func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc
 	return boundPorts{https: https, plain: plain, ops: ops}, nil
 }
 
-// checkListenAddrs refuses an ops address that would share a product port's
-// socket (https's or plain's address when set, httpsAddr or plainAddr
-// otherwise). The refusal names the setting and that port, not the ops value.
-func checkListenAddrs(https, plain net.Listener, opsAddr string) error {
-	for _, p := range []struct{ name, addr string }{
-		{httpsListener, listenAddr(https, httpsAddr)},
-		{plainListener, listenAddr(plain, plainAddr)},
-	} {
-		if httpserver.CheckListenAddrs(
-			httpserver.ListenSetting{Name: p.name, Addr: p.addr},
-			httpserver.ListenSetting{Name: OpsAddrSetting, Addr: opsAddr},
-		) != nil {
-			return listenClash(p.name, p.addr, opsAddr)
+// checkListenAddrs refuses two ports on one socket. The refusal names both settings and
+// the port, no value of a setting.
+func checkListenAddrs(cfg *Config) error {
+	https, plain, ops := cfg.https(), cfg.plain(), httpserver.ListenSetting{Name: OpsAddrSetting, Addr: cfg.OpsAddr}
+	for _, p := range [][2]httpserver.ListenSetting{{ops, https}, {ops, plain}, {plain, https}} {
+		if httpserver.CheckListenAddrs(p[1], p[0]) != nil {
+			return listenClash(p[0], p[1])
 		}
 	}
 	return nil
 }
 
-// listenClash is the refusal of an ops address sharing the socket of the
-// product port name listens on at addr.
-func listenClash(name, addr, opsAddr string) error {
-	_, port, _ := net.SplitHostPort(addr)
-	if host, _, err := net.SplitHostPort(httpserver.ListenAddr(opsAddr, "")); err == nil && host != "" {
+// listenClash is the refusal of moved, which would share the socket of other.
+func listenClash(moved, other httpserver.ListenSetting) error {
+	_, port, _ := net.SplitHostPort(other.Addr)
+	name, beside := errtext.Own(moved.Name), errtext.Own(other.Name)
+	if host, _, err := net.SplitHostPort(httpserver.ListenAddr(moved.Addr, "")); err == nil && host != "" {
 		if _, err := netip.ParseAddr(host); err != nil {
-			return errtext.Errorf(OpsAddrSetting+" and %s would listen on one socket at port %s: give "+OpsAddrSetting+
-				" another port, or set its host as an IP literal, since a host name may resolve to %s's address", errtext.Own(name), errtext.Numeric(port), errtext.Own(name))
+			return errtext.Errorf("%s and %s would listen on one socket at port %s: give %s another port, or set its host as an IP literal, since a host name may resolve to the address of the other",
+				name, beside, errtext.Numeric(port), name)
 		}
 	}
-	return errtext.Errorf(OpsAddrSetting+" and %s would listen on one socket at port %s: give "+OpsAddrSetting+" another port", errtext.Own(name), errtext.Numeric(port))
+	return errtext.Errorf("%s and %s would listen on one socket at port %s: give %s another port", name, beside, errtext.Numeric(port), name)
 }
 
 // listenAdminSocket sets up the admin socket at path. A failure logs ERROR
@@ -535,7 +569,7 @@ func listenClash(name, addr, opsAddr string) error {
 func listenAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	ln, err := adminsock.Listen(path, slog.Default())
 	if err != nil {
-		slog.Error("could not set up the admin socket; the local commands are unavailable", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("admin.socket.unavailable", "detail", "could not set up the admin socket; the local commands are unavailable", "error", errtext.Line(err), "", errtext.Detail(err))
 		st.Report(status.CodeAdminSocket, "", true, nil)
 		return nil, false
 	}
@@ -549,21 +583,6 @@ const authHTTPTimeout = 10 * time.Second
 // proxy dials direct.
 func authClient(proxy proxyFunc) *http.Client {
 	return httpclient.New(authHTTPTimeout, httpclient.WithProxy(proxy))
-}
-
-// olderCopy reports whether p holds what people have left in it: backups, or a
-// file of a version that kept its data and settings beside the databases' folder.
-// What cannot be read counts as one.
-func olderCopy(p *Paths) bool {
-	backups, err := os.ReadDir(p.Backups)
-	if len(backups) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return true
-	}
-	beside, err := os.ReadDir(filepath.Dir(p.Store))
-	return err != nil && !errors.Is(err, fs.ErrNotExist) || slices.ContainsFunc(beside, func(e fs.DirEntry) bool {
-		n := e.Name()
-		return strings.Contains(n, ".bolt") || strings.Contains(n, ".db") || strings.HasPrefix(n, "config.y")
-	})
 }
 
 // stopOnError is err joined with stop's error when err is set, for a defer
@@ -586,7 +605,7 @@ func newAccounts(ctx context.Context, p *process, m *obs.Metrics, trusted func()
 		Keys:      p.stores.keys.Sealer(),
 		Resolver:  func() clientaddr.Resolver { return clientaddr.New(trusted()) },
 		Forwarder: httpserver.NewForwarderCheck().IsForwarder,
-		Copy:      func(context.Context) bool { return p.copied },
+		Copy:      func(ctx context.Context) bool { return p.found == nil || p.found(ctx) },
 		Metrics:   m,
 		Breach:    authClient(p.proxy),
 		OIDC:      authClient(p.proxy),

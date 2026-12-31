@@ -42,7 +42,7 @@ func (e *Engine) refit(ctx context.Context, r *run, probed statedb.VideoStamp, i
 		case errors.Is(err, mediawrite.ErrRootUnavailable):
 			return inv, err
 		case err != nil:
-			e.log.Warn("a subtitle could not be judged anew for the video there is now", "instance", r.inst.ID, "err", errtext.Line(err), "", errtext.Detail(err))
+			e.log.Warn("search.refit.failed", "detail", "a subtitle could not be judged anew for the video there is now", "instance_id", r.inst.ID, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		anew = anew || judged
 	}
@@ -113,7 +113,7 @@ func (e *Engine) refitOne(ctx context.Context, r *run, rec *statedb.FileRecord) 
 	if _, err = e.deps.Writer.Refit(ctx, ref, expect, tm, &prov, r.version); err != nil {
 		return false, err
 	}
-	e.log.Info("a subtitle was judged anew for the video there is now", "instance", r.inst.ID, "language", rec.Tag.String(), "timing", outcome.Verdict)
+	e.log.Info("search.refit.done", "detail", "a subtitle was judged anew for the video there is now", "instance_id", r.inst.ID, "language", rec.Tag.String(), "timing", outcome.Verdict)
 	return true, nil
 }
 

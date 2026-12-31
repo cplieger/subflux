@@ -66,15 +66,15 @@ func generate(ctx context.Context, root string) error {
 	r := registry()
 	r.Table = all
 	r.TSNames[wiregen.TypeRef[accesshttp.Readiness]()] = "SingleSignOnReadiness"
-	err = r.Generate(ctx, wiregen.WithOpenAPIFiles(root+"/internal/wirespec/openapi.gen.json", root+"/docs/openapi.json"),
-		wiregen.WithReferenceFiles(root+"/internal/wirespec/reference.gen.html", spare+"/all.md"), wiregen.WithRequireJSONTags(true))
+	err = r.Generate(ctx, wiregen.WithOpenAPIFiles(root+"/docs/openapi.json"),
+		wiregen.WithReferenceFiles(root+"/docs/api-reference.html", spare+"/all.md"), wiregen.WithRequireJSONTags(true))
 	if err != nil {
 		return err
 	}
 	// GitHub shows a Markdown page over 512 KB as plain text, so its page has subflux's own calls.
 	delete(r.TSNames, wiregen.TypeRef[accesshttp.Readiness]())
 	r.Table, r.OpenAPI.Description = own, "The calls for signing in, for people and for API keys begin with /api/auth. They are in docs/openapi.json, and on the page that subflux itself serves at /api/reference."
-	return r.Generate(ctx, wiregen.WithOpenAPIFiles(spare+"/own.json"), wiregen.WithReferenceFiles(spare+"/own.html", root+"/docs/api-reference.gen.md"), wiregen.WithRequireJSONTags(true))
+	return r.Generate(ctx, wiregen.WithOpenAPIFiles(spare+"/own.json"), wiregen.WithReferenceFiles(spare+"/own.html", root+"/docs/api-reference.md"), wiregen.WithRequireJSONTags(true))
 }
 
 func derive(t *httpwire.Table) (*httpwire.Table, error) {

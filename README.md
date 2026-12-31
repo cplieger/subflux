@@ -63,20 +63,21 @@ services:
       - "8375:8375"
 
     volumes:
-      - "/opt/appdata/subflux:/config"  # settings and saved state
+      - "/opt/appdata/subflux:/data"  # settings and saved state
       # Put the path your sources show for your media on the right, writable by the user above.
+      # A path below /data, such as /data/media, works too.
       - "/path/to/media:/media"
 ```
 
 1. Create the settings folder for user 1000 on a local disk, not on a network share, with `sudo install -d -o 1000 -g 1000 /opt/appdata/subflux`. If your `.env` sets `PUID` and `PGID`, use those numbers.
 2. Replace `/path/to/media` with your media folder, and `/media` with the root folder your sources show (in Sonarr and Radarr, under Settings, then Media Management). If they use two root folders, add one line for each.
 3. Run `docker compose up -d`.
-4. Run `docker logs subflux`. You should see `HTTP server listening`.
+4. Run `docker logs subflux`. You should see `app.server.started`.
 5. Follow [Set up subflux with commands](docs/setup.md). It creates your account, chooses your languages, and connects Sonarr or Radarr and the subtitle sites.
 
 If the container restarts in a loop, `docker logs subflux` says why. Mostly the settings folder belongs to another user than the one of step 1, or lies on a network share.
 
-Port 8374 serves HTTPS under a certificate that subflux makes itself, so a browser warns at `https://<host address>:8374`. [Security](docs/https.md#the-local-root-and-the-serving-certificate) shows how to check it before you type anything, and which file in `/config/tls` to back up.
+Port 8374 serves HTTPS under a certificate that subflux makes itself, so a browser warns at `https://<host address>:8374`. [Security](docs/https.md#the-local-root-and-the-serving-certificate) shows how to check it before you type anything, and which file in `/data/tls` to back up.
 
 When one root folder holds several shares that are mounted separately, such as `/media/tv` and `/media/anime`, give the source one path mapping for each. An unmounted share then pauses only its own folder. [Media folders](docs/configuration.md#media-folders) shows how.
 
@@ -87,13 +88,14 @@ subflux keeps its settings in its database and reads no settings file. You chang
 | Variable | Description | Default |
 | --- | --- | --- |
 | `PUID`, `PGID` | The user and group the container runs as, read by `compose.yaml` | `1000` |
-| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8373 or 8374 | `:8375` |
+| `DATA_DIR` | The folder inside the container for everything subflux keeps, as a whole path. Mount your folder at the same path | `/data` |
+| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container | `:8375` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy subflux sends its outbound requests through, and the hosts that go direct, as [Configuration](docs/configuration.md#outbound-proxy) describes | _(unset: direct)_ |
 
 | Mount | Description |
 | --- | --- |
-| `/config` | The databases in `sqlite-live/`, their backups in `backups/`, the key that encrypts stored passwords in `keys/`, the TLS keys in `tls/` and the public trust bundle in `tls-public/`. It has to be on a local disk. With nothing mounted here subflux ends at its start and says so, since everything would go with the container. Let your backup tool copy `backups/` and leave out `sqlite-live/` |
-| `/media` | Your media, where subflux writes subtitle files next to each video |
+| `/data` | The databases in `sqlite-live/`, their backups in `backups/`, the key that encrypts stored passwords in `keys/`, the TLS keys in `tls/` and the public trust bundle in `tls-public/`. It has to be on a local disk. With nothing mounted here subflux ends at its start and says so, since everything would go with the container. Let your backup tool copy `backups/` and leave out `sqlite-live/` |
+| `/media` | Your media, where subflux writes subtitle files next to each video. If Sonarr and Radarr show it below `/data`, such as `/data/media`, mount it at that path: it fits beside what subflux keeps |
 
 | Port | Description |
 | --- | --- |
@@ -111,7 +113,7 @@ Keep subflux on your own network. If you want to reach it from outside, let the 
 
 An API key can do only what you name when you make it. Give the right `connections` only to somebody you would trust with Sonarr itself, since it can send the stored keys to another address.
 
-The image has no shell and runs as the user in `compose.yaml`. subflux checks each subtitle site's address before it connects. [Security](docs/hardening.md) covers accounts, single sign-on and the rights of a key.
+The image has no shell and runs as the user in `compose.yaml`. subflux checks each subtitle site's address before it connects. [Security](docs/hardening.md) covers accounts, single sign-on and the rights of an API key.
 
 ## Troubleshooting
 
@@ -134,11 +136,11 @@ subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON log
 - [Set up subflux with commands](docs/setup.md) takes a new subflux to its first subtitles.
 - [Configuration](docs/configuration.md) lists every setting, variable and command.
 - [How subflux works](docs/how-it-works.md) covers fit classes, timing, credential handling and the limits.
-- [Security](docs/hardening.md) covers accounts, single sign-on, the rights of a key and what the image contains.
+- [Security](docs/hardening.md) covers accounts, single sign-on, the rights of an API key and what the image contains.
 - [HTTPS and reverse proxies](docs/https.md) covers the certificate, and reaching subflux by a name of your own.
 - [Monitoring and alerts](docs/monitoring.md) lists the metrics, the alert rules and the condition codes each rule pages for.
 - [Database maintenance](docs/database-maintenance.md) covers the files subflux keeps, their backups, and what to do when one cannot be opened.
-- [API reference](docs/api-reference.gen.md) lists the calls, for anyone writing a script. Those for signing in, people and API keys are in [`docs/openapi.json`](docs/openapi.json).
+- [API reference](docs/api-reference.md) lists the calls, for anyone writing a script. Those for signing in, people and API keys are in [`docs/openapi.json`](docs/openapi.json).
 
 ## Credits
 

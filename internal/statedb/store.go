@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -101,24 +100,6 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
-}
-
-// Replaced reports whether a person has put another state in the place of c's
-// databases, by a reset, a restore or the way back, and what was there is still
-// kept. What cannot be read counts as one.
-func (c Config) Replaced(ctx context.Context) bool {
-	kept, err := sqlitestore.Earlier(ctx, c.set())
-	return err != nil || slices.ContainsFunc(kept, func(p sqlitestore.Past) bool { return p.By != "update" })
-}
-
-// Used reports whether anything of somebody is in the library's file.
-func (s *Store) Used(ctx context.Context) (used bool, err error) {
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
-		used, rerr = exists(ctx, tx, `select 1 from sources union all select 1 from media_servers union all select 1 from titles
-			union all select 1 from history union all select 1 from locks union all select 1 from subtitles`)
-		return rerr
-	})
-	return used, err
 }
 
 // Answers keeps the answers of the calls that start a job, for httpwire.

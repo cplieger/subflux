@@ -276,7 +276,7 @@ func TestMediaRootsFailedFillRootless(t *testing.T) {
 		if n := s.calls.Load(); n != 1 {
 			t.Errorf("%d Folders calls, want the one fill per Set", n)
 		}
-		if rec.Count("folders unread") != 1 {
+		if rec.Count("source.folders.unread") != 1 {
 			t.Errorf("WARNs %q, want one for the failed fill", rec.Messages())
 		}
 	})
@@ -343,7 +343,7 @@ func TestClosedSetStartsNoFill(t *testing.T) {
 	if mediasource.ReadStarted(set, "src") {
 		t.Error("MediaRoots on a closed Set started a folder read")
 	}
-	if n := rec.Count("folders unread"); n != 0 {
+	if n := rec.Count("source.folders.unread"); n != 0 {
 		t.Errorf("logged %q after Close, want nothing: a closed Set starts no fill to fail", rec.Messages())
 	}
 	mapped, _ := oneSet(t, &script{caps: allCaps}, mediasource.Config{PathMappings: []mediasource.PathMapping{{From: "/tv", To: "/media/tv"}}})

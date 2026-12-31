@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="9092917bf00ae221">
+<meta name="document-digest" content="bf0a2b0a8d19c360">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -824,7 +824,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -887,7 +887,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -936,7 +936,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -998,7 +998,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>api_keys</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>api_keys</code> or <code>key</code> (HTTP bearer) with scope <code>api_keys</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>api_keys</code> or <code>key</code> (HTTP bearer) with scope <code>api_keys</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1047,7 +1047,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>api_keys</code>, after a recent full sign-in</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>api_keys</code> or <code>key</code> (HTTP bearer) with scope <code>api_keys</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>api_keys</code> or <code>key</code> (HTTP bearer) with scope <code>api_keys</code></dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -1118,7 +1118,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>api_keys</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>api_keys</code> or <code>key</code> (HTTP bearer) with scope <code>api_keys</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>api_keys</code> or <code>key</code> (HTTP bearer) with scope <code>api_keys</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1180,7 +1180,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -1242,7 +1242,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>api_keys</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>api_keys</code> or <code>key</code> (HTTP bearer) with scope <code>api_keys</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>api_keys</code> or <code>key</code> (HTTP bearer) with scope <code>api_keys</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1311,7 +1311,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -1375,7 +1375,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -1446,7 +1446,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Shown once</dt>
@@ -1560,7 +1560,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -1609,7 +1609,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -1671,7 +1671,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -1935,7 +1935,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code>, after a recent step-up</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -2006,7 +2006,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code>, after a recent step-up</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -2776,7 +2776,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key, not counted as session activity</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -2884,7 +2884,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -2954,7 +2954,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -3316,7 +3316,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -3497,7 +3497,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -3565,7 +3565,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -3614,7 +3614,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -3685,7 +3685,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Shown once</dt>
@@ -3756,7 +3756,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -3828,7 +3828,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -3897,7 +3897,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -3967,7 +3967,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Shown once</dt>
@@ -4310,7 +4310,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -4378,7 +4378,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Shown once</dt>
@@ -4450,7 +4450,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -4499,7 +4499,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4565,7 +4565,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -4626,7 +4626,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -4687,7 +4687,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -4736,7 +4736,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -4798,7 +4798,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -4867,7 +4867,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -4999,7 +4999,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -5069,7 +5069,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5161,7 +5161,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -5231,7 +5231,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -5294,7 +5294,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -5363,7 +5363,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -5433,7 +5433,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5482,7 +5482,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Shown once</dt>
@@ -5547,7 +5547,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Shown once</dt>
@@ -5620,7 +5620,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -5691,7 +5691,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5740,7 +5740,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code>, after a recent step-up</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5809,7 +5809,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code>, after a recent step-up</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5877,7 +5877,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code>, after a recent step-up</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5939,7 +5939,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6009,7 +6009,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Shown once</dt>
@@ -6082,7 +6082,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code>, after a recent step-up</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -6152,7 +6152,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>)</dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6205,7 +6205,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 </dl>
@@ -6252,7 +6252,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6307,7 +6307,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6346,7 +6346,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 <dt>After a lost answer</dt>
@@ -6396,7 +6396,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6451,7 +6451,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 </dl>
@@ -6489,7 +6489,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6544,7 +6544,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 </dl>
@@ -6582,7 +6582,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6634,7 +6634,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6689,7 +6689,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 </dl>
@@ -6727,7 +6727,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -6786,7 +6786,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -6977,7 +6977,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of files.content</caption>
@@ -7024,7 +7024,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
@@ -7076,7 +7076,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>delete_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>delete_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>delete_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>delete_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>delete_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>file_missing</code> then means done</dd>
 </dl>
@@ -7128,7 +7128,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of files.get</caption>
@@ -7174,7 +7174,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>delete_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>delete_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>delete_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>delete_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>delete_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
@@ -7226,7 +7226,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -7280,7 +7280,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -7337,7 +7337,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -7396,7 +7396,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Request body</dt>
@@ -7452,7 +7452,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -7513,7 +7513,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of history.list</caption>
@@ -7563,7 +7563,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -7615,7 +7615,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of instances.labels</caption>
@@ -7658,7 +7658,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>watch</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>watch</code> or <code>key</code> (HTTP bearer) with scope <code>watch</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>watch</code> or <code>key</code> (HTTP bearer) with scope <code>watch</code></dd>
 </dl>
 <table>
 <caption>Parameters of instances.preview</caption>
@@ -7705,7 +7705,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -7758,7 +7758,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -7815,7 +7815,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
@@ -7866,7 +7866,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
@@ -7913,7 +7913,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of jobs.get</caption>
@@ -7956,7 +7956,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of jobs.list</caption>
@@ -8000,7 +8000,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 </dl>
 <table>
 <caption>Parameters of jobs.proposal</caption>
@@ -8047,7 +8047,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Answers of languages.get</caption>
@@ -8084,7 +8084,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of library.item.get</caption>
@@ -8130,7 +8130,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of library.items</caption>
@@ -8175,7 +8175,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of library.poster</caption>
@@ -8221,7 +8221,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -8275,7 +8275,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
@@ -8321,7 +8321,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of library.root.get</caption>
@@ -8363,7 +8363,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>Search</dt>
 <dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>title</code>, <code>alt_titles</code></dd>
 </dl>
@@ -8415,7 +8415,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -8465,7 +8465,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 </dl>
@@ -8512,7 +8512,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of library.unidentified</caption>
@@ -8560,7 +8560,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code>, not counted as session activity</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of lists.live</caption>
@@ -8612,7 +8612,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code>, not counted as session activity</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of lists.now</caption>
@@ -8659,7 +8659,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -8715,7 +8715,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>media_server_unknown</code> then means done</dd>
 </dl>
@@ -8767,7 +8767,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 </dl>
 <table>
 <caption>Parameters of media_servers.get</caption>
@@ -8812,7 +8812,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of media_servers.list</caption>
@@ -8858,7 +8858,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Request body</dt>
@@ -8914,7 +8914,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -8970,7 +8970,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 </dl>
 <table>
 <caption>Answers of reach.exposure</caption>
@@ -9007,7 +9007,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Answers of readiness.get</caption>
@@ -9044,7 +9044,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9095,7 +9095,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9137,7 +9137,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>owner</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9194,7 +9194,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9235,7 +9235,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>owner</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9296,7 +9296,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>owner</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9353,7 +9353,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9394,7 +9394,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9435,7 +9435,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>owner</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9496,7 +9496,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>owner</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9553,7 +9553,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9594,7 +9594,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>owner</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9655,7 +9655,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>owner</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9716,7 +9716,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>users</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -9756,7 +9756,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>keep_fewer_backups</code>.</dd>
 <dt>Adapter</dt>
@@ -9817,7 +9817,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
 <dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
@@ -9874,7 +9874,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -9924,7 +9924,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -9964,7 +9964,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10024,7 +10024,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10080,7 +10080,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -10121,7 +10121,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -10161,7 +10161,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10221,7 +10221,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10277,7 +10277,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10333,7 +10333,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -10373,7 +10373,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10433,7 +10433,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10489,7 +10489,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -10529,7 +10529,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10589,7 +10589,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10645,7 +10645,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -10685,7 +10685,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10745,7 +10745,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10801,7 +10801,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -10855,7 +10855,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -10895,7 +10895,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -10955,7 +10955,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11011,7 +11011,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11051,7 +11051,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11111,7 +11111,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11167,7 +11167,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11207,7 +11207,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11267,7 +11267,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11323,7 +11323,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11363,7 +11363,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11403,7 +11403,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11463,7 +11463,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11523,7 +11523,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 </dl>
 <table>
 <caption>Parameters of sites.get</caption>
@@ -11570,7 +11570,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of sites.list</caption>
@@ -11616,7 +11616,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Request body</dt>
@@ -11673,7 +11673,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -11732,7 +11732,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -11788,7 +11788,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag, and <code>source_unknown</code> then means done</dd>
 </dl>
@@ -11840,7 +11840,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 </dl>
 <table>
 <caption>Parameters of sources.get</caption>
@@ -11885,7 +11885,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Parameters of sources.list</caption>
@@ -11931,7 +11931,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 </dl>
 <table>
 <caption>Parameters of sources.root_folders</caption>
@@ -11974,7 +11974,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Request body</dt>
@@ -12031,7 +12031,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
 <dt>Idempotency</dt>
 <dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
 <dt>After a lost answer</dt>
@@ -12084,7 +12084,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -12140,7 +12140,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Answers of status.codes.all</caption>
@@ -12173,7 +12173,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 </dl>
 <table>
 <caption>Answers of status.get</caption>

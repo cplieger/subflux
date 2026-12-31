@@ -17,8 +17,8 @@ import (
 
 const (
 	publicAddr   = "9.9.9.9"
-	exposureWarn = "a public client reached subflux; see docs/hardening.md"
-	peerWarn     = "ignored forwarding headers from a peer not in trusted_proxies"
+	exposureWarn = "http.client.public"
+	peerWarn     = "proxy.peer.untrusted"
 )
 
 // observeAll serves each request through Middleware over r and d.
@@ -160,7 +160,7 @@ func TestExposureDetector(t *testing.T) {
 			if got := rec.CountLevel(slog.LevelWarn, peerWarn); got != 2 {
 				t.Errorf("peer WARNs for two peers = %d, want 2", got)
 			}
-			if !rec.HasAttr(peerWarn, "peer", "192.168.1.5") || !rec.HasAttr(peerWarn, "peer", "192.168.1.6") {
+			if !rec.HasAttr(peerWarn, "peer_ip", "192.168.1.5") || !rec.HasAttr(peerWarn, "peer_ip", "192.168.1.6") {
 				t.Errorf("peer WARNs %v do not name both peers", rec.Records())
 			}
 			if _, ok := d.State(time.Now()); ok {

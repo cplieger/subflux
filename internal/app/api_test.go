@@ -138,26 +138,28 @@ func saveSection(t *testing.T, b *booted, path, key, value string) {
 	}
 }
 
-// TestSetupAtHome: a new install is set up from home without a code, unless an
-// older subflux has left its people behind.
+// TestSetupAtHome: a new install is set up from home without a code, until a backup is
+// there, which may hold people. It may be put there while subflux waits.
 func TestSetupAtHome(t *testing.T) {
-	for name, left := range map[string]string{
-		"a new one": "", "an older store": "subflux.bolt", "older accounts": "accounts.bolt", "a copy an update made": "subflux.bolt.old", "a much older store": "subflux.db",
-		"older settings": "config.yaml", "a backup": filepath.Join("backups", "library-1.db"),
+	for name, folder := range map[string]func(*Paths) string{
+		"in subflux's own folder": func(p *Paths) string { return p.Backups },
+		"on a share":              func(p *Paths) string { return filepath.Join(p.Place, "nas") },
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := boot(t, nil, func(c *Config) {
-				if left == "" {
-					return
-				}
-				at := filepath.Join(filepath.Dir(c.Paths.Store), left)
-				if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte("old"), 0o600)); err != nil {
-					t.Fatal(err)
-				}
-			})
-			_, state := askAPI(t, b, "/api/auth/state", "")
-			if got, want := state["setup_token_required"], left != ""; got != want {
-				t.Errorf("setup_token_required = %v, want %v", got, want)
+			b := boot(t, nil, nil)
+			asks := func() any {
+				_, state := askAPI(t, b, "/api/auth/state", "")
+				return state["setup_token_required"]
+			}
+			if got := asks(); got != false {
+				t.Errorf("a new one: setup_token_required = %v", got)
+			}
+			at := filepath.Join(folder(&b.paths), "subflux-20261201T010000Z.db")
+			if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte("SQLite format 3\x00 and cut off"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			if got := asks(); got != true {
+				t.Errorf("beside a backup: setup_token_required = %v", got)
 			}
 		})
 	}
@@ -228,7 +230,7 @@ func TestKeyFileGone(t *testing.T) {
 			}
 			logs := &syncBuffer{}
 			boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-			if said := strings.Contains(logs.String(), "the key file is gone"); said != gone {
+			if said := strings.Contains(logs.String(), "store.key.lost"); said != gone {
 				t.Errorf("the log speaks of a lost key: %v, want %v", said, gone)
 			}
 		})
@@ -256,7 +258,10 @@ func TestSetupAfterReset(t *testing.T) {
 		asked(t, boot(t, nil, func(c *Config) { c.Paths = paths }))
 	})
 	t.Run("only a library is left", func(t *testing.T) {
-		asked(t, boot(t, func(s *stores) { statedbtest.AddSources(t, s.library, "tv") }, nil))
+		b := boot(t, func(s *stores) { statedbtest.AddSources(t, s.library, "tv") }, nil)
+		if _, state := askAPI(t, b, "/api/auth/state", ""); state["setup_token_required"] != false {
+			t.Errorf("%v, want no code asked for at home", state)
+		}
 	})
 }
 
@@ -326,7 +331,7 @@ func TestAPI(t *testing.T) {
 		code            string
 	}{
 		{"nobody", "/api/readiness", "", http.StatusUnauthorized, "auth_required"},
-		{"a key that is none", "/api/readiness", "sfx_nothing", http.StatusUnauthorized, "auth_key_invalid"},
+		{"a key that is none", "/api/readiness", "subflux_nothing", http.StatusUnauthorized, "auth_key_invalid"},
 		{"a key without the right", "/api/reach/exposure", view, http.StatusForbidden, "auth_right_required"},
 		{"a source there is not", "/api/sources/tv", apiKey(t, b, access.RightView, access.RightConnections), http.StatusNotFound, "source_unknown"},
 		{"the description, for everybody", "/api/openapi.json", "", http.StatusOK, ""},
@@ -445,7 +450,7 @@ func TestFirstStartSaysWhatToDo(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		logs := &syncBuffer{}
 		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-		if said := strings.Contains(logs.String(), "subflux admin setup-token"); said != want {
+		if said := strings.Contains(logs.String(), "auth.owner.missing"); said != want {
 			t.Errorf("the log names the command: %v, want %v", said, want)
 		}
 		if want {

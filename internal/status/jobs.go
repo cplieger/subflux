@@ -110,7 +110,7 @@ type liveJob struct {
 // ErrJobUnrecorded and wraps the store's error.
 func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 	if !validKind(job.Kind) {
-		slog.Error("a job of an invalid kind was refused", "kind", int(job.Kind))
+		slog.Error("job.kind.invalid", "kind", int(job.Kind))
 		return Job{}, ErrJobUnrecorded
 	}
 	job.ID = newJobID()
@@ -126,11 +126,11 @@ func (s *Store) Begin(ctx context.Context, job Job, stop func()) (Job, error) {
 	switch err := s.p.InsertJob(ctx, job, DefaultLimits); {
 	case errors.Is(err, ErrJobCapacity):
 		if job.Owner == SystemOwner {
-			slog.Error("the system's job records are full of unfinished jobs", "kind", job.Kind.String())
+			slog.Error("job.records.full", "detail", "the system's job records are full of unfinished jobs", "kind", job.Kind.String())
 		}
 		return Job{}, ErrJobCapacity
 	case err != nil:
-		slog.Error("could not record a job", "kind", job.Kind.String(), "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("job.record.failed", "kind", job.Kind.String(), "error", errtext.Line(err), "", errtext.Detail(err))
 		return Job{}, errtext.Errorf("%w: %w", ErrJobUnrecorded, err)
 	}
 
@@ -153,7 +153,7 @@ func (s *Store) Answer(ctx context.Context, id JobID) (Job, error) {
 		err = s.p.AnswerJob(ctx, j)
 	}
 	if err != nil {
-		slog.Error("could not answer with a job", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("job.answer.failed", "error", errtext.Line(err), "", errtext.Detail(err))
 		return Job{}, errtext.Errorf("%w: %w", ErrJobUnrecorded, err)
 	}
 	return j, nil
@@ -194,13 +194,13 @@ func (s *Store) Update(id JobID, fn func(*Job)) {
 	next.ID, next.Kind, next.Scope, next.Owner, next.Started = prev.ID, prev.Kind, prev.Scope, prev.Owner, prev.Started
 	next.Rev = prev.Rev + 1
 	if !validState(next.State) {
-		slog.Error("a job update set an invalid state", "job", string(id), "state", int(next.State))
+		slog.Error("job.state.invalid", "job_id", string(id), "state", int(next.State))
 		next.State = prev.State
 	}
 	terminal := next.State == Done
 	if terminal {
 		if next.Outcome == None || next.Outcome > Interrupted {
-			slog.Error("a job ended with no valid outcome", "job", string(id), "outcome", int(next.Outcome))
+			slog.Error("job.outcome.invalid", "job_id", string(id), "outcome", int(next.Outcome))
 			next.Outcome = Failed
 		}
 		next.Ended = time.Now()

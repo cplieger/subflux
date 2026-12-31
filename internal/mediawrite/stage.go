@@ -129,7 +129,7 @@ func (w *Writer) stage(ctx context.Context, b *borrowed, s *staged) (string, err
 	key := dirKey{root: b.state.path, dir: s.l.dirRel}
 	f, err := w.fs.CreateStage(s.l.dir, stage)
 	if errors.Is(err, fs.ErrExist) {
-		w.log.Warn("a leftover stage of an earlier write is removed", "instance", s.l.inst)
+		w.log.Warn("write.stage.removed", "detail", "a leftover stage of an earlier write is removed", "instance_id", s.l.inst)
 		if rmErr := w.fs.Remove(s.l.dir, stage); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 			return "", w.abandon(ctx, s, "", errtext.Errorf("could not remove the leftover stage of the subtitle: %w", w.writeErr(ctx, b, rmErr)))
 		}
@@ -228,7 +228,7 @@ func (w *Writer) abandon(ctx context.Context, s *staged, stage string, cause err
 	if errors.Is(cause, ErrNameContended) {
 		level = slog.LevelInfo
 	}
-	w.log.Log(context.Background(), level, "a write is settled not landed", "instance", s.l.inst, "err", errtext.Line(cause), "", errtext.Detail(cause))
+	w.log.Log(context.Background(), level, "write.file.unlanded", "instance_id", s.l.inst, "error", errtext.Line(cause), "", errtext.Detail(cause))
 	return cause
 }
 
@@ -239,7 +239,7 @@ func (w *Writer) leave(s *staged, cause error) error {
 	if errors.Is(cause, errSettle) {
 		level = slog.LevelError
 	}
-	w.log.Log(context.Background(), level, "a write is left for recovery", "instance", s.l.inst, "err", errtext.Line(cause), "", errtext.Detail(cause))
+	w.log.Log(context.Background(), level, "write.recovery.pending", "detail", "a write is left for recovery", "instance_id", s.l.inst, "error", errtext.Line(cause), "", errtext.Detail(cause))
 	return errtext.Errorf("the write of the subtitle beside instance %d's video is left for recovery: %w", s.l.inst, cause)
 }
 
@@ -270,7 +270,7 @@ func (w *Writer) refused(inst statedb.InstanceID, cause error) error {
 	default:
 		return cause
 	}
-	w.log.Log(context.Background(), level, "a write failed before its intent", "instance", inst, "err", errtext.Line(cause), "", errtext.Detail(cause))
+	w.log.Log(context.Background(), level, "write.file.refused", "instance_id", inst, "error", errtext.Line(cause), "", errtext.Detail(cause))
 	return cause
 }
 

@@ -63,7 +63,7 @@ func TestFailureNamesNoURL(t *testing.T) {
 				if x := m.Index(ctx, c); x != nil {
 					t.Fatalf("Index = %v, want no index", x)
 				}
-				if got := logs.String(); !strings.Contains(got, "anime map refresh failed") || strings.Contains(got, marker) || strings.Contains(got, "://") {
+				if got := logs.String(); !strings.Contains(got, "anime_map.refresh.failed") || strings.Contains(got, marker) || strings.Contains(got, "://") {
 					t.Errorf("logs %q, want the failure and no URL", got)
 				}
 			})
@@ -93,7 +93,7 @@ func TestDroppedConnectionNamed(t *testing.T) {
 			t.Fatalf("Index = %v, want no index", x)
 		}
 		line := logs.String()
-		if !strings.Contains(line, "level=WARN") || !strings.Contains(line, `err="`+want+`"`) {
+		if !strings.Contains(line, "level=WARN") || !strings.Contains(line, `error="`+want+`"`) {
 			t.Errorf("logs %q, want a WARN naming %q", line, want)
 		}
 		if strings.Contains(line, "://") || strings.Contains(line, marker) {

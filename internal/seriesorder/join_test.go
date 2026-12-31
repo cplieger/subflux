@@ -285,7 +285,7 @@ func TestJoinAgeOnlyFailureKeepsStored(t *testing.T) {
 		if len(warns) != 1 {
 			t.Fatalf("failure WARNs over one streak %q, want 1", warns)
 		}
-		wantErr := `err="TVDB's episode list did not answer: ` + errSkyHookDown.Error() + `; it is asked again at the next pass"`
+		wantErr := `error="TVDB's episode list did not answer: ` + errSkyHookDown.Error() + `; it is asked again at the next pass"`
 		if w := warns[0]; !strings.Contains(w, wantErr) {
 			t.Errorf("WARN %q, want %s", w, wantErr)
 		}
@@ -441,7 +441,7 @@ func TestHungSkyHookBarred(t *testing.T) {
 		if len(warns) != 1 {
 			t.Fatalf("WARNs of the barred root %q, want 1", warns)
 		}
-		if w := warns[0]; strings.Contains(w, "next pass") || strings.Contains(w, "did not answer for a series") || !strings.Contains(w, `err="`+hungReason) {
+		if w := warns[0]; strings.Contains(w, "next pass") || strings.Contains(w, "did not answer for a series") || !strings.Contains(w, `error="`+hungReason) {
 			t.Errorf("WARN %q, want no claim SkyHook was asked and the 10-minute retry in err", w)
 		}
 		time.Sleep(10 * time.Minute)
@@ -461,11 +461,11 @@ func TestUnreadRootAnswersNoEvidence(t *testing.T) {
 		if want := "1 episode is listed otherwise than TVDB's episode list lists it; refresh the series in Fake to bring it into step"; err.Error() != want {
 			t.Errorf("error %q, want %q", err, want)
 		}
-		if n := r.warns("listed otherwise than its episode list lists it"); n != 1 || strings.Contains(r.logs.String(), "order=") {
+		if n := r.warns("order.series.mismatched"); n != 1 || strings.Contains(r.logs.String(), "order=") {
 			t.Errorf("%d disagreement WARNs (%s), want 1 not naming the order Sonarr chose", n, r.logs)
 		}
 		r.unread(t, q)
-		if n := r.warns("listed otherwise than its episode list lists it"); n != 1 {
+		if n := r.warns("order.series.mismatched"); n != 1 {
 			t.Errorf("%d disagreement WARNs over one streak, want 1", n)
 		}
 	})

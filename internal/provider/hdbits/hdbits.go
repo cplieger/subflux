@@ -203,7 +203,7 @@ func (a *adapter) torrentList(ctx context.Context, lookup map[string]any, key st
 		return nil, err
 	}
 	if len(ts) > maxTorrents {
-		slog.Warn("HDBits found more torrents than a search reads", "found", len(ts), "read", maxTorrents)
+		slog.Warn("provider.search.cut", "detail", "HDBits found more torrents than a search reads", "found", len(ts), "read", maxTorrents)
 		ts = ts[:maxTorrents]
 	}
 	return ts, nil
@@ -224,7 +224,7 @@ func (a *adapter) subtitles(ctx context.Context, ts []torrent, q *provider.Query
 	for _, t := range ts {
 		g.Go(func() error {
 			var got []provider.Candidate
-			err := panicguard.Run(slog.Default(), "reading an HDBits subtitle list panicked", func() (err error) { got, err = a.list(gctx, pace, t, q); return err })
+			err := panicguard.Run(slog.Default(), "provider.list.panicked", func() (err error) { got, err = a.list(gctx, pace, t, q); return err })
 			mu.Lock()
 			defer mu.Unlock()
 			out = append(out, got...)
@@ -388,7 +388,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 func recovered(fetch func() ([]byte, error)) func() (any, error) {
 	return func() (any, error) {
 		var b []byte
-		err := panicguard.Run(slog.Default(), "an HDBits download panicked", func() (err error) { b, err = fetch(); return err })
+		err := panicguard.Run(slog.Default(), "provider.download.panicked", func() (err error) { b, err = fetch(); return err })
 		return b, err
 	}
 }
@@ -415,7 +415,7 @@ func (a *adapter) download(ctx context.Context, id string) ([]byte, error) {
 		return nil, provider.Fail(provider.Permanent, errtext.Say("HDBits answered an empty download"))
 	}
 	a.downloads.put(id, b, func() {
-		slog.Warn("an HDBits download is over the cache's size; a season pack is fetched again for each episode", "bytes", len(b))
+		slog.Warn("provider.download.uncached", "detail", "an HDBits download is over the cache's size; a season pack is fetched again for each episode", "bytes", len(b))
 	})
 	return b, nil
 }

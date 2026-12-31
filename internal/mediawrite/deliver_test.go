@@ -176,10 +176,10 @@ func TestLeftoverStageReplacedOnDeliver(t *testing.T) {
 		if got := dirNames(t, l.dir); !slices.Equal(got, []string{"S01E01.en.srt", "S01E01.mkv"}) {
 			t.Errorf("directory holds %v, want the leftover gone", got)
 		}
-		if warns := logs.messages(slog.LevelWarn); len(warns) != 1 || !strings.Contains(warns[0], "leftover stage") {
+		if warns := logs.messages(slog.LevelWarn); len(warns) != 1 || !strings.Contains(warns[0], "write.stage.removed") {
 			t.Errorf("WARN logs = %q, want one naming the leftover stage", warns)
 		}
-		if text := logs.text(); !strings.Contains(text, fmt.Sprintf("leftover stage of an earlier write is removed instance=%d", l.inst)) || strings.Contains(text, l.root) || strings.Contains(text, "S01E01") {
+		if text := logs.text(); !strings.Contains(text, fmt.Sprintf("leftover stage of an earlier write is removed instance_id=%d", l.inst)) || strings.Contains(text, l.root) || strings.Contains(text, "S01E01") {
 			t.Errorf("logs %q, want the leftover stage named by instance %d alone", text, l.inst)
 		}
 		if rows := history(t, l.store, l.key); len(rows) != 1 || !rows[0].Delivered {
@@ -249,7 +249,7 @@ func writeLogLevels(logs *logRecords) []slog.Level {
 	defer logs.mu.Unlock()
 	var out []slog.Level
 	for _, r := range logs.recs {
-		if strings.HasPrefix(r.Message, "a write ") {
+		if slices.Contains([]string{"write.file.unlanded", "write.file.refused", "write.recovery.pending"}, r.Message) {
 			out = append(out, r.Level)
 		}
 	}

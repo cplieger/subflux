@@ -355,7 +355,7 @@ func TestRootRemovedWhilePending(t *testing.T) {
 	}
 	// The WARN follows the settling store write.
 	eventually(t, "the WARN for the intent of the removed root", func() bool {
-		return slices.ContainsFunc(l.logs.messages(slog.LevelWarn), func(m string) bool { return strings.Contains(m, "no longer configured") })
+		return slices.ContainsFunc(l.logs.messages(slog.LevelWarn), func(m string) bool { return strings.Contains(m, "write.root.gone") })
 	})
 	if err := completePass(t, l.store); err != nil {
 		t.Errorf("a complete pass retiring the instance: %v", err)
@@ -376,7 +376,7 @@ func TestUnknownRootsKeepPending(t *testing.T) {
 	if n := pendingCount(t, l.store); n != 1 {
 		t.Fatalf("%d intents while the roots are unknown, want the 1 kept", n)
 	}
-	if slices.ContainsFunc(l.logs.messages(slog.LevelWarn), func(m string) bool { return strings.Contains(m, "no longer configured") }) {
+	if slices.ContainsFunc(l.logs.messages(slog.LevelWarn), func(m string) bool { return strings.Contains(m, "write.root.gone") }) {
 		t.Error("the pending write was settled as under a removed root")
 	}
 	l.roots.setUnknown(false, l.root)
@@ -677,10 +677,10 @@ func TestRecoveryLogNamesNoRootPath(t *testing.T) {
 	if !mediawrite.RecoverNow(t.Context(), w, a) {
 		t.Fatal("RecoverNow found no root or a running attempt")
 	}
-	if !rec.HasAttr("reading the pending writes for recovery failed", "root", mediawrite.RootID(a)) {
+	if !rec.HasAttr("write.pending.unread", "root_id", mediawrite.RootID(a)) {
 		t.Fatalf("logged %q, want the failed recovery read naming root %s", logText(rec), mediawrite.RootID(a))
 	}
-	if !rec.HasAttr("reading the pending writes for recovery failed", "origin", "radarr root folder") {
+	if !rec.HasAttr("write.pending.unread", "origin", "radarr root folder") {
 		t.Errorf("logged %q, want the failed recovery read naming the root's origin", logText(rec))
 	}
 	if text := logText(rec); strings.Contains(text, "MARKER") {

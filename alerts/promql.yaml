@@ -113,8 +113,8 @@ groups:
         annotations:
           summary: "subflux cannot open or write its database"
           description: >
-            A database in /config does not open, or the last write to one
-            failed and none has succeeded since. The /config volume may be
+            A database in /data does not open, or the last write to one
+            failed and none has succeeded since. The /data volume may be
             full, read-only or failing. The log names the error.
       # Backups are on and none has succeeded for 50 hours, which is two
       # nights, an instance that never made one included, since its
@@ -232,6 +232,17 @@ groups:
             For 15m the media server could not be set up, could not be
             reached, could not be used with subflux's folders, or failed a
             refresh. Check its address, its credentials and its library paths.
+      - alert: SubfluxTrustedProxiesUnverifiable
+        expr: subflux_condition{code="trusted_proxies_unverifiable"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot check its trusted proxies"
+          description: >
+            subflux cannot read or watch the host's default gateway addresses,
+            so it cannot leave them out of a listed network, and it trusts no
+            network in trusted_proxies. The subflux log names the error.
       # The root lasts ten years and nothing replaces it automatically, so this
       # pages once, 90 days ahead, with time to rotate it and re-trust it.
       - alert: SubfluxTLSRootExpiring
@@ -257,5 +268,5 @@ groups:
           description: >
             Re-issuing the certificate port 8374 serves has failed for 15m, and
             the previous certificate is still served until it expires. Check
-            that the TLS directory under /config is writable and has free space;
+            that the TLS directory under /data is writable and has free space;
             the subflux log names the error.

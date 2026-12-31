@@ -126,9 +126,9 @@ func rootID(path string) string {
 // origin when any is known.
 func (rs *rootState) logAttrsLocked() []any {
 	if len(rs.origins) == 0 {
-		return []any{"root", rs.id}
+		return []any{"root_id", rs.id}
 	}
-	return []any{"root", rs.id, "origin", strings.Join(rs.origins, ", ")}
+	return []any{"root_id", rs.id, "origin", strings.Join(rs.origins, ", ")}
 }
 
 // stateOfLocked is the deepest configured root containing path lexically.
@@ -163,7 +163,7 @@ func (w *Writer) borrow(ctx context.Context, in *statedb.Instance) (*borrowed, e
 		rs, rel, ok := w.stateOfLocked(video)
 		w.mu.Unlock()
 		if !ok {
-			w.log.Warn("the video is outside every media root", "instance", in.ID)
+			w.log.Warn("write.video.outside", "detail", "the video is outside every media root", "instance_id", in.ID)
 			return nil, errtext.Errorf("%w: instance %d", ErrOutsideRoot, in.ID)
 		}
 		if err := wait(ctx, rs.ready); err != nil {

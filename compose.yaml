@@ -22,6 +22,7 @@ services:
       - "8375:8375"
 
     volumes:
-      - "/opt/appdata/subflux:/config"  # settings and saved state
+      - "/opt/appdata/subflux:/data"  # settings and saved state
       # Put the path your sources show for your media on the right, writable by the user above.
+      # A path below /data, such as /data/media, works too.
       - "/path/to/media:/media"

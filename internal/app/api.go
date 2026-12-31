@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/docs"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/buildinfo"
 	"github.com/cplieger/subflux/internal/clientaddr"
@@ -50,6 +51,7 @@ func newAPI(ctx context.Context, cfg *Config, p *process, accts *accounts.Servic
 	if err = backups.Apply(ctx); err != nil {
 		return nil, errtext.Errorf("could not read the settings of the backups: %w", err)
 	}
+	p.found = backups.Found
 	settingsRows, err := settingscalls.New(&settingscalls.Config{
 		Backups:  backups,
 		Settings: p.stores.settings, SignIn: p.stores.signIn, Judge: accts, Who: who, Reaches: e.proxies.reaches,
@@ -69,7 +71,7 @@ func newAPI(ctx context.Context, cfg *Config, p *process, accts *accounts.Servic
 		Stored:   e.stored,
 		Exposure: func() (clientaddr.Exposure, bool) { return det.State(time.Now()) },
 	}),
-		httpwire.WithGuard(guard), httpwire.WithSchema(wirespec.Document), httpwire.WithReference(wirespec.Reference),
+		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference),
 		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: store.Answers()}), httpwire.WithSealer(p.stores.keys.Sealer()),
 		httpwire.WithKeyRate(rate), httpwire.WithAppVersion(buildinfo.Version()), httpwire.WithLogger(slog.Default()),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))

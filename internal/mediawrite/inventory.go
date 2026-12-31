@@ -430,8 +430,8 @@ func (l *listing) recordState(w *Writer, name string, info fs.FileInfo, rec *sta
 	case errors.Is(err, fs.ErrNotExist):
 		return recordGone, sum, false
 	}
-	w.log.Warn("a managed subtitle could not be read; its record stays",
-		"instance", l.inst, "err", errtext.Line(err), "", errtext.Detail(err))
+	w.log.Warn("subtitle.file.unread", "detail", "a managed subtitle could not be read; its record stays",
+		"instance_id", l.inst, "error", errtext.Line(err), "", errtext.Detail(err))
 	return recordUnread, sum, false
 }
 
@@ -449,8 +449,8 @@ func (l *listing) expect(w *Writer, f *Found, info fs.FileInfo, sum [32]byte, ha
 	case errors.Is(err, fs.ErrNotExist):
 		return false
 	case !errors.Is(err, errTooLarge):
-		w.log.Warn("a subtitle could not be read; it is listed with no expectation",
-			"instance", l.inst, "err", errtext.Line(err), "", errtext.Detail(err))
+		w.log.Warn("subtitle.file.unread", "detail", "a subtitle could not be read; it is listed with no expectation",
+			"instance_id", l.inst, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	return true
 }
@@ -557,7 +557,7 @@ func (w *Writer) moveRecords(ctx context.Context, l *listing, moves []move) erro
 		moved.Name, moved.Identity = m.to, m.at
 		delete(l.records, m.from)
 		l.records[m.to] = &moved
-		w.log.Info("a managed subtitle was renamed outside subflux; its record follows it", "instance", l.inst)
+		w.log.Info("subtitle.file.renamed", "detail", "a managed subtitle was renamed outside subflux; its record follows it", "instance_id", l.inst)
 	}
 	return nil
 }
@@ -595,7 +595,7 @@ func (w *Writer) dropRecords(ctx context.Context, l *listing, drop []*statedb.Fi
 		if err := w.fs.End(ctx, statedb.Delete, l.inst, rec.Name, true); err != nil {
 			return errtext.Errorf("could not reconcile the subtitle of instance %d: %w", l.inst, err)
 		}
-		w.log.Info("a managed subtitle was removed or changed outside subflux; its record is dropped", "instance", l.inst)
+		w.log.Info("subtitle.file.gone", "detail", "a managed subtitle was removed or changed outside subflux; its record is dropped", "instance_id", l.inst)
 	}
 	return nil
 }

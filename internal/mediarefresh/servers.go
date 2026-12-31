@@ -137,7 +137,7 @@ func (s *Servers) again(id string, v video) (fresher bool) {
 
 // serve asks id for each of its videos.
 func (s *Servers) serve(ctx context.Context, id string) {
-	log, wait := s.log.With("media_server", id), backoff{}
+	log, wait := s.log.With("media_server_id", id), backoff{}
 	var told, missing int
 	for {
 		v, more := s.next(id)
@@ -157,7 +157,7 @@ func (s *Servers) serve(ctx context.Context, id string) {
 		case errors.Is(err, mediaserver.ErrNotHeld):
 			missing++
 		case !httpclient.IsTransient(err):
-			log.Warn("the media server did not look at a video again", "error", errtext.Line(err), "", errtext.Detail(err))
+			log.Warn("refresh.video.failed", "error", errtext.Line(err), "", errtext.Detail(err))
 		default:
 			if !s.retry(ctx, log.With("error", errtext.Line(err), "", errtext.Detail(err)), set, id, v, err, &wait) {
 				return
@@ -167,7 +167,7 @@ func (s *Servers) serve(ctx context.Context, id string) {
 		wait.reset()
 	}
 	if told == 0 && missing > 0 {
-		log.Info("the media server has none of the videos that got subtitles yet; if it should, test it or set its path mappings", "videos", missing)
+		log.Info("refresh.videos.missing", "detail", "the media server has none of the videos that got subtitles yet; if it should, test it or set its path mappings", "videos", missing)
 	}
 }
 
@@ -179,7 +179,7 @@ func (s *Servers) retry(ctx context.Context, log *slog.Logger, set MediaServers,
 	}
 	if v.tries == maxAttempts {
 		set.Skipped(id, err)
-		log.Warn("the media server failed to look at a video again on every attempt; the video is skipped", "attempts", v.tries)
+		log.Warn("refresh.video.given_up", "detail", "the media server failed to look at a video again on every attempt; the video is skipped", "attempts", v.tries)
 		wait.reset()
 		return true
 	}
@@ -187,7 +187,7 @@ func (s *Servers) retry(ctx context.Context, log *slog.Logger, set MediaServers,
 		return true
 	}
 	d := wait.next()
-	log.Warn("the media server did not look at a video again; retrying", "in", d)
+	log.Warn("refresh.video.failed", "detail", "the media server did not look at a video again; retrying", "retry_in", d)
 	return httpclient.SleepCtx(ctx, d) == nil
 }
 

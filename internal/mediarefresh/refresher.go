@@ -113,7 +113,7 @@ func (r *Refresher) ReloadSources(src sources, restart []media.SourceID) {
 	}
 	for _, id := range ids {
 		if _, ok := r.sinks[id]; !ok {
-			r.sinks[id] = newSink(r.store, r.log.With("source", id), id, src)
+			r.sinks[id] = newSink(r.store, r.log.With("source_id", id), id, src)
 		}
 	}
 	r.mu.Unlock()

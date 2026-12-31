@@ -108,7 +108,7 @@ func (a *Aligner) finish(job *status.Job, e ending) {
 	a.status.Update(job.ID, func(j *status.Job) {
 		j.State, j.Outcome, j.Cause = status.Done, e.outcome, errtext.Code(e.cause)
 	})
-	a.log.Info("the sync job ended", "job", job.ID, "outcome", e.outcome.String(), "cause", e.cause)
+	a.log.Info("sync.job.ended", "job_id", job.ID, "outcome", e.outcome.String(), "cause", e.cause)
 }
 
 func (a *Aligner) progress(id status.JobID, done int) {

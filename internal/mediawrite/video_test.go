@@ -121,7 +121,7 @@ func TestOutsideRootNamesTheInstance(t *testing.T) {
 	if !errors.Is(err, mediawrite.ErrOutsideRoot) {
 		t.Fatalf("OpenVideo = %v, want ErrOutsideRoot", err)
 	}
-	if !rec.HasAttr("video is outside every media root", "instance", strconv.FormatUint(uint64(inst), 10)) {
+	if !rec.HasAttr("write.video.outside", "instance_id", strconv.FormatUint(uint64(inst), 10)) {
 		t.Errorf("logs %q, want the refusal naming instance %d", logText(rec), inst)
 	}
 	if text := logText(rec); strings.Contains(text, "MARKER") || strings.Contains(err.Error(), "MARKER") {

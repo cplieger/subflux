@@ -169,6 +169,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 COPY cmd/subflux/ cmd/subflux/
 COPY internal/ internal/
+COPY docs/docs.go docs/openapi.json docs/api-reference.html docs/
 
 # The release workflow passes the tag. The -X path must be go.mod's module
 # path: a wrong one is discarded silently and ships the "dev" default.
@@ -177,7 +178,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 \
     go build -trimpath -ldflags="-s -w -X github.com/cplieger/subflux/internal/buildinfo.stamped=${BUILD_VERSION}" -o /subflux ./cmd/subflux \
-    && mkdir -p /config-skel
+    && mkdir -p /data-skel
 
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY scripts/collect-licenses.sh scripts/
@@ -198,10 +199,11 @@ COPY --from=sources /out/usr/share/licenses /usr/share/licenses
 COPY --from=sources /tmp/subflux-ffmpeg.cdx.json /usr/share/sbom/subflux-ffmpeg.cdx.json
 COPY --from=builder --chmod=755 /subflux /subflux
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
-# An empty, nonroot-owned /config, whose owner Docker gives to a new named volume
-# mounted there. With nothing mounted subflux refuses to start. 65532 is the
-# distroless nonroot uid/gid.
-COPY --from=builder --chown=65532:65532 /config-skel /config
+# An empty /data that any user may write to, as /tmp: a named volume takes its
+# mode, and the compose file runs as another user than the image's. The folders
+# subflux makes below it are its user's alone. With nothing mounted there subflux
+# refuses to start.
+COPY --from=builder --chmod=1777 /data-skel /data
 USER nonroot:nonroot
 EXPOSE 8373 8374 8375
 HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=15s \

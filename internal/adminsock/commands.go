@@ -1,5 +1,5 @@
 // Package adminsock is the admin socket: the server inside the container,
-// on a Unix socket whose directory custody is the only authority, and the
+// on a Unix socket whose peer check is the only authority, and the
 // client the local commands call it with.
 package adminsock
 
@@ -16,19 +16,21 @@ type Command uint8
 
 // The commands, in Words order.
 const (
-	Store Command = iota + 1
-	Reach
+	StoreStatus Command = iota + 1
+	AllowedHosts
+	TrustedProxies
 	Fingerprint
 	StageRoot
 	ActivateRoot
 )
 
 var words = [...]string{
-	Store:        "store",
-	Reach:        "reach",
-	Fingerprint:  "fingerprint",
-	StageRoot:    "stage-root",
-	ActivateRoot: "activate-root",
+	StoreStatus:    "store-status",
+	AllowedHosts:   "allowed-hosts",
+	TrustedProxies: "trusted-proxies",
+	Fingerprint:    "fingerprint",
+	StageRoot:      "stage-root",
+	ActivateRoot:   "activate-root",
 }
 
 // errUnknownCommand is a Command or a word outside Words.
@@ -44,7 +46,7 @@ func (c Command) MarshalText() ([]byte, error) {
 
 // UnmarshalText reads a CLI word.
 func (c *Command) UnmarshalText(b []byte) error {
-	for w := Store; int(w) < len(words); w++ {
+	for w := StoreStatus; int(w) < len(words); w++ {
 		if words[w] == string(b) {
 			*c = w
 			return nil
@@ -65,14 +67,15 @@ func Words() []string { return slices.Clone(words[1:]) }
 
 // Request is one command and its arguments.
 type Request struct {
-	Fingerprint string  `json:"fingerprint,omitempty"` // ActivateRoot, in FingerprintText's form
-	Command     Command `json:"command"`
-	Verify      bool    `json:"verify,omitempty"` // Store
+	Fingerprint string   `json:"fingerprint,omitempty"` // ActivateRoot, in FingerprintText's form
+	List        []string `json:"list,omitempty"`        // AllowedHosts and TrustedProxies, whole
+	Command     Command  `json:"command"`
+	Verify      bool     `json:"verify,omitempty"` // StoreStatus
 }
 
 // Reply is a command's answer.
 type Reply struct {
-	// Inspection is Store's answer.
+	// Inspection is StoreStatus's answer.
 	Inspection *statedb.Inspection `json:"inspection,omitempty"`
 	// Fingerprints is the answer of Fingerprint, StageRoot and
 	// ActivateRoot.

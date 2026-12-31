@@ -98,7 +98,7 @@ func (a *Aligner) resume(ctx context.Context, r *statedb.Resync) error {
 	r.Replaces = r.Job
 	job, err := a.startResync(ctx, r)
 	if err == nil {
-		a.log.Info("a sync goes on", "job", job.ID, "was", r.Replaces, "files", len(r.Files))
+		a.log.Info("sync.job.resumed", "job_id", job.ID, "earlier_job_id", r.Replaces, "files", len(r.Files))
 	}
 	return err
 }
@@ -159,7 +159,7 @@ const causeRootAway = "media_root_unavailable"
 // again, which it finds changed.
 func (a *Aligner) noted(job status.JobID, err error) {
 	if err != nil {
-		a.log.Warn("what a sync has done is not noted", "job", job, "error", errtext.Line(err), "", errtext.Detail(err))
+		a.log.Warn("sync.job.unrecorded", "detail", "what a sync has done is not noted", "job_id", job, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 
