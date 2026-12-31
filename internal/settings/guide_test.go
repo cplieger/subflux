@@ -121,7 +121,7 @@ func TestGuideSaysWhatIsTrue(t *testing.T) {
 	text := string(b)
 	r := newRig(t)
 	all := map[string]told{
-		"languages": tell(r, r.Languages), "search": tell(r, r.Search), "scan": tell(r, r.Scan), "timing": tell(r, r.Timing), "post_processing": tell(r, r.PostProcessing),
+		"general": tell(r, r.General), "languages": tell(r, r.Languages), "search": tell(r, r.Search), "scan": tell(r, r.Scan), "timing": tell(r, r.Timing), "post_processing": tell(r, r.PostProcessing),
 		"embedded_subtitles": tell(r, r.Embedded), "metadata": tell(r, r.Metadata), "backups": tell(r, r.Backups), "log": tell(r, r.Log),
 	}
 	sites := map[string]told{}
@@ -129,7 +129,7 @@ func TestGuideSaysWhatIsTrue(t *testing.T) {
 		sites[string(s.Entry.ID)] = tell(r, s.Section)
 	}
 	for title, section := range map[string]told{
-		"Languages": all["languages"], "Search": all["search"], "Scan": all["scan"], "Timing": all["timing"], "Clean-up of subtitles": all["post_processing"],
+		"General": all["general"], "Languages": all["languages"], "Search": all["search"], "Scan": all["scan"], "Timing": all["timing"], "Clean-up of subtitles": all["post_processing"],
 		"Backups": all["backups"], "Log": all["log"], "Subtitle sites": sites["opensubtitles"],
 	} {
 		t.Run(title, func(t *testing.T) {
