@@ -202,14 +202,13 @@ func (s *Standing) UnmarshalText(b []byte) error {
 // Values lists the words MarshalText writes.
 func (Standing) Values() []string { return enumtext.Values(standingNames) }
 
-// RootOrder is what titles are sorted by.
+// RootOrder is what titles are sorted by, 0 for the title.
 type RootOrder uint8
 
-// The orders: by title, by how many subtitles a title lacks, and by the day a series was
+// The other orders: by how many subtitles a title lacks, and by the day a series was
 // first shown, a film by its year.
 const (
-	ByTitle RootOrder = iota
-	ByMissing
+	ByMissing RootOrder = iota + 1
 	ByFirstShown
 )
 
