@@ -61,9 +61,9 @@ func (c *Config) Check(kinds []AdapterKind) errcode.FieldErrors {
 	if kind < 0 {
 		errs.Refuse("type", errcode.FieldEnum)
 	}
-	errs.URL("url", c.URL)
+	errs.url("url", c.URL)
 	if c.PublicURL != "" {
-		errs.URL("public_url", c.PublicURL)
+		errs.url("public_url", c.PublicURL)
 	}
 	errs.Mappings(c.PathMappings)
 	errs.labels(c.ExcludeTags)
@@ -87,9 +87,9 @@ func (r *Refusals) atMost(path string, n int64) {
 	*r = append(*r, errcode.Field{Path: path, Code: errcode.FieldRange, Range: &errcode.Range{Max: &n, Of: errcode.RangeItems}})
 }
 
-// URL refuses raw unless it is an absolute http or https URL with a host and
+// url refuses raw unless it is an absolute http or https URL with a host and
 // no user information, query or fragment.
-func (r *Refusals) URL(path, raw string) {
+func (r *Refusals) url(path, raw string) {
 	u, err := url.Parse(raw)
 	switch {
 	case raw == "":
