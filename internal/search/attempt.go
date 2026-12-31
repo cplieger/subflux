@@ -296,7 +296,7 @@ func (t *trial) row(j *judged) statedb.Download {
 	c := j.cand
 	return statedb.Download{
 		At: time.Now(), Target: t.want.target, Variant: t.want.variant, Items: t.r.inst.Items,
-		Inst: t.r.inst.ID, Run: t.id, Attempt: len(t.rows) + 1, Candidate: j.key,
+		Inst: t.r.inst.ID, Run: t.id, Attempt: len(t.rows) + 1, Candidate: j.key, VideoSize: t.r.version.Size,
 		Provenance: statedb.Provenance{
 			Provider: string(j.from.entry.ID), Release: c.Release, Facts: j.facts, MatchedBy: c.MatchedBy,
 			Fit: j.fit, MachineTranslated: c.MachineTranslated, Manual: t.manual,

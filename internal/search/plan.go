@@ -185,10 +185,13 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if r.heldBack(inv.Unwritable || probe.Speechless) {
 		return nil, nil
 	}
+	r.planQuery(probe)
+	if inv, err = e.refit(ctx, r, probe.Stamp, inv); err != nil {
+		return nil, err
+	}
 	if err := r.planWants(ctx, e, inv, probe); err != nil {
 		return nil, err
 	}
-	r.planQuery(probe)
 	if err := r.planAsks(ctx, e); err != nil {
 		return nil, err
 	}
@@ -386,7 +389,7 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 	if err != nil {
 		return errtext.Errorf("could not read instance %d's files: %w", r.inst.ID, err)
 	}
-	horizon := max(attemptMemory, time.Duration(e.cfg.UpgradeWindowDays)*24*time.Hour)
+	horizon := max(attemptMemory, e.upgradeWindow())
 	var cov coverage
 	for i := range r.items {
 		it := &r.items[i]
@@ -395,7 +398,7 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(it.key.String()), err)
 		}
 		it.pairs = cov.add(rows)
-		if it.history, err = e.readHistory(ctx, it.key, r.now, horizon); err != nil {
+		if it.history, err = e.readHistory(ctx, it.key, r.now, horizon, r.version.Size); err != nil {
 			return err
 		}
 	}
@@ -462,33 +465,48 @@ func (r *run) wantOf(e *Engine, p pair, c statedb.Coverage, held *heldEvidence, 
 	}
 	cur := held.best(p)
 	w := &want{pair: p, cur: &cur}
-	upgradable := c == statedb.Substitute
+	substitute := c == statedb.Substitute
 	if rec := held.supersedable(p); rec != nil {
-		prov := rec.Provenance
-		unverified := prov.Timing.Verdict == timing.Unverified
-		unreferenced := unverified && noReference && prov.Timing.Method == timing.MethodNone
-		switch {
-		case unreferenced && r.cause != statedb.Item:
-			return nil, false
-		case unreferenced:
-			w.gainOrClose, upgradable = true, true
-		case unverified:
-			w.anyUntried, upgradable = true, true
-		case prov.MachineTranslated:
-			upgradable = true
-		case prov.Fit < rank.Exact && r.withinWindow(e, p):
-			w.betterFit, upgradable = !upgradable, true
-		}
+		return w, r.upgradable(e, w, rec, substitute, noReference)
 	}
-	return w, upgradable
+	return w, substitute
+}
+
+// upgradable reports whether w, whose best file a run may replace is rec, is
+// searched for, and notes on w what would take its place.
+func (r *run) upgradable(e *Engine, w *want, rec *statedb.FileRecord, substitute, noReference bool) bool {
+	prov := rec.Provenance
+	unverified := prov.Timing.Verdict == timing.Unverified
+	unreferenced := unverified && prov.Timing.Method == timing.MethodNone && (noReference || prov.Timing.Decision.Action == timing.Skip)
+	rejudged := r.now.Sub(rec.Rejudged) < e.upgradeWindow()
+	switch {
+	case unreferenced && r.cause == statedb.Item:
+		w.gainOrClose = true
+		return true
+	case unreferenced && !rejudged:
+		return false
+	case unverified && !unreferenced:
+		w.anyUntried = true
+		return true
+	case prov.MachineTranslated:
+		return true
+	case prov.Fit < rank.Exact && (rejudged || r.withinWindow(e, w.pair)):
+		w.betterFit = !substitute
+		return true
+	}
+	return substitute
+}
+
+// upgradeWindow is upgrade_window_days.
+func (e *Engine) upgradeWindow() time.Duration {
+	return time.Duration(e.cfg.UpgradeWindowDays) * 24 * time.Hour
 }
 
 // withinWindow reports whether p was last delivered on any item within
 // upgrade_window_days.
 func (r *run) withinWindow(e *Engine, p pair) bool {
-	window := time.Duration(e.cfg.UpgradeWindowDays) * 24 * time.Hour
 	for i := range r.items {
-		if at, ok := r.items[i].history.delivered[p]; ok && r.now.Sub(at) < window {
+		if at, ok := r.items[i].history.delivered[p]; ok && r.now.Sub(at) < e.upgradeWindow() {
 			return true
 		}
 	}
@@ -505,9 +523,10 @@ type heldEvidence struct {
 }
 
 // supersedableRecord reports whether rec is a file a run may replace:
-// managed, delivered automatically and not locked.
+// managed, delivered automatically, not locked and not timed by a person.
 func supersedableRecord(rec *statedb.FileRecord) bool {
-	return rec.Provenance != nil && !rec.Provenance.Manual && !rec.Locked
+	p := rec.Provenance
+	return p != nil && !p.Manual && !rec.Locked && (p.Timing.Method != timing.MethodNone || p.Timing.Verdict != timing.Verified)
 }
 
 // serves grades tag for p's target when flags serve p's variant, and
@@ -567,7 +586,7 @@ func (h *heldEvidence) supersedable(p pair) *statedb.FileRecord {
 }
 
 // settled reports whether a file no run replaces serves p as Exact: a
-// user's file, an adopted one, or a manual or locked delivery. Such a file
+// user's file, an adopted one, or a manual, hand-timed or locked delivery. Such a file
 // covers the pair for good (C9).
 func (h *heldEvidence) settled(p pair) bool {
 	exact := func(tag language.Tag, f language.Flags) bool {

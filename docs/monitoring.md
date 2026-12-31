@@ -34,7 +34,7 @@ subflux writes structured logs to the container log, with UTC timestamps. The sa
 
 ## Knowing the app is alive
 
-The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on the ops port. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs, and otherwise `503` with a fixed reason: "subflux is starting or shutting down". `GET /readyz` on the same port, also without a login, answers `200` once the state store is open and ports 8373 and 8374 serve, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins.
+The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on the ops port. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs, and otherwise `503` with a fixed reason: "subflux is starting or shutting down", or "a database does not open". `GET /readyz` on the same port, also without a login, answers `200` once the state store is open and ports 8373 and 8374 serve, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins.
 
 ## Alerting
 
@@ -49,7 +49,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxMediaUnavailable` | a media root could not be read for 5m | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
-| `SubfluxStoreWriteFailing` | writes to the library or the accounts have failed for 5m | critical |
+| `SubfluxStoreWriteFailing` | for 5m, a database has not opened, or writes to the library or the accounts have failed | critical |
 | `SubfluxBackupStale` | backups are on and none has succeeded for 50 hours, on an instance that has run for an hour, for 15m | warning |
 | `SubfluxSettingRefused` | subflux has refused a saved setting for 15m, so what needs it is paused | warning |
 | `SubfluxAdminSocketFailed` | the admin socket could not be opened at start, for 15m | warning |
@@ -74,7 +74,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `config` | this version of subflux no longer takes a saved setting, so what needs it is paused. The log names the part of the settings; save it again | `SubfluxSettingRefused` |
 | `restart_pending` | a saved log format waits for a restart | none |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
-| `store` | a write to the library or to the accounts failed | `SubfluxStoreWriteFailing` |
+| `store` | a database does not open, or a write to the library or to the accounts failed | `SubfluxStoreWriteFailing` |
 | `backup` | something is wrong with the nightly backups. The `state` fact says what: `folder_gone` when the folder you chose for them is not there, such as a share that is not mounted, `failed`, `late` by more than two hours, or `old_stay` when an old backup cannot be removed, so the folder grows | none; `SubfluxBackupStale` pages when no backup succeeds for 50 hours |
 | `admin_socket` | the admin socket could not be opened | `SubfluxAdminSocketFailed` |
 | `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |

@@ -31,6 +31,12 @@ type FileRecord struct {
 	// By is what the save that made it had seen, when a client can send that one
 	// again.
 	By Seen
+	// VideoSize is the size of the video it was made for, 0 when nobody could read
+	// that one.
+	VideoSize int64
+	// Rejudged is when it was judged anew for a video that had taken the place of
+	// that one, zero for never.
+	Rejudged time.Time
 }
 
 // Identity is a file's size, time and content hash as written.
@@ -96,6 +102,8 @@ type recordFacts struct {
 	Ordinal int     `json:",omitempty"`
 	Locked  bool    `json:",omitempty"`
 	By      Seen    `json:",omitzero"`
+	// Rejudged is a time.Time in milliseconds, 0 for the zero one.
+	Rejudged int64 `json:",omitempty"`
 }
 
 // planned is a record as an unfinished write holds it.
@@ -105,6 +113,8 @@ type planned struct {
 	Tag      string
 	Flags    uint8
 	Identity Identity
+	// VideoSize is FileRecord's.
+	VideoSize int64 `json:",omitempty"`
 }
 
 func planOf(rec *FileRecord) (*planned, error) {
@@ -113,10 +123,13 @@ func planOf(rec *FileRecord) (*planned, error) {
 	}
 	p := &planned{
 		Facts:  recordFacts{Form: form, Ordinal: rec.Ordinal, Locked: rec.Locked, By: rec.By},
-		Timing: timing.AppendTiming(nil, rec.Timing), Tag: rec.Tag.String(), Flags: flagBits(rec.Flags), Identity: rec.Identity,
+		Timing: timing.AppendTiming(nil, rec.Timing), Tag: rec.Tag.String(), Flags: flagBits(rec.Flags), Identity: rec.Identity, VideoSize: rec.VideoSize,
 	}
 	if rec.Provenance != nil {
 		p.Facts.Origin = new(originOf(rec.Provenance))
+	}
+	if !rec.Rejudged.IsZero() {
+		p.Facts.Rejudged = rec.Rejudged.UnixMilli()
 	}
 	return p, nil
 }
@@ -128,10 +141,13 @@ func (p *planned) record(inst InstanceID, name string, generation uint64) (FileR
 	}
 	r := FileRecord{
 		Timing: t, Name: name, Tag: tagOf(p.Tag), Identity: p.Identity, Ordinal: p.Facts.Ordinal, Inst: inst,
-		Generation: generation, Flags: flagsOf(p.Flags), Locked: p.Facts.Locked, By: p.Facts.By,
+		Generation: generation, Flags: flagsOf(p.Flags), Locked: p.Facts.Locked, By: p.Facts.By, VideoSize: p.VideoSize,
 	}
 	if p.Facts.Origin != nil {
 		r.Provenance = new(p.Facts.Origin.provenance())
+	}
+	if p.Facts.Rejudged != 0 {
+		r.Rejudged = instant(p.Facts.Rejudged)
 	}
 	return r, nil
 }
@@ -147,6 +163,7 @@ type plannedTry struct {
 	Run       RunID
 	Attempt   int
 	Instance  InstanceID `json:",omitzero"`
+	VideoSize int64      `json:",omitempty"`
 	Variant   uint8
 	Delivered bool `json:",omitempty"`
 }
@@ -157,7 +174,7 @@ func plannedTries(ds []Download) []plannedTry {
 		d := &ds[i]
 		out[i] = plannedTry{
 			Origin: originOf(&d.Provenance), At: d.At, Target: d.Target, Refusal: d.Refusal, Candidate: d.Candidate, Run: d.Run,
-			Attempt: d.Attempt, Instance: d.Inst, Variant: uint8(d.Variant), Delivered: d.Delivered,
+			Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize, Variant: uint8(d.Variant), Delivered: d.Delivered,
 		}
 	}
 	return out
@@ -166,7 +183,7 @@ func plannedTries(ds []Download) []plannedTry {
 func (t *plannedTry) download(items []media.Key) Download {
 	return Download{
 		Provenance: t.Origin.provenance(), At: t.At, Target: t.Target, Refusal: t.Refusal, Candidate: t.Candidate, Run: t.Run,
-		Attempt: t.Attempt, Inst: t.Instance, Variant: language.Variant(t.Variant), Delivered: t.Delivered, Items: items,
+		Attempt: t.Attempt, Inst: t.Instance, VideoSize: t.VideoSize, Variant: language.Variant(t.Variant), Delivered: t.Delivered, Items: items,
 	}
 }
 
@@ -579,15 +596,14 @@ func (s *Store) putRecord(ctx context.Context, tx *sqlitestore.Tx, p *plan) erro
 	id := &p.record.Identity
 	row, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into subtitles
 		(folder, name, video, language, flags, target, variant, sum, size, modified, video_size, site, candidate, release, choice, timing, saved_at, turn)
-		values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
-			coalesce((select l.probed_size from looks l join videos v on v.id = l.video where v.path = ?3), 0), ?11, ?12, ?13, ?14, ?15, ?16, ?18)
+		values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?19, ?11, ?12, ?13, ?14, ?15, ?16, ?18)
 		on conflict (folder, name) do update set video = excluded.video, language = excluded.language, flags = excluded.flags,
 			target = case when ?17 then excluded.target else target end, variant = case when ?17 then excluded.variant else variant end,
 			sum = excluded.sum, size = excluded.size, modified = excluded.modified, video_size = excluded.video_size,
 			site = case when ?17 then excluded.site else site end, candidate = case when ?17 then excluded.candidate else candidate end, release = case when ?17 then excluded.release else release end,
 			choice = excluded.choice, timing = excluded.timing, saved_at = excluded.saved_at, turn = excluded.turn
 		returning id`,
-		p.folder, p.name, p.video, p.record.Tag, p.record.Flags, target, variant, id.SHA256[:], id.Size, id.MtimeNs, site, candidate, release, string(choice), p.record.Timing, s.now().UnixMilli(), len(p.tries) > 0, p.id)
+		p.folder, p.name, p.video, p.record.Tag, p.record.Flags, target, variant, id.SHA256[:], id.Size, id.MtimeNs, site, candidate, release, string(choice), p.record.Timing, s.now().UnixMilli(), len(p.tries) > 0, p.id, p.record.VideoSize)
 	if err != nil || p.original == nil {
 		return err
 	}
@@ -768,7 +784,7 @@ func (s *Store) Files(ctx context.Context, inst InstanceID) (out []FileRecord, e
 			var name, choice string
 			var sum []byte
 			var turn uint64
-			if e := rs.Scan(&name, &p.Tag, &p.Flags, &sum, &p.Identity.Size, &p.Identity.MtimeNs, &turn, &choice, &p.Timing); e != nil {
+			if e := rs.Scan(&name, &p.Tag, &p.Flags, &sum, &p.Identity.Size, &p.Identity.MtimeNs, &turn, &choice, &p.Timing, &p.VideoSize); e != nil {
 				return FileRecord{}, e
 			}
 			copy(p.Identity.SHA256[:], sum)
@@ -776,7 +792,7 @@ func (s *Store) Files(ctx context.Context, inst InstanceID) (out []FileRecord, e
 				return FileRecord{}, corrupt("a record", e)
 			}
 			return p.record(inst, name, turn)
-		}, "select s.name, s.language, s.flags, s.sum, s.size, s.modified, s.turn, s.choice, s.timing from videos v join subtitles s on s.video = v.path where v.id = ? order by s.name", inst)
+		}, "select s.name, s.language, s.flags, s.sum, s.size, s.modified, s.turn, s.choice, s.timing, s.video_size from videos v join subtitles s on s.video = v.path where v.id = ? order by s.name", inst)
 		return rerr
 	})
 	return out, err

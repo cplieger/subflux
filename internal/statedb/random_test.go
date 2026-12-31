@@ -20,6 +20,7 @@ type episode struct {
 	native, path string
 	number       int
 	marked       bool
+	waits        bool // a site had nothing for it
 	// lost says that the source knows no place for it now; number is its last one.
 	lost bool
 }
@@ -135,7 +136,7 @@ func (w *world) step() string {
 		if e.marked {
 			break
 		}
-		e.marked = true
+		e.marked, e.waits = true, true
 		name := fmt.Sprint("tvdb-", s.tvdb)
 		w.exec("insert into locks values(?, 1, ?, ?, 0, 0, '')", name, e.number, e.native)
 		w.exec("insert into waits values(?, 1, ?, ?, 'en', 1, 0)", name, e.number, e.native)
@@ -149,6 +150,9 @@ func (w *world) step() string {
 		w.whole()
 		return s.native + " is away"
 	case 7:
+		_, before, err := w.Embedded(w.t.Context(), w.video(e.path))
+		w.must(err)
+		e.waits = e.waits && (before || e.lost) // another video ends them where the episode has its place
 		w.must(w.PutEmbedded(w.t.Context(), w.video(e.path), VideoProbe{Stamp: stamp, Tracks: [][]EmbeddedTrack{nil, english}[w.r.IntN(2)]}))
 		w.must(w.PutExternal(w.t.Context(), w.video(e.path), [][]LocalFile{nil, {{Name: "x.fr.srt", Tag: tag("fr")}}}[w.r.IntN(2)]))
 		return e.native + " is looked into"
@@ -188,7 +192,10 @@ func (w *world) check() {
 				}
 			}
 			if e.marked {
-				want["lock "+e.native], want["wait "+e.native] = place, place
+				want["lock "+e.native] = place
+				if e.waits {
+					want["wait "+e.native] = place
+				}
 				marks++
 			}
 		}

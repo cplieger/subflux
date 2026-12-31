@@ -78,6 +78,7 @@ type target struct {
 	name    string
 	bytes   []byte
 	parsed  subtitlefile.Name
+	video   int64 // the size of the video a Retime is for
 	sum     [32]byte
 	present bool
 }

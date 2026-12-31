@@ -13,11 +13,11 @@ Both databases have more files beside them while subflux runs, such as `subflux.
 
 **Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Save the [backups](#backups) subflux makes instead.
 
-The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not start there.
+The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not open it there.
 
 ## Backups
 
-subflux makes a backup of both databases every night, into `/config/backups`, and keeps the newest 7 of each. The [`backup` section](configuration.md#backup) changes the hour, the number and the folder. Each one is a file such as `subflux-20270115T010000Z.db` or `accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
+subflux makes a backup of both databases every night, into `/config/backups`, and keeps the newest 7 of each. The [`backup` section](configuration.md#backup) changes the hour, the number and the folder. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
@@ -27,10 +27,10 @@ To bring a backup back, with subflux stopped:
 
 1. Stop the container with `docker compose stop subflux`.
 2. List the backups with `docker compose run --rm subflux store backups`.
-3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too.
+3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too. If the file of today is damaged, the command says so and names what to add, such as `--without-today=accounts`.
 4. Start the container with `docker compose start subflux`. It reads each media source again with a full scan.
 
-Everything saved since that backup is then no longer in the database. A stored key stays where its address is still the same, and the others are asked for again: `api "$url/sources"` and `api "$url/settings/sections"` from [Set up subflux with commands](setup.md) say which. A backup of the accounts never brings back a person, a right or a password that you have changed since. On a new installation it brings the names back with nobody allowed in, and `admin setup-token` prints the code for the first account. The replaced database stays for 30 days, and `store back` returns to it. `docker compose run --rm subflux store help` lists all commands, which also check the database, make a backup and start over with an empty one.
+Everything saved since that backup is then no longer in the database. A stored key stays where its address is still the same, and the others are asked for again: `api "$url/sources"` and `api "$url/settings/sections"` from [Set up subflux with commands](setup.md) say which. A backup of the accounts never brings back a person, a right or a password that you have changed since. On a new installation, or in place of a damaged file, it brings the names back with nobody allowed in, and `admin setup-token` prints the code for the first account. The replaced database stays for 30 days, and `store back` returns to it. `docker compose run --rm subflux store help` lists all commands, which also check the database, make a backup and start over with an empty one.
 
 ## When an update changes the database
 
@@ -40,15 +40,17 @@ A version older than the one that wrote the database refuses to open it, and cha
 
 ## When a database cannot be opened
 
-A database that cannot be opened stops the start. `docker logs subflux` shows `could not open what subflux keeps`, with one of these reasons:
+While a database cannot be opened, nobody can sign in and nothing is searched. The page and every API call answer with the reason, the healthcheck fails, and `docker logs subflux` shows `could not open what subflux keeps` with the same reason. subflux tries again every 30 seconds and goes on by itself once the database opens. Two things end the container instead: `another program has the database open`, and TLS certificates that cannot be opened or written, such as on a disk that is full. The log names each.
+
+`could not open the accounts` means `accounts.db`, and `could not open the state store` means `subflux.db`. The reasons and what to do:
 
 - `another program has the database open`: a second subflux runs on the same folder. Stop it and start the container again.
 - `the database lies on a network share, where it cannot work: move its folder to a local disk`: mount a folder of the host's own disk at `/config`.
-- `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Put back the ones that do, or bring a [backup](#backups) back.
+- `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Stop the container and put back the ones that do, or bring a [backup](#backups) back.
 - `another build of subflux wrote the database`: an update before version 1.0 can need a new database, and says so in its release notes. [Start over](#start-over-with-an-empty-library), or set `image:` in your `compose.yaml` back to the version you had.
 - `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version.
 - `the disk has no room for a copy of the database`: an update needs free space of about the size of the database. Make room and start again.
-- `the database is damaged`: bring a [backup](#backups) back, or start over as below.
+- `the database is damaged` or `the database's file is missing`: bring a [backup](#backups) back, or start over as below.
 
 ### Start over with an empty library
 

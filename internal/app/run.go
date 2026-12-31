@@ -167,7 +167,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 	p := &process{health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths), posters: cfg.Paths.Posters}
-	if p.stores, err = openStores(ctx, &cfg.Paths, p.providers.Entries); err != nil {
+	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
 	p.copied = p.copied || p.stores.leftBehind

@@ -66,13 +66,15 @@ type Store struct {
 // for that call sent again; nil where no call reaches the store. Keys seal the
 // keys of the sources and media servers. Settings are the tables of the
 // settings, which lie beside them. Accounts are those of the people who sign
-// in, in a file of their own; without any there is no such file.
+// in, in a file of their own; without any there is no such file. Kept says that a
+// store was there before, so none is made when it is missing now.
 type Config struct {
 	Answer       func(*status.Job) any
 	Keys         *sealed.Sealer
 	Dir, Version string
 	Settings     []sqlitestore.Part
 	Accounts     []sqlitestore.Part
+	Kept         bool
 }
 
 func (c Config) set() sqlitestore.Config {
@@ -83,10 +85,10 @@ func (c Config) set() sqlitestore.Config {
 	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: files}
 }
 
-// Open opens the store, and makes it where nothing of one is there.
+// Open opens the store, and makes it where nothing of one is there or was.
 func Open(ctx context.Context, c Config) (*Store, error) {
 	set, err := sqlitestore.Open(ctx, c.set())
-	if errors.Is(err, sqlitestore.ErrMissing) {
+	if errors.Is(err, sqlitestore.ErrMissing) && !c.Kept {
 		set, err = sqlitestore.Create(ctx, c.set())
 	}
 	if err != nil {
@@ -128,7 +130,10 @@ func (s *Store) Answers() httpwire.IdempotencyStore {
 func (s *Store) DB() *sqlitestore.DB { return s.db.DB }
 
 // Accounts is the database of the people who sign in.
-func (s *Store) Accounts() (*sqlitestore.DB, error) { return s.set.DB(accountsFile) }
+func (s *Store) Accounts() (*sqlitestore.DB, error) {
+	db, err := s.set.DB(accountsFile)
+	return db, said(err)
+}
 
 // Close ends every save and closes the files.
 func (s *Store) Close(ctx context.Context) error { return said(s.set.Close(ctx)) }

@@ -169,7 +169,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 		return nil, nil, ErrOrderUnavailable
 	}
 	for i := range r.items {
-		if r.items[i].history, err = e.readHistory(ctx, r.items[i].key, r.now, attemptMemory); err != nil {
+		if r.items[i].history, err = e.readHistory(ctx, r.items[i].key, r.now, attemptMemory, r.version.Size); err != nil {
 			return nil, nil, err
 		}
 	}

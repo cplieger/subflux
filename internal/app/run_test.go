@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -134,7 +135,7 @@ func boot(t *testing.T, before func(*stores), mutate func(*Config)) *booted {
 // openAll opens the stores at paths with every site subflux knows.
 func openAll(t *testing.T, paths Paths) *stores {
 	t.Helper()
-	s, err := openStores(t.Context(), &paths, providers.New().Entries)
+	s, err := openStores(t.Context(), &paths, providers.New().Entries, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,34 +280,203 @@ func logsName(t *testing.T, logs []byte, dir string) bool {
 	return false
 }
 
-// TestRunStoreFailureNamesNoPath: either database being damaged stops the start,
-// with words for it and no path.
-func TestRunStoreFailureNamesNoPath(t *testing.T) {
-	for _, name := range []string{"subflux.db", "accounts.db"} {
-		t.Run(name, func(t *testing.T) {
-			prev := slog.Default()
-			t.Cleanup(func() { slog.SetDefault(prev) })
+// TestDatabaseDoesNotOpen: while either database does not open the ports say why, to a
+// person and to a program, under the names from before and with no path, nobody can set
+// subflux up anew, and subflux goes on by itself once the file is whole.
+func TestDatabaseDoesNotOpen(t *testing.T) {
+	const name = "subs.example.org"
+	for file, which := range map[string]string{"subflux.db": "could not open the state store", "accounts.db": "could not open the accounts"} {
+		t.Run(file, func(t *testing.T) {
+			shorten(t, &httpsAddr, freeAddr(t))
+			shorten(t, &plainAddr, freeAddr(t))
+			shorten(t, &outageRetry, 10*time.Millisecond)
+			before := boot(t, named(t, name), nil)
+			before.cancel()
+			if err := before.wait(t); err != nil {
+				t.Fatal(err)
+			}
+			paths := before.paths
+			at := filepath.Join(paths.Store, file)
+			whole, err := os.ReadFile(at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			damage := func(data []byte) {
+				t.Helper()
+				if err := os.WriteFile(at, data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			damage(bytes.Repeat([]byte("no database "), 1000))
+
 			var logs syncBuffer
-			dir := t.TempDir()
-			paths := testPaths(t, dir)
-			if err := openAll(t, paths).close(); err != nil {
+			ops, serves, done := make(chan string, 2), make(chan *Running, 1), make(chan error, 1)
+			ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+			go func() {
+				done <- Run(ctx, Config{Paths: paths, LogOutput: &logs, OpsAddr: "127.0.0.1:0", Ops: func(a net.Addr) { ops <- a.String() }, Running: func(r *Running) { serves <- r }})
+			}()
+			t.Cleanup(func() {
+				cancel()
+				if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+					t.Errorf("Run = %v at its end", err)
+				}
+				if logsName(t, []byte(logs.String()), paths.Store) {
+					t.Errorf("a log line names the folder:\n%s", logs.String())
+				}
+			})
+			opsAddr := func() string {
+				t.Helper()
+				select {
+				case a := <-ops:
+					return a
+				case err := <-done:
+					done <- err
+					t.Fatalf("Run = %v before its ports were open", err)
+				case <-time.After(waitBudget):
+					t.Fatal("no port was opened")
+				}
+				return ""
+			}
+			root, err := os.ReadFile(paths.TrustBundle)
+			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(paths.Store, name), bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
+			trusted := x509.NewCertPool()
+			trusted.AppendCertsFromPEM(root)
+			send := func(method, url, addr string) (int, string) {
+				t.Helper()
+				client := &http.Client{Transport: &http.Transport{
+					TLSClientConfig: &tls.Config{RootCAs: trusted},
+					DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+						return (&net.Dialer{}).DialContext(ctx, network, addr)
+					},
+					DisableKeepAlives: true,
+				}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+				req, err := http.NewRequestWithContext(t.Context(), method, url, http.NoBody)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp, err := client.Do(req)
+				if err != nil {
+					t.Fatalf("%s %s: %v", method, url, err)
+				}
+				defer resp.Body.Close()
+				body, _ := io.ReadAll(resp.Body)
+				return resp.StatusCode, string(body)
+			}
+			opsAt := opsAddr()
+			why := which + ": the database is damaged"
+			for _, c := range []struct{ method, url, addr, want string }{
+				{http.MethodGet, "https://" + name + "/", httpsAddr, why},
+				{http.MethodGet, "https://" + name + "/", httpsAddr, "docker compose run --rm subflux store help"},
+				{http.MethodGet, "http://" + name + "/library", plainAddr, why},
+				{http.MethodGet, "http://" + plainAddr + "/", plainAddr, why},
+				{http.MethodGet, "https://" + name + "/api/status", httpsAddr, `"accounts_unavailable"`},
+				{http.MethodGet, "https://" + name + "/api/status", httpsAddr, "docker compose run --rm subflux store help"},
+				{http.MethodPost, "https://" + name + "/api/auth/setup", httpsAddr, `"accounts_unavailable"`},
+				{http.MethodGet, "http://" + name + "/healthz", opsAt, ""},
+			} {
+				if status, body := send(c.method, c.url, c.addr); status != http.StatusServiceUnavailable || !strings.Contains(body, c.want) || strings.Contains(body, paths.Store) {
+					t.Errorf("%s %s = %d %s, want 503 with %q and no path", c.method, c.url, status, body, c.want)
+				}
+			}
+			if status, body := send(http.MethodGet, "http://other.example.org/", plainAddr); status != http.StatusForbidden {
+				t.Errorf("under a name nobody saved: %d %s, want 403", status, body)
+			}
+			const condition = `subflux_condition{code="store",id=""} 1`
+			if _, body := send(http.MethodGet, "http://"+name+"/metrics", opsAt); !strings.Contains(body, condition) {
+				t.Errorf("/metrics lacks %s:\n%s", condition, body)
+			}
+
+			if err := os.Remove(at); err != nil {
 				t.Fatal(err)
 			}
-			err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs})
-			if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(errtext.Line(err), dir) {
-				t.Errorf("Run = %v, want the failure with no path", err)
+			if !eventually(func() bool {
+				_, body := send(http.MethodGet, "https://"+name+"/", httpsAddr)
+				return !strings.Contains(body, why) && strings.Contains(body, which+": the database&#39;s file is missing")
+			}) {
+				_, body := send(http.MethodGet, "https://"+name+"/", httpsAddr)
+				t.Errorf("with the file missing the page says %s", body)
 			}
-			if !strings.Contains(logs.String(), `"level":"ERROR","msg":"could not open what subflux keeps"`) {
-				t.Errorf("no ERROR for it:\n%s", logs.String())
+			if n := strings.Count(logs.String(), `"msg":"could not open what subflux keeps`); n != 2 {
+				t.Errorf("%d ERROR lines, want one for each reason:\n%s", n, logs.String())
 			}
-			if logsName(t, []byte(logs.String()), dir) {
-				t.Errorf("a log line names the folder:\n%s", logs.String())
+
+			away := paths.Store + ".away"
+			if err := os.Rename(paths.Store, away); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(20 * outageRetry)
+			if status, body := send(http.MethodGet, "https://"+name+"/api/auth/state", httpsAddr); status != http.StatusServiceUnavailable {
+				t.Errorf("with the whole folder taken away: %d %s, want no new database and no first setup", status, body)
+			}
+			if err := errors.Join(os.RemoveAll(paths.Store), os.Rename(away, paths.Store)); err != nil {
+				t.Fatal(err)
+			}
+			slow, err := net.Dial("tcp", plainAddr) // a client that never sends what it promises
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer slow.Close()
+			if _, err := io.WriteString(slow, "POST / HTTP/1.1\r\nHost: "+name+"\r\nContent-Length: 100\r\n\r\n"); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(50 * time.Millisecond)
+
+			damage(whole)
+			select {
+			case r := <-serves:
+				if !eventually(r.Health.Healthy) {
+					t.Error("it is not healthy after the repair")
+				}
+			case <-time.After(waitBudget):
+				t.Fatal("it did not go on once the file was whole")
+			}
+			opsAt = opsAddr()
+			if status, body := send(http.MethodGet, "https://"+name+"/api/auth/state", httpsAddr); status != http.StatusOK {
+				t.Errorf("after the repair: %d %s", status, body)
+			}
+			if _, body := send(http.MethodGet, "http://"+name+"/metrics", opsAt); strings.Contains(body, condition) {
+				t.Error("/metrics still has the condition after the repair")
 			}
 		})
 	}
+}
+
+// TestHasDatabases: only what is surely not there counts as absent, or a new database
+// would take its place.
+func TestHasDatabases(t *testing.T) {
+	for name, c := range map[string]struct {
+		files []string
+		want  bool
+	}{
+		"no folder":               {nil, false},
+		"a lock alone":            {[]string{"live/lock"}, false},
+		"a database":              {[]string{"live/subflux.db"}, true},
+		"its newest saves alone":  {[]string{"live/accounts.db-wal"}, true},
+		"a folder it cannot read": {[]string{"live"}, true}, // a file in its place, which root cannot read as a folder either
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, f := range c.files {
+				at := filepath.Join(dir, f)
+				if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, nil, 0o600)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := hasDatabases(&Paths{Store: filepath.Join(dir, "live")}); got != c.want {
+				t.Errorf("hasDatabases = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// freeAddr is a loopback address nobody listens on.
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln := loopbackListener(t)
+	defer ln.Close()
+	return ln.Addr().String()
 }
 
 func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {

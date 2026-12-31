@@ -154,7 +154,7 @@ func (d *Delivery) attempts(items []media.Key, at time.Time) []statedb.Download 
 	rows := make([]statedb.Download, 0, 1+len(d.Rejected))
 	rows = append(rows, statedb.Download{
 		At: at, Target: d.Target, Variant: d.Variant, Items: items, Provenance: d.Provenance,
-		Attempt: d.Attempt, Inst: d.Inst, Run: d.Run, Candidate: d.Candidate, Delivered: true,
+		Attempt: d.Attempt, Inst: d.Inst, Run: d.Run, Candidate: d.Candidate, VideoSize: d.Video.Size, Delivered: true,
 	})
 	return append(rows, d.Rejected...)
 }
@@ -241,7 +241,8 @@ func (w *Writer) prepare(ctx context.Context, b *borrowed, d *Delivery, in *stat
 	if err != nil {
 		return nil, err
 	}
-	if err := sameVideo(l, filepath.Base(b.rel), d.Video); err != nil {
+	video, err := sameVideo(l, filepath.Base(b.rel), d.Video)
+	if err != nil {
 		_ = l.dir.Close()
 		return nil, err
 	}
@@ -260,7 +261,7 @@ func (w *Writer) prepare(ctx context.Context, b *borrowed, d *Delivery, in *stat
 	n, _ := subtitlefile.Parse(l.stem, p.name)
 	p.rec = statedb.FileRecord{
 		Inst: d.Inst, Name: p.name, Tag: d.Tag, Flags: d.Flags, Ordinal: n.Ordinal, Timing: d.Timing,
-		Provenance: &d.Provenance, Locked: d.Lock,
+		Provenance: &d.Provenance, Locked: d.Lock, VideoSize: video,
 		Identity: statedb.Identity{Size: int64(len(rendered)), MtimeNs: p.mtimeNs, SHA256: p.sum},
 	}
 	return p, nil
@@ -352,19 +353,21 @@ func (w *Writer) numbered(l *listing, d *Delivery, ext subtitlefile.Ext) (string
 	return "", errtext.Errorf("%w: %d numbered names beside instance %d's video are taken", ErrNameContended, maxNameTries, d.Inst)
 }
 
-// sameVideo refuses a write made for another version of the video.
-func sameVideo(l *listing, name string, chosen statedb.VideoStamp) error {
-	if chosen == (statedb.VideoStamp{}) {
-		return nil
-	}
+// sameVideo refuses a write made for another version of the video, and answers the
+// size of the one there is. A write for whatever is there needs none it can read.
+func sameVideo(l *listing, name string, chosen statedb.VideoStamp) (size int64, err error) {
 	info, err := l.dir.Stat(name)
-	if err != nil {
-		return errtext.Errorf("could not look at the video of instance %d: %w", l.inst, err)
+	switch {
+	case err != nil && chosen == (statedb.VideoStamp{}):
+		return 0, nil
+	case err != nil:
+		return 0, errtext.Errorf("could not look at the video of instance %d: %w", l.inst, err)
 	}
-	if now := (statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}); now != chosen {
-		return errtext.Errorf("%w: another file is in the place of instance %d's video since the subtitle was chosen", ErrExpectation, l.inst)
+	now := statedb.VideoStamp{Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
+	if chosen != (statedb.VideoStamp{}) && now != chosen {
+		return 0, errtext.Errorf("%w: another file is in the place of instance %d's video since the subtitle was chosen", ErrExpectation, l.inst)
 	}
-	return nil
+	return now.Size, nil
 }
 
 // free reports whether Lstat finds nothing at name, so on a
