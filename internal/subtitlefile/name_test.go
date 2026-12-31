@@ -209,3 +209,25 @@ func TestExtOfFormat(t *testing.T) {
 		t.Errorf("Ext(9).String() = %q, want empty", got)
 	}
 }
+
+func TestPortugueseFilenameRoundTrip(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ file, canonical string }{
+		{"Movie.pb.srt", "Movie.pt-BR.srt"},
+		{"Movie.pob.srt", "Movie.pt-BR.srt"},
+		{"Movie.pt-br.srt", "Movie.pt-BR.srt"},
+		{"Movie.pt-BR.srt", "Movie.pt-BR.srt"},
+		{"Movie.pt-PT.srt", "Movie.pt-PT.srt"},
+		{"Movie.pt.srt", "Movie.pt.srt"},
+		{"Movie.pb.forced.srt", "Movie.pt-BR.forced.srt"},
+	} {
+		n, ok := subtitlefile.Parse("Movie", tc.file)
+		if !ok {
+			t.Errorf("Parse rejected %q", tc.file)
+			continue
+		}
+		if got := mustBuild(t, "Movie", n); got != tc.canonical {
+			t.Errorf("rebuilding %q gave %q, want %q", tc.file, got, tc.canonical)
+		}
+	}
+}
