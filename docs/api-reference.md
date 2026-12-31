@@ -709,9 +709,11 @@ Read the folders to choose from
 
 Answers the folders that can hold the backups, by name, whether each lies on the disk of the data, and which one is chosen.
 
-Access\: an API key with scope `settings`
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
 Adapter\: `backupapi`
 
@@ -730,7 +732,6 @@ Errors of backups.folders
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -784,9 +785,11 @@ Choose the folder for the backups
 
 Sends the backups to another folder from now on. Those that are there already stay where they are.
 
-Access\: an API key with scope `settings`
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
 Adapter\: `backupapi`
 
@@ -818,7 +821,6 @@ Errors of backups.move
 | 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -3850,9 +3852,9 @@ Read the settings Backups
 
 Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
 
-Access\: an API key with scope `settings`
+Access\: an API key with scope `users`
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users` or `key` (HTTP bearer) with scope `users`
 
 Adapter\: `settingsapi`
 
@@ -3885,9 +3887,9 @@ Save the settings Backups
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
 
-Access\: an API key with scope `settings`
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_fewer_backups`.
 
@@ -3927,7 +3929,6 @@ Errors of settings.backups.save
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -3939,9 +3940,11 @@ Check settings.backups.save
 
 Takes what settings.backups.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
 
-Access\: an API key with scope `settings`
+Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
 
 Adapter\: `settingsapi`
 
@@ -3975,7 +3978,6 @@ Errors of settings.backups.save.check
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
-| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |

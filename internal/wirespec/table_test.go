@@ -84,7 +84,11 @@ func TestSecurityInPerson(t *testing.T) {
 // address or a key for that of the connections.
 func TestSettingsRights(t *testing.T) {
 	for _, ep := range derived(t).Endpoints {
-		if strings.HasPrefix(ep.Name, "settings.") && ep.Access.Scope != access.RightSettings {
+		want := access.RightSettings
+		if strings.HasPrefix(ep.Name, "settings.backups.") { // of whoever may bring one back
+			want = access.RightUsers
+		}
+		if strings.HasPrefix(ep.Name, "settings.") && ep.Access.Scope != want {
 			t.Errorf("%s asks for %q", ep.Name, ep.Access.Scope)
 		}
 	}
