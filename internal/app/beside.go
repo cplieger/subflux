@@ -50,7 +50,8 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	if err != nil {
 		return nil, err
 	}
-	accts, err := newAccounts(ctx, p, m, proxies.live)
+	p.stores.sayLocked(st, cfg.Paths.Keys)
+	accts, err := newAccounts(ctx, p, proxies.live)
 	if err != nil {
 		return nil, err
 	}
@@ -85,15 +86,16 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 		return nil, err
 	}
 	damaged := health.NewStatus() // never set: subflux is unwell until its next start
-	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, hosts.ops.Load, servingCheck(p.health), health.Check{Signal: damaged, Reason: "a database does not open"}))
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, hosts.ops.Load, servingCheck(p.health), append(p.stores.unlocked(), health.Check{Signal: damaged, Reason: "a database does not open"})...))
 	if err != nil {
 		return nil, err
 	}
-	parts := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []lifecycle.Part{
+	parts := append(localCommands(&cfg.Paths, p, accts, certs, st), []lifecycle.Part{
 		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "settings of the sign-in", Run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, apply) }},
 		{Name: "damaged library", Run: func(ctx context.Context) error { return putRight(ctx, p.stores.library, p.restart) }},
 		{Name: "accounts' database", Run: func(ctx context.Context) error { return untilStopped(ctx, nil, p.stores.accounts.Stopped()) }},
+		{Name: "sign-in health", Run: func(ctx context.Context) error { return signInHealth(ctx, accts.Account(), st) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},

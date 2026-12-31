@@ -1520,6 +1520,8 @@
           "media_server",
           "media_root",
           "media_folder",
+          "key_file_missing",
+          "key_file_foreign",
           "settings_unconfirmed",
           "tls_root_expiring",
           "tls_reissue_failed",
@@ -1531,7 +1533,9 @@
           "trusted_proxies_unverifiable",
           "host_list_refused",
           "host_list_empty",
-          "host_setting_refused"
+          "host_setting_refused",
+          "login_service_silent",
+          "login_service_not_asked"
         ],
         "x-max-bytes": 64,
         "x-min-bytes": 1
@@ -4411,6 +4415,9 @@
               "null"
             ]
           },
+          "step_up_with_code": {
+            "type": "boolean"
+          },
           "totp": {
             "$ref": "#/components/schemas/TOTPView"
           }
@@ -4425,7 +4432,8 @@
           "oidc_available",
           "passkeys_available",
           "recovery_code",
-          "second_factor_held"
+          "second_factor_held",
+          "step_up_with_code"
         ],
         "type": "object"
       },
@@ -4824,6 +4832,9 @@
           "current_password": {
             "type": "string"
           },
+          "keep_keys": {
+            "type": "boolean"
+          },
           "password": {
             "type": "string"
           }
@@ -4868,6 +4879,9 @@
       "PasswordRequest": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "type": "string"
+          },
           "password": {
             "type": "string"
           }
@@ -7013,6 +7027,9 @@
               "null"
             ]
           },
+          "ask_hourly": {
+            "type": "boolean"
+          },
           "auto_provision": {
             "type": "boolean"
           },
@@ -7035,7 +7052,8 @@
           "provider_name",
           "allowed_groups",
           "enabled",
-          "auto_provision"
+          "auto_provision",
+          "ask_hourly"
         ],
         "type": "object"
       },
@@ -7051,6 +7069,9 @@
               "null"
             ]
           },
+          "ask_hourly": {
+            "type": "boolean"
+          },
           "auto_provision": {
             "type": "boolean"
           },
@@ -7073,7 +7094,8 @@
           "provider_name",
           "allowed_groups",
           "enabled",
-          "auto_provision"
+          "auto_provision",
+          "ask_hourly"
         ],
         "type": "object"
       },
@@ -8598,6 +8620,9 @@
       "UserMethodsView": {
         "additionalProperties": true,
         "properties": {
+          "away": {
+            "type": "string"
+          },
           "local_methods_dormant": {
             "type": "boolean"
           },
@@ -34938,7 +34963,7 @@
     },
     "/api/auth/stepup/password": {
       "post": {
-        "description": "Steps up the current session with the account's password.",
+        "description": "Steps up the current session with the account's password, and a code of the authenticator app beside it for whoever has one.",
         "operationId": "auth.stepup.password",
         "parameters": [
           {
@@ -35033,7 +35058,8 @@
                         "auth_required",
                         "auth_session_expired",
                         "auth_invalid_credentials",
-                        "auth_key_invalid"
+                        "auth_key_invalid",
+                        "auth_code_invalid"
                       ]
                     },
                     "detail": {
@@ -35048,7 +35074,8 @@
               "auth_required",
               "auth_session_expired",
               "auth_invalid_credentials",
-              "auth_key_invalid"
+              "auth_key_invalid",
+              "auth_code_invalid"
             ]
           },
           "403": {
@@ -35063,6 +35090,7 @@
                         "auth_https_required",
                         "auth_password_owner_only",
                         "auth_second_factor_required",
+                        "auth_totp_disabled",
                         "auth_cross_origin",
                         "auth_sso_only",
                         "host_not_allowed",
@@ -35083,6 +35111,7 @@
               "auth_https_required",
               "auth_password_owner_only",
               "auth_second_factor_required",
+              "auth_totp_disabled",
               "auth_cross_origin",
               "auth_sso_only",
               "host_not_allowed",
@@ -35264,7 +35293,8 @@
                     "code": {
                       "enum": [
                         "auth_busy",
-                        "accounts_unavailable"
+                        "accounts_unavailable",
+                        "auth_second_factor_unavailable"
                       ]
                     },
                     "detail": {
@@ -35277,7 +35307,8 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "auth_busy",
-              "accounts_unavailable"
+              "accounts_unavailable",
+              "auth_second_factor_unavailable"
             ]
           }
         },
@@ -35286,7 +35317,7 @@
             "session": []
           }
         ],
-        "summary": "Steps up the current session with the account's password",
+        "summary": "Steps up the current session with the account's password, and a code of the authenticator app beside it for whoever has one",
         "tags": [
           "auth"
         ],
@@ -35301,6 +35332,13 @@
           "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
         },
         "x-reasons": {
+          "auth_code_invalid": {
+            "listed": [
+              "code_invalid",
+              "code_reused",
+              "method_locked"
+            ]
+          },
           "auth_second_factor_required": {
             "listed": [
               "second_factor_held"

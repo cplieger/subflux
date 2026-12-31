@@ -87,7 +87,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 
 // buildAPI serves bindings and access's calls, which table takes in.
 func buildAPI(p *process, accts *accounts.Service, table func(accountCalls *httpwire.Adapter) *httpwire.Table, bindings []httpwire.Binding, more ...httpwire.Option) (*httpwire.API, error) {
-	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: slog.Default()})
+	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Logger: slog.Default()})
 	if err != nil {
 		return nil, errtext.Errorf("could not build the guard of the API: %w", err)
 	}
@@ -100,7 +100,7 @@ func buildAPI(p *process, accts *accounts.Service, table func(accountCalls *http
 		return nil, errtext.Errorf("could not build the calls for the accounts: %w", err)
 	}
 	api, err := httpwire.New(table(calls), bindings, append(more,
-		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithSealer(p.stores.keys.Sealer()),
+		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithSealer(p.stores.placeSealer()),
 		httpwire.WithKeyRate(rate), httpwire.WithAppVersion(buildinfo.Version()), httpwire.WithLogger(slog.Default()),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))...)
 	if err != nil {

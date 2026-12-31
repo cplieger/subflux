@@ -21,7 +21,7 @@ subflux makes a backup of both databases every night, into `/data/backups`, and 
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
-**No backup holds a password, a key or a token,** of you or of a service. So keep a copy of `/data/keys` and of `/data/tls/root.pem` in another safe place. Without its key file, subflux makes a new one at the next start, says so in its log, and asks for each password and key again. Authenticator apps do not work then either: `admin temporary-password <name> --reset-second-factor` lets their owners in.
+**No backup holds a password, a key or a token,** of you or of a service. So keep a copy of `/data/keys` and of `/data/tls/root.pem` in another safe place. [When the key file is gone](#when-the-key-file-is-gone) says what happens without the first.
 
 The calls below come from two pages. `api` and its key are those of [Set up subflux with commands](setup.md), and `person` is somebody signed in who may manage users, as in [Give subflux its address](hardening.md#give-subflux-its-address).
 
@@ -131,6 +131,18 @@ You do not need this when somebody has forgotten a password: `docker exec subflu
 3. Start the container.
 4. Create the owner again as [Set up subflux with commands](setup.md#2-create-your-account) shows, and then the other people.
 5. Make new API keys and replace the old ones in every program that uses one. Set how subflux is reached again too.
+
+## When the key file is gone
+
+`/data/keys/subflux.key` holds the key that encrypts the stored passwords and API keys. When it is missing at a start, subflux makes no new one, since the stored values need the old one. It goes on with everything that needs none of them, and the health check, the condition `key_file_missing` and the log say so. Your sources, media servers and subtitle sites then rest. People sign in with a password or a passkey. Whoever has an authenticator app needs a passkey, and nobody comes in by single sign-on.
+
+- **You have a copy:** stop the container, put the file back, and start it again. Everything works as before.
+- **The file belongs to another subflux,** which the condition `key_file_foreign` says: put the right one in its place in the same way.
+- **The file is lost for good:**
+  1. Run `docker exec subflux /subflux admin new-key`. It says how many stored values no longer open.
+  2. Start the container again with `docker compose restart subflux`.
+  3. Give each source, media server and subtitle site its key again.
+  4. Let people with an authenticator app in with `docker exec subflux /subflux admin reset-second-factor <name>`, so that they set up a new one.
 
 ## When subflux stops by itself
 

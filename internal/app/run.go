@@ -103,9 +103,8 @@ func StoreCommand(ctx context.Context, p *Paths, args []string, stdout, stderr i
 		return 1
 	}
 	s := &stores{}
-	var made bool
-	if s.keys, made, err = openKeys(ctx, p.Keys); err == nil {
-		defer func() { _ = errors.Join(dropUnusedKey(p, made), s.close()) }()
+	if s.keys, err = openKeys(ctx, p.Keys); err == nil {
+		defer func() { _ = s.close() }()
 		var c statedb.Config
 		if c, err = s.config(p, providers.New().Entries); err == nil {
 			return statedb.Command(ctx, c, p.Backups, args, stdout, stderr)
@@ -299,7 +298,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	accts, err := newAccounts(ctx, p, m, proxies.live)
+	p.stores.sayLocked(st, cfg.Paths.Keys)
+	accts, err := newAccounts(ctx, p, proxies.live)
 	if err != nil {
 		return nil, err
 	}
@@ -325,9 +325,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	if !accts.SetUp(ctx) {
-		slog.Warn("auth.owner.missing", "detail", "nobody has an account yet, so subflux waits for its first one; `subflux admin setup-token` prints the code for it, and docs/setup.md has the steps")
-	}
+	accessadmin.LogSetup(ctx, slog.Default(), accts.Account(), "docker exec subflux subflux", openAt(&first.signIn.Reach))
 	err = m.Register(w.collectors()...)
 	if err != nil {
 		return nil, err
@@ -345,7 +343,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	parts := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []lifecycle.Part{
+	parts := append(localCommands(&cfg.Paths, p, accts, certs, st), []lifecycle.Part{
 		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "watch over the parts", Run: watched.run},
 		{Name: "settings", Run: enforcer.run},
@@ -363,6 +361,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{Name: "store health", Run: func(ctx context.Context) error {
 			return storeHealth(ctx, store.WriteHealth, p.stores.accounts.State, st)
 		}},
+		{Name: "sign-in health", Run: func(ctx context.Context) error { return signInHealth(ctx, accts.Account(), st) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},
@@ -398,7 +397,7 @@ func openPorts(ctx context.Context, cfg *Config, certs *httpserver.Certs, m *obs
 	if err != nil {
 		return boundPorts{}, nil, err
 	}
-	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, e.hosts.ops.Load, servingCheck(p.health), watched.checks()...))
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, e.hosts.ops.Load, servingCheck(p.health), append(watched.checks(), p.stores.unlocked()...)...))
 	return ports, watched, err
 }
 
@@ -607,15 +606,20 @@ func listenAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 	return ln, true
 }
 
-// localCommands answers the commands that somebody runs in the container, at path; none
-// when it cannot.
-func localCommands(path string, p *process, accts *accounts.Service, certs *httpserver.Certs, st *status.Store) []lifecycle.Part {
-	ln, ok := listenAdminSocket(path, st)
+// openAt says where people open subflux.
+func openAt(r *accounts.Reach) string {
+	return cmp.Or(r.Address, "https://<your server>:<the port you gave 8374>")
+}
+
+// localCommands answers the commands that somebody runs in the container, at the socket of
+// paths; none when it cannot.
+func localCommands(paths *Paths, p *process, accts *accounts.Service, certs *httpserver.Certs, st *status.Store) []lifecycle.Part {
+	ln, ok := listenAdminSocket(paths.Socket, st)
 	if !ok {
 		return nil
 	}
 	sock := adminsock.New(adminsock.Deps{
-		Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, Logger: slog.Default(), Program: "subflux"}),
+		Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, NewKey: func(ctx context.Context) (int, error) { return p.stores.newKey(ctx, paths.Keys) }, Logger: slog.Default(), Program: "subflux"}),
 		Reach:    p.stores, Store: p.stores.library, Certs: certs, Logger: slog.Default(),
 	})
 	return []lifecycle.Part{{Name: "admin socket", Run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }}}
@@ -643,7 +647,7 @@ var errNobodyManages = errtext.New("there are accounts, but none of them may man
 
 // newAccounts builds the account service over p's accounts, the client address
 // resolved by the trusted set in force.
-func newAccounts(ctx context.Context, p *process, m *obs.Metrics, trusted func() []netip.Prefix) (*accounts.Service, error) {
+func newAccounts(ctx context.Context, p *process, trusted func() []netip.Prefix) (*accounts.Service, error) {
 	s, err := accounts.New(ctx, accounts.Deps{
 		DB:        p.stores.accounts,
 		Settings:  p.stores.signIn,
@@ -651,7 +655,6 @@ func newAccounts(ctx context.Context, p *process, m *obs.Metrics, trusted func()
 		Resolver:  func() clientaddr.Resolver { return clientaddr.New(trusted()) },
 		Forwarder: httpserver.NewForwarderCheck().IsForwarder,
 		Copy:      func(ctx context.Context) bool { return p.found == nil || p.found(ctx) },
-		Metrics:   m,
 		Breach:    authClient(p.proxy),
 		OIDC:      authClient(p.proxy),
 		Logger:    slog.Default(),

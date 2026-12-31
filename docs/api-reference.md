@@ -6722,7 +6722,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"config"`, `"store"`, `"job_records"`, `"backup"`, `"admin_socket"`, `"restart_pending"`, `"pending_writes"`, `"provider"`, `"provider_data"`, `"source"`, `"series_order"`, `"media_server"`, `"media_root"`, `"media_folder"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, or a value a later version adds
+Type\: one of `"config"`, `"store"`, `"job_records"`, `"backup"`, `"admin_socket"`, `"restart_pending"`, `"pending_writes"`, `"provider"`, `"provider_data"`, `"source"`, `"series_order"`, `"media_server"`, `"media_root"`, `"media_folder"`, `"key_file_missing"`, `"key_file_foreign"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
 
 ### Shape `CopyDoc`
 
@@ -8435,6 +8435,7 @@ Members of SingleSignOnSettings
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `allowed_groups` | array of string or null | yes | |
+| `ask_hourly` | boolean | yes | |
 | `auto_provision` | boolean | yes | |
 | `client_id` | string | yes | |
 | `enabled` | boolean | yes | |
@@ -8450,6 +8451,7 @@ Members of SingleSignOnSettingsInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `allowed_groups` | array of string or null | yes | |
+| `ask_hourly` | boolean | yes | |
 | `auto_provision` | boolean | yes | |
 | `client_id` | string | yes | |
 | `enabled` | boolean | yes | |

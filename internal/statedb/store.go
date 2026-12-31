@@ -39,6 +39,7 @@ func part() sqlitestore.Part {
 		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
 		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "resync_files", "refused_keys"},
 		Secret:   []string{"sources.api_key", "media_servers.api_key"},
+		Sealed:   []string{"sources.api_key", "media_servers.api_key"},
 		Restored: earlier, WentBack: earlier,
 	}
 }
@@ -172,6 +173,18 @@ func (s *Store) DB() *sqlitestore.DB { return s.db.DB }
 func (s *Store) Accounts() (*sqlitestore.DB, error) {
 	db, err := s.set.DB(accountsFile)
 	return db, said(err)
+}
+
+// CheckKey says how much is sealed in both databases, and whether keys holds another key
+// than the one it was sealed with. An error says that nobody knows.
+func (s *Store) CheckKey(ctx context.Context, keys *sealed.Sealer) (sqlitestore.Key, error) {
+	k, err := s.set.CheckKey(ctx, keys)
+	return k, said(err)
+}
+
+// NewKey says that somebody has given up the key from before and goes on with that of keys.
+func (s *Store) NewKey(ctx context.Context, keys *sealed.Sealer) error {
+	return said(s.set.NewKey(ctx, keys))
 }
 
 // Close ends every save and closes the files.

@@ -286,6 +286,7 @@ How people sign in and how subflux is reached are three sections of their own: `
 | `single_sign_on`: `provider_name` | empty | The provider's name as people know it, such as `Authelia`, at most 64 characters |
 | `single_sign_on`: `allowed_groups[]` | `[]` | Only people whose `groups` claim holds one of these can sign in. Empty lets in everybody who is linked to an account |
 | `single_sign_on`: `auto_provision` | `false` | Make an account at a person's first sign-in. It needs `allowed_groups` |
+| `single_sign_on`: `ask_hourly` | `true` | Ask the provider once an hour whether somebody who uses subflux is still let in, as [Single sign-on](hardening.md#single-sign-on) describes |
 
 ## Environment variables
 
@@ -326,6 +327,7 @@ These commands ask the running subflux. Run each with `docker exec subflux /subf
 | `admin relink-oidc <user>` | Removes the link to an account at the single sign-on provider that is lost, and prints a temporary password. It takes the same two options |
 | `admin create-key [<user>] --label <text> --right <name>...` | Prints a new API key of an owner. Name the owner if there are several. [API keys](hardening.md#api-keys-and-their-rights) lists the rights |
 | `admin set-address <https://name>` | Saves the `address` of [Give subflux its address](hardening.md#give-subflux-its-address) from the server, for the day nobody can open subflux by the old one, which goes on answering. `none` takes it away |
+| `admin new-key` | Makes a new key file, for the day the old one is lost for good. Everything stored under the old key has to be given again, as [When the key file is gone](database-maintenance.md#when-the-key-file-is-gone) says. It refuses while the file is there |
 | `admin allowed-hosts <name>,...` | Puts these host names in the place of the ones in `names`, for the day nobody can open subflux to change them there. `none` empties the list. The address stays |
 | `admin trusted-proxies <address>,...` | Does the same for the addresses and networks in `trusted_proxies` |
 | `admin store-status [--verify]` | Prints the counts and sizes of the library database, as [Looking at the database](database-maintenance.md#looking-at-the-database) describes |

@@ -25,7 +25,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
-	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
@@ -53,7 +52,7 @@ func newEnforcer(t *testing.T) (*enforcer, *countedResets) {
 		t.Fatal(err)
 	}
 	p := &process{posters: filepath.Join(t.TempDir(), "posters"), stores: all, providers: providers.New()}
-	accts, err := newAccounts(t.Context(), p, obs.New(), noProxies)
+	accts, err := newAccounts(t.Context(), p, noProxies)
 	if err != nil {
 		t.Fatal(err)
 	}

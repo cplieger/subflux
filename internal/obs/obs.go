@@ -25,7 +25,6 @@ type Metrics struct {
 	httpRequests *measure.LabeledCounter
 	httpDuration *measure.Histogram
 	panics       *measure.Counter
-	authDropped  *measure.Counter
 	backup       backupSeries
 }
 
@@ -45,7 +44,6 @@ func New() *Metrics {
 		httpRequests: measure.NewLabeledCounter("http_requests_total", "HTTP requests by method, route and status.", measure.UnitCount, []string{"method", "path", "status"}),
 		httpDuration: measure.NewHistogram("http_request_duration_seconds", "HTTP request latency.", measure.UnitSeconds, measure.WithBuckets(measure.APIBuckets())),
 		panics:       measure.NewCounter("panics_total", "HTTP handler panics recovered.", measure.UnitCount),
-		authDropped:  measure.NewCounter("auth_events_dropped_total", "Sign-in audit events dropped because the audit log queue was full.", measure.UnitCount),
 		backup: backupSeries{
 			enabled:     measure.NewGauge("backup_enabled", "1 while nightly backups are on, else 0.", measure.UnitNone),
 			lastSuccess: measure.NewGauge("backup_last_success_timestamp_seconds", "When the newest backup was made, 0 before any.", measure.UnitSeconds),
@@ -53,7 +51,7 @@ func New() *Metrics {
 		},
 	}
 	buildInfo := measure.NewInfo("build_info", "The running version.", []string{"version"})
-	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.panics, m.authDropped,
+	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.panics,
 		m.backup.enabled, m.backup.lastSuccess, m.backup.failures, buildInfo)
 	buildInfo.Set(buildinfo.Version())
 	return m
@@ -84,10 +82,6 @@ func (m *Metrics) RecordHTTP(r httpserver.RequestMetric) {
 
 // RecordPanic counts one recovered handler panic.
 func (m *Metrics) RecordPanic() { m.panics.Inc() }
-
-// IncAuthEventsDropped counts one sign-in audit event the full audit queue
-// dropped.
-func (m *Metrics) IncAuthEventsDropped() { m.authDropped.Inc() }
 
 // SetBackupEnabled sets backup_enabled.
 func (m *Metrics) SetBackupEnabled(enabled bool) {

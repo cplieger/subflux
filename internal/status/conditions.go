@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -34,6 +35,8 @@ const (
 	CodeMediaRoot      ConditionCode = "media_root"
 	CodeMediaFolder    ConditionCode = "media_folder"
 	CodeUnconfirmed    ConditionCode = settingsapi.CondUnconfirmed
+	CodeKeyFileMissing ConditionCode = "key_file_missing"
+	CodeKeyFileForeign ConditionCode = "key_file_foreign"
 
 	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
 	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
@@ -70,6 +73,7 @@ const (
 	FactSeries           = "series"
 	FactRetryAt          = "retry_at"
 	FactFolder           = "folder"
+	FactPath             = "path"
 	FactState            = "state"
 
 	ReasonIncomplete = "login_incomplete"
@@ -240,7 +244,7 @@ var Codes = slices.Concat(health.Codes{
 		},
 		Meaning: "A folder with videos lets subflux save no subtitle, though the rest of its share does. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
 	},
-}, settingsapi.ConditionCodes(), httpserver.ConditionCodes())
+}, health.Codes{health.KeyFileMissing(), health.KeyFileForeign()}, settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
 
 type condKey struct {
 	code ConditionCode

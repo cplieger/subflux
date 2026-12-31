@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="4327c4a4ebad4c8a">
+<meta name="document-digest" content="3c21018d0cc322e8">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -158,7 +158,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opAuthStepupCode"><code>POST /api/auth/stepup/code</code> auth.stepup.code</a> - Steps up the current session with an authenticator app code</li>
 <li><a href="#opAuthStepupPasskeyBegin"><code>POST /api/auth/stepup/passkey/begin</code> auth.stepup.passkey.begin</a> - Starts the passkey assertion that steps up the current session, unless the request&#39;s Origin header names another page</li>
 <li><a href="#opAuthStepupPasskeyFinish"><code>POST /api/auth/stepup/passkey/finish</code> auth.stepup.passkey.finish</a> - Finishes the passkey assertion that steps up the current session</li>
-<li><a href="#opAuthStepupPassword"><code>POST /api/auth/stepup/password</code> auth.stepup.password</a> - Steps up the current session with the account&#39;s password</li>
+<li><a href="#opAuthStepupPassword"><code>POST /api/auth/stepup/password</code> auth.stepup.password</a> - Steps up the current session with the account&#39;s password, and a code of the authenticator app beside it for whoever has one</li>
 <li><a href="#opAuthTokens"><code>GET /api/auth/tokens</code> auth.tokens</a> - Lists the unspent one-time tokens, such as invites</li>
 <li><a href="#opAuthTotpBegin"><code>POST /api/auth/totp/begin</code> auth.totp.begin</a> - Draws a new authenticator app secret for the account to enrol</li>
 <li><a href="#opAuthTotpFinish"><code>POST /api/auth/totp/finish</code> auth.totp.finish</a> - Enrols or replaces the account&#39;s authenticator app and answers any new recovery code</li>
@@ -5385,8 +5385,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="opAuthStepupPassword"><code>POST /api/auth/stepup/password</code> auth.stepup.password</h3>
-<p>Steps up the current session with the account&#39;s password</p>
-<p>Steps up the current session with the account&#39;s password.</p>
+<p>Steps up the current session with the account&#39;s password, and a code of the authenticator app beside it for whoever has one</p>
+<p>Steps up the current session with the account&#39;s password, and a code of the authenticator app beside it for whoever has one.</p>
 <dl>
 <dt>Access</dt>
 <dd>a signed-in session, a person&#39;s own session and never an API key</dd>
@@ -5428,6 +5428,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
+<tr><td><code>auth_code_invalid</code></td><td><code>code_invalid</code>, <code>code_reused</code>, <code>method_locked</code></td></tr>
 <tr><td><code>auth_second_factor_required</code></td><td><code>second_factor_held</code></td></tr>
 <tr><td><code>auth_session_expired</code></td><td><code>old_cookie</code>, <code>session_gone</code></td></tr>
 <tr><td><code>bad_body</code></td><td><code>body</code>, <code>malformed_json</code>, <code>trailing_data</code></td></tr>
@@ -5442,8 +5443,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>auth_mixed_credentials</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
-<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a></td></tr>
-<tr><td>403 Forbidden</td><td><a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_password_owner_only</code></a>, <a href="#errors"><code>auth_second_factor_required</code></a>, <a href="#errors"><code>auth_cross_origin</code></a>, <a href="#errors"><code>auth_sso_only</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>401 Unauthorized</td><td><a href="#errors"><code>auth_required</code></a>, <a href="#errors"><code>auth_session_expired</code></a>, <a href="#errors"><code>auth_invalid_credentials</code></a>, <a href="#errors"><code>auth_key_invalid</code></a>, <a href="#errors"><code>auth_code_invalid</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>auth_password_owner_only</code></a>, <a href="#errors"><code>auth_second_factor_required</code></a>, <a href="#errors"><code>auth_totp_disabled</code></a>, <a href="#errors"><code>auth_cross_origin</code></a>, <a href="#errors"><code>auth_sso_only</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a>, <a href="#errors"><code>wire_mismatch</code></a></td></tr>
@@ -5451,7 +5452,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>auth_busy</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>auth_busy</code></a>, <a href="#errors"><code>accounts_unavailable</code></a>, <a href="#errors"><code>auth_second_factor_unavailable</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opAuthTokens"><code>GET /api/auth/tokens</code> auth.tokens</h3>
@@ -13503,7 +13504,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
-<p>Type: one of <code>&#34;config&#34;</code>, <code>&#34;store&#34;</code>, <code>&#34;job_records&#34;</code>, <code>&#34;backup&#34;</code>, <code>&#34;admin_socket&#34;</code>, <code>&#34;restart_pending&#34;</code>, <code>&#34;pending_writes&#34;</code>, <code>&#34;provider&#34;</code>, <code>&#34;provider_data&#34;</code>, <code>&#34;source&#34;</code>, <code>&#34;series_order&#34;</code>, <code>&#34;media_server&#34;</code>, <code>&#34;media_root&#34;</code>, <code>&#34;media_folder&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, or a value a later version adds</p>
+<p>Type: one of <code>&#34;config&#34;</code>, <code>&#34;store&#34;</code>, <code>&#34;job_records&#34;</code>, <code>&#34;backup&#34;</code>, <code>&#34;admin_socket&#34;</code>, <code>&#34;restart_pending&#34;</code>, <code>&#34;pending_writes&#34;</code>, <code>&#34;provider&#34;</code>, <code>&#34;provider_data&#34;</code>, <code>&#34;source&#34;</code>, <code>&#34;series_order&#34;</code>, <code>&#34;media_server&#34;</code>, <code>&#34;media_root&#34;</code>, <code>&#34;media_folder&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;key_file_foreign&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, <code>&#34;login_service_silent&#34;</code>, <code>&#34;login_service_not_asked&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeCopyDoc">Shape <code>CopyDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -14769,6 +14770,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>recovery_code</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>second_factor_held</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>step_up</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>step_up_with_code</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>totp</code></td><td><a href="#shapeTOTPView"><code>TOTPView</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -15007,6 +15009,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>current_password</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>keep_keys</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>password</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -15041,6 +15044,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>code</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>password</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -16097,6 +16101,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>allowed_groups</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>ask_hourly</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>auto_provision</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>client_id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
@@ -16113,6 +16118,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>allowed_groups</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>ask_hourly</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>auto_provision</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>client_id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
@@ -16800,6 +16806,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>away</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>local_methods_dormant</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>passkey_count</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>password</code></td><td>boolean</td><td>yes</td><td></td></tr>
