@@ -21,6 +21,8 @@ type General struct {
 type TimeZone string
 
 // Bytes bounds a TimeZone.
+//
+//deadset:ignore DS1102 -- httpwire asks every type of a body for its bounds by this method
 func (TimeZone) Bytes() (lo, hi int) { return 0, 64 }
 
 var errNoZone = errtext.New("this is no name of a time zone")

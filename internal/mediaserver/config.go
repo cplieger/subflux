@@ -37,7 +37,7 @@ type Adapter interface {
 var ErrNotHeld = errtext.New("the media server holds no item at this path")
 
 // AdapterKind registers one server type. New makes no request, and refuses a
-// Config with ErrAddress or ErrKey.
+// Config in the words of Refused.
 type AdapterKind struct {
 	New  func(Config, mediasource.Deps) (Adapter, error)
 	Type string
@@ -45,16 +45,16 @@ type AdapterKind struct {
 
 // The refusals of a client's New, whose own words can name the key.
 var (
-	ErrAddress = errtext.New("the client refuses the address")
-	ErrKey     = errtext.New("the client refuses the key")
+	errAddress = errtext.New("the client refuses the address")
+	errKey     = errtext.New("the client refuses the key")
 )
 
 // Refused is err, which a client's New answered, as one of them.
 func Refused(err error) error {
 	if _, ok := errors.AsType[*httpclient.BaseURLError](err); ok {
-		return ErrAddress
+		return errAddress
 	}
-	return ErrKey
+	return errKey
 }
 
 // Config is one media server as it is set up. Each mapping's From is the
@@ -115,7 +115,7 @@ const maxURL = 2048
 func (c *Config) checkClient(errs *mediasource.Refusals, kind AdapterKind) {
 	_, err := kind.New(*c, mediasource.Deps{})
 	switch {
-	case len(c.URL) > maxURL, errors.Is(err, ErrAddress):
+	case len(c.URL) > maxURL, errors.Is(err, errAddress):
 		errs.Refuse("url", errcode.FieldMalformed)
 	case err != nil && !c.APIKey.IsZero():
 		errs.Refuse("api_key", errcode.FieldMalformed)
