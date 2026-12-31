@@ -1037,7 +1037,7 @@ func TestDrainsPreferDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backups := backup.New(backup.Deps{Backups: all.backups, Status: st, Metrics: m, Settings: func() backupapi.Settings { return backupapi.Settings{} }, SetUp: accts.SetUp})
+	backups := backup.New(backup.Deps{Backups: all.backups, Status: st, Metrics: m, Settings: func() backupapi.Settings { return backupapi.Settings{} }, Zone: all.timeZone, SetUp: accts.SetUp})
 	sock := adminsock.New(adminsock.Deps{Accounts: http.NotFoundHandler(), Reach: all, Store: all.library})
 	ln, err := adminsock.Listen(paths.Socket, slog.New(slog.DiscardHandler))
 	if err != nil {

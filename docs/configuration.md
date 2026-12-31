@@ -24,10 +24,18 @@ Passwords and keys go into `secrets`, beside `value`. Read them into a variable 
 Three more calls help with everything at once:
 
 - `api "$url/settings/changes"` lists who changed which field and when, without the values.
-- `api "$url/settings/export" > settings.json` writes everything you have set up to a file, without a password or a key. How people sign in and how subflux is reached is not in it.
+- `api "$url/settings/export" > settings.json` writes everything you have set up to a file, without a password or a key. How people sign in, how subflux is reached, the backups and the log are not in it.
 - `api --json @settings.json "$url/settings/import"` takes such a file in, all of it or nothing. The sections of the file replace those of today. A media source or a media server that is there already stays as it is, and a new one waits for its key.
 
 After an update, a stored value that the new version no longer takes raises the `config` condition. subflux uses the defaults for that section until you save it again. Without valid languages or search settings it searches nothing.
+
+## General
+
+`settings/general` holds what every part of subflux goes by.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `time_zone` | empty | The time zone that the hour of the nightly [backup](#backups) is in, by its name, such as `Europe/Paris`. While it is empty, the container's clock counts, which follows the variable `TZ` and is in UTC without it. The log is always in UTC |
 
 ## Languages
 
@@ -141,7 +149,7 @@ With no mappings, a root folder you add in the app is used within about 5 minute
 
 A Plex or Jellyfin does not notice a new subtitle by itself. Once you add it here, subflux asks it to look again at each video it saves a subtitle for. There can be 8.
 
-`media-servers` works as `sources` does, with `test`, the `POST` to add one, `save` and `DELETE`. The fields are `id`, `type` with `plex` or `jellyfin`, `url`, `api_key`, `enabled` and `path_mappings[]`. For Plex, `api_key` is the [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/). In a mapping, `from` is the path in the media server and `to` the one in subflux.
+`media-servers` works as `sources` does, with `test`, the `POST` to add one, `save` and `DELETE`. The fields are `id`, `type` with `plex` or `jellyfin`, `url`, `api_key`, `enabled` and `path_mappings[]`. For Plex, `api_key` is the [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/). In a mapping, `from` is the path in the media server and `to` the one in subflux. The `url` can be the address that your browser shows on the page of the server itself.
 
 ## Subtitle sites
 
@@ -243,11 +251,11 @@ The same text sent to `settings/metadata/test` with `api --json @-` tries the to
 
 ## Backups
 
-subflux makes a backup of its databases every night. [Backups](database-maintenance.md#backups) says what is in one, how to choose its folder and how to bring one back. Only somebody who may manage users and has signed in within the last 10 minutes can save this section, and never an API key.
+subflux makes a backup of its databases every night. [Backups](database-maintenance.md#backups) says what is in one, how to choose its folder and how to bring one back. Keeping fewer of them takes somebody who may manage users and has signed in within the last 10 minutes, and so does switching a kind off or on again, since the next backup then removes older ones. An API key cannot do that.
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `hour` | `2` | The hour, from 0 to 23, in the container's time zone. A backup that was missed is made after the next start, and one that failed is tried again after an hour |
+| `hour` | `2` | The hour, from 0 to 23, in the time zone of [`general`](#general). A backup that was missed is made after the next start, and one that failed is tried again after 15 minutes |
 | `nightly` | `7` | How many nightly backups to keep, from 0 to 1000. With `0`, none is made |
 | `by_hand` | `7` | How many backups that people started to keep, from 0 to 1000. With `0`, nobody can start one |
 | `by_key` | `3` | How many backups that an API key started to keep, from 0 to 1000. With `0`, no key can start one |
@@ -290,6 +298,7 @@ subflux reads these once at its start.
 | `LISTEN_ADDR` | The address the HTTPS port listens on. The HTTP port redirects to the same number, so publish it under that number | `:8374` |
 | `PLAIN_LISTEN_ADDR` | The address the HTTP port listens on | `:8373` |
 | `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container | `:8375` |
+| `TZ` | The time zone for the hour of the nightly backup, such as `Europe/Paris`, while the setting [`time_zone`](#general) is empty | `UTC` |
 | `HTTPS_PROXY` | The proxy for `https` requests, such as `http://proxy.lan:3128`. It cannot read what goes through it | _(unset)_ |
 | `HTTP_PROXY` | The proxy for `http` requests. It can read them, with the API keys in them, so name your own servers in `NO_PROXY` | _(unset)_ |
 | `NO_PROXY` | Hosts that are reached without the proxy, separated by commas | _(unset)_ |

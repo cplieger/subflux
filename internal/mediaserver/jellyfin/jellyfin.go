@@ -32,7 +32,7 @@ func newJellyfin(cfg mediaserver.Config, deps mediasource.Deps) (*adapter, error
 	}
 	c, err := jellyapi.New(cfg.URL, cfg.APIKey, jellyapi.WithLogger(log), jellyapi.WithProxy(deps.Proxy))
 	if err != nil {
-		return nil, mediaserver.ErrClient
+		return nil, mediaserver.Refused(err)
 	}
 	return &adapter{c: c}, nil
 }

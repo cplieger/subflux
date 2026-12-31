@@ -155,6 +155,12 @@ func TestRefusals(t *testing.T) {
 		save func(string) string
 		at   map[string]string // what is saved, and what is refused of it
 	}{
+		"general": {func(v string) string { return save(r, r.General, v, nil) }, map[string]string{
+			`{"time_zone":"Europe/Paris"}`: "",
+			`{"time_zone":"Local"}`:        "time_zone malformed", // nobody sees which one that is
+			`{"time_zone":""}`:             "",                    // the container's
+			`{"time_zone":"Nowhere/Else"}`: "time_zone malformed",
+		}},
 		"scan": {func(v string) string { return save(r, r.Scan, v, nil) }, map[string]string{
 			`{"change_interval_ms":10000,"whole_interval_ms":3600000}`:      "",
 			`{"change_interval_ms":3600000,"whole_interval_ms":2592000000}`: "",
@@ -207,6 +213,27 @@ func TestRefusals(t *testing.T) {
 		}
 		if got := save(r, s.Section, `{"priority":101,"username":"me"}`, nil); got != want {
 			t.Errorf("%s refused %q, want %q", s.Entry.ID, got, want)
+		}
+	}
+}
+
+// TestTimeZone: the container's clock counts until a zone is saved, and again once it is
+// taken out.
+func TestTimeZone(t *testing.T) {
+	r := newRig(t)
+	for _, name := range []string{"", "Asia/Tokyo", ""} {
+		if refused := save(r, r.General, `{"time_zone":"`+name+`"}`, nil); refused != "" {
+			t.Fatal(refused)
+		}
+		err := r.db.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			zone, err := r.TimeZone(ctx, tx)
+			if err == nil && (name == "") != (zone == time.Local) || name != "" && zone.String() != name {
+				t.Errorf("with %q saved it is %v", name, zone)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }
