@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -188,20 +190,40 @@ func (s *server) deleted(ctx context.Context, f *mediawrite.Found, forGood bool)
 	return nil
 }
 
+// eachOnce refuses a file that a call names twice, since the second would be told that
+// the first has changed it.
+func eachOnce(items []wirespec.FileAt) error {
+	var twice []errcode.Field
+	seen := make(map[wirespec.FileRefDoc]bool, len(items))
+	for i, f := range items {
+		if seen[f.ID] {
+			twice = append(twice, errcode.Field{Path: fmt.Sprintf("items[%d].id", i), Code: errcode.FieldDuplicate})
+		}
+		seen[f.ID] = true
+	}
+	if len(twice) > 0 {
+		return &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: refusedFields, Fields: twice}
+	}
+	return nil
+}
+
 func (s *server) deleteFiles(ctx context.Context, c httpwire.Call[none, none, wirespec.DeleteFilesRequest, none]) (doc wirespec.DeletedFilesDoc, err error) {
-	doc.Files = make([]wirespec.DeletedFileDoc, len(c.Body.Files))
-	for i, f := range c.Body.Files {
-		doc.Files[i].File = f.Ref
-		why := s.remove(ctx, f.Ref.InstanceID, f.Ref.Name, f.Version)
+	if err := eachOnce(c.Body.Items); err != nil {
+		return doc, err
+	}
+	doc.Items = make([]wirespec.DeletedFileDoc, len(c.Body.Items))
+	for i, f := range c.Body.Items {
+		doc.Items[i].ID = f.ID
+		why := s.remove(ctx, f.ID.InstanceID, f.ID.Name, f.Tag)
 		if why == nil {
 			continue
 		}
 		refusal, ok := refusalOf(why, mediawrite.Owner)
 		if !ok { // the caller hears of those before it, and the log why
-			s.log().Error("subtitle.file.undeleted", "instance_id", f.Ref.InstanceID, "file", f.Ref.Name, "error", errtext.Line(why), "", errtext.Detail(why))
-			refusal = &httpwire.Error{Code: httpwire.CodeInternalError}
+			s.log().Error("subtitle.file.undeleted", "instance_id", f.ID.InstanceID, "file", f.ID.Name, "error", errtext.Line(why), "", errtext.Detail(why))
+			refusal = &httpwire.Error{Code: httpwire.CodeInternalError, Message: "subflux could not delete this file; its log says why"}
 		}
-		doc.Files[i].Error = refusal.Code
+		doc.Items[i].Error = &wirespec.RefusalDoc{Code: refusal.Code, Message: refusal.Message}
 	}
 	return doc, nil
 }

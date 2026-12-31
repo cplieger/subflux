@@ -354,17 +354,24 @@ func TestDeleteMany(t *testing.T) {
 	}
 	var files []string
 	for _, f := range [][2]string{{"1.de.srt", versions["1.en.srt"]}, {"1.fr.srt", "0000000000000000.0"}, {"1.en.srt", versions["1.en.srt"]}} {
-		files = append(files, fmt.Sprintf(`{"ref":{"instance_id":%q,"name":%q},"version":%q}`, inst, f[0], f[1]))
+		files = append(files, fmt.Sprintf(`{"id":{"instance_id":%q,"name":%q},"tag":%q}`, inst, f[0], f[1]))
 	}
 	var got wirespec.DeletedFilesDoc
-	if status, e := r.call("files.delete_many", http.MethodPost, "/api/files/delete-many", `{"files":[`+strings.Join(files, ",")+`]}`, &got); status != http.StatusOK {
+	if status, e := r.call("files.delete_many", http.MethodPost, "/api/files/delete-many", `{"items":[`+strings.Join(files, ",")+`]}`, &got); status != http.StatusOK {
 		t.Fatalf("%d %s %q", status, e.Code, e.Message)
 	}
 	var said []string
-	for _, f := range got.Files {
-		said = append(said, string(f.File.Name)+" "+string(f.Error))
+	for _, f := range got.Items {
+		text := string(f.ID.Name)
+		if f.Error != nil {
+			text += " " + string(f.Error.Code)
+			if f.Error.Message == "" {
+				t.Errorf("%s has no message", text)
+			}
+		}
+		said = append(said, text)
 	}
-	if want := []string{"1.de.srt file_missing", "1.fr.srt stale_version", "1.en.srt "}; !slices.Equal(said, want) {
+	if want := []string{"1.de.srt file_missing", "1.fr.srt stale_version", "1.en.srt"}; !slices.Equal(said, want) {
 		t.Errorf("%q, want %q", said, want)
 	}
 	if _, err := os.Stat(filepath.Join(r.media, "1.en.srt")); !os.IsNotExist(err) {
@@ -372,6 +379,9 @@ func TestDeleteMany(t *testing.T) {
 	}
 	if r.read("1.fr.srt") != line {
 		t.Error("the refused file changed")
+	}
+	if at, fields := r.refusedAt("files.delete_many", http.MethodPost, "/api/files/delete-many", `{"items":[`+files[1]+","+files[1]+`]}`); !slices.Equal(fields, []string{"items[1].id duplicate"}) {
+		t.Errorf("a file named twice: %d %q, want items[1].id duplicate", at, fields)
 	}
 }
 

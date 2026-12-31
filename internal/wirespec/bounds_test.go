@@ -160,8 +160,8 @@ func TestBoundsDeclared(t *testing.T) {
 			t.Errorf("%s.Range() = %d, %d, want %v", name, lo, hi, c.want)
 		}
 	}
-	if lo, hi := wirespec.ResyncFiles(nil).Count(); lo != 1 || hi != 500 {
-		t.Errorf("ResyncFiles.Count() = %d, %d, want 1, 500", lo, hi)
+	if lo, hi := wirespec.FilesAt(nil).Count(); lo != 1 || hi != 500 {
+		t.Errorf("FilesAt.Count() = %d, %d, want 1, 500", lo, hi)
 	}
 }
 

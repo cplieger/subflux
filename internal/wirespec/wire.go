@@ -196,16 +196,16 @@ type SyncRequest struct {
 	Method  SyncMethod `json:"method"`
 }
 
-// ResyncFile is one file of a resync batch with the state the caller saw.
-type ResyncFile struct {
-	Version Version    `json:"version"`
-	Ref     FileRefDoc `json:"ref"`
+// FileAt is one of many files, in the version its caller saw.
+type FileAt struct {
+	Tag Version    `json:"tag"`
+	ID  FileRefDoc `json:"id"`
 }
 
-// ResyncRequest syncs a batch of files by Method.
+// ResyncRequest syncs many files by Method.
 type ResyncRequest struct {
-	Files  ResyncFiles `json:"files"`
-	Method SyncMethod  `json:"method"`
+	Items  FilesAt    `json:"items"`
+	Method SyncMethod `json:"method"`
 }
 
 // JobFilesDoc are the files of a sync of many, in its order.
@@ -223,20 +223,26 @@ type JobFileDoc struct {
 	Confidence float64    `json:"confidence,omitempty"`
 }
 
-// DeleteFilesRequest names the files to delete, each in the version its caller saw.
+// DeleteFilesRequest names the files to delete.
 type DeleteFilesRequest struct {
-	Files ResyncFiles `json:"files"`
+	Items FilesAt `json:"items"`
 }
 
 // DeletedFilesDoc says of each file asked for whether it was deleted, in their order.
 type DeletedFilesDoc struct {
-	Files []DeletedFileDoc `json:"files"`
+	Items []DeletedFileDoc `json:"items"`
 }
 
 // DeletedFileDoc is a file, and why it was not deleted when it was not.
 type DeletedFileDoc struct {
-	Error errcode.Code `json:"error,omitempty"`
-	File  FileRefDoc   `json:"file"`
+	Error *RefusalDoc `json:"error"`
+	ID    FileRefDoc  `json:"id"`
+}
+
+// RefusalDoc is what the call for one of many would have been refused with.
+type RefusalDoc struct {
+	Code    errcode.Code `json:"code"`
+	Message string       `json:"message"`
 }
 
 // ItemFilesDoc are the subtitles of one video of a title: Files beside it, and

@@ -34,7 +34,7 @@ func TestRowsTakeBothSchemes(t *testing.T) {
 }
 
 // TestResyncBatchBoundedBeforeHandler: the binder refuses a files.resync
-// body over syncsched.MaxBatch files by ResyncFiles' Count before the
+// body over syncsched.MaxBatch files by FilesAt's Count before the
 // handler runs, so Resync never meets ErrBatchTooLarge from the API. The
 // row is served alone, unkeyed and public, over a placeholder document the
 // binder never reads, since only its body type is under test.
@@ -53,11 +53,11 @@ func TestResyncBatchBoundedBeforeHandler(t *testing.T) {
 	}
 	post := func(n int) (*httptest.ResponseRecorder, httpwire.Envelope) {
 		t.Helper()
-		file := wirespec.ResyncFile{
-			Ref:     wirespec.FileRefDoc{Name: "a.en.srt", InstanceID: statedb.InstanceID(1)},
-			Version: wirespec.FileTag(mediawrite.Expectation{Generation: 1}),
+		file := wirespec.FileAt{
+			ID:  wirespec.FileRefDoc{Name: "a.en.srt", InstanceID: statedb.InstanceID(1)},
+			Tag: wirespec.FileTag(mediawrite.Expectation{Generation: 1}),
 		}
-		body, err := json.Marshal(wirespec.ResyncRequest{Files: slices.Repeat([]wirespec.ResyncFile{file}, n), Method: wirespec.SyncReference})
+		body, err := json.Marshal(wirespec.ResyncRequest{Items: slices.Repeat([]wirespec.FileAt{file}, n), Method: wirespec.SyncReference})
 		if err != nil {
 			t.Fatal(err)
 		}

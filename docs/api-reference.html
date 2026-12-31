@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="8a308b3acaafc1d3">
+<meta name="document-digest" content="b742628d816e5ec3">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -454,6 +454,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeFacts">Shape <code>Facts</code></a></li>
 <li><a href="#shapeFactsDoc">Shape <code>FactsDoc</code></a></li>
 <li><a href="#shapeFault">Shape <code>Fault</code></a></li>
+<li><a href="#shapeFileAt">Shape <code>FileAt</code></a></li>
 <li><a href="#shapeFileDoc">Shape <code>FileDoc</code></a></li>
 <li><a href="#shapeFileRefDoc">Shape <code>FileRefDoc</code></a></li>
 <li><a href="#shapeFileRefDocInput">Shape <code>FileRefDocInput</code></a></li>
@@ -559,10 +560,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRecoveryCodeIssuedResponse">Shape <code>RecoveryCodeIssuedResponse</code></a></li>
 <li><a href="#shapeRecoveryCodeResponse">Shape <code>RecoveryCodeResponse</code></a></li>
 <li><a href="#shapeRedirectRequest">Shape <code>RedirectRequest</code></a></li>
+<li><a href="#shapeRefusalDoc">Shape <code>RefusalDoc</code></a></li>
 <li><a href="#shapeRegistrationResponseJSON">Shape <code>RegistrationResponseJSON</code></a></li>
 <li><a href="#shapeRenderDoc">Shape <code>RenderDoc</code></a></li>
 <li><a href="#shapeRenderRequest">Shape <code>RenderRequest</code></a></li>
-<li><a href="#shapeResyncFile">Shape <code>ResyncFile</code></a></li>
 <li><a href="#shapeResyncRequest">Shape <code>ResyncRequest</code></a></li>
 <li><a href="#shapeRight">Shape <code>Right</code></a></li>
 <li><a href="#shapeRightView">Shape <code>RightView</code></a></li>
@@ -6659,7 +6660,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opFilesDeleteMany"><code>POST /api/files/delete-many</code> files.delete_many</h3>
 <p>Delete up to 500 subtitle files</p>
-<p>Deletes each listed file that is still the version its caller saw, and says of each what happened: no error for a deleted one, else the code files.delete refuses it with, such as stale_version or file_missing, or internal_error when something went wrong that the log names. One that is refused stops no other.</p>
+<p>Deletes each listed file whose tag is still the version its caller saw, and says of each in its order what happened: no error for a deleted one, else the code and the message files.delete refuses it with, such as stale_version or file_missing, or internal_error when something went wrong that the log names. One that is refused stops no other.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>delete_subtitles</code></dd>
@@ -6695,7 +6696,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
 <tbody>
-<tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
@@ -6863,7 +6864,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opFilesResync"><code>POST /api/files/resync</code> files.resync</h3>
 <p>Sync up to 500 files</p>
-<p>Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.</p>
+<p>Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at items. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
@@ -6902,7 +6903,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
 <tbody>
-<tr><td>400 Bad Request</td><td><a href="#errors"><code>preview_range</code></a>, <a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>preview_range</code></a>, <a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
@@ -12774,7 +12775,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>files</code></td><td>array of <a href="#shapeResyncFile"><code>ResyncFile</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeFileAt"><code>FileAt</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
 </tbody>
 </table>
 <h3 id="shapeDeleteRequest">Shape <code>DeleteRequest</code></h3>
@@ -12798,8 +12799,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>error</code></td><td>string</td><td>no</td><td></td></tr>
-<tr><td><code>file</code></td><td><a href="#shapeFileRefDoc"><code>FileRefDoc</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>error</code></td><td><a href="#shapeRefusalDoc"><code>RefusalDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>id</code></td><td><a href="#shapeFileRefDoc"><code>FileRefDoc</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeDeletedFilesDoc">Shape <code>DeletedFilesDoc</code></h3>
@@ -12810,7 +12811,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>files</code></td><td>array of <a href="#shapeDeletedFileDoc"><code>DeletedFileDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeDeletedFileDoc"><code>DeletedFileDoc</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeDeletedResponse">Shape <code>DeletedResponse</code></h3>
@@ -13176,6 +13177,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>path</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>range</code></td><td><a href="#shapeEnvelopeRange"><code>EnvelopeRange</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeFileAt">Shape <code>FileAt</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of FileAt</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td><a href="#shapeFileRefDocInput"><code>FileRefDocInput</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td><code>18</code> to <code>37</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeFileDoc">Shape <code>FileDoc</code></h3>
@@ -14432,6 +14445,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>redirect</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeRefusalDoc">Shape <code>RefusalDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RefusalDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeRegistrationResponseJSON">Shape <code>RegistrationResponseJSON</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -14472,18 +14497,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>version</code></td><td>string</td><td>yes</td><td><code>18</code> to <code>37</code> bytes</td></tr>
 </tbody>
 </table>
-<h3 id="shapeResyncFile">Shape <code>ResyncFile</code></h3>
-<p>A member not listed here is refused.</p>
-<table>
-<caption>Members of ResyncFile</caption>
-<thead>
-<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
-</thead>
-<tbody>
-<tr><td><code>ref</code></td><td><a href="#shapeFileRefDocInput"><code>FileRefDocInput</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>version</code></td><td>string</td><td>yes</td><td><code>18</code> to <code>37</code> bytes</td></tr>
-</tbody>
-</table>
 <h3 id="shapeResyncRequest">Shape <code>ResyncRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -14492,7 +14505,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>files</code></td><td>array of <a href="#shapeResyncFile"><code>ResyncFile</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
+<tr><td><code>items</code></td><td>array of <a href="#shapeFileAt"><code>FileAt</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
 <tr><td><code>method</code></td><td><a href="#shapeSyncMethod"><code>SyncMethod</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>

@@ -95,13 +95,16 @@ func (s *server) resync(ctx context.Context, c httpwire.Call[none, none, wirespe
 	if _, ok := s.Active(); !ok {
 		return doc, errNotConfigured()
 	}
-	files := make([]syncsched.Target, len(c.Body.Files))
-	for i, f := range c.Body.Files {
-		ref, err := mediawrite.DecodeRef(f.Ref.InstanceID, string(f.Ref.Name))
+	if err := eachOnce(c.Body.Items); err != nil {
+		return doc, err
+	}
+	files := make([]syncsched.Target, len(c.Body.Items))
+	for i, f := range c.Body.Items {
+		ref, err := mediawrite.DecodeRef(f.ID.InstanceID, string(f.ID.Name))
 		if err != nil {
 			return doc, err
 		}
-		files[i] = syncsched.Target{File: ref, Version: string(f.Version)}
+		files[i] = syncsched.Target{File: ref, Version: string(f.Tag)}
 	}
 	return started(s.Sync.Resync(ctx, syncsched.ResyncRequest{Files: files, Owner: s.Caller(ctx).Owner, Method: c.Body.Method.Timing()}))
 }

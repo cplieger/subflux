@@ -22,8 +22,8 @@ type UploadName string
 // UploadBytes is files.upload's file or archive, base64 on the wire.
 type UploadBytes []byte
 
-// ResyncFiles is one resync batch.
-type ResyncFiles []ResyncFile
+// FilesAt are the files one call works on.
+type FilesAt []FileAt
 
 // Bytes is a file system's name limit.
 func (FileName) Bytes() (lo, hi int) { return 1, nameMax }
@@ -40,8 +40,8 @@ const nameMax = 255
 // uploadBase64Max is the base64 length of uploadMax decoded bytes.
 const uploadBase64Max = (uploadMax + 2) / 3 * 4
 
-// Count bounds one resync batch.
-func (ResyncFiles) Count() (lo, hi int) { return 1, 500 }
+// Count bounds one call.
+func (FilesAt) Count() (lo, hi int) { return 1, 500 }
 
 // MarshalText answers the name as UnmarshalText took it.
 func (n FileName) MarshalText() ([]byte, error) { return []byte(n), nil }

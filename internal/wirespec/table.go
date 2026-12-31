@@ -325,8 +325,8 @@ func fileRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "files.delete_many", Method: http.MethodPost, Path: "/files/delete-many", Access: Right(accounts.RightDeleteSubtitles), MaxBody: documentBody,
-			Request: reflect.TypeFor[DeleteFilesRequest](), Response: reflect.TypeFor[DeletedFilesDoc](), Owners: writeOwners(),
-			Summary: "Delete up to 500 subtitle files", Description: "Deletes each listed file that is still the version its caller saw, and says of each what happened: no error for a deleted one, else the code files.delete refuses it with, such as stale_version or file_missing, or internal_error when something went wrong that the log names. One that is refused stops no other.",
+			Request: reflect.TypeFor[DeleteFilesRequest](), Response: reflect.TypeFor[DeletedFilesDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody}, Owners: writeOwners(),
+			Summary: "Delete up to 500 subtitle files", Description: "Deletes each listed file whose tag is still the version its caller saw, and says of each in its order what happened: no error for a deleted one, else the code and the message files.delete refuses it with, such as stale_version or file_missing, or internal_error when something went wrong that the log names. One that is refused stops no other.",
 		},
 		{
 			Name: "files.correct_name", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/correct-name", Access: Right(accounts.RightGetSubtitles), IfMatch: true,
@@ -340,8 +340,8 @@ func fileRows() []httpwire.Endpoint {
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "files.resync", Path: "/files/resync", Access: Right(accounts.RightGetSubtitles), MaxBody: documentBody,
-			Request: reflect.TypeFor[ResyncRequest](), Codes: []errcode.Code{notConfigured}, Owners: syncOwners(),
-			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
+			Request: reflect.TypeFor[ResyncRequest](), Codes: []errcode.Code{httpwire.CodeInvalidBody, notConfigured}, Owners: syncOwners(),
+			Summary: "Sync up to 500 files", Description: "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at items. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
 		}),
 	}
 }

@@ -1511,9 +1511,9 @@
       "DeleteFilesRequest": {
         "additionalProperties": false,
         "properties": {
-          "files": {
+          "items": {
             "items": {
-              "$ref": "#/components/schemas/ResyncFile"
+              "$ref": "#/components/schemas/FileAt"
             },
             "maxItems": 500,
             "minItems": 1,
@@ -1521,7 +1521,7 @@
           }
         },
         "required": [
-          "files"
+          "items"
         ],
         "type": "object"
       },
@@ -1560,21 +1560,29 @@
         "additionalProperties": true,
         "properties": {
           "error": {
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusalDoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "file": {
+          "id": {
             "$ref": "#/components/schemas/FileRefDoc"
           }
         },
         "required": [
-          "file"
+          "error",
+          "id"
         ],
         "type": "object"
       },
       "DeletedFilesDoc": {
         "additionalProperties": true,
         "properties": {
-          "files": {
+          "items": {
             "items": {
               "$ref": "#/components/schemas/DeletedFileDoc"
             },
@@ -1585,7 +1593,7 @@
           }
         },
         "required": [
-          "files"
+          "items"
         ],
         "type": "object"
       },
@@ -2335,6 +2343,25 @@
         "required": [
           "path",
           "code"
+        ],
+        "type": "object"
+      },
+      "FileAt": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/FileRefDocInput"
+          },
+          "tag": {
+            "maxLength": 37,
+            "type": "string",
+            "x-max-bytes": 37,
+            "x-min-bytes": 18
+          }
+        },
+        "required": [
+          "tag",
+          "id"
         ],
         "type": "object"
       },
@@ -5043,6 +5070,22 @@
         },
         "type": "object"
       },
+      "RefusalDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
       "RegistrationResponseJSON": {
         "additionalProperties": false,
         "properties": {
@@ -5108,31 +5151,12 @@
         ],
         "type": "object"
       },
-      "ResyncFile": {
-        "additionalProperties": false,
-        "properties": {
-          "ref": {
-            "$ref": "#/components/schemas/FileRefDocInput"
-          },
-          "version": {
-            "maxLength": 37,
-            "type": "string",
-            "x-max-bytes": 37,
-            "x-min-bytes": 18
-          }
-        },
-        "required": [
-          "version",
-          "ref"
-        ],
-        "type": "object"
-      },
       "ResyncRequest": {
         "additionalProperties": false,
         "properties": {
-          "files": {
+          "items": {
             "items": {
-              "$ref": "#/components/schemas/ResyncFile"
+              "$ref": "#/components/schemas/FileAt"
             },
             "maxItems": 500,
             "minItems": 1,
@@ -5143,7 +5167,7 @@
           }
         },
         "required": [
-          "files",
+          "items",
           "method"
         ],
         "type": "object"
@@ -41277,7 +41301,7 @@
     },
     "/api/files/delete-many": {
       "post": {
-        "description": "Deletes each listed file that is still the version its caller saw, and says of each what happened: no error for a deleted one, else the code files.delete refuses it with, such as stale_version or file_missing, or internal_error when something went wrong that the log names. One that is refused stops no other.",
+        "description": "Deletes each listed file whose tag is still the version its caller saw, and says of each in its order what happened: no error for a deleted one, else the code and the message files.delete refuses it with, such as stale_version or file_missing, or internal_error when something went wrong that the log names. One that is refused stops no other.",
         "operationId": "files.delete_many",
         "parameters": [
           {
@@ -41345,9 +41369,9 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "invalid_body",
                         "timing_invalid",
                         "bad_body",
-                        "invalid_body",
                         "idempotency_key_unsupported",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -41362,9 +41386,9 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "invalid_body",
               "timing_invalid",
               "bad_body",
-              "invalid_body",
               "idempotency_key_unsupported",
               "non_canonical_path",
               "forwarded_proto_required"
@@ -41678,7 +41702,7 @@
     },
     "/api/files/resync": {
       "post": {
-        "description": "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
+        "description": "Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid_body with field code range at items. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.",
         "operationId": "files.resync",
         "parameters": [
           {
@@ -41757,10 +41781,10 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "invalid_body",
                         "preview_range",
                         "timing_invalid",
                         "bad_body",
-                        "invalid_body",
                         "idempotency_key_invalid",
                         "idempotency_key_required",
                         "non_canonical_path",
@@ -41776,10 +41800,10 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "invalid_body",
               "preview_range",
               "timing_invalid",
               "bad_body",
-              "invalid_body",
               "idempotency_key_invalid",
               "idempotency_key_required",
               "non_canonical_path",

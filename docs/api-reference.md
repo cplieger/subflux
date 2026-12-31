@@ -235,6 +235,7 @@ Version\: `1.0`
   - [Shape `Facts`](#shape-facts)
   - [Shape `FactsDoc`](#shape-factsdoc)
   - [Shape `Fault`](#shape-fault)
+  - [Shape `FileAt`](#shape-fileat)
   - [Shape `FileDoc`](#shape-filedoc)
   - [Shape `FileRefDoc`](#shape-filerefdoc)
   - [Shape `FileRefDocInput`](#shape-filerefdocinput)
@@ -300,9 +301,9 @@ Version\: `1.0`
   - [Shape `ReachSettingsInput`](#shape-reachsettingsinput)
   - [Shape `Readiness`](#shape-readiness)
   - [Shape `ReadinessDoc`](#shape-readinessdoc)
+  - [Shape `RefusalDoc`](#shape-refusaldoc)
   - [Shape `RenderDoc`](#shape-renderdoc)
   - [Shape `RenderRequest`](#shape-renderrequest)
-  - [Shape `ResyncFile`](#shape-resyncfile)
   - [Shape `ResyncRequest`](#shape-resyncrequest)
   - [Shape `RootCountsDoc`](#shape-rootcountsdoc)
   - [Shape `RootDoc`](#shape-rootdoc)
@@ -1334,7 +1335,7 @@ Errors of files.delete
 
 Delete up to 500 subtitle files
 
-Deletes each listed file that is still the version its caller saw, and says of each what happened\: no error for a deleted one, else the code files.delete refuses it with, such as stale\_version or file\_missing, or internal\_error when something went wrong that the log names. One that is refused stops no other.
+Deletes each listed file whose tag is still the version its caller saw, and says of each in its order what happened\: no error for a deleted one, else the code and the message files.delete refuses it with, such as stale\_version or file\_missing, or internal\_error when something went wrong that the log names. One that is refused stops no other.
 
 Access\: an API key with scope `delete_subtitles`
 
@@ -1361,7 +1362,7 @@ Errors of files.delete\_many
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`timing_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`timing_invalid`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -1506,7 +1507,7 @@ Errors of files.render
 
 Sync up to 500 files
 
-Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left\: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid\_body with field code range at files. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
+Starts one job that syncs each listed file and writes only verified results. A file that changed since is left alone. After a restart of subflux, or once a media folder that was away is back, a new job goes on with the files left\: the first one ends interrupted, and the new one has its id as scope. More than 500 files is invalid\_body with field code range at items. The body is at most 1 MiB, which holds 500 files with 255-byte names however the client escapes them.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -1536,7 +1537,7 @@ Errors of files.resync
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`preview_range`](#errors), [`timing_invalid`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`preview_range`](#errors), [`timing_invalid`](#errors), [`bad_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`job_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -6484,7 +6485,7 @@ Members of DeleteFilesRequest
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `files` | array of [`ResyncFile`](#shape-resyncfile) | yes | `1` to `500` items |
+| `items` | array of [`FileAt`](#shape-fileat) | yes | `1` to `500` items |
 
 ### Shape `DeletedFileDoc`
 
@@ -6494,8 +6495,8 @@ Members of DeletedFileDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `error` | string | no | |
-| `file` | [`FileRefDoc`](#shape-filerefdoc) | yes | |
+| `error` | [`RefusalDoc`](#shape-refusaldoc) or null | yes | |
+| `id` | [`FileRefDoc`](#shape-filerefdoc) | yes | |
 
 ### Shape `DeletedFilesDoc`
 
@@ -6505,7 +6506,7 @@ Members of DeletedFilesDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `files` | array of [`DeletedFileDoc`](#shape-deletedfiledoc) or null | yes | |
+| `items` | array of [`DeletedFileDoc`](#shape-deletedfiledoc) or null | yes | |
 
 ### Shape `DownloadRequest`
 
@@ -6805,6 +6806,17 @@ Members of Fault
 | `code` | string | yes | |
 | `path` | string | yes | |
 | `range` | [`EnvelopeRange`](#shape-enveloperange) | no | |
+
+### Shape `FileAt`
+
+A member not listed here is refused.
+
+Members of FileAt
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | [`FileRefDocInput`](#shape-filerefdocinput) | yes | |
+| `tag` | string | yes | `18` to `37` bytes |
 
 ### Shape `FileDoc`
 
@@ -7512,6 +7524,17 @@ Members of ReadinessDoc
 | `sites` | [`Readiness`](#shape-readiness) | yes | |
 | `sources` | [`Readiness`](#shape-readiness) | yes | |
 
+### Shape `RefusalDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RefusalDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | |
+| `message` | string | yes | |
+
 ### Shape `RenderDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7534,17 +7557,6 @@ Members of RenderRequest
 | `timing` | [`TimingWireInput`](#shape-timingwireinput) | yes | |
 | `version` | string | yes | `18` to `37` bytes |
 
-### Shape `ResyncFile`
-
-A member not listed here is refused.
-
-Members of ResyncFile
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `ref` | [`FileRefDocInput`](#shape-filerefdocinput) | yes | |
-| `version` | string | yes | `18` to `37` bytes |
-
 ### Shape `ResyncRequest`
 
 A member not listed here is refused.
@@ -7553,7 +7565,7 @@ Members of ResyncRequest
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `files` | array of [`ResyncFile`](#shape-resyncfile) | yes | `1` to `500` items |
+| `items` | array of [`FileAt`](#shape-fileat) | yes | `1` to `500` items |
 | `method` | [`SyncMethod`](#shape-syncmethod) | yes | |
 
 ### Shape `RootCountsDoc`
