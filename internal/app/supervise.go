@@ -15,8 +15,8 @@ import (
 // supervision is everything that runs as long as subflux does, and how it ends.
 type supervision struct {
 	parts []lifecycle.Part
-	// close runs once every part has ended, the last one first.
-	close []func(ctx context.Context) error
+	// close runs once every part has ended.
+	close func(ctx context.Context) error
 	// waits says what the writer of the media folders waits for, nil without one, and
 	// secrets are what no log line may show of it.
 	waits, secrets func() []string
@@ -26,7 +26,7 @@ type supervision struct {
 // parts, then those the others hand their work to. What is late is named, and the
 // databases stay open under it.
 func (s *supervision) run(ctx context.Context, drain func()) error {
-	err := lifecycle.Run(ctx, lifecycle.Config{Drain: drain, Parts: s.parts, Close: s.close, Within: drainBudget})
+	err := lifecycle.Run(ctx, lifecycle.Config{Drain: drain, Parts: s.parts, Close: []func(context.Context) error{s.close}, Within: drainBudget})
 	var errs []error
 	for _, e := range each(err) {
 		switch e := e.(type) { //nolint:errorlint // each has taken the joins apart

@@ -90,7 +90,7 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 		return nil, err
 	}
 	parts := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []lifecycle.Part{
-		httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
+		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "settings of the sign-in", Run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, apply) }},
 		{Name: "damaged library", Run: func(ctx context.Context) error { return putRight(ctx, p.stores.library, p.restart) }},
 		{Name: "accounts' database", Run: func(ctx context.Context) error { return untilStopped(ctx, nil, p.stores.accounts.Stopped()) }},
@@ -100,7 +100,7 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 		{Name: "tls certificates", Run: newTLSConditions(certs, st).run},
 		{Name: "accounts", Run: accts.Run, Last: true},
 	}...)
-	return &supervision{parts: parts, close: []func(context.Context) error{p.stores.end}}, nil
+	return &supervision{parts: parts, close: p.end}, nil
 }
 
 // apiBeside are the calls that need no library.

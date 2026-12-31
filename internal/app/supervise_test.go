@@ -42,7 +42,7 @@ func TestSupervision(t *testing.T) {
 				var closed, drained bool
 				s := &supervision{
 					parts:   []lifecycle.Part{{Name: "ports", Run: works}, {Name: "writer", Run: c.run, Last: true}},
-					close:   []func(context.Context) error{func(context.Context) error { closed = true; return nil }},
+					close:   func(context.Context) error { closed = true; return nil },
 					waits:   func() []string { return []string{"/media/a-secret"} },
 					secrets: func() []string { return []string{"a-secret"} },
 				}

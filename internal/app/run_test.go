@@ -843,6 +843,12 @@ func TestTerminationDrains(t *testing.T) {
 		if !errors.Is(err, httpserver.ErrShutdownGraceExpired) || strings.Contains(err.Error(), "overran") {
 			t.Errorf("Run = %v with a handler past the grace, want the shutdown's overrun alone", err)
 		}
+		if _, err := b.Store.Sources(t.Context()); err != nil {
+			t.Errorf("the store under the request that goes on: %v, want it open", err)
+		}
+		if err := b.stores.close(); err != nil {
+			t.Error(err)
+		}
 	})
 	t.Run("slow_body_cut_at_read_timeout", func(t *testing.T) {
 		shorten(t, &readTimeout, 200*time.Millisecond)
