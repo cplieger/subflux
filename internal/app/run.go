@@ -100,8 +100,9 @@ func StoreCommand(ctx context.Context, p *Paths, args []string, stdout, stderr i
 		return 1
 	}
 	s := &stores{}
-	if s.keys, _, err = openKeys(ctx, p.Keys); err == nil {
-		defer func() { _ = s.close() }()
+	var made bool
+	if s.keys, made, err = openKeys(ctx, p.Keys); err == nil {
+		defer func() { _ = errors.Join(dropUnusedKey(p, made), s.close()) }()
 		var c statedb.Config
 		if c, err = s.config(p, providers.New().Entries); err == nil {
 			return statedb.Command(ctx, c, p.Backups, args, stdout, stderr)

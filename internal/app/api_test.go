@@ -516,11 +516,21 @@ func TestTokenThatCannotBeSent(t *testing.T) {
 // TestDatabasesGone: an empty subflux in the place of one whose databases are gone says
 // so in the log, and deletes no old backup before somebody has looked at the settings.
 func TestDatabasesGone(t *testing.T) {
-	for name, gone := range map[string]bool{"a first start": false, "a key without its databases": true} {
+	remove := func(t *testing.T, paths *Paths) error {
+		return errors.Join(openAll(t, *paths).close(), os.RemoveAll(paths.Store))
+	}
+	command := func(t *testing.T, paths *Paths) error {
+		StoreCommand(t.Context(), paths, []string{"backups"}, io.Discard, io.Discard)
+		return nil
+	}
+	for name, before := range map[string]func(*testing.T, *Paths) error{
+		"a first start": nil, "a key without its databases": remove,
+		"a first start after a command": command,
+	} {
 		t.Run(name, func(t *testing.T) {
-			paths := testPaths(t, t.TempDir())
-			if gone {
-				if err := errors.Join(openAll(t, paths).close(), os.RemoveAll(paths.Store)); err != nil {
+			paths, gone := testPaths(t, t.TempDir()), name == "a key without its databases"
+			if before != nil {
+				if err := before(t, &paths); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -533,5 +543,30 @@ func TestDatabasesGone(t *testing.T) {
 				t.Errorf("the settings wait for a yes: %v, want %v", waits, gone)
 			}
 		})
+	}
+}
+
+// TestDropUnusedKey: the key a start has made goes when no database came of it, and
+// one that a database may need stays.
+func TestDropUnusedKey(t *testing.T) {
+	for name, c := range map[string]struct{ made, database, stays bool }{
+		"made for nothing": {made: true}, "made, and a database": {true, true, true}, "there before": {stays: true},
+	} {
+		paths := testPaths(t, t.TempDir())
+		keys, _, err := openKeys(t.Context(), paths.Keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.database {
+			if err := errors.Join(os.MkdirAll(paths.Store, 0o700), os.WriteFile(filepath.Join(paths.Store, "subflux.db"), nil, 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := errors.Join(dropUnusedKey(&paths, c.made), keys.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(paths.Keys); (err == nil) != c.stays {
+			t.Errorf("%s: the key file is there: %v, want %v", name, err == nil, c.stays)
+		}
 	}
 }

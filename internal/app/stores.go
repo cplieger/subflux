@@ -48,13 +48,13 @@ func hasDatabases(paths *Paths) bool {
 // when some were there before.
 func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, before bool) (_ *stores, rerr error) {
 	s := &stores{}
-	defer func() {
-		if rerr != nil {
-			rerr = errors.Join(rerr, s.close())
-		}
-	}()
 	var err error
 	var made bool
+	defer func() {
+		if rerr != nil {
+			rerr = errors.Join(rerr, dropUnusedKey(paths, made), s.close())
+		}
+	}()
 	found := hasDatabases(paths)
 	if s.keys, made, err = openKeys(ctx, paths.Keys); err != nil {
 		return nil, err
@@ -99,6 +99,15 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
 		Settings: []sqlitestore.Part{s.settings.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
 	}, nil
+}
+
+// dropUnusedKey removes the key file when this process has made it and no database came
+// of it. Alone in the folder it would say that subflux ran here before.
+func dropUnusedKey(paths *Paths, made bool) error {
+	if !made || hasDatabases(paths) {
+		return nil
+	}
+	return os.Remove(paths.Keys)
 }
 
 // keysWait bounds the wait for the key file, which a running subflux holds until
