@@ -109,6 +109,7 @@ func TestUnwritableDirSkipsProviderCalls(t *testing.T) {
 		refused := func(what string) {
 			t.Helper()
 			denyStage.Store(true)
+			denyProbe.Store(true) // the look that follows each refusal finds the same
 			if _, err := w.Deliver(t.Context(), delivery(t, ids[0], what)); !errors.Is(err, syscall.EACCES) {
 				t.Fatalf("Deliver into the refusing folder = %v, want its EACCES", err)
 			}
@@ -130,6 +131,7 @@ func TestUnwritableDirSkipsProviderCalls(t *testing.T) {
 		if !unwritable(ids[0]) {
 			t.Error("a file somebody else added ended the refusal")
 		}
+		denyProbe.Store(false)
 		time.Sleep(5*time.Minute + time.Second)
 		if unwritable(ids[0]) || unwritable(ids[1]) {
 			t.Error("the folder that takes files lists unwritable after the next look")
@@ -142,7 +144,6 @@ func TestUnwritableDirSkipsProviderCalls(t *testing.T) {
 		if facts, active := folders(alerts); !active || facts != show {
 			t.Errorf("the condition names %q, %v; want %q", facts, active, show)
 		}
-		denyProbe.Store(true)
 		time.Sleep(24 * time.Hour)
 		if !unwritable(ids[0]) {
 			t.Error("the folder that goes on refusing lists writable after 24 hours")
