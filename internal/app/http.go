@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -115,14 +116,18 @@ func httpMetrics(m *obs.Metrics) (httpserver.LogOption, httpserver.RecoverOption
 // through httpserver.RunWithOps: on ctx's end it waits within httpGrace for the product
 // requests in flight while /healthz keeps answering, then stops ops within that
 // listener's own grace. Either Serve returning first (a failed Accept) drains the same
-// way before Run returns that error, so drain runs as the first shutdown starts and the
-// verdict turns unhealthy before the requests in flight finish.
-func httpPart(product []httpserver.Served, ops *httpserver.Ops, drain func()) lifecycle.Part {
+// way before Run returns that error, so BeginDrain runs as the first shutdown starts and
+// the verdict turns unhealthy before the requests in flight finish.
+func (p *process) httpPart(product []httpserver.Served, ops *httpserver.Ops) lifecycle.Part {
 	for i := range product {
-		product[i].Server.RegisterOnShutdown(drain)
+		product[i].Server.RegisterOnShutdown(p.health.BeginDrain)
 		product[i].Options = []httpserver.RunOption{httpserver.WithShutdownGrace(httpGrace)}
 	}
-	return lifecycle.Part{Name: "http server", Run: func(ctx context.Context) error { return httpserver.RunWithOps(ctx, ops, product...) }}
+	return lifecycle.Part{Name: "http server", Run: func(ctx context.Context) error {
+		err := httpserver.RunWithOps(ctx, ops, product...)
+		p.overran.Store(errors.Is(err, httpserver.ErrShutdownGraceExpired))
+		return err
+	}}
 }
 
 // servingCheck is the process's own verdict: Run sets it once the store is

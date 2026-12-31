@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
@@ -237,6 +238,20 @@ type process struct {
 	posters string
 	// restart begins the drain, for Docker to start the container again.
 	restart func()
+	// overran says that a request went on after its grace.
+	overran atomic.Bool
+}
+
+// end closes the sites, then the databases, once every part has ended. Under a site or
+// a request that goes on they stay open: the end of the process ends it all.
+func (p *process) end(ctx context.Context) error {
+	if err := p.providers.Close(ctx); err != nil {
+		return errtext.Errorf("the providers' goroutines overran the drain budget: %w", err)
+	}
+	if p.overran.Load() {
+		return nil
+	}
+	return p.stores.end(ctx)
 }
 
 // newMetrics builds the registry serve serves, read as its condition
@@ -331,7 +346,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return nil, err
 	}
 	parts := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []lifecycle.Part{
-		httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
+		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "watch over the parts", Run: watched.run},
 		{Name: "settings", Run: enforcer.run},
 		{Name: "live lists", Run: func(ctx context.Context) error { return tellPages(ctx, api, store, st, enforcer.applied) }},
@@ -365,7 +380,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	slog.Info("app.server.started", "https_addr", ports.https.Addr().String(), "http_addr", ports.plain.Addr().String(), "ops_listener", ports.ops.Addr() != nil)
 	return &supervision{
 		parts:   parts,
-		close:   []func(context.Context) error{p.stores.end, p.providers.Close},
+		close:   p.end,
 		waits:   w.live.writer.Outstanding,
 		secrets: func() []string { return enforcer.now.Load().secrets() },
 	}, nil
