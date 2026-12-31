@@ -94,7 +94,7 @@ func TestBackupCalls(t *testing.T) {
 		t.Error("the condition stays after the yes")
 	}
 
-	if err := os.RemoveAll(share); err != nil {
+	if err := os.Rename(share, filepath.Join(t.TempDir(), "away")); err != nil { // a backup may be on its way into it
 		t.Fatal(err)
 	}
 	again.jar = nil
