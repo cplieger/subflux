@@ -39,7 +39,7 @@ require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.5 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.53 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.55 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
