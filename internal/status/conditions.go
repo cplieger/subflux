@@ -28,6 +28,7 @@ const (
 	CodeProvider       ConditionCode = "provider"
 	CodeProviderData   ConditionCode = "provider_data"
 	CodeSource         ConditionCode = "source"
+	CodeSeriesOrder    ConditionCode = "series_order"
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 
@@ -180,6 +181,17 @@ var Codes = slices.Concat(health.Codes{
 			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",
+	},
+	{
+		Name: string(CodeSeriesOrder), Subject: string(SubjectSource), Level: health.LevelWarning,
+		Facts: []health.FactSpec{
+			{
+				Name: FactSeries, Kind: health.FactText, Optional: true,
+				Meaning: "The title of the first such series, as its source lists it: one line of at most 512 bytes.",
+			},
+			{Name: FactOtherCount, Kind: health.FactNumber, Reading: true, Meaning: "How many more series of this source are in the same state."},
+		},
+		Meaning: "The episode list of a series cannot be read. Its known episodes are searched as before. Its new and renumbered ones wait.",
 	},
 	{
 		Name: string(CodeMediaServer), Subject: string(SubjectMediaServer), Level: health.LevelProblem,

@@ -27,7 +27,6 @@ const (
 	maxPathBytes    = 4096
 	maxMappings     = 32
 	maxExcludeTags  = 32
-	maxTagLabel     = 64
 	tagCacheMaxAge  = 5 * time.Minute
 	foldersMaxAge   = 5 * time.Minute
 	rootFoldersWait = 10 * time.Second
@@ -150,13 +149,15 @@ func (a *answer) ref(r NativeRef) *SourceError {
 
 // items checks root's identity and order, then checks and bounds its items,
 // answering the first per-root violation, and marks each item carrying an
-// excluded tag; it returns new slices, never the adapter's.
-func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]Item, *SourceError) {
+// excluded tag; root gets the labels of their tags. It returns new slices, never the
+// adapter's.
+func (a *answer) items(root *Root, in []Item, labels map[TagRef]string) ([]Item, *SourceError) {
 	if se := a.identified(root); se != nil {
 		return nil, se
 	}
 	out := make([]Item, 0, len(in))
 	ids := make(map[itemRef]struct{}, len(in))
+	root.Labels = nil
 	for i := range in {
 		it := in[i]
 		if se := a.itemID(&it, ids); se != nil {
@@ -178,15 +179,26 @@ func (a *answer) items(root *Root, in []Item, excluded map[TagRef]struct{}) ([]I
 		it.Title = line(it.Title, maxTitleBytes)
 		it.ReleaseName = line(it.ReleaseName, maxTitleBytes)
 		it.AudioLangs = a.langs(it.AudioLangs)
-		// Read before the cut: an excluded tag past maxItemTags still excludes.
-		it.Excluded = slices.ContainsFunc(it.Tags, func(t TagRef) bool {
-			_, ok := excluded[t]
-			return ok
-		})
+		own := labelled(it.Tags, labels) // before the cut: a tag past maxItemTags counts too
+		it.Excluded = slices.ContainsFunc(own, func(l string) bool { _, out := a.src.labels[l]; return out })
+		root.Labels = append(root.Labels, own...)
 		it.Tags = a.tags(it.Tags)
 		out = append(out, it)
 	}
+	slices.Sort(root.Labels)
+	root.Labels = slices.Compact(root.Labels)
 	return out, nil
+}
+
+// labelled are the labels of tags that a rule can name.
+func labelled(tags []TagRef, labels map[TagRef]string) []string {
+	var out []string
+	for _, t := range tags {
+		if l := labels[t]; l != "" && len(l) <= language.MaxLabel {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // root bounds a checked root's text: one line each, counts cut, a Link that

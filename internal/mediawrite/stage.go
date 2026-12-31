@@ -259,7 +259,7 @@ func (w *Writer) refused(inst statedb.InstanceID, cause error) error {
 		return cause
 	case errors.Is(cause, statedb.ErrKeyHeld):
 		return errtext.Errorf("%w: %w", ErrInvalidRef, cause)
-	case errors.Is(cause, statedb.ErrVideoMoved):
+	case errors.Is(cause, statedb.ErrVideoMoved), errors.Is(cause, statedb.ErrBarred):
 		return errtext.Errorf("%w: %w", ErrExpectation, cause)
 	case errors.Is(cause, errInvalidDelivery), errors.Is(cause, errBegin):
 		level = slog.LevelError

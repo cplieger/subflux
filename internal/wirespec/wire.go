@@ -84,6 +84,12 @@ type FileParams struct {
 	Instance statedb.InstanceID `json:"instance"`
 }
 
+// BarredParams names one entry of an item's never_again.
+type BarredParams struct {
+	Key media.Key `json:"key"`
+	ID  Count     `json:"id"`
+}
+
 // JobParams is the {id} path parameter.
 type JobParams struct {
 	ID status.JobID `json:"id"`
@@ -233,6 +239,17 @@ type RootDoc struct {
 	Year       Count              `json:"year,omitempty"`
 	Kind       media.Kind         `json:"kind"`
 	HasHistory bool               `json:"has_history"`
+	// OwnLanguages are those a person wants for this title alone; null while the
+	// rules decide.
+	OwnLanguages []language.Wanted `json:"own_languages"`
+	// TagLabels are the labels of its tags in every source that lists it, in lower
+	// case.
+	TagLabels []string `json:"tag_labels"`
+}
+
+// TitleLanguagesRequest is what one title wants in place of the rules.
+type TitleLanguagesRequest struct {
+	Languages []language.Wanted `json:"languages"`
 }
 
 // CoverageCountDoc is statedb.CoverageCount with the target's English
@@ -388,23 +405,34 @@ type CopyDoc struct {
 // and with an Unread. Embedded is null then too, and until somebody has looked
 // into the video.
 type ItemDoc struct {
-	VideoName    string         `json:"video_name,omitempty"` // the base name only
-	Copies       []CopyDoc      `json:"copies"`               // every file of the item, this one included
-	Root         RootDoc        `json:"root"`
-	OriginalLang language.Tag   `json:"original_lang"`
-	AudioLangs   []language.Tag `json:"audio_langs"`
-	Files        []FileDoc      `json:"files"`
-	Unparsed     []string       `json:"unparsed"`
-	Writing      []string       `json:"writing"` // names whose last write has not ended; they are in no other list
-	Embedded     []TrackDoc     `json:"embedded"`
-	Item         ItemRowDoc     `json:"item"`
-	LengthMs     LengthMs       `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
+	VideoName    string            `json:"video_name,omitempty"` // the base name only
+	Copies       []CopyDoc         `json:"copies"`               // every file of the item, this one included
+	Root         RootDoc           `json:"root"`
+	OriginalLang language.Tag      `json:"original_lang"`
+	AudioLangs   []language.Tag    `json:"audio_langs"`
+	Files        []FileDoc         `json:"files"`
+	Unparsed     []string          `json:"unparsed"`
+	Writing      []string          `json:"writing"` // names whose last write has not ended; they are in no other list
+	Embedded     []TrackDoc        `json:"embedded"`
+	NeverAgain   []BarredDoc       `json:"never_again"` // the newest first
+	Item         ItemRowDoc        `json:"item"`
+	WantedBy     language.WantedBy `json:"wanted_by"`           // what decides the languages in item.coverage
+	LengthMs     LengthMs          `json:"length_ms,omitempty"` // the video's; absent until it was read or when it does not say
 	// Unwritable: the writer last failed to create a file in the
 	// video's folder while its root accepted writes.
 	Unwritable bool `json:"unwritable"`
 	Live       bool `json:"live"`
 	// Unread is why Files and Unparsed are null although Live.
 	Unread Unread `json:"unread,omitempty"`
+}
+
+// BarredDoc is a subtitle that no search takes again for the item.
+type BarredDoc struct {
+	Since    time.Time    `json:"since"`
+	Provider string       `json:"provider"`
+	Release  string       `json:"release"`
+	Target   language.Tag `json:"target"`
+	ID       Count        `json:"id"`
 }
 
 // Unread is why the files beside a video could not be read.

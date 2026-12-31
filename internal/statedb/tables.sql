@@ -94,6 +94,7 @@ create table entries(
   original    text not null default '',     -- the language it was made in
   spoken      text not null default '',     -- its sound tracks
   excluded    integer not null default 0,
+  waits       integer not null default 0,   -- 1: the source shows it otherwise than when it was placed, and nobody can read the title's order now
   video       integer references videos(id),
   facts       text not null check(json_valid(facts)),
   unique(title, native, file)
@@ -178,6 +179,28 @@ create table locks(
   since   integer not null,
   by      text not null default '',
   primary key(name, season, episode, target, variant)
+) strict, without rowid;
+
+-- Subtitles a person never wants again for an episode or film.
+create table never_again(
+  id        integer primary key autoincrement,
+  name      text not null,
+  season    integer not null,
+  episode   integer not null,
+  site      text not null,
+  candidate blob not null,                  -- as history has it
+  release   text not null default '',
+  target    text not null,
+  since     integer not null,
+  taken_back integer,                       -- when a person took that back: older tries count no more
+  unique(name, season, episode, candidate)
+) strict;
+
+-- What a person wants for one title in place of the rules.
+create table title_languages(
+  name      text primary key not null,
+  languages text not null check(json_valid(languages)),  -- as the settings have a list; an empty one wants nothing
+  since     integer not null
 ) strict, without rowid;
 
 create table subtitles(

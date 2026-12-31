@@ -80,6 +80,7 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxSubtitleWritesWaiting":      "",
 			"SubfluxProviderDataStale":          "",
 			"SubfluxSourceDegraded":             "",
+			"SubfluxSeriesOrderUnread":          "",
 			"SubfluxSourceOverlapping":          "removed: two sources may list the same videos",
 			"SubfluxMediaServerUnusable":        "",
 			"SubfluxTrustedProxyRefused":        "removed: a save refuses such an entry",

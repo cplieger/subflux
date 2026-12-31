@@ -32,7 +32,11 @@ type CoverageCount struct {
 // RootRow is one title of the list, whatever number of sources lists it. Its
 // facts are those of the first of them.
 type RootRow struct {
-	Source     media.SourceID
+	Source media.SourceID
+	// Own are the languages a person wants for this title alone, nil while the rules
+	// decide.
+	Own        []language.Wanted
+	Labels     []string // of its tags, in every source
 	Counts     []CoverageCount
 	Root       mediasource.Root
 	Key        media.RootKey
@@ -116,11 +120,6 @@ func (r *rootScan) root() (mediasource.Root, error) {
 		Scheme: media.Scheme(r.scheme), Unidentified: mediasource.Reason(r.reason), External: ids(r.tvdb, r.tmdb, r.imdb), //nolint:gosec // G115: written from their types
 		Language: tagOf(f.Language), Link: f.Link, AltTitles: f.Titles, Order: f.Order,
 	}
-	if f.Preserved != 0 {
-		root.Outcome = mediasource.Outcome{Preserved: true, Cause: &mediasource.SourceError{
-			Cause: mediasource.Cause(f.Preserved), Err: &mediasource.OrderUnavailableError{Err: mediasource.ErrOrderUnavailable},
-		}}
-	}
 	return root, nil
 }
 
@@ -128,7 +127,10 @@ func ids(tvdb, tmdb, imdb int64) media.ExternalIDs {
 	return media.ExternalIDs{TVDB: uint64(tvdb), TMDB: uint64(tmdb), IMDb: uint64(imdb)} //nolint:gosec // G115: stored by whole
 }
 
+// itemColumns are an entry as an item. It waits while any entry of its video does,
+// which is when a save of a subtitle for that video is refused.
 const itemColumns = `e.native, e.file, e.season, e.episode, e.own_season, e.own_episode, e.absolute, e.own_id, e.reason, e.name, e.aired, e.original, e.spoken, e.excluded,
+	exists(select 1 from entries w where w.video = e.video and w.waits = 1),
 	e.facts, coalesce(v.id, 0), coalesce(v.path, '')`
 
 type itemScan struct {
@@ -139,12 +141,12 @@ type itemScan struct {
 	absolute, reason              int
 	ownID                         int64
 	video                         InstanceID
-	excluded                      bool
+	excluded, waits               bool
 }
 
 func (i *itemScan) to() []any {
 	return []any{
-		&i.native, &i.file, &i.season, &i.episode, &i.ownSeason, &i.ownEpisode, &i.absolute, &i.ownID, &i.reason, &i.name, &i.aired, &i.original, &i.spoken, &i.excluded,
+		&i.native, &i.file, &i.season, &i.episode, &i.ownSeason, &i.ownEpisode, &i.absolute, &i.ownID, &i.reason, &i.name, &i.aired, &i.original, &i.spoken, &i.excluded, &i.waits,
 		&i.facts, &i.video, &i.path,
 	}
 }
@@ -157,7 +159,7 @@ func (i *itemScan) item(root *mediasource.Root) (mediasource.Item, error) {
 	it := mediasource.Item{
 		Native: mediasource.NativeID(i.native), Variant: mediasource.NativeID(i.file), Title: i.name, AirDate: i.aired, VideoPath: i.path, ReleaseName: f.Release,
 		OriginalLang: tagOf(i.original), AudioLangs: tagsOf(i.spoken), Tags: f.Tags, External: f.External, SchemeEpisodeID: uint64(i.ownID), //nolint:gosec // G115: stored by whole
-		Absolute: i.absolute, Unidentified: mediasource.Reason(i.reason), Excluded: i.excluded, //nolint:gosec // G115: written from a Reason
+		Absolute: i.absolute, Unidentified: mediasource.Reason(i.reason), Excluded: i.excluded, Waits: i.waits, //nolint:gosec // G115: written from a Reason
 	}
 	if root.Native.Kind == media.Episode {
 		it.Unplaced = i.ownSeason == noPlace
@@ -332,12 +334,17 @@ func (s *Store) rootRow(ctx context.Context, tx *sqlitestore.Tx, name string) (r
 	if row.HasHistory, err = exists(ctx, tx, "select 1 from history_episodes e join history h on h.id = e.try where e.name = ? and h.state <> ?", name, stateLockEnded); err != nil {
 		return row, false, err
 	}
-	row.Counts, err = s.counts(ctx, tx, name)
+	said, err := askedOf(ctx, tx, name)
+	if err != nil {
+		return row, false, err
+	}
+	row.Own, row.Labels = said.own, said.labels
+	row.Counts, err = s.counts(ctx, tx, name, row.Own)
 	return row, err == nil, err
 }
 
-// counts are name's gaps in the order the rules list the pairs.
-func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string) ([]CoverageCount, error) {
+// counts are name's gaps in the order the pairs stand in own, then in the rules.
+func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string, own []language.Wanted) ([]CoverageCount, error) {
 	r := s.rules.Load()
 	if r == nil {
 		return nil, nil
@@ -350,9 +357,11 @@ func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string) ([]
 		return c, err
 	}, "select target, variant, counted, exact, close, lacking, unknown, locked from missing where name = ? and rules = ? order by target, variant", name, r.generation)
 	rank := map[pair]int{}
-	for _, t := range r.policy.Targets() {
+	for _, t := range append(language.TargetsOf(own), r.policy.Targets()...) {
 		for _, v := range t.Variants {
-			rank[pair{t.Tag, v}] = len(rank)
+			if p := (pair{t.Tag, v}); rank[p] == 0 {
+				rank[p] = len(rank) + 1
+			}
 		}
 	}
 	slices.SortStableFunc(out, func(a, b CoverageCount) int { return rank[pair{a.Target, a.Variant}] - rank[pair{b.Target, b.Variant}] })
@@ -447,6 +456,7 @@ func (s *Store) itemRows(ctx context.Context, tx *sqlitestore.Tx, name, where st
 // cover judges single files of one title.
 type cover struct {
 	rules *rules
+	asked asked
 	have  map[InstanceID][]held
 	locks map[lock]bool
 }
@@ -463,7 +473,10 @@ func (s *Store) covering(ctx context.Context, tx *sqlitestore.Tx, name string) (
 	if c.have, err = holding(ctx, tx, name, fs, c.rules.codecs); err != nil {
 		return nil, err
 	}
-	c.locks, err = locksOf(ctx, tx, name)
+	if c.locks, err = locksOf(ctx, tx, name); err != nil {
+		return nil, err
+	}
+	c.asked, err = askedOf(ctx, tx, name)
 	return c, err
 }
 
@@ -472,7 +485,7 @@ func (c *cover) of(ctx context.Context, tx *sqlitestore.Tx, at place, inst Insta
 		return nil, nil
 	}
 	var out []CoverageRow
-	for _, w := range c.rules.wishes(original, spoken) {
+	for _, w := range c.rules.wishes(c.asked, original, spoken) {
 		row := CoverageRow{Target: w.tag, Variant: w.variant, Locked: c.locks[lock{at, w.pair()}]}
 		row.Coverage, _ = w.judge(c.rules.policy, c.have[inst])
 		if row.Coverage == Missing {

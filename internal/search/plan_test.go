@@ -686,16 +686,17 @@ func TestUnopenedVideoLogsTheInstance(t *testing.T) {
 	})
 }
 
-// preserve has the rig's Sonarr observe root preserved over items in one
-// whole pass, as a join its catalogue cannot answer now leaves it.
+// preserve has the rig's Sonarr report items under root in one whole pass while
+// the root's catalogue cannot answer.
 func (r *rig) preserve(root mediasource.Root, items ...mediasource.Item) {
 	r.t.Helper()
 	ctx := r.t.Context()
 	pass := r.db.BeginRead("sonarr", statedb.Scope{})
 	root.Outcome = mediasource.Outcome{Preserved: true}
-	seen := make([]mediasource.Item, len(items))
-	for i := range items {
-		seen[i] = mediasource.Item{Native: items[i].Native}
+	seen := slices.Clone(items)
+	for i := range seen {
+		seen[i].Numbering = media.Numbering{}
+		seen[i].VideoPath = filepath.Join(r.dir, seen[i].VideoPath)
 	}
 	if _, err := pass.Report(ctx, &root, seen); err != nil {
 		r.t.Fatal(err)
@@ -705,37 +706,63 @@ func (r *rig) preserve(root mediasource.Root, items ...mediasource.Item) {
 	}
 }
 
-func TestPreservedRootNotSearched(t *testing.T) {
+// renumbered is it as its source shows it under another number.
+func renumbered(it mediasource.Item) mediasource.Item {
+	it.SeriesNumbering.Episode += 8
+	return it
+}
+
+// TestKnownEpisodeGoesOn: the order of a series cannot be read, but its source shows
+// the episode as it did before.
+func TestKnownEpisodeGoesOn(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		_, inst, e, h := r.manual()
+		r.script(alignedAs(t, timing.Verified))
+		r.seed(show, nil, episode(2))
+		r.preserve(show, ep1, renumbered(episode(2)))
+		if got, err := e.Candidates(t.Context(), owner, inst, mustTag("en")); err != nil || len(got.Candidates) == 0 {
+			t.Errorf("Candidates = %+v, %v; want what the site has", got, err)
+		}
+		if j := r.downloaded(e, h, language.Standard); j.Outcome != status.Succeeded {
+			t.Errorf("Download ended %+v, want Succeeded", j)
+		}
+	})
+}
+
+// TestEpisodeWaitsForItsOrder: the source renumbers an episode while nobody can read
+// the order of its series, so nothing is searched or saved for it.
+func TestEpisodeWaitsForItsOrder(t *testing.T) {
 	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst, e, h := r.manual()
 		asked := p.calls()
-		r.preserve(show, ep1)
+		r.preserve(show, renumbered(ep1))
 		if _, err := e.Candidates(t.Context(), owner, inst, mustTag("en")); !errors.Is(err, search.ErrOrderUnavailable) {
-			t.Errorf("Candidates under a preserved root = %v, want ErrOrderUnavailable", err)
+			t.Errorf("Candidates = %v, want ErrOrderUnavailable", err)
 		}
 		if j := r.downloaded(e, h, language.Standard); j.Outcome != status.Failed || j.Cause.String() != "order_unavailable" {
-			t.Errorf("Download under a preserved root ended %+v, want Failed with order_unavailable", j)
+			t.Errorf("Download ended %+v, want Failed with order_unavailable", j)
 		}
 		k := keyOf(t, show, ep1)
 		if j := r.uploaded(e, inst, uploadOf(k, "a.srt", srtBytes)); j.Outcome != status.Failed || j.Cause.String() != "order_unavailable" {
-			t.Errorf("Upload under a preserved root ended %+v, want Failed with order_unavailable", j)
+			t.Errorf("Upload ended %+v, want Failed with order_unavailable", j)
 		}
 		defer r.drain(e)()
 		if got := r.settled(r.searchNow(e, inst).ID); got.Outcome != status.Failed || got.Cause.String() != "order_unavailable" {
-			t.Errorf("Search Now under a preserved root ended %+v, want Failed with order_unavailable", got)
+			t.Errorf("Search Now ended %+v, want Failed with order_unavailable", got)
 		}
 		// pick moves the clock an hour, past the handle's life: it runs last.
 		for _, cause := range []statedb.WorkCause{statedb.Scan, statedb.Import, statedb.Item} {
 			if got := r.pick(inst, cause); got != nil {
-				t.Errorf("cause %d planned %+v under a preserved root", cause, got)
+				t.Errorf("cause %d planned %+v", cause, got)
 			}
 		}
 		if n := p.calls() - asked; n != 0 {
-			t.Errorf("an item under a preserved root was searched %d times", n)
+			t.Errorf("searched %d times", n)
 		}
 		if got := p.fetches(); len(got) != 0 {
-			t.Errorf("fetched %q under a preserved root", got)
+			t.Errorf("fetched %q", got)
 		}
 		r.wroteNothing(inst, k)
 	})

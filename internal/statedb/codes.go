@@ -13,6 +13,9 @@ var Owner = &httpwire.Owner{
 		"ErrStaleConnection": ErrStaleConnection,
 		"ErrCorrupt":         ErrCorrupt,
 		"ErrKeyHeld":         ErrKeyHeld,
+		"ErrBarred":          ErrBarred,
+		"ErrNotBarred":       ErrNotBarred,
+		"ErrNotFetched":      ErrNotFetched,
 		"ErrNotLockable":     ErrNotLockable,
 		"ErrLocked":          ErrLocked,
 		"ErrRootPreserved":   ErrRootPreserved,
@@ -24,6 +27,7 @@ var Owner = &httpwire.Owner{
 		"ErrConnectionsFull": "only the calls of a source or a media server return it, and they word it",
 		"ErrNoConnection":    "only the calls of a source or a media server return it, which say which of the two is not there",
 		"ErrStaleConnection": "only the calls of a source or a media server return it, and they word it",
+		"ErrBarred":          "only the Begin* writes return it, which mediawrite answers as its ErrExpectation",
 		"ErrCommit":          "a write the store failed to commit is subflux's own failure, never a client's code",
 		"ErrCorrupt":         "a store that does not decode is subflux's own failure, never a client's code",
 		"ErrKeyHeld":         "only the Begin* writes return it, which mediawrite answers as its ErrInvalidRef",
@@ -35,5 +39,7 @@ var Owner = &httpwire.Owner{
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrNotLockable, Code: "not_lockable"},
+		{Err: ErrNotBarred, Code: "not_barred"},
+		{Err: ErrNotFetched, Code: "not_fetched"},
 	},
 }

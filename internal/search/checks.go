@@ -22,6 +22,7 @@ type offer struct {
 	// packRefused is why an automatic run refused its pack, None for none.
 	packRefused WhyNot
 	tried       bool
+	barred      bool
 }
 
 // judged is an offer judged for one wanted pair (8.3).
@@ -63,7 +64,7 @@ func (r *run) offers(answers []answer) []*offer {
 			key := attemptKey(a.ask.from.entry.ID, c.Ref)
 			out = append(out, &offer{
 				ask: a.ask, from: a.ask.from, cand: c, order: j, ident: ident, facts: facts,
-				fit: rank.FitOf(facts), key: key, tried: r.tried(key), packRefused: r.packRefused(key),
+				fit: rank.FitOf(facts), key: key, tried: r.tried(key), barred: r.barred(key), packRefused: r.packRefused(key),
 			})
 		}
 	}
@@ -73,6 +74,11 @@ func (r *run) offers(answers []answer) []*offer {
 // tried reports whether any item's attempt memory holds key.
 func (r *run) tried(key [32]byte) bool {
 	return slices.ContainsFunc(r.items, func(it runItem) bool { return it.history.tried[key] })
+}
+
+// barred reports whether a person never wants key again for any of the items.
+func (r *run) barred(key [32]byte) bool {
+	return slices.ContainsFunc(r.items, func(it runItem) bool { return it.history.barred[key] })
 }
 
 // packRefused is the newest pack refusal any item's attempt memory holds
@@ -105,10 +111,12 @@ func (e *Engine) judge(w *want, o *offer) (judged, bool) {
 }
 
 // whyNot is the first check of 8.3 j fails that leaves it to a person:
-// identity unconfirmed, partial coverage, a language automation may not
+// barred by one, identity unconfirmed, partial coverage, a language automation may not
 // take, a conflict, then a fit below the target's minimum.
 func (e *Engine) whyNot(target language.Tag, j *judged) WhyNot {
 	switch {
+	case j.barred:
+		return NeverAgain
 	case j.ident == identityUnconfirmed:
 		return IdentityUnconfirmed
 	case j.ident == identityPartial:

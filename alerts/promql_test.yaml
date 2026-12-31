@@ -13,6 +13,8 @@ tests:
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="media_server",id="plex"}'
         values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="a",code="series_order",id="sonarr"}'
+        values: '1x30'
     alert_rule_test:
       - eval_time: 14m
         alertname: SubfluxSettingRefused
@@ -65,6 +67,19 @@ tests:
                 For 15m the media server could not be set up, could not be
                 reached, could not be used with subflux's folders, or failed a
                 refresh. Check its address, its credentials and its library paths.
+      - eval_time: 14m
+        alertname: SubfluxSeriesOrderUnread
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SubfluxSeriesOrderUnread
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: series_order, id: sonarr}
+            exp_annotations:
+              summary: subflux cannot read the episode list of a series in sonarr
+              description: >
+                subflux goes on with the episodes it knows. New and renumbered
+                episodes of the series get no subtitle until its list can be read.
+                The status in subflux names the series. Refresh it in the source.
 
   # The TLS rules page once their code has stood for 15m; a failed re-issue
   # that the next retry, 10m later, repairs pages nobody.

@@ -364,6 +364,77 @@ func TestReport(t *testing.T) {
 			t.Errorf("videos %q, want the one still listed", got)
 		}
 	})
+	t.Run("only what changed waits for an order that cannot be read", func(t *testing.T) {
+		waiting := func(l library, step string, want ...string) {
+			t.Helper()
+			if got := l.texts("select native from entries where waits = 1 order by native"); !slices.Equal(got, want) {
+				t.Errorf("%s: %q wait, want %q", step, got, want)
+			}
+		}
+		p := x
+		p.Outcome = mediasource.Outcome{Preserved: true}
+		for _, c := range []struct {
+			name string
+			now  []mediasource.Item
+			want []string
+		}{
+			{"nothing changed", []mediasource.Item{ep("1", 1, a), ep("2", 2, b)}, nil},
+			{"a new episode", []mediasource.Item{ep("1", 1, a), ep("2", 2, b), ep("3", 3, c)}, nil},
+			{"renumbered", []mediasource.Item{ep("1", 1, a), ep("2", 3, b)}, []string{"2"}},
+			{"another file", []mediasource.Item{ep("1", 1, c), ep("2", 2, b)}, []string{"1"}},
+			{"gone", []mediasource.Item{ep("2", 2, b)}, []string{"1"}},
+		} {
+			l := start(t)
+			l.report("sonarr", p, c.now...)
+			waiting(l, c.name, c.want...)
+			work, err := l.NextWork(t.Context(), 100)
+			l.must(errors.Join(err, l.AckWork(t.Context(), work)))
+			if changed, err := l.Store.report(t.Context(), "sonarr", 0, &p, c.now, Import); err != nil || changed {
+				t.Errorf("%s: the same report again is a change: %v, %v", c.name, changed, err)
+			}
+			if again, err := l.NextWork(t.Context(), 100); err != nil || len(again) != 0 {
+				t.Errorf("%s: the same report again has %+v searched, %v", c.name, again, err)
+			}
+			l.report("sonarr", p, ep("1", 1, a), ep("2", 2, b))
+			waiting(l, c.name+", then back")
+			l.report("sonarr", p, c.now...)
+			l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b))
+			waiting(l, c.name+", then read whole")
+		}
+		l := start(t)
+		p.Order = mediasource.Order{ID: "dvd"}
+		l.report("sonarr", p, ep("1", 1, a), ep("2", 2, b))
+		waiting(l, "another order", "1", "2")
+
+		l = start(t)
+		p = series("x", 7)
+		p.Outcome = mediasource.Outcome{Preserved: true}
+		l.report("sonarr", p, ep("1", 1, a), ep("2", 2, b))
+		waiting(l, "another public number", "1", "2")
+
+		l = start(t)
+		p = x
+		p.Outcome = mediasource.Outcome{Excluded: true}
+		l.report("sonarr", p, ep("1", 1, a), ep("2", 3, b))
+		waiting(l, "renumbered in a series a tag leaves out", "2")
+
+		l = start(t)
+		nowhere := ep("2", 2, b)
+		nowhere.Numbering, nowhere.Unidentified = media.Numbering{}, mediasource.ReasonNotInCatalogue
+		l.report("sonarr", x, ep("1", 1, a), nowhere)
+		p.Outcome = mediasource.Outcome{Preserved: true}
+		l.report("sonarr", p, ep("1", 1, a), nowhere)
+		waiting(l, "one nobody could place before either")
+
+		l = start(t, "tv")
+		p = series("y", 1)
+		l.report("tv", p, ep("9", 1, a))
+		p.Outcome = mediasource.Outcome{Preserved: true}
+		l.report("tv", p, ep("9", 2, a))
+		if it, _, _, err := l.Item(t.Context(), l.video(a), key(t, "tvdb-1", 1)); err != nil || !it.Waits {
+			t.Errorf("another source renumbered the file, but it does not wait: %v", err)
+		}
+	})
 	t.Run("an order that cannot be read keeps the record", func(t *testing.T) {
 		l := start(t)
 		p := x

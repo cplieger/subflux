@@ -40,7 +40,10 @@ type Root struct {
 	// Outcome is the Set's own: how it read the root.
 	Outcome   Outcome
 	AltTitles []string
-	Title     string
+	// Labels is the Set's own: the labels of the tags its items carry, as
+	// language.Label writes them, sorted.
+	Labels []string
+	Title  string
 	// Link is the root's page in the source's web UI, under public_url, else
 	// url: an absolute http or https URL, or "".
 	Link string
@@ -183,6 +186,9 @@ type Item struct {
 	Unplaced bool
 	// Excluded is set by the Set alone, from the source's exclude tags.
 	Excluded bool
+	// Waits is set by the store alone, on an item read back: the source shows it
+	// otherwise than when it was placed, and nobody can read its root's order now.
+	Waits bool
 }
 
 // Change names a root whose items may have changed, a deletion included.

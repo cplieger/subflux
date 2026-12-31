@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 )
@@ -349,7 +350,7 @@ func TestAPI(t *testing.T) {
 		t.Errorf("a new install is %v, want all of it missing", got)
 	}
 	set, manage := apiKey(t, b, access.RightSettings), apiKey(t, b, access.RightConnections)
-	saveSection(t, b, "/api/settings/languages", set, `{"default":[{"tag":"en","variants":["standard"],"hi_counts":false}],"rules":[],"close_varieties":false}`)
+	saveSection(t, b, "/api/settings/languages", set, `{"default":[{"tag":"en","variants":["standard"],"hi_counts":false}],"tagged":[],"rules":[],"close_varieties":false}`)
 	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"min_fit":"other"}}`); status != http.StatusOK || !strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
 		t.Errorf("a least fit for a language nobody wants = %d %v, want it refused at the language", status, doc)
 	}
@@ -370,12 +371,35 @@ func TestAPI(t *testing.T) {
 	if !eventually(func() bool { got := ready(); return got["languages"] == "ready" && got["sources"] == "ready" }) {
 		t.Errorf("with a language and a source it is %v", ready())
 	}
-	if !eventually(func() bool {
-		_, doc := askAPI(t, b, "/api/library/roots", view)
+	first := func(path, field string) any { // the first value of field in a list
+		_, doc := askAPI(t, b, path, view)
 		items, _ := doc["items"].([]any)
-		return len(items) > 0
-	}) {
-		t.Error("the library stays empty")
+		for _, it := range items {
+			if v := it.(map[string]any)[field]; v != nil {
+				return v
+			}
+		}
+		return nil
+	}
+	if !eventually(func() bool { return first("/api/library/roots", "key") != nil }) {
+		t.Fatal("the library stays empty")
+	}
+
+	// One title alone has languages, and nothing is wanted for the others.
+	title := "/api/library/roots/" + first("/api/library/roots", "key").(string)
+	saveSection(t, b, "/api/settings/languages", set, `{"default":[],"tagged":[],"rules":[],"close_varieties":false}`)
+	if status, doc := sendAPI(t, b, http.MethodPost, title+"/set-languages", set, `{"languages":[{"tag":"fr","variants":["standard"],"hi_counts":true}]}`); status != http.StatusOK {
+		t.Fatalf("languages for one title = %d %v", status, doc)
+	}
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"min_fit":"other"}}`); status != http.StatusOK || strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
+		t.Errorf("a least fit for the language of one title = %d %v, want it taken", status, doc)
+	}
+	if !eventually(func() bool { return ready()["languages"] == "missing" }) {
+		t.Errorf("with no general language it is %v", ready())
+	}
+	search := apiKey(t, b, access.RightView, accounts.RightGetSubtitles)
+	if status, doc := sendAPI(t, b, http.MethodPost, fmt.Sprint("/api/instances/", first(title+"/items?limit=200", "instance"), "/candidates"), search, `{"target":"fr"}`); status != http.StatusOK {
+		t.Errorf("a search by hand for that title = %d %v", status, doc)
 	}
 }
 

@@ -1,6 +1,6 @@
 beside: no rows
 connection_numbers: only, last
-entries: id, title, native, file, season, episode, last_season, last_episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, video, facts
+entries: id, title, native, file, season, episode, last_season, last_episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, waits, video, facts
 history: id, at, site, candidate, release, target, variant, state, refusal, by_hand, path, facts
 history_episodes: name, season, episode, try
 jobs: id, owner, done, ended, rev, job
@@ -8,6 +8,7 @@ locks: name, season, episode, target, variant, since, by
 looks: no rows
 media_servers: id, kind, url, enabled, paths, api_key = NULL, key_number, tag, tag_from, attempt
 missing: no rows
+never_again: id, name, season, episode, site, candidate, release, target, since, taken_back
 orders: no rows
 originals: id, subtitle, folder, name, saved_at, body
 plan_episodes: plan, name, season, episode
@@ -20,6 +21,7 @@ sites: site, off_since, off_reason, off_key, used, used_day, paused_until
 sources: id, kind, url, public_url, enabled, paths, exclude_tags, api_key = NULL, key_number, tag, tag_from, attempt, number, proof, pending, cursor, cursor_kinds, read_whole
 storewire_answers: call, expires_at, credential, request, status, code, run_id, content_type, etag, location, retry_after_ms, body
 subtitles: id, folder, name, video, language, flags, target, variant, sum, size, modified, turn, video_size, site, candidate, release, choice, timing, saved_at
+title_languages: name, languages, since
 titles: id, source, kind, native, name, name_last, name_since, reason, title, sorted, search, year, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at, other_install
 videos: id, path, handle, release
 waits: name, season, episode, site, target, times, not_before

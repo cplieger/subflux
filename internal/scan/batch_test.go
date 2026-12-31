@@ -572,8 +572,8 @@ func TestNoChangeCheckWritesNothing(t *testing.T) {
 }
 
 // TestWholePassPreservedRootRetried: a whole pass yields a root whose join
-// cannot answer preserved, which raises no alert, and the retry reads it once
-// the join answers.
+// cannot answer preserved, which raises series_order alone, and the retry reads
+// it once the join answers.
 func TestWholePassPreservedRootRetried(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		j := &failJoin{fail: map[mediasource.NativeID]bool{"1": true}}

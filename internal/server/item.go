@@ -7,7 +7,9 @@ import (
 	"slices"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/mediaserver"
+	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -36,6 +38,12 @@ func (s *server) item(ctx context.Context, c httpwire.Call[wirespec.ItemParams, 
 		return doc, refused("item_unknown", "no source has this item")
 	}
 	doc.Root, doc.Item, doc.OriginalLang, doc.AudioLangs = rootDoc(&root), itemRowDoc(row), row.Item.OriginalLang, row.Item.AudioLangs
+	doc.WantedBy = s.wantedBy(&root, &row.Item)
+	barred, err := s.Store.Barred(ctx, row.Key)
+	if err != nil {
+		return doc, err
+	}
+	doc.NeverAgain = each(barred, barredDoc)
 	if row.Inst == 0 {
 		return doc, nil
 	}
@@ -47,6 +55,14 @@ func (s *server) item(ctx context.Context, c httpwire.Call[wirespec.ItemParams, 
 	doc.Live = true
 	err = s.beside(ctx, &doc, row, &active)
 	return doc, err
+}
+
+func barredDoc(b *statedb.Barred) wirespec.BarredDoc {
+	return wirespec.BarredDoc{Since: b.Since, Provider: b.Provider, Release: b.Release, Target: b.Target, ID: wirespec.Count(b.ID)}
+}
+
+func (s *server) takeAgain(ctx context.Context, c httpwire.Call[wirespec.BarredParams, none, none, none]) (none, error) {
+	return none{}, s.Store.Unbar(ctx, c.Params.Key, int64(c.Params.ID))
 }
 
 func copyDoc(r *statedb.ItemRow) wirespec.CopyDoc {
@@ -127,4 +143,12 @@ func labelsDoc(l *mediaserver.ServerLabels) wirespec.ServerLabelsDoc {
 	return wirespec.ServerLabelsDoc{Server: l.Server, Error: l.Err, NotHeld: l.NotHeld, Labels: each(l.Labels, func(b *mediaserver.Label) wirespec.LabelDoc {
 		return wirespec.LabelDoc{File: b.File, LanguageTag: b.LanguageTag, Display: b.Display, Flags: wirespec.FlagsDoc(b.Flags)}
 	})}
+}
+
+func (s *server) wantedBy(root *statedb.RootRow, it *mediasource.Item) language.WantedBy {
+	if root.Own != nil {
+		return language.WantedByTitle
+	}
+	_, by := s.Store.Policy().TargetsFor(root.Labels, it.OriginalLang, it.AudioLangs)
+	return by
 }

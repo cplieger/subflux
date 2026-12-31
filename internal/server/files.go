@@ -19,6 +19,7 @@ func (s *server) files() []httpwire.Binding {
 		httpwire.Bind("files.timing.save", s.saveTiming),
 		httpwire.Bind("files.render", s.render),
 		httpwire.Bind("files.delete", s.deleteFile),
+		httpwire.Bind("files.never_again", s.neverAgain),
 		httpwire.BindProducer("instances.preview", s.preview),
 	}
 }
@@ -137,4 +138,21 @@ func (s *server) deleteFile(ctx context.Context, c httpwire.Call[wirespec.FilePa
 		return none{}, err
 	}
 	return none{}, s.Writer.Delete(ctx, f.File, f.Expect)
+}
+
+// neverAgain bars the file's subtitle before it goes, so that no search between the two
+// brings it back.
+func (s *server) neverAgain(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, none, none]) (none, error) {
+	inst := c.Params.Instance
+	f, err := s.file(ctx, inst, c.Params.Name, wirespec.Version(c.IfMatch))
+	if err != nil {
+		return none{}, err
+	}
+	if err := s.Store.Bar(ctx, inst, f.Name); err != nil {
+		return none{}, err
+	}
+	if err := s.Writer.Delete(ctx, f.File, f.Expect); err != nil {
+		return none{}, err
+	}
+	return none{}, s.Store.EnqueueWork(ctx, []statedb.InstanceID{inst}, statedb.Item)
 }

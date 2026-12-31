@@ -262,11 +262,11 @@ func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, 
 			return &SourceError{Source: id, Op: "Items", Cause: Unsupported, Err: errtext.Errorf("kind %d is not one this source serves", k)}
 		}
 	}
-	excluded, err := s.exclusions(ctx, a, true)
+	labels, err := s.labels(ctx, a, true)
 	if err != nil {
 		return err
 	}
-	w := &walk{a: a, orders: s.orders, yield: yield, unread: unread, excluded: excluded, kinds: slices.Clone(kinds), seen: map[NativeRef]struct{}{}}
+	w := &walk{a: a, orders: s.orders, yield: yield, unread: unread, labels: labels, kinds: slices.Clone(kinds), seen: map[NativeRef]struct{}{}}
 	err = a.guard(func() error {
 		return a.src.adapter.Items(ctx, slices.Clone(kinds), func(r Root, items []Item) error { return w.root(ctx, r, items) },
 			Unread{Root: w.adapterUnread, Kind: w.adapterUnreadKind})
@@ -298,17 +298,17 @@ func byScheme(catalogues []OrderCatalogue) (map[media.Scheme]OrderCatalogue, err
 // walk is one Items call's state. end is the first error that ends it, the
 // caller's own or a refusal, and wins over whatever the adapter returns.
 type walk struct {
-	end      error
-	orders   map[media.Scheme]OrderCatalogue
-	a        *answer
-	yield    func(Root, []Item) error
-	unread   Unread
-	excluded map[TagRef]struct{}
-	seen     map[NativeRef]struct{}
-	kinds    []media.Kind
-	failed   []media.Kind
-	run      int
-	total    int
+	end    error
+	orders map[media.Scheme]OrderCatalogue
+	a      *answer
+	yield  func(Root, []Item) error
+	unread Unread
+	labels map[TagRef]string
+	seen   map[NativeRef]struct{}
+	kinds  []media.Kind
+	failed []media.Kind
+	run    int
+	total  int
 }
 
 func (w *walk) root(ctx context.Context, r Root, items []Item) error {
@@ -318,7 +318,7 @@ func (w *walk) root(ctx context.Context, r Root, items []Item) error {
 	if se := w.identity(r.Native); se != nil {
 		return w.stop(se)
 	}
-	out, se := w.a.items(&r, items, w.excluded)
+	out, se := w.a.items(&r, items, w.labels)
 	if se != nil {
 		return w.skip(r.Native, se)
 	}
@@ -419,17 +419,17 @@ func (s *Set) Root(ctx context.Context, id media.SourceID, ref NativeRef) (Root,
 	if se := a.ref(ref); se != nil {
 		return Root{}, nil, false, se
 	}
-	excluded, err := s.exclusions(ctx, a, false)
+	labels, err := s.labels(ctx, a, false)
 	if err != nil {
 		return Root{}, nil, false, err
 	}
-	return s.readRoot(ctx, a, ref, excluded)
+	return s.readRoot(ctx, a, ref, labels)
 }
 
 // readRoot is Root's read of ref, whose id the caller checked: a
 // *SourceError is the source's answer about ref, any other error the
 // call's own failure.
-func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded map[TagRef]struct{}) (Root, []Item, bool, error) {
+func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, labels map[TagRef]string) (Root, []Item, bool, error) {
 	var (
 		r     Root
 		items []Item
@@ -449,7 +449,7 @@ func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, excluded m
 	if r.Native != ref {
 		return Root{}, nil, false, a.refuse(errtext.New("the root read answered another root"))
 	}
-	out, se := a.items(&r, items, excluded)
+	out, se := a.items(&r, items, labels)
 	if se != nil {
 		return Root{}, nil, false, se
 	}
@@ -478,7 +478,7 @@ func (s *Set) Confirm(ctx context.Context, id media.SourceID, refs []NativeRef, 
 			kinds = append(kinds, k)
 		}
 	}
-	excluded, err := s.exclusions(ctx, a, false)
+	labels, err := s.labels(ctx, a, false)
 	if err != nil {
 		return err
 	}
@@ -487,7 +487,7 @@ func (s *Set) Confirm(ctx context.Context, id media.SourceID, refs []NativeRef, 
 		if !slices.Contains(kinds, ref.Kind) {
 			return &SourceError{Source: id, Op: "Root", Cause: Unsupported, Err: errtext.Errorf("kind %d is not one this source lists best effort", ref.Kind)}
 		}
-		if err := s.confirmOne(ctx, w, ref, excluded, yield); err != nil {
+		if err := s.confirmOne(ctx, w, ref, labels, yield); err != nil {
 			return err
 		}
 	}
@@ -495,11 +495,11 @@ func (s *Set) Confirm(ctx context.Context, id media.SourceID, refs []NativeRef, 
 }
 
 // confirmOne is Confirm's read of one ref.
-func (s *Set) confirmOne(ctx context.Context, w *walk, ref NativeRef, excluded map[TagRef]struct{}, yield func(Root, []Item) error) error {
+func (s *Set) confirmOne(ctx context.Context, w *walk, ref NativeRef, labels map[TagRef]string, yield func(Root, []Item) error) error {
 	if se := w.identity(ref); se != nil {
 		return se
 	}
-	r, items, found, err := s.readRoot(ctx, w.a, ref, excluded)
+	r, items, found, err := s.readRoot(ctx, w.a, ref, labels)
 	if se, ok := errors.AsType[*SourceError](err); ok {
 		return w.skip(ref, se)
 	}

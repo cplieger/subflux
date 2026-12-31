@@ -154,10 +154,10 @@ func TestDeliverRefused(t *testing.T) {
 		{"another title with the number", func(l library) { l.report("sonarr", series("y", 1), ep("9", 9, c)) }, a, e1, ErrKeyHeld},
 		{"another source with another episode", func(l library) { l.report("anime", series("y", 1), ep("9", 7, a)) }, a, e1, ErrKeyHeld},
 		{"two files at one episode", func(l library) { l.report("sonarr", series("x", 1), ep("1", 1, a), ep("2", 1, b)) }, a, e1, ErrKeyHeld},
-		{"an order that cannot be read", func(l library) {
+		{"renumbered while the order cannot be read", func(l library) {
 			p := series("x", 1)
 			p.Outcome = mediasource.Outcome{Preserved: true}
-			l.report("sonarr", p, ep("1", 1, a))
+			l.report("sonarr", p, ep("1", 7, a))
 		}, a, e1, ErrRootPreserved},
 	} {
 		t.Run(c.name, func(t *testing.T) {

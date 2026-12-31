@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="2da841693138990a">
+<meta name="document-digest" content="0004505a178ecbef">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -206,6 +206,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><a href="#opFilesDelete"><code>DELETE /api/instances/{instance}/files/{name}</code> files.delete</a> - Delete a subtitle file</li>
 <li><a href="#opFilesGet"><code>GET /api/instances/{instance}/files/{name}</code> files.get</a> - One subtitle file</li>
+<li><a href="#opFilesNeverAgain"><code>POST /api/instances/{instance}/files/{name}/never-again</code> files.never_again</a> - Delete a file for good</li>
 <li><a href="#opFilesRender"><code>POST /api/instances/{instance}/files/{name}/render</code> files.render</a> - Preview a timing as WebVTT</li>
 <li><a href="#opFilesResync"><code>POST /api/files/resync</code> files.resync</a> - Sync up to 500 files</li>
 <li><a href="#opFilesSync"><code>POST /api/instances/{instance}/files/{name}/sync</code> files.sync</a> - Propose a sync</li>
@@ -247,8 +248,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opLibraryItems"><code>GET /api/library/roots/{root}/items</code> library.items</a> - List a root&#39;s items</li>
 <li><a href="#opLibraryPoster"><code>GET /api/library/roots/{root}/poster</code> library.poster</a> - A root&#39;s poster</li>
 <li><a href="#opLibraryRescan"><code>POST /api/library/roots/{root}/rescan</code> library.rescan</a> - Refetch this root from its source</li>
+<li><a href="#opLibraryResetLanguages"><code>POST /api/library/roots/{root}/reset-languages</code> library.reset_languages</a> - Give a title back to the rules</li>
 <li><a href="#opLibraryRootGet"><code>GET /api/library/roots/{root}</code> library.root.get</a> - One library root</li>
 <li><a href="#opLibraryRoots"><code>GET /api/library/roots</code> library.roots</a> - Find library roots</li>
+<li><a href="#opLibrarySetLanguages"><code>POST /api/library/roots/{root}/set-languages</code> library.set_languages</a> - Give a title its own languages</li>
+<li><a href="#opLibraryTakeAgain"><code>POST /api/library/items/{key}/never-again/{id}/take-again</code> library.take_again</a> - Let a search take a subtitle again</li>
 <li><a href="#opLibraryUnidentified"><code>GET /api/library/unidentified</code> library.unidentified</a> - List unidentified items</li>
 </ul>
 </li>
@@ -393,6 +397,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeBackupState">Shape <code>BackupState</code></a></li>
 <li><a href="#shapeBackupTrouble">Shape <code>BackupTrouble</code></a></li>
 <li><a href="#shapeBackupWhy">Shape <code>BackupWhy</code></a></li>
+<li><a href="#shapeBarredDoc">Shape <code>BarredDoc</code></a></li>
 <li><a href="#shapeBrowserView">Shape <code>BrowserView</code></a></li>
 <li><a href="#shapeCandidateDoc">Shape <code>CandidateDoc</code></a></li>
 <li><a href="#shapeCandidateList">Shape <code>CandidateList</code></a></li>
@@ -431,6 +436,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeIdempotencyCredentialChanged">Shape <code>Envelope.idempotency_credential_changed</code></a></li>
 <li><a href="#shapeEnvelopeIdempotencyInFlight">Shape <code>Envelope.idempotency_in_flight</code></a></li>
 <li><a href="#shapeEnvelopeJobNotCancellable">Shape <code>Envelope.job_not_cancellable</code></a></li>
+<li><a href="#shapeEnvelopeNotFetched">Shape <code>Envelope.not_fetched</code></a></li>
 <li><a href="#shapeEnvelopeNotLockable">Shape <code>Envelope.not_lockable</code></a></li>
 <li><a href="#shapeEnvelopeSourceAmbiguous">Shape <code>Envelope.source_ambiguous</code></a></li>
 <li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
@@ -630,6 +636,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTOTPBeginResponse">Shape <code>TOTPBeginResponse</code></a></li>
 <li><a href="#shapeTOTPFinishRequest">Shape <code>TOTPFinishRequest</code></a></li>
 <li><a href="#shapeTOTPView">Shape <code>TOTPView</code></a></li>
+<li><a href="#shapeTagRule">Shape <code>TagRule</code></a></li>
+<li><a href="#shapeTagRuleInput">Shape <code>TagRuleInput</code></a></li>
 <li><a href="#shapeTargetDoc">Shape <code>TargetDoc</code></a></li>
 <li><a href="#shapeTemporaryPasswordRequest">Shape <code>TemporaryPasswordRequest</code></a></li>
 <li><a href="#shapeTemporaryPasswordResponse">Shape <code>TemporaryPasswordResponse</code></a></li>
@@ -655,6 +663,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTimingWireInputLinear">Shape <code>TimingWireInput.linear</code></a></li>
 <li><a href="#shapeTimingWireInputPiecewise">Shape <code>TimingWireInput.piecewise</code></a></li>
 <li><a href="#shapeTimingWireInputShift">Shape <code>TimingWireInput.shift</code></a></li>
+<li><a href="#shapeTitleLanguagesRequest">Shape <code>TitleLanguagesRequest</code></a></li>
 <li><a href="#shapeTokenRequest">Shape <code>TokenRequest</code></a></li>
 <li><a href="#shapeTokenResponse">Shape <code>TokenResponse</code></a></li>
 <li><a href="#shapeTokenSecret">Shape <code>TokenSecret</code></a></li>
@@ -684,6 +693,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewSiteSettings">Shape <code>View_SiteSettings</code></a></li>
 <li><a href="#shapeViewTimingSettings">Shape <code>View_TimingSettings</code></a></li>
 <li><a href="#shapeWanted">Shape <code>Wanted</code></a></li>
+<li><a href="#shapeWantedBy">Shape <code>WantedBy</code></a></li>
 <li><a href="#shapeWantedInput">Shape <code>WantedInput</code></a></li>
 <li><a href="#shapeWhyNot">Shape <code>WhyNot</code></a></li>
 <li><a href="#shapeWithdraw">Shape <code>Withdraw</code></a></li>
@@ -7056,6 +7066,58 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opFilesNeverAgain"><code>POST /api/instances/{instance}/files/{name}/never-again</code> files.never_again</h3>
+<p>Delete a file for good</p>
+<p>Deletes a subtitle that subflux fetched from a site, as files.delete does, and has no search take it again for the episodes or the movie in this video. subflux looks for another one at once. The bar stays when the video is replaced. A person can still pick the subtitle from the candidates, where why_not says never_again. library.item.get lists the bars in never_again, and library.take_again takes one back.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>delete_subtitles</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>delete_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>delete_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of files.never_again</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>instance</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>255</code> bytes</td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of files.never_again</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of files.never_again</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>file_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opFilesRender"><code>POST /api/instances/{instance}/files/{name}/render</code> files.render</h3>
 <p>Preview a timing as WebVTT</p>
 <p>The file&#39;s cues under a proposed timing, as WebVTT for the 10-minute preview window starting at from_ms, shifted so the window starts at 0; send the from_ms of the instances.preview stream it overlays. Writes nothing. A POST because a piecewise timing does not fit a URL. The body is at most 256 KiB.</p>
@@ -7381,9 +7443,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
@@ -7480,9 +7542,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a></td></tr>
@@ -7631,9 +7693,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -7916,7 +7978,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The series and movies the sources report, their items and coverage.</p>
 <h3 id="opLibraryItemGet"><code>GET /api/library/items/{key}</code> library.item.get</h3>
 <p>One item with its files</p>
-<p>The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.</p>
+<p>The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -7950,9 +8012,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>item_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>item_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -7997,9 +8059,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
@@ -8042,9 +8104,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>image_not_found</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>image_not_found</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -8094,15 +8156,61 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>source_unsupported</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>source_ambiguous</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>source_ambiguous</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>scan_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>source_reloading</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opLibraryResetLanguages"><code>POST /api/library/roots/{root}/reset-languages</code> library.reset_languages</h3>
+<p>Give a title back to the rules</p>
+<p>The rules in settings.languages decide again which subtitle languages the title wants. The subtitles that are there stay.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of library.reset_languages</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.reset_languages</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.reset_languages</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opLibraryRootGet"><code>GET /api/library/roots/{root}</code> library.root.get</h3>
@@ -8140,9 +8248,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 </tbody>
@@ -8191,12 +8299,109 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opLibrarySetLanguages"><code>POST /api/library/roots/{root}/set-languages</code> library.set_languages</h3>
+<p>Give a title its own languages</p>
+<p>The series or movie wants these subtitle languages alone, whatever the rules in settings.languages say of it, and an empty list wants none. Its videos are searched for them at once. The choice stays with the title when its number changes, and while no source lists it. own_languages of the title shows it.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeTitleLanguagesRequest"><code>TitleLanguagesRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of library.set_languages</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.set_languages</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeRootDoc"><code>RootDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.set_languages</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opLibraryTakeAgain"><code>POST /api/library/items/{key}/never-again/{id}/take-again</code> library.take_again</h3>
+<p>Let a search take a subtitle again</p>
+<p>Takes back one bar of files.never_again. The id is that of an entry of never_again in library.item.get. The item is searched at once.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>get_subtitles</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of library.take_again</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>key</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.take_again</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.take_again</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opLibraryUnidentified"><code>GET /api/library/unidentified</code> library.unidentified</h3>
@@ -8235,9 +8440,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
@@ -8696,7 +8901,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>What subflux still needs before it finds subtitles.</p>
 <h3 id="opReadinessGet"><code>GET /api/readiness</code> readiness.get</h3>
 <p>What is still missing</p>
-<p>Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.</p>
+<p>Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -12002,7 +12207,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td><code>name_in_use</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Open subflux by a name that stays, then save this again: you are using one that would go.</td></tr>
 <tr><td><code>non_canonical_path</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend the path exactly as the API documents it, with no empty, &#34;.&#34; or &#34;..&#34; segment, written or percent-encoded, no percent-encoded &#34;/&#34; or &#34;\&#34; inside a segment, and every byte but a letter, a digit and -._~!$&amp;&#39;()*&#43;,;=:@ percent-encoded.</td></tr>
+<tr><td><code>not_barred</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item document: never_again lists what is barred and its ids.</td></tr>
 <tr><td><code>not_configured</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Finish setup in Settings, then retry.</td></tr>
+<tr><td><code>not_fetched</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Delete the file instead: subflux did not fetch it from a site, so there is nothing to bar.</td></tr>
 <tr><td><code>not_found</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td><code>not_lockable</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Lock a configured target and variant that a file of this item serves.</td></tr>
 <tr><td><code>order_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry after the next scan: the episode order cannot be placed until then, because its series&#39; episode list cannot be read now or the item names two series.</td></tr>
@@ -12412,6 +12619,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Type: one of <code>&#34;running&#34;</code>, <code>&#34;not_kept&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;refused&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;failed&#34;</code></p>
 <h3 id="shapeBackupWhy">Shape <code>BackupWhy</code></h3>
 <p>Type: one of <code>&#34;nightly&#34;</code>, <code>&#34;by_hand&#34;</code>, <code>&#34;by_key&#34;</code>, <code>&#34;unknown&#34;</code></p>
+<h3 id="shapeBarredDoc">Shape <code>BarredDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BarredDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>provider</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>release</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeBrowserView">Shape <code>BrowserView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -12953,6 +13175,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEnvelopeNotFetched">Shape <code>Envelope.not_fetched</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.not_fetched</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;not_fetched&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeNotLockable">Shape <code>Envelope.not_lockable</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -13303,12 +13544,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>item</code></td><td><a href="#shapeItemRowDoc"><code>ItemRowDoc</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>length_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>3600000000</code></td></tr>
 <tr><td><code>live</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>never_again</code></td><td>array of <a href="#shapeBarredDoc"><code>BarredDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>original_lang</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>root</code></td><td><a href="#shapeRootDoc"><code>RootDoc</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>unparsed</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>unread</code></td><td><a href="#shapeUnread"><code>Unread</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>unwritable</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>video_name</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>wanted_by</code></td><td><a href="#shapeWantedBy"><code>WantedBy</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>writing</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -13469,6 +13712,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>close_varieties</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>default</code></td><td>array of <a href="#shapeWanted"><code>Wanted</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>rules</code></td><td>array of <a href="#shapeRule"><code>Rule</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>tagged</code></td><td>array of <a href="#shapeTagRule"><code>TagRule</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeLanguageSettingsInput">Shape <code>LanguageSettingsInput</code></h3>
@@ -13482,6 +13726,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>close_varieties</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>default</code></td><td>array of <a href="#shapeWantedInput"><code>WantedInput</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>rules</code></td><td>array of <a href="#shapeRuleInput"><code>RuleInput</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>tagged</code></td><td>array of <a href="#shapeTagRuleInput"><code>TagRuleInput</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeLanguagesDoc">Shape <code>LanguagesDoc</code></h3>
@@ -14445,7 +14690,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>kind</code></td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>link</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>own_languages</code></td><td>array of <a href="#shapeWanted"><code>Wanted</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>tag_labels</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>year</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
@@ -15401,6 +15648,30 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>usable</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeTagRule">Shape <code>TagRule</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of TagRule</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>label</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>targets</code></td><td>array of <a href="#shapeWanted"><code>Wanted</code></a> or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTagRuleInput">Shape <code>TagRuleInput</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of TagRuleInput</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>label</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>targets</code></td><td>array of <a href="#shapeWantedInput"><code>WantedInput</code></a> or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeTargetDoc">Shape <code>TargetDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -15619,6 +15890,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>kind</code></td><td><code>&#34;shift&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>ms</code></td><td>integer</td><td>yes</td><td><code>-21600000</code> to <code>21600000</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeTitleLanguagesRequest">Shape <code>TitleLanguagesRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of TitleLanguagesRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>languages</code></td><td>array of <a href="#shapeWantedInput"><code>WantedInput</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeTokenRequest">Shape <code>TokenRequest</code></h3>
@@ -16043,6 +16325,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>variants</code></td><td>array of <a href="#shapeSubtitleVariant"><code>SubtitleVariant</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeWantedBy">Shape <code>WantedBy</code></h3>
+<p>Type: one of <code>&#34;title&#34;</code>, <code>&#34;tag&#34;</code>, <code>&#34;audio&#34;</code>, <code>&#34;default&#34;</code></p>
 <h3 id="shapeWantedInput">Shape <code>WantedInput</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -16057,7 +16341,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeWhyNot">Shape <code>WhyNot</code></h3>
-<p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;no_candidate&#34;</code>, <code>&#34;below_min_fit&#34;</code>, <code>&#34;different_cut&#34;</code>, <code>&#34;pre_release&#34;</code>, <code>&#34;language_manual_only&#34;</code>, <code>&#34;partial_coverage&#34;</code>, <code>&#34;format_unsupported&#34;</code>, <code>&#34;identity_unconfirmed&#34;</code>, <code>&#34;different_episode&#34;</code>, <code>&#34;episode_count&#34;</code>, <code>&#34;order_undetermined&#34;</code>, <code>&#34;file_undetermined&#34;</code>, <code>&#34;reference_unread&#34;</code></p>
+<p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;no_candidate&#34;</code>, <code>&#34;below_min_fit&#34;</code>, <code>&#34;different_cut&#34;</code>, <code>&#34;pre_release&#34;</code>, <code>&#34;language_manual_only&#34;</code>, <code>&#34;partial_coverage&#34;</code>, <code>&#34;format_unsupported&#34;</code>, <code>&#34;identity_unconfirmed&#34;</code>, <code>&#34;different_episode&#34;</code>, <code>&#34;episode_count&#34;</code>, <code>&#34;order_undetermined&#34;</code>, <code>&#34;file_undetermined&#34;</code>, <code>&#34;reference_unread&#34;</code>, <code>&#34;never_again&#34;</code></p>
 <h3 id="shapeWithdraw">Shape <code>Withdraw</code></h3>
 <p>A member not listed here is refused.</p>
 <table>

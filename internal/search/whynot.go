@@ -33,6 +33,8 @@ const (
 	// referenceUnread: an automatic run within unreadMemory could not read the
 	// video that was to tell.
 	referenceUnread
+	// NeverAgain: a person never wants the candidate again for an item.
+	NeverAgain
 )
 
 var whyNotText = []string{
@@ -40,7 +42,7 @@ var whyNotText = []string{
 	PreRelease: "pre_release", LanguageManualOnly: "language_manual_only", PartialCoverage: "partial_coverage",
 	FormatUnsupported: RefusalFormatUnsupported, IdentityUnconfirmed: RefusalIdentityUnconfirmed,
 	DifferentEpisode: RefusalDifferentEpisode, EpisodeCount: RefusalEpisodeCount, OrderUndetermined: RefusalOrderUndetermined,
-	fileUndetermined: RefusalFileUndetermined, referenceUnread: RefusalReferenceUnread,
+	fileUndetermined: RefusalFileUndetermined, referenceUnread: RefusalReferenceUnread, NeverAgain: "never_again",
 }
 
 // MarshalText is the reason's wire spelling, refusing any other value.

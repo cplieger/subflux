@@ -32,6 +32,7 @@ type titleFacts struct {
 	Link     string            `json:",omitempty"`
 	Titles   []string          `json:",omitempty"`
 	Order    mediasource.Order `json:",omitzero"`
+	Labels   []string          `json:",omitempty"` // of its tags
 	// Preserved is the mediasource.Cause for which the last report could not be
 	// read whole, so the record is an older one.
 	Preserved uint8 `json:",omitempty"`
@@ -81,7 +82,7 @@ func rowsOf(root *mediasource.Root, items []mediasource.Item) titleRow {
 		Kind: int(root.Native.Kind), Native: idText(root.Native.ID), Title: root.Title, Year: root.Year,
 		Reason: int(root.Unidentified), Scheme: int(root.Scheme),
 		TVDB: whole(root.External.TVDB), TMDB: whole(root.External.TMDB), IMDb: whole(root.External.IMDb),
-		Facts: titleFacts{Form: form, Language: root.Language.String(), Link: root.Link, Titles: root.AltTitles, Order: root.Order},
+		Facts: titleFacts{Form: form, Language: root.Language.String(), Link: root.Link, Titles: root.AltTitles, Order: root.Order, Labels: root.Labels},
 	}
 	if k, ok := media.Choose(root.Native.Kind, root.External, media.Numbering{Scheme: root.Scheme}); ok {
 		t.Name = k.Root().String()
@@ -168,6 +169,9 @@ type reporting struct {
 	name   string // the public name now, "" for none
 	since  int64  // when it got last
 	last   string // the last one it had
+	// relabelled says that its tags are others now, which counts for its copies in
+	// other sources too.
+	relabelled bool
 }
 
 // report stores what src lists for one title, in one save: moves of what people
@@ -204,23 +208,17 @@ var errAsk = errtext.New("a report has to know which files are there")
 
 // storeTitle is one try of report. With paths to ask for it has stored nothing.
 func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, next titleRow, cause WorkCause, there map[string]bool) (changed bool, ask []string, err error) {
+	kept := root.Outcome.Preserved || root.Outcome.Excluded
 	err = s.saveOf(ctx, src, number, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
 		r := &reporting{tx: tx, there: there, src: string(src), now: s.now().UnixMilli()}
-		if root.Outcome.Preserved || root.Outcome.Excluded {
-			changed, serr = r.preserve(ctx, root, &next)
-		} else {
-			changed, serr = r.replace(ctx, &next)
-		}
+		changed, serr = r.take(ctx, root, &next, kept)
 		if ask = r.ask; len(ask) > 0 {
 			return errAsk
-		}
-		if serr == nil && r.id != 0 && !root.Outcome.Preserved && !root.Outcome.Excluded {
-			serr = r.putOrders(ctx, root)
 		}
 		if serr == nil && changed {
 			serr = s.countAll(ctx, tx, append(r.beside, r.name, next.Name)...)
 		}
-		if serr != nil {
+		if serr != nil || kept && !changed { // it is read again every few minutes, with nothing new to search
 			return serr
 		}
 		return r.enqueue(ctx, cause)
@@ -228,13 +226,63 @@ func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64
 	return changed, ask, err
 }
 
-// enqueue puts the title's videos in line; cause 0 asks for nothing.
+// take stores t, or for kept only what a title without a readable order can say.
+func (r *reporting) take(ctx context.Context, root *mediasource.Root, t *titleRow, kept bool) (changed bool, err error) {
+	if kept {
+		return r.preserve(ctx, root, t)
+	}
+	if changed, err = r.replace(ctx, t); err != nil || r.id == 0 {
+		return changed, err
+	}
+	return changed, r.putOrders(ctx, root)
+}
+
+// hold marks which of the stored entries wait: those the source does not show as it
+// did when they were placed, or when nobody could place them.
+func (r *reporting) hold(ctx context.Context, t *titleRow) (changed bool, err error) {
+	type shown struct {
+		native, file, path         string
+		ownSeason, ownEpisode, own int64
+	}
+	now := map[shown]bool{}
+	if t.Name == r.name && r.facts.Order == t.Facts.Order {
+		for i := range t.Entries {
+			e := &t.Entries[i]
+			now[shown{e.Native, e.File, e.Path, int64(e.OwnSeason), int64(e.OwnEpisode), e.OwnID}] = true
+		}
+	}
+	type entry struct {
+		shown
+		id    int64
+		waits bool
+	}
+	stored, err := sqlitestore.All(ctx, r.tx, func(rs *sql.Rows) (e entry, err error) {
+		return e, rs.Scan(&e.id, &e.native, &e.file, &e.path, &e.ownSeason, &e.ownEpisode, &e.own, &e.waits)
+	}, `select e.id, e.native, e.file, coalesce(v.path, ''), e.own_season, e.own_episode, e.own_id, e.waits
+		from entries e left join videos v on v.id = e.video where e.title = ?`, r.id)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range stored {
+		if waits := !now[e.shown]; waits != e.waits {
+			changed = true
+			if err := exec(ctx, r.tx, "update entries set waits = ? where id = ?", waits, e.id); err != nil {
+				return false, err
+			}
+		}
+	}
+	return changed, nil
+}
+
+// enqueue puts the title's videos in line, with new tags those of its copies in other
+// sources as well; cause 0 asks for nothing.
 func (r *reporting) enqueue(ctx context.Context, cause WorkCause) error {
 	if cause == 0 {
 		return nil
 	}
-	return exec(ctx, r.tx, `insert into queue (video, cause, place) select distinct video, ?, ? from entries where title = ? and video is not null
-			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id)
+	return exec(ctx, r.tx, `insert into queue (video, cause, place) select distinct video, ?1, ?2 from entries where video is not null
+				and (title = ?3 or ?4 and title in (select c.id from titles c join titles t on t.name = c.name where t.id = ?3))
+			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id, r.relabelled)
 }
 
 func checkReport(root *mediasource.Root, items []mediasource.Item) error {
@@ -299,6 +347,7 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	if err := r.idle(ctx); err != nil {
 		return false, err
 	}
+	r.relabelled = !slices.Equal(r.facts.Labels, t.Facts.Labels)
 	now := t.listed()
 	of := paired(r.old, now, !r.other && (t.Name == r.last || t.Name == "" && r.name == ""))
 	asleep(r.old, now, of, cmp.Or(t.Name, r.last))
@@ -313,6 +362,11 @@ func (r *reporting) replace(ctx context.Context, t *titleRow) (bool, error) {
 	}
 	if err := r.write(ctx, t, digest); err != nil {
 		return false, err
+	}
+	if slices.ContainsFunc(of, func(i int) bool { return i >= 0 }) { // a file shows that it is the same title
+		if err := r.renameLanguages(ctx, r.last, t.Name); err != nil {
+			return false, err
+		}
 	}
 	_, err := r.tx.Changed(ctx, changedLibrary, cmp.Or(t.Name, r.last))
 	return true, err
@@ -365,7 +419,8 @@ func (r *reporting) carry(ctx context.Context, moves []move) error {
 	}
 	mine, err := allowed(mine, func(p place) (bool, error) {
 		return exists(ctx, r.tx, `select 1 from locks where name = ?1 and season = ?2 and episode = ?3
-			 union all select 1 from history_episodes where name = ?1 and season = ?2 and episode = ?3 limit 1`, p.name, p.season, p.episode)
+			 union all select 1 from history_episodes where name = ?1 and season = ?2 and episode = ?3
+			 union all select 1 from never_again where name = ?1 and season = ?2 and episode = ?3 limit 1`, p.name, p.season, p.episode)
 	})
 	if err != nil {
 		return err
@@ -400,6 +455,7 @@ func inTurn[T any](all []T, out, in func(int, T) error) error {
 func (r *reporting) relabel(ctx context.Context, from, to place) error {
 	for _, q := range []string{
 		"update locks set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
+		"update never_again set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
 		"update history_episodes set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
 		"update plan_episodes set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
 		"update waits set name = ?, season = ?, episode = ? where name = ? and season = ? and episode = ?",
@@ -632,18 +688,20 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 		on conflict (title, native, file) do update set season = excluded.season, episode = excluded.episode,
 		last_season = excluded.last_season, last_episode = excluded.last_episode, own_season = excluded.own_season,
 		own_episode = excluded.own_episode, absolute = excluded.absolute, own_id = excluded.own_id, reason = excluded.reason, name = excluded.name,
-		aired = excluded.aired, original = excluded.original, spoken = excluded.spoken, excluded = excluded.excluded, video = excluded.video, facts = excluded.facts`,
+		aired = excluded.aired, original = excluded.original, spoken = excluded.spoken, excluded = excluded.excluded, waits = 0, video = excluded.video, facts = excluded.facts`,
 		r.id, e.Native, e.File, e.Season, e.Episode, e.LastSeason, e.LastEpisode, e.OwnSeason, e.OwnEpisode, e.Absolute, e.OwnID, e.Reason, e.Name, e.Aired, e.Original, e.Spoken, e.Excluded, e.Path, string(facts))
 }
 
 // preserve keeps what is stored of a title whose order cannot be read now, with
-// the reason; only what a tag leaves out needs no order and follows the report.
-// The digest goes, so the next whole report is stored.
+// the reason. An entry the source still shows as it did stands where it stood, and
+// every other one waits. The tags and what they leave out need no order and follow
+// the report. The digest goes, so the next whole report is stored.
 func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *titleRow) (bool, error) {
 	if err := r.load(ctx, t); err != nil || r.id == 0 {
 		return false, err
 	}
 	before := r.facts.Preserved
+	r.relabelled, r.facts.Labels = !slices.Equal(r.facts.Labels, t.Facts.Labels), t.Facts.Labels
 	r.facts.Preserved, r.facts.PreservedBy = 0, 0
 	if root.Outcome.Preserved {
 		r.facts.Preserved, r.facts.PreservedBy = uint8(mediasource.Unreachable), uint8(root.Scheme)
@@ -658,20 +716,32 @@ func (r *reporting) preserve(ctx context.Context, root *mediasource.Root, t *tit
 	if err := exec(ctx, r.tx, "update titles set facts = ?, digest = x'', excluded = ? where id = ?", string(facts), t.Excluded, r.id); err != nil {
 		return false, err
 	}
-	changed := before != r.facts.Preserved
+	changed, herr := r.hold(ctx, t)
+	if herr != nil {
+		return false, herr
+	}
+	tagged, terr := r.exclude(ctx, t)
+	if terr != nil || !changed && !tagged && !r.relabelled && before == r.facts.Preserved {
+		return false, terr
+	}
+	_, err := r.tx.Changed(ctx, changedLibrary, r.last)
+	return true, err
+}
+
+// exclude has the stored entries follow what t's tags leave out.
+func (r *reporting) exclude(ctx context.Context, t *titleRow) (bool, error) {
+	changed := false
 	for i := range t.Entries {
 		e := &t.Entries[i]
 		res, err := r.tx.ExecContext(ctx, "update entries set excluded = ? where title = ? and native = ? and excluded <> ?", e.Excluded, r.id, e.Native, e.Excluded)
 		if err != nil {
 			return false, err
 		}
-		if n, err := res.RowsAffected(); err != nil || n > 0 {
-			changed = true
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, err
 		}
+		changed = changed || n > 0
 	}
-	if !changed {
-		return false, nil
-	}
-	_, err := r.tx.Changed(ctx, changedLibrary, r.last)
-	return true, err
+	return changed, nil
 }

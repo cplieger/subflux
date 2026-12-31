@@ -89,8 +89,9 @@ var (
 	// ErrKeyHeld: nobody knows which title the video is, since its number is lost
 	// or another title has it too.
 	ErrKeyHeld = errtext.New("the instance's key is held")
-	// ErrRootPreserved: the order of the video's series cannot be read now.
-	ErrRootPreserved = errtext.New("the instance's root is preserved")
+	// ErrRootPreserved: the source shows an episode of the video otherwise than when
+	// it was placed, and the order of its series cannot be read now.
+	ErrRootPreserved = errtext.New("the instance's episode waits for the order of its series")
 
 	errNoBaseline = errtext.New("the baseline holds no parsed cues")
 )
@@ -221,6 +222,9 @@ func (s *Store) BeginDeliver(ctx context.Context, video string, d PendingDeliver
 		if err := placed(ctx, tx, inst); err != nil {
 			return err
 		}
+		if err := barred(ctx, tx, &d.Attempts[0]); err != nil {
+			return err
+		}
 		return holds(ctx, tx, inst, d.Attempts)
 	})
 }
@@ -247,7 +251,7 @@ func holds(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, tries []Dow
 
 // placed refuses inst while nobody knows for sure which episode it is.
 func placed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID) error {
-	unread, err := exists(ctx, tx, "select 1 from entries e join titles t on t.id = e.title where e.video = ? and json_extract(t.facts, '$.Preserved') > 0", inst)
+	unread, err := exists(ctx, tx, "select 1 from entries where video = ? and waits = 1", inst)
 	if err != nil {
 		return err
 	}
@@ -676,7 +680,7 @@ func (s *Store) lockAdopted(ctx context.Context, tx *sqlitestore.Tx, p *plan) er
 func (s *Store) lockServed(ctx context.Context, tx *sqlitestore.Tx, r *rules, at []seat, file []held) error {
 	for i := range at {
 		f := &at[i]
-		for _, w := range r.wishes(tagOf(f.original), tagsOf(f.spoken)) {
+		for _, w := range r.wishes(f.asked, tagOf(f.original), tagsOf(f.spoken)) {
 			if _, serves := w.judge(r.policy, file); !serves {
 				continue
 			}

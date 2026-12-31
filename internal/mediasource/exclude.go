@@ -3,80 +3,74 @@ package mediasource
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/language"
 )
 
 // defaultExcludeTag applies when an entry names no exclude_tags, on a
 // source that lists tags.
 const defaultExcludeTag = "no-subflux"
 
-// tagCache is a source's resolved exclusion set: refreshed by every Items
-// call and by a Root call once older than tagCacheMaxAge.
+// tagCache holds the labels of a source's tags, as language.Label writes them:
+// refreshed by every Items call and by a Root call once older than tagCacheMaxAge.
 type tagCache struct {
-	at       time.Time
-	excluded map[TagRef]struct{}
-	mu       sync.Mutex
-	ok       bool
+	at     time.Time
+	labels map[TagRef]string
+	mu     sync.Mutex
+	ok     bool
 }
 
-func (c *tagCache) recent(now time.Time) (map[TagRef]struct{}, bool) {
+func (c *tagCache) recent(now time.Time) (map[TagRef]string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.ok || now.Sub(c.at) >= tagCacheMaxAge {
 		return nil, false
 	}
-	return c.excluded, true
+	return c.labels, true
 }
 
-func (c *tagCache) store(at time.Time, excluded map[TagRef]struct{}) {
+func (c *tagCache) store(at time.Time, labels map[TagRef]string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.at, c.excluded, c.ok = at, excluded, true
+	c.at, c.labels, c.ok = at, labels, true
 }
 
 func (c *tagCache) inherit(prev *tagCache) {
 	prev.mu.Lock()
-	at, excluded, ok := prev.at, prev.excluded, prev.ok
+	at, labels, ok := prev.at, prev.labels, prev.ok
 	prev.mu.Unlock()
 	if ok {
-		c.store(at, excluded)
+		c.store(at, labels)
 	}
 }
-
-// normLabel is subflux's rule for matching an exclude tag to a source's tag
-// label: trimmed and lower-cased.
-func normLabel(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 func labelSet(labels []string) map[string]struct{} {
 	set := make(map[string]struct{}, len(labels))
 	for _, l := range labels {
-		set[normLabel(l)] = struct{}{}
+		set[language.Label(l)] = struct{}{}
 	}
 	return set
 }
 
-// exclusions resolves the source's exclude labels to the tag ids they name,
-// before the call reads any item: fresh for a whole pass, else reusing an
-// answer under tagCacheMaxAge old. A failed tag read fails the call, so no
-// excluded item is ever reported unmarked. An entry listing no labels, or
-// one naming none on a source without Tags, excludes nothing; an explicit
-// list on a source without Tags is Unsupported, so what the user excluded
-// is never read.
-func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef]struct{}, error) {
+// labels reads the labels of the source's tags before the call reads any item:
+// fresh for a whole pass, else reusing an answer under tagCacheMaxAge old. A failed
+// read fails the call, so no excluded item is ever reported unmarked, and no title
+// loses the languages its tag gives it. A source without Tags has none; an explicit
+// exclude list there is Unsupported, so what the user excluded is never read.
+func (s *Set) labels(ctx context.Context, a *answer, fresh bool) (map[TagRef]string, error) {
 	src := a.src
 	if se := s.lostTags(src, &a.caps, a.op); se != nil {
 		return nil, se
 	}
-	if len(src.labels) == 0 || !a.caps.Tags {
+	if !a.caps.Tags {
 		return nil, nil
 	}
 	if !fresh {
-		if excluded, ok := src.tags.recent(time.Now()); ok {
-			return excluded, nil
+		if labels, ok := src.tags.recent(time.Now()); ok {
+			return labels, nil
 		}
 	}
 	var tags map[TagRef]string
@@ -85,20 +79,17 @@ func (s *Set) exclusions(ctx context.Context, a *answer, fresh bool) (map[TagRef
 		return nil, fail(ctx, a, err)
 	}
 	a.note(nil)
-	excluded := map[TagRef]struct{}{}
-	matched := map[string]bool{}
+	labels := make(map[TagRef]string, len(tags))
+	there := map[string]bool{}
 	for ref, label := range tags {
-		l := normLabel(label)
-		if _, ok := src.labels[l]; ok {
-			excluded[ref] = struct{}{}
-			matched[l] = true
-		}
+		labels[ref] = language.Label(label)
+		there[labels[ref]] = true
 	}
 	if fresh {
-		s.warnUnmatched(src, matched)
+		s.warnUnmatched(src, there)
 	}
-	src.tags.store(time.Now(), excluded)
-	return excluded, nil
+	src.tags.store(time.Now(), labels)
+	return labels, nil
 }
 
 // lostTags is the Unsupported refusal of an explicit exclude list on a
@@ -115,10 +106,10 @@ func (s *Set) lostTags(src *source, caps *Capabilities, op string) *SourceError 
 // warnUnmatched logs, once per whole pass, the field paths of the configured
 // labels that name no tag, never the labels: a label can be an expanded
 // variable. The default label is silent, since most sources never define it.
-func (s *Set) warnUnmatched(src *source, matched map[string]bool) {
+func (s *Set) warnUnmatched(src *source, there map[string]bool) {
 	var missing []string
 	for i, l := range src.cfg.ExcludeTags {
-		if l = normLabel(l); l != defaultExcludeTag && !matched[l] {
+		if l = language.Label(l); l != defaultExcludeTag && !there[l] {
 			missing = append(missing, fmt.Sprintf("%s[%d]", "exclude_tags", i))
 		}
 	}

@@ -57,6 +57,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxSubtitleWritesWaiting` | subtitle writes have waited 15m for their media folders, while no media root is unreadable | warning |
 | `SubfluxProviderDataStale` | data a subtitle site needs has failed to refresh for 15m | warning |
 | `SubfluxSourceDegraded` | a media source subflux reaches has reported a problem for 15m | warning |
+| `SubfluxSeriesOrderUnread` | the episode list of a series could not be read for 15m, so its new and renumbered episodes wait | warning |
 | `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
 | `SubfluxTLSRootExpiring` | the local TLS root has been inside its last 90 days for 15m | warning |
 | `SubfluxTLSReissueFailing` | re-issuing the HTTPS certificate has failed for 15m, longer than one retry | warning |
@@ -80,7 +81,8 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
 | `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxProviderDataStale` |
-| `source` | a media source cannot be reached or needs attention. When a catalogue refused its token in subflux's settings, the condition's `catalogue` fact names it, so you know which token to fix, and its `series` fact names a series that waits for it. A series whose episode order nobody can tell at the moment raises nothing, since you cannot put that right: `held` in `sources.list` names those | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxSourceDegraded` |
+| `source` | a media source cannot be reached or needs attention. When a catalogue refused its token in subflux's settings, the condition's `catalogue` fact names it, so you know which token to fix, and its `series` fact names a series that waits for it. | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxSourceDegraded` |
+| `series_order` | the episode list of a series in this media source cannot be read. subflux goes on with the episodes it knows, and the new and renumbered ones wait. The `series` fact names one such series, `other_count` says how many more there are, and `held` in `sources.list` names them. Refreshing the series in its source brings most of them back | `SubfluxSeriesOrderUnread` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `trusted_proxies_refused` | never raised: subflux checks each trusted proxy when you save it | none |

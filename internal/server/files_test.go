@@ -2,15 +2,20 @@ package server_test
 
 import (
 	"crypto/sha256"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
@@ -175,5 +180,73 @@ func TestDeleteFile(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.media, "1.mkv")); err != nil {
 		t.Errorf("the video: %v, want it untouched", err)
+	}
+}
+
+// fetched notes that 1.en.srt beside inst came from a subtitle site.
+func (r *rig) fetched(inst statedb.InstanceID) {
+	r.t.Helper()
+	ctx, text := r.t.Context(), r.read("1.en.srt")
+	info, err := os.Stat(filepath.Join(r.media, "1.en.srt"))
+	r.must(err)
+	cues, err := timing.ParseCues([]byte(text))
+	r.must(err)
+	from := statedb.Provenance{Provider: "p", Release: "Ex.S01E01-GRP", MatchedBy: 1}
+	r.must(r.db.BeginDeliver(ctx, filepath.Join(r.media, "1.mkv"), statedb.PendingDeliver{
+		Baseline: cues,
+		Attempts: []statedb.Download{{
+			At: time.Now(), Target: english(r.t), Items: []media.Key{keyOf(r.t, "tvdb-1-s01e01")}, Inst: inst, Attempt: 1, Delivered: true, Candidate: [32]byte{1}, Provenance: from,
+		}},
+		Record: statedb.FileRecord{
+			Inst: inst, Name: "1.en.srt", Tag: english(r.t), Timing: timing.Identity{}, Provenance: &from,
+			Identity: statedb.Identity{Size: info.Size(), MtimeNs: info.ModTime().UnixNano(), SHA256: sha256.Sum256([]byte(text))},
+		},
+	}))
+	r.must(r.db.EndDeliver(ctx, inst, "1.en.srt", true))
+}
+
+// TestNeverAgain: a person throws a subtitle out for good, sees that, and takes it back.
+func TestNeverAgain(t *testing.T) {
+	r := newRig(t)
+	inst := r.beside()
+	target := "/api/instances/" + inst.String() + "/files/1.en.srt/never-again"
+	throw := func(version string) (int, string) {
+		status, e := r.call("files.never_again", http.MethodPost, target, "", nil, "If-Match", `"`+version+`"`)
+		return status, string(e.Code)
+	}
+	barred := func() []wirespec.BarredDoc {
+		return get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01").NeverAgain
+	}
+	if status, code := throw(r.version()); status != http.StatusConflict || code != "not_fetched" || r.read("1.en.srt") != line {
+		t.Fatalf("a person's own file: %d %s, want 409 not_fetched and the file untouched", status, code)
+	}
+	r.fetched(inst)
+	if status, code := throw("0000000000000000.0"); status != http.StatusPreconditionFailed || code != "stale_version" || len(barred()) != 0 {
+		t.Errorf("another version: %d %s with %+v barred, want 412 stale_version and nothing", status, code, barred())
+	}
+	work, err := r.db.NextWork(t.Context(), 10)
+	r.must(errors.Join(err, r.db.AckWork(t.Context(), work)))
+	if status, code := throw(r.version()); status != http.StatusNoContent {
+		t.Fatalf("a fetched file: %d %s, want 204", status, code)
+	}
+	if work, err = r.db.NextWork(t.Context(), 10); err != nil || len(work) != 1 || work[0].Inst != inst || work[0].Cause != statedb.Item {
+		t.Errorf("to be searched are %+v, %v; want the video", work, err)
+	}
+	if _, err := os.Stat(filepath.Join(r.media, "1.en.srt")); !os.IsNotExist(err) {
+		t.Errorf("the file afterwards: %v, want it gone", err)
+	}
+	got := barred()
+	if len(got) != 1 || got[0].Provider != "p" || got[0].Release != "Ex.S01E01-GRP" || got[0].Target != english(t) {
+		t.Fatalf("the page shows %+v barred, want the subtitle", got)
+	}
+	back := func(id wirespec.Count) (int, string) {
+		status, e := r.call("library.take_again", http.MethodPost, fmt.Sprintf("/api/library/items/tvdb-1-s01e01/never-again/%d/take-again", id), "", nil)
+		return status, string(e.Code)
+	}
+	if status, code := back(got[0].ID + 1); status != http.StatusNotFound || code != "not_barred" {
+		t.Errorf("another number: %d %s, want 404 not_barred", status, code)
+	}
+	if status, code := back(got[0].ID); status != http.StatusNoContent || len(barred()) != 0 {
+		t.Errorf("taking it back: %d %s with %+v barred, want 204 and nothing", status, code, barred())
 	}
 }

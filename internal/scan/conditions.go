@@ -25,6 +25,8 @@ const (
 	condUnserved
 	condCatalogue
 	condConflict
+	// condOrder is no part of the source condition: it has its own.
+	condOrder
 )
 
 // causes are each kind's cause fact.
@@ -85,25 +87,40 @@ func sourceCondition(se *mediasource.SourceError) condition {
 	return condition{kind: kind}
 }
 
+// orderFacts are the facts of the series whose order cannot be read now, nil when
+// waiting is empty.
+func orderFacts(waiting []condition) health.Facts {
+	if len(waiting) == 0 {
+		return nil
+	}
+	var f health.Facts
+	f.SetNumber(status.FactOtherCount, float64(len(waiting)-1))
+	if first := slices.MinFunc(waiting, func(a, b condition) int { return cmp.Compare(a.title, b.title) }); first.title != "" {
+		f.SetText(status.FactSeries, health.Text(first.title))
+	}
+	return f
+}
+
 // preservedCondition is the condition of the root ref titled title that is
-// preserved for cause: a token scheme's catalogue refused. An order it cannot
-// place now is none, since nobody can put that right; sources.list names those.
-func preservedCondition(ref mediasource.NativeRef, title string, scheme media.Scheme, cause mediasource.Cause) (c condition, ok bool) {
-	return condition{kind: condCatalogue, root: ref, title: title, scheme: scheme}, cause == mediasource.Unauthorized
+// preserved for cause: a token scheme's catalogue refused, or an order nobody can
+// read now.
+func preservedCondition(ref mediasource.NativeRef, title string, scheme media.Scheme, cause mediasource.Cause) condition {
+	c := condition{kind: condOrder, root: ref, title: title, scheme: scheme}
+	if cause == mediasource.Unauthorized {
+		c.kind = condCatalogue
+	}
+	return c
 }
 
 // storedConditions are the conditions the store holds for a source: a conflict
-// per claimant set of two or more, and one per root a catalogue refused the
-// token for.
+// per claimant set of two or more, and one per preserved root.
 func storedConditions(sc *statedb.StoredConditions) []condition {
 	out := make([]condition, 0, sc.Conflicts+len(sc.Preserved))
 	for range sc.Conflicts {
 		out = append(out, condition{kind: condConflict})
 	}
 	for _, p := range sc.Preserved {
-		if c, ok := preservedCondition(p.Root, p.Title, p.Scheme, p.Cause); ok {
-			out = append(out, c)
-		}
+		out = append(out, preservedCondition(p.Root, p.Title, p.Scheme, p.Cause))
 	}
 	return out
 }
@@ -150,7 +167,8 @@ func (l *loop) noteHeld() {
 }
 
 // Held answers the titles of src's series whose episode order nobody can tell now.
-// subflux keeps what it has of them, and searches and writes nothing.
+// subflux keeps what it has of them, and goes on with the episodes the source shows
+// as it did before.
 func (s *Scanner) Held(src media.SourceID) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,9 +191,7 @@ func (l *loop) heldConditions() []condition {
 			if e, ok := errors.AsType[*mediasource.OrderUnavailableError](se); ok {
 				oe = *e
 			}
-			if c, raised := preservedCondition(ref, oe.Title, oe.Scheme, se.Cause); raised {
-				out = append(out, c)
-			}
+			out = append(out, preservedCondition(ref, oe.Title, oe.Scheme, se.Cause))
 		}
 	}
 	for _, c := range l.stored {

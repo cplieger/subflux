@@ -78,6 +78,8 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"media_denied":           refused(http.StatusConflict, "Give the user subflux runs as the right to read and write the media folder, then retry."),
 	"outside_root":           refused(http.StatusUnprocessableEntity, "Map the video's folder into a media root in the source's path mappings."),
 	"not_lockable":           refused(http.StatusConflict, "Lock a configured target and variant that a file of this item serves."),
+	"not_barred":             refused(http.StatusNotFound, "Read the item document: never_again lists what is barred and its ids."),
+	"not_fetched":            refused(http.StatusConflict, "Delete the file instead: subflux did not fetch it from a site, so there is nothing to bar."),
 	"timing_invalid":         refused(http.StatusBadRequest, "Keep offsets within six hours, scale within 0.9 to 1.1, and segments contiguous from 0."),
 	"format_unsupported":     refused(http.StatusUnprocessableEntity, "subflux reads SRT, ASS, SSA and WebVTT only."),
 	"proposal_unknown":       refused(http.StatusNotFound, "Propose the sync again: a proposal is kept 15 minutes after its job ends, for its starter."),

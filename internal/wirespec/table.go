@@ -152,7 +152,7 @@ func setupRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "readiness.get", Method: http.MethodGet, Path: "/readiness", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus}, Response: reflect.TypeFor[ReadinessDoc](),
-			Summary: "What is still missing", Description: "Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.",
+			Summary: "What is still missing", Description: "Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.",
 		},
 		{
 			Name: "reach.exposure", Method: http.MethodGet, Path: "/reach/exposure", Access: Right(access.RightConnections), Response: reflect.TypeFor[ExposureDoc](),
@@ -174,6 +174,22 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "One library root", Description: "A series or movie by key, as library.roots lists it.",
 		},
 		{
+			Name: "library.set_languages", Method: http.MethodPost, Path: "/library/roots/{root}/set-languages", Access: Right(access.RightSettings),
+			Params: reflect.TypeFor[RootParams](), Request: reflect.TypeFor[TitleLanguagesRequest](), Response: reflect.TypeFor[RootDoc](),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, rootUnknown}, Owners: storeOwners(),
+			Summary: "Give a title its own languages", Description: "The series or movie wants these subtitle languages alone, whatever the rules in settings.languages say of it, and an empty list wants none. Its videos are searched for them at once. The choice stays with the title when its number changes, and while no source lists it. own_languages of the title shows it.",
+		},
+		{
+			Name: "library.reset_languages", Method: http.MethodPost, Path: "/library/roots/{root}/reset-languages", Access: Right(access.RightSettings),
+			Params: reflect.TypeFor[RootParams](), Codes: []errcode.Code{rootUnknown}, Owners: storeOwners(),
+			Summary: "Give a title back to the rules", Description: "The rules in settings.languages decide again which subtitle languages the title wants. The subtitles that are there stay.",
+		},
+		{
+			Name: "library.take_again", Method: http.MethodPost, Path: "/library/items/{key}/never-again/{id}/take-again", Access: Right(accounts.RightGetSubtitles),
+			Params: reflect.TypeFor[BarredParams](), Owners: storeOwners(),
+			Summary: "Let a search take a subtitle again", Description: "Takes back one bar of files.never_again. The id is that of an entry of never_again in library.item.get. The item is searched at once.",
+		},
+		{
 			Name: "library.poster", Method: http.MethodGet, Path: "/library/roots/{root}/poster", Access: Right(access.RightView), Kind: httpwire.Raw, Conditional: true,
 			ContentTypes: []string{"image/jpeg", "image/png", "image/gif", "image/webp"},
 			Params:       reflect.TypeFor[RootParams](), Codes: []errcode.Code{rootUnknown, "image_not_found", "image_unavailable"}, Owners: storeOwners(),
@@ -190,7 +206,7 @@ func libraryRows() []httpwire.Endpoint {
 			Params: reflect.TypeFor[ItemParams](), Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[ItemDoc](),
 			Codes:   []errcode.Code{"item_unknown", noInstance},
 			Owners:  slices.Concat(storeOwners(), writeOwners()),
-			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
+			Summary: "One item with its files", Description: "The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.",
 		},
 		{
 			Name: "library.unidentified", Method: http.MethodGet, Path: "/library/unidentified", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
@@ -278,6 +294,11 @@ func fileRows() []httpwire.Endpoint {
 			Params: reflect.TypeFor[FileParams](),
 			Codes:  []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
+		},
+		{
+			Name: "files.never_again", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/never-again", Access: Right(accounts.RightDeleteSubtitles), IfMatch: true,
+			Params: reflect.TypeFor[FileParams](), Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: append(writeOwners(), storeOwners()...),
+			Summary: "Delete a file for good", Description: "Deletes a subtitle that subflux fetched from a site, as files.delete does, and has no search take it again for the episodes or the movie in this video. subflux looks for another one at once. The bar stays when the video is replaced. A person can still pick the subtitle from the candidates, where why_not says never_again. library.item.get lists the bars in never_again, and library.take_again takes one back.",
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "files.resync", Path: "/files/resync", Access: Right(accounts.RightGetSubtitles), MaxBody: documentBody,

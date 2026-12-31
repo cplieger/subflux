@@ -41,6 +41,7 @@ Version\: `1.0`
 - [Area `files`](#area-files)
   - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete) - Delete a subtitle file
   - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget) - One subtitle file
+  - [`POST /api/instances/{instance}/files/{name}/never-again` files.never\_again](#post-apiinstancesinstancefilesnamenever-again-filesnever_again) - Delete a file for good
   - [`POST /api/instances/{instance}/files/{name}/render` files.render](#post-apiinstancesinstancefilesnamerender-filesrender) - Preview a timing as WebVTT
   - [`POST /api/files/resync` files.resync](#post-apifilesresync-filesresync) - Sync up to 500 files
   - [`POST /api/instances/{instance}/files/{name}/sync` files.sync](#post-apiinstancesinstancefilesnamesync-filessync) - Propose a sync
@@ -67,8 +68,11 @@ Version\: `1.0`
   - [`GET /api/library/roots/{root}/items` library.items](#get-apilibraryrootsrootitems-libraryitems) - List a root's items
   - [`GET /api/library/roots/{root}/poster` library.poster](#get-apilibraryrootsrootposter-libraryposter) - A root's poster
   - [`POST /api/library/roots/{root}/rescan` library.rescan](#post-apilibraryrootsrootrescan-libraryrescan) - Refetch this root from its source
+  - [`POST /api/library/roots/{root}/reset-languages` library.reset\_languages](#post-apilibraryrootsrootreset-languages-libraryreset_languages) - Give a title back to the rules
   - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget) - One library root
   - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots) - Find library roots
+  - [`POST /api/library/roots/{root}/set-languages` library.set\_languages](#post-apilibraryrootsrootset-languages-libraryset_languages) - Give a title its own languages
+  - [`POST /api/library/items/{key}/never-again/{id}/take-again` library.take\_again](#post-apilibraryitemskeynever-againidtake-again-librarytake_again) - Let a search take a subtitle again
   - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified) - List unidentified items
 - [Area `lists`](#area-lists)
   - [`GET /api/lists/live` lists.live](#get-apilistslive-listslive) - Hear when a list changes
@@ -177,6 +181,7 @@ Version\: `1.0`
   - [Shape `BackupState`](#shape-backupstate)
   - [Shape `BackupTrouble`](#shape-backuptrouble)
   - [Shape `BackupWhy`](#shape-backupwhy)
+  - [Shape `BarredDoc`](#shape-barreddoc)
   - [Shape `CandidateDoc`](#shape-candidatedoc)
   - [Shape `CandidateList`](#shape-candidatelist)
   - [Shape `CandidatesRequest`](#shape-candidatesrequest)
@@ -206,6 +211,7 @@ Version\: `1.0`
   - [Shape `Envelope.idempotency_credential_changed`](#shape-envelopeidempotency_credential_changed)
   - [Shape `Envelope.idempotency_in_flight`](#shape-envelopeidempotency_in_flight)
   - [Shape `Envelope.job_not_cancellable`](#shape-envelopejob_not_cancellable)
+  - [Shape `Envelope.not_fetched`](#shape-envelopenot_fetched)
   - [Shape `Envelope.not_lockable`](#shape-envelopenot_lockable)
   - [Shape `Envelope.source_ambiguous`](#shape-envelopesource_ambiguous)
   - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
@@ -346,6 +352,8 @@ Version\: `1.0`
   - [Shape `SubtitleVariant`](#shape-subtitlevariant)
   - [Shape `SyncMethod`](#shape-syncmethod)
   - [Shape `SyncRequest`](#shape-syncrequest)
+  - [Shape `TagRule`](#shape-tagrule)
+  - [Shape `TagRuleInput`](#shape-tagruleinput)
   - [Shape `TargetDoc`](#shape-targetdoc)
   - [Shape `TestDoc`](#shape-testdoc)
   - [Shape `TestReason`](#shape-testreason)
@@ -367,6 +375,7 @@ Version\: `1.0`
   - [Shape `TimingWireInput.linear`](#shape-timingwireinputlinear)
   - [Shape `TimingWireInput.piecewise`](#shape-timingwireinputpiecewise)
   - [Shape `TimingWireInput.shift`](#shape-timingwireinputshift)
+  - [Shape `TitleLanguagesRequest`](#shape-titlelanguagesrequest)
   - [Shape `TokenSecret`](#shape-tokensecret)
   - [Shape `TrackDoc`](#shape-trackdoc)
   - [Shape `UnidentifiedDoc`](#shape-unidentifieddoc)
@@ -390,6 +399,7 @@ Version\: `1.0`
   - [Shape `View_SiteSettings`](#shape-view_sitesettings)
   - [Shape `View_TimingSettings`](#shape-view_timingsettings)
   - [Shape `Wanted`](#shape-wanted)
+  - [Shape `WantedBy`](#shape-wantedby)
   - [Shape `WantedInput`](#shape-wantedinput)
   - [Shape `WhyNot`](#shape-whynot)
   - [Shape `Withdraw`](#shape-withdraw)
@@ -1327,6 +1337,50 @@ Errors of files.get
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
 
+### `POST /api/instances/{instance}/files/{name}/never-again` files.never\_again
+
+Delete a file for good
+
+Deletes a subtitle that subflux fetched from a site, as files.delete does, and has no search take it again for the episodes or the movie in this video. subflux looks for another one at once. The bar stays when the video is replaced. A person can still pick the subtitle from the candidates, where why\_not says never\_again. library.item.get lists the bars in never\_again, and library.take\_again takes one back.
+
+Access\: an API key with scope `delete_subtitles`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `delete_subtitles` or `key` (HTTP bearer) with scope `delete_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of files.never\_again
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `name` | path | yes | string | `1` to `255` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of files.never\_again
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of files.never\_again
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`timing_invalid`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+
 ### `POST /api/instances/{instance}/files/{name}/render` files.render
 
 Preview a timing as WebVTT
@@ -1605,9 +1659,9 @@ Errors of history.list
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -1688,9 +1742,9 @@ Errors of instances.labels
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors) |
@@ -1815,9 +1869,9 @@ Errors of instances.set\_lock
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2056,7 +2110,7 @@ The series and movies the sources report, their items and coverage.
 
 One item with its files
 
-The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there are languages and a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.
+The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.
 
 Access\: an API key with scope `view`
 
@@ -2081,9 +2135,9 @@ Errors of library.item.get
 | --- | --- |
 | 400 Bad Request | [`timing_invalid`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_barred`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2120,9 +2174,9 @@ Errors of library.items
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -2157,9 +2211,9 @@ Errors of library.poster
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`image_not_found`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`image_not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -2201,15 +2255,53 @@ Errors of library.rescan
 | --- | --- |
 | 400 Bad Request | [`source_unsupported`](#errors), [`bad_query`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`source_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`source_unknown`](#errors), [`not_barred`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`source_ambiguous`](#errors), [`not_lockable`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`source_ambiguous`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`scan_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`source_reloading`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/library/roots/{root}/reset-languages` library.reset\_languages
+
+Give a title back to the rules
+
+The rules in settings.languages decide again which subtitle languages the title wants. The subtitles that are there stay.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of library.reset\_languages
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | path | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of library.reset\_languages
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of library.reset\_languages
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/library/roots/{root}` library.root.get
 
@@ -2239,9 +2331,9 @@ Errors of library.root.get
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
@@ -2282,12 +2374,93 @@ Errors of library.roots
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `POST /api/library/roots/{root}/set-languages` library.set\_languages
+
+Give a title its own languages
+
+The series or movie wants these subtitle languages alone, whatever the rules in settings.languages say of it, and an empty list wants none. Its videos are searched for them at once. The choice stays with the title when its number changes, and while no source lists it. own\_languages of the title shows it.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`TitleLanguagesRequest`](#shape-titlelanguagesrequest)
+
+Parameters of library.set\_languages
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | path | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of library.set\_languages
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`RootDoc`](#shape-rootdoc) |
+
+Errors of library.set\_languages
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `POST /api/library/items/{key}/never-again/{id}/take-again` library.take\_again
+
+Let a search take a subtitle again
+
+Takes back one bar of files.never\_again. The id is that of an entry of never\_again in library.item.get. The item is searched at once.
+
+Access\: an API key with scope `get_subtitles`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of library.take\_again
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `key` | path | yes | string | | |
+| `id` | path | yes | integer | `0` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of library.take\_again
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of library.take\_again
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/library/unidentified` library.unidentified
 
@@ -2318,9 +2491,9 @@ Errors of library.unidentified
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_found`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
@@ -2708,7 +2881,7 @@ What subflux still needs before it finds subtitles.
 
 What is still missing
 
-Says of each part of the setup, in the order they are needed, whether it is there and works\: the languages, a media source, a subtitle site, and the address subflux is reached by. Without the first two nothing is read or searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.
+Says of each part of the setup, in the order they are needed, whether it is there and works\: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.
 
 Access\: an API key with scope `view`
 
@@ -5525,7 +5698,9 @@ Every error code
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `name_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open subflux by a name that stays, then save this again\: you are using one that would go. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
+| `not_barred` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Read the item document\: never\_again lists what is barred and its ids. |
 | `not_configured` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Finish setup in Settings, then retry. |
+| `not_fetched` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Delete the file instead\: subflux did not fetch it from a site, so there is nothing to bar. |
 | `not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | `not_lockable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Lock a configured target and variant that a file of this item serves. |
 | `order_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry after the next scan\: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series. |
@@ -5823,6 +5998,20 @@ Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged
 ### Shape `BackupWhy`
 
 Type\: one of `"nightly"`, `"by_hand"`, `"by_key"`, `"unknown"`
+
+### Shape `BarredDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BarredDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | integer | yes | `0` to `9007199254740991` |
+| `provider` | string | yes | |
+| `release` | string | yes | |
+| `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `target` | string | yes | |
 
 ### Shape `CandidateDoc`
 
@@ -6218,6 +6407,24 @@ Members of Envelope.job\_not\_cancellable
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.not_fetched`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.not\_fetched
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"not_fetched"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.not_lockable`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6508,12 +6715,14 @@ Members of ItemDoc
 | `item` | [`ItemRowDoc`](#shape-itemrowdoc) | yes | |
 | `length_ms` | integer | no | `0` to `3600000000` |
 | `live` | boolean | yes | |
+| `never_again` | array of [`BarredDoc`](#shape-barreddoc) or null | yes | |
 | `original_lang` | string | yes | |
 | `root` | [`RootDoc`](#shape-rootdoc) | yes | |
 | `unparsed` | array of string or null | yes | |
 | `unread` | [`Unread`](#shape-unread) | no | |
 | `unwritable` | boolean | yes | |
 | `video_name` | string | no | |
+| `wanted_by` | [`WantedBy`](#shape-wantedby) | yes | |
 | `writing` | array of string or null | yes | |
 
 ### Shape `ItemRowDoc`
@@ -6632,6 +6841,7 @@ Members of LanguageSettings
 | `close_varieties` | boolean | yes | |
 | `default` | array of [`Wanted`](#shape-wanted) or null | yes | |
 | `rules` | array of [`Rule`](#shape-rule) or null | yes | |
+| `tagged` | array of [`TagRule`](#shape-tagrule) or null | yes | |
 
 ### Shape `LanguageSettingsInput`
 
@@ -6644,6 +6854,7 @@ Members of LanguageSettingsInput
 | `close_varieties` | boolean | yes | |
 | `default` | array of [`WantedInput`](#shape-wantedinput) or null | yes | |
 | `rules` | array of [`RuleInput`](#shape-ruleinput) or null | yes | |
+| `tagged` | array of [`TagRuleInput`](#shape-tagruleinput) or null | yes | |
 
 ### Shape `LanguagesDoc`
 
@@ -7098,7 +7309,9 @@ Members of RootDoc
 | `key` | string | yes | |
 | `kind` | [`MediaKind`](#shape-mediakind) | yes | |
 | `link` | string | no | |
+| `own_languages` | array of [`Wanted`](#shape-wanted) or null | yes | |
 | `source` | string | yes | |
+| `tag_labels` | array of string or null | yes | |
 | `title` | string | yes | |
 | `year` | integer | no | `0` to `9007199254740991` |
 
@@ -7805,6 +8018,28 @@ Members of SyncRequest
 | `method` | [`SyncMethod`](#shape-syncmethod) | yes | |
 | `version` | string | yes | `18` to `37` bytes |
 
+### Shape `TagRule`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of TagRule
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `label` | string | yes | |
+| `targets` | array of [`Wanted`](#shape-wanted) or null | yes | |
+
+### Shape `TagRuleInput`
+
+A member not listed here is refused.
+
+Members of TagRuleInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `label` | string | yes | |
+| `targets` | array of [`WantedInput`](#shape-wantedinput) or null | yes | |
+
 ### Shape `TargetDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7982,6 +8217,16 @@ Members of TimingWireInput.shift
 | --- | --- | --- | --- |
 | `kind` | `"shift"` | yes | |
 | `ms` | integer | yes | `-21600000` to `21600000` |
+
+### Shape `TitleLanguagesRequest`
+
+A member not listed here is refused.
+
+Members of TitleLanguagesRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `languages` | array of [`WantedInput`](#shape-wantedinput) or null | yes | |
 
 ### Shape `TokenSecret`
 
@@ -8292,6 +8537,10 @@ Members of Wanted
 | `tag` | string | yes | |
 | `variants` | array of [`SubtitleVariant`](#shape-subtitlevariant) or null | yes | |
 
+### Shape `WantedBy`
+
+Type\: one of `"title"`, `"tag"`, `"audio"`, `"default"`
+
 ### Shape `WantedInput`
 
 A member not listed here is refused.
@@ -8306,7 +8555,7 @@ Members of WantedInput
 
 ### Shape `WhyNot`
 
-Type\: one of `"none"`, `"no_candidate"`, `"below_min_fit"`, `"different_cut"`, `"pre_release"`, `"language_manual_only"`, `"partial_coverage"`, `"format_unsupported"`, `"identity_unconfirmed"`, `"different_episode"`, `"episode_count"`, `"order_undetermined"`, `"file_undetermined"`, `"reference_unread"`
+Type\: one of `"none"`, `"no_candidate"`, `"below_min_fit"`, `"different_cut"`, `"pre_release"`, `"language_manual_only"`, `"partial_coverage"`, `"format_unsupported"`, `"identity_unconfirmed"`, `"different_episode"`, `"episode_count"`, `"order_undetermined"`, `"file_undetermined"`, `"reference_unread"`, `"never_again"`
 
 ### Shape `Withdraw`
 

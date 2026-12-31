@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -131,11 +132,11 @@ func (r *Refusals) labels(tags []string) {
 		return
 	}
 	for i, tag := range tags {
-		at, l := fmt.Sprintf("%s[%d]", field, i), normLabel(tag)
+		at, l := fmt.Sprintf("%s[%d]", field, i), language.Label(tag)
 		switch {
-		case l == "" || len(l) > maxTagLabel:
+		case l == "" || len(l) > language.MaxLabel:
 			r.Refuse(at, errcode.FieldMalformed)
-		case slices.ContainsFunc(tags[:i], func(o string) bool { return normLabel(o) == l }):
+		case slices.ContainsFunc(tags[:i], func(o string) bool { return language.Label(o) == l }):
 			r.Refuse(at, errcode.FieldDuplicate)
 		}
 	}
