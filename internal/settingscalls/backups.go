@@ -8,6 +8,8 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -27,11 +29,31 @@ type Backups struct {
 	Place string
 }
 
+// backAccess is who may bring a backup back: it replaces everything people have made.
+func backAccess() httpwire.Access {
+	a := wirespec.Admin
+	a.RecentAuth = httpwire.RecentFullSignIn
+	return a
+}
+
+var errBackupsRow = errtext.New("the settings of the backups are of an unknown form")
+
+// backupsRow is the calls over the settings of the backups. Whoever may bring one back
+// changes when they are made and how many stay, as with their folder.
+func backupsRow(calls *backupapi.Calls) (settingsapi.Row, error) {
+	row, ok := calls.Row().(*settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets])
+	if !ok {
+		return nil, errBackupsRow
+	}
+	row.SaveAccess = backAccess()
+	row.ReadRight = row.SaveAccess.Scope
+	return row, nil
+}
+
 // NewBackups builds the calls over the backups.
 func NewBackups(b *Backups) (*backupapi.Calls, error) {
-	see, back := wirespec.Right(access.RightSettings), wirespec.Admin
-	back.RecentAuth = httpwire.RecentFullSignIn // it replaces everything people have made
+	see, back := wirespec.Right(access.RightSettings), backAccess()
 	return b.Of.Calls(&backupapi.Config{
-		Section: b.Section, Who: b.Who, Restart: b.Restart, RestartNote: b.Cut, Place: b.Place, Zone: b.Zone, Read: see, Make: see, Settings: see, Restore: back,
+		Section: b.Section, Who: b.Who, Restart: b.Restart, RestartNote: b.Cut, Place: b.Place, Zone: b.Zone, Read: see, Make: see, Settings: back, Restore: back,
 	})
 }
