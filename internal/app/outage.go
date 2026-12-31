@@ -17,6 +17,8 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -36,7 +38,7 @@ const outageGrace = time.Second
 
 // openOrWait opens the databases. While they do not open, the ports answer with why,
 // and it tries again; it answers none when ctx ends first. A second subflux on the
-// same files is told so at once.
+// same files is told so at once, and so is one whose folder nobody has mounted.
 func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 	before := hasDatabases(&cfg.Paths) // whoever takes them away while it waits gets no new ones
 	s, err := openStores(ctx, &cfg.Paths, p.providers.Entries, false)
@@ -45,6 +47,9 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 		return s, nil
 	case ctx.Err() != nil:
 		return nil, nil
+	case errors.Is(err, sqlitestore.ErrNotMounted):
+		slog.Error("subflux ends", "error", storecmd.Explain("subflux", err))
+		return nil, err
 	case errors.Is(err, errRunning), errors.Is(err, statedb.ErrLocked):
 		slog.Error("could not open what subflux keeps", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return nil, err
