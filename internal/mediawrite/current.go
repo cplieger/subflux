@@ -31,6 +31,17 @@ type Timed struct {
 	Rigid   bool
 }
 
+// Bytes returns the file as it is on the disk, once it is still the one expect names.
+func (w *Writer) Bytes(ctx context.Context, ref FileRef, expect Expectation) (_ []byte, err error) {
+	defer func() { err = told(err) }()
+	t, err := w.acquire(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	defer t.release()
+	return t.bytes, w.confirm(ctx, t, expect)
+}
+
 // Current returns, under one confirmation of expect, a record's baseline,
 // timing, outcome, flags and rigidity, or an unmanaged file's parsed bytes
 // at Identity with its name's flags.

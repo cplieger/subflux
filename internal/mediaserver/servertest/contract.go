@@ -226,6 +226,9 @@ func checkWritten(t *testing.T, r *probeRow) {
 
 func checkRead(t *testing.T, r *probeRow) {
 	read := mustParse(t, r.Tag)
+	if means, ok := language.Misspelt(r.Segment); !ok || means != read {
+		t.Errorf("the server misreads %s for %s, but subflux offers no better name for it", r.Segment, r.Tag)
+	}
 	if language.FilenameTag(read) == r.Segment {
 		t.Errorf("subflux writes %s for %s, but the server misreads it", r.Segment, r.Tag)
 	}

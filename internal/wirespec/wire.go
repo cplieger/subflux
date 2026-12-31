@@ -358,6 +358,9 @@ type FileDoc struct {
 	Managed    bool           `json:"managed"`
 	Locked     bool           `json:"locked"`
 	Unreadable bool           `json:"unreadable,omitempty"`
+	// BetterName is what files.correct_name would call the file, absent when every
+	// media server reads its name.
+	BetterName string `json:"better_name,omitempty"`
 }
 
 // TrackDoc is one subtitle track embedded in a video.
@@ -637,6 +640,7 @@ func (Readiness) Values() []string { return enumtext.Values(readinessNames) }
 type ReadinessDoc struct {
 	Languages Readiness `json:"languages"`
 	Sources   Readiness `json:"sources"`
+	Folders   Readiness `json:"folders"`
 	Sites     Readiness `json:"sites"`
 	Address   Readiness `json:"address"`
 }
@@ -690,8 +694,8 @@ type SourceDoc struct {
 	Tags      bool              `json:"tags"`
 	Probed    bool              `json:"probed"` // false until it answered once, with nothing known of the rest
 	// Held are the titles, 100 at most, of the series whose episode order nobody
-	// can tell now, and HeldCount how many there are: subflux keeps what it has of
-	// them, and searches and writes nothing.
+	// can tell now, and HeldCount how many there are: only their new and renumbered
+	// episodes wait.
 	Held      []string `json:"held"`
 	HeldCount Count    `json:"held_count"`
 }

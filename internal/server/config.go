@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
@@ -121,19 +122,31 @@ func (s *server) rootFolders(ctx context.Context, c httpwire.Call[wirespec.Sourc
 	if err != nil {
 		return doc, err
 	}
-	folders, err := read.Folders(ctx, id)
-	if err != nil {
+	if doc.Folders, err = s.foldersOf(ctx, read, id); err != nil {
 		return doc, sourceRefusal(err)
 	}
-	doc.Folders = make([]wirespec.RootFolderDoc, 0, len(folders))
-	for _, remote := range folders {
-		local, err := read.LocalPath(id, remote)
-		if err != nil {
-			return doc, sourceRefusal(err)
-		}
-		doc.Folders = append(doc.Folders, wirespec.RootFolderDoc{Remote: remote, Local: local, State: s.Writer.FolderState(ctx, local)})
-	}
 	return doc, nil
+}
+
+// foldersOf are the folders the source id keeps its titles in, as they are here.
+func (s *server) foldersOf(ctx context.Context, read *mediasource.Set, id media.SourceID) ([]wirespec.RootFolderDoc, error) {
+	folders, err := read.Folders(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]wirespec.RootFolderDoc, len(folders))
+	for i, remote := range folders {
+		out[i].Remote = remote
+		if out[i].Local, err = read.LocalPath(id, remote); err != nil {
+			return nil, err
+		}
+	}
+	var wg sync.WaitGroup // a share that hangs costs one wait, however many folders are on it
+	for i := range out {
+		wg.Go(func() { out[i].State = s.Writer.FolderState(ctx, out[i].Local) })
+	}
+	wg.Wait()
+	return out, nil
 }
 
 // sourceRefusal words a source's failure in its own words, any other as it is.

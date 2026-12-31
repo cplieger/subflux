@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="0004505a178ecbef">
+<meta name="document-digest" content="9092917bf00ae221">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -204,6 +204,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaFiles">Area <code>files</code></a>
 <ul>
+<li><a href="#opFilesContent"><code>GET /api/instances/{instance}/files/{name}/content</code> files.content</a> - A subtitle file itself</li>
+<li><a href="#opFilesCorrectName"><code>POST /api/instances/{instance}/files/{name}/correct-name</code> files.correct_name</a> - Correct a file&#39;s name</li>
 <li><a href="#opFilesDelete"><code>DELETE /api/instances/{instance}/files/{name}</code> files.delete</a> - Delete a subtitle file</li>
 <li><a href="#opFilesGet"><code>GET /api/instances/{instance}/files/{name}</code> files.get</a> - One subtitle file</li>
 <li><a href="#opFilesNeverAgain"><code>POST /api/instances/{instance}/files/{name}/never-again</code> files.never_again</a> - Delete a file for good</li>
@@ -6968,6 +6970,105 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaFiles">
 <h2 id="areaFiles">Area <code>files</code></h2>
 <p>Subtitle files beside a video: upload, timing, sync and deletion.</p>
+<h3 id="opFilesContent"><code>GET /api/instances/{instance}/files/{name}/content</code> files.content</h3>
+<p>A subtitle file itself</p>
+<p>The file byte for byte as it lies beside the video, to be saved under its name. files.render has the same subtitle in a form that a video in a browser can show.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of files.content</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>instance</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>255</code> bytes</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of files.content</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>bytes of <code>application/octet-stream</code></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of files.content</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>file_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opFilesCorrectName"><code>POST /api/instances/{instance}/files/{name}/correct-name</code> files.correct_name</h3>
+<p>Correct a file&#39;s name</p>
+<p>Some programs write a language in a way that a media server reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken, or rename_unsafe on a share that cannot promise that. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>get_subtitles</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of files.correct_name</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>instance</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>255</code> bytes</td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of files.correct_name</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeFileDoc"><code>FileDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of files.correct_name</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>file_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opFilesDelete"><code>DELETE /api/instances/{instance}/files/{name}</code> files.delete</h3>
 <p>Delete a subtitle file</p>
 <p>Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.</p>
@@ -7011,7 +7112,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>file_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
@@ -7058,7 +7159,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -7109,7 +7210,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>file_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
@@ -7162,7 +7263,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -7217,7 +7318,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -7276,7 +7377,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -7333,7 +7434,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -7588,7 +7689,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>preview_replaced</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>preview_replaced</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>video_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
@@ -7749,7 +7850,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>proposal_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
@@ -8014,7 +8115,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>item_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8901,7 +9002,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>What subflux still needs before it finds subtitles.</p>
 <h3 id="opReadinessGet"><code>GET /api/readiness</code> readiness.get</h3>
 <p>What is still missing</p>
-<p>Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.</p>
+<p>Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a folder of it in which subflux can save, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -11825,7 +11926,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSourcesRootFolders"><code>GET /api/sources/{source}/root-folders</code> sources.root_folders</h3>
 <p>A source&#39;s root folders</p>
-<p>The folders the source keeps its titles in, what each is called here, and whether it is there, for its path mappings. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.</p>
+<p>The folders the source keeps its titles in, what each is called here, and whether it is there and takes a file, for its path mappings. Nothing is written to find that out. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -12205,7 +12306,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>media_root_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry once the media root is mounted again; the media_root condition names it.</td></tr>
 <tr><td><code>media_server_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List media servers at /api/media-servers.</td></tr>
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
+<tr><td><code>name_fine</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Nothing to do: every media server reads this name.</td></tr>
 <tr><td><code>name_in_use</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Open subflux by a name that stays, then save this again: you are using one that would go.</td></tr>
+<tr><td><code>name_taken</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Look at both files and delete the one you do not want: another file has the better name already.</td></tr>
 <tr><td><code>non_canonical_path</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend the path exactly as the API documents it, with no empty, &#34;.&#34; or &#34;..&#34; segment, written or percent-encoded, no percent-encoded &#34;/&#34; or &#34;\&#34; inside a segment, and every byte but a letter, a digit and -._~!$&amp;&#39;()*&#43;,;=:@ percent-encoded.</td></tr>
 <tr><td><code>not_barred</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item document: never_again lists what is barred and its ids.</td></tr>
 <tr><td><code>not_configured</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Finish setup in Settings, then retry.</td></tr>
@@ -12222,6 +12325,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>proposal_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Propose the sync again: a proposal is kept 15 minutes after its job ends, for its starter.</td></tr>
 <tr><td><code>proxy_in_use</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Open port 8374 of subflux without the proxy, and save this there: you came through a proxy it would no longer trust.</td></tr>
 <tr><td><code>rate_limited</code></td><td>429</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
+<tr><td><code>rename_unsafe</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Rename the file yourself: this share cannot do it without the danger of replacing another file.</td></tr>
 <tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask an administrator for the right that the message names.</td></tr>
 <tr><td><code>root_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List roots at /api/library/roots.</td></tr>
 <tr><td><code>scan_capacity</code></td><td>429</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for this source&#39;s queued scans to start, then retry.</td></tr>
@@ -13393,6 +13497,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>better_name</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>flags</code></td><td><a href="#shapeFlagsDoc"><code>FlagsDoc</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>locked</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>managed</code></td><td>boolean</td><td>yes</td><td></td></tr>
@@ -13445,7 +13550,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeFolderState">Shape <code>FolderState</code></h3>
-<p>Type: one of <code>&#34;outside&#34;</code>, <code>&#34;unavailable&#34;</code>, <code>&#34;found&#34;</code>, <code>&#34;missing&#34;</code></p>
+<p>Type: one of <code>&#34;outside&#34;</code>, <code>&#34;unavailable&#34;</code>, <code>&#34;found&#34;</code>, <code>&#34;missing&#34;</code>, <code>&#34;read_only&#34;</code></p>
 <h3 id="shapeGeneral">Shape <code>General</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -14535,6 +14640,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>address</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>folders</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>languages</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>sites</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>sources</code></td><td><a href="#shapeReadiness"><code>Readiness</code></a></td><td>yes</td><td></td></tr>

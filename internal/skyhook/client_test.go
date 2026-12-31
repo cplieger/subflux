@@ -26,6 +26,7 @@ import (
 type fakeSkyHook struct {
 	answers []answer
 	seen    []string
+	asker   string // of the last request
 	mu      sync.Mutex
 }
 
@@ -42,6 +43,7 @@ func (f *fakeSkyHook) RoundTrip(r *http.Request) (*http.Response, error) {
 	defer f.mu.Unlock()
 	a := f.answers[min(len(f.seen), len(f.answers)-1)]
 	f.seen = append(f.seen, r.URL.String())
+	f.asker = r.Header.Get("User-Agent")
 	h := a.header
 	if h == nil {
 		h = http.Header{}
@@ -101,6 +103,9 @@ func TestShowRedirectToOtherHostRefused(t *testing.T) {
 		}
 		if got := f.requests(); !slices.Equal(got, []string{fireflyURL, moved}) {
 			t.Errorf("requests = %q", got)
+		}
+		if !strings.HasPrefix(f.asker, "subflux/") {
+			t.Errorf("the request names %q, want subflux", f.asker)
 		}
 	})
 }

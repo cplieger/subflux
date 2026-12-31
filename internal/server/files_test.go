@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/timing"
@@ -57,6 +60,44 @@ func TestGetFile(t *testing.T) {
 		if status, e := r.call("files.get", http.MethodGet, files+name, "", nil); status != http.StatusNotFound {
 			t.Errorf("%s = %d %s, want 404", name, status, e.Code)
 		}
+	}
+}
+
+// TestFileContent: the bytes on the disk come as they are, whatever they are, and as a
+// file to save, never as a page.
+func TestFileContent(t *testing.T) {
+	r := newRig(t)
+	plain := r.beside()
+	const stem, odd = "é%20\"", "1\r\n00:00:01,000 --> 00:00:02,000\r\n<script>alert(1)</script> \xe9\r\n"
+	r.report(sonarr, series("8", "Odd", 2), episode(1, r.file(stem+".mkv", "video")))
+	r.file(stem+".fr.srt", odd)
+	rows, err := r.db.Copies(t.Context(), keyOf(t, "tvdb-2-s01e01"))
+	r.must(err)
+	at := func(inst statedb.InstanceID, name string) string {
+		return "/api/instances/" + inst.String() + "/files/" + url.PathEscape(name) + "/content"
+	}
+	for _, c := range []struct {
+		name, want string
+		inst       statedb.InstanceID
+	}{{"1.en.srt", line, plain}, {stem + ".fr.srt", odd, rows[0].Inst}} {
+		req := func() *http.Request { return request(t, http.MethodGet, at(c.inst, c.name), "") }
+		rec := httptest.NewRecorder()
+		r.api.ServeHTTP(rec, req())
+		httpwiretest.Contract(t, r.api, []httpwiretest.Case{{Row: "files.content", Request: req()}})
+		h := rec.Header()
+		if rec.Code != http.StatusOK || rec.Body.String() != c.want {
+			t.Errorf("%s = %d %q, want %q", c.name, rec.Code, rec.Body, c.want)
+		}
+		if h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s comes as %v, want a file to save", c.name, h)
+		}
+		kind, saved, found := strings.Cut(h.Get("Content-Disposition"), "; filename*=UTF-8''")
+		if as, err := url.PathUnescape(saved); err != nil || !found || !strings.HasPrefix(kind, "attachment; ") || as != c.name {
+			t.Errorf("%s is saved as %q, %v, from %q", c.name, as, err, h.Get("Content-Disposition"))
+		}
+	}
+	if status, e := r.call("files.content", http.MethodGet, at(plain, "1.es.srt"), "", nil); status != http.StatusNotFound || e.Code != "file_missing" {
+		t.Errorf("a file that is not there = %d %s, want 404 file_missing", status, e.Code)
 	}
 }
 
@@ -248,5 +289,56 @@ func TestNeverAgain(t *testing.T) {
 	}
 	if status, code := back(got[0].ID); status != http.StatusNoContent || len(barred()) != 0 {
 		t.Errorf("taking it back: %d %s with %+v barred, want 204 and nothing", status, code, barred())
+	}
+}
+
+// TestCorrectName: a name Plex reads as no language becomes one it reads, for a person's
+// own file and for one subflux keeps a timing of, and never takes another file's place.
+func TestCorrectName(t *testing.T) {
+	r := newRig(t)
+	inst := r.beside()
+	files := "/api/instances/" + inst.String() + "/files/"
+	r.file("1.pob.srt", line)
+	of := func(name string) wirespec.FileDoc { return get[wirespec.FileDoc](r, "files.get", files+name) }
+	correct := func(name string, version wirespec.Version) (doc wirespec.FileDoc, status int, code string) {
+		status, e := r.call("files.correct_name", http.MethodPost, files+name+"/correct-name", "", &doc, "If-Match", `"`+string(version)+`"`)
+		return doc, status, string(e.Code)
+	}
+	if en := of("1.en.srt"); en.BetterName != "" {
+		t.Errorf("a good name gets the better name %q", en.BetterName)
+	} else if _, status, code := correct("1.en.srt", en.Version); status != http.StatusConflict || code != "name_fine" {
+		t.Errorf("correcting a good name = %d %s, want 409 name_fine", status, code)
+	}
+	bad := of("1.pob.srt")
+	if bad.BetterName != "1.pt-BR.srt" {
+		t.Fatalf("the better name is %q", bad.BetterName)
+	}
+	r.file("1.pt-BR.srt", "somebody's")
+	if _, status, code := correct("1.pob.srt", bad.Version); status != http.StatusConflict || code != "name_taken" || r.read("1.pt-BR.srt") != "somebody's" || r.read("1.pob.srt") != line {
+		t.Fatalf("with that name taken = %d %s, want 409 name_taken and both files as they were", status, code)
+	}
+	r.must(os.Remove(filepath.Join(r.media, "1.pt-BR.srt")))
+	told := make(chan []string, 16)
+	defer r.db.OnWritten(func(_ []media.RootKey, videos []string) { told <- videos })()
+	doc, status, code := correct("1.pob.srt", bad.Version)
+	if status != http.StatusOK || doc.Ref.Name != "1.pt-BR.srt" || doc.BetterName != "" || doc.Tag.String() != "pt-BR" || r.read("1.pt-BR.srt") != line {
+		t.Fatalf("correcting = %d %s %+v, want the file as 1.pt-BR.srt", status, code, doc)
+	}
+	if _, err := os.Stat(filepath.Join(r.media, "1.pob.srt")); !os.IsNotExist(err) {
+		t.Errorf("the old name: %v, want it gone", err)
+	}
+	if got := <-told; !slices.Equal(got, []string{filepath.Join(r.media, "1.mkv")}) {
+		t.Errorf("the media servers are asked to look at %q, want the video", got)
+	}
+
+	// One subflux keeps a timing of goes along with it.
+	r.file("1.cht.srt", line)
+	seen := of("1.cht.srt")
+	var timed wirespec.FileDoc
+	if status, e := r.call("files.timing.save", http.MethodPut, files+"1.cht.srt/timing", `{"timing":{"kind":"shift","ms":1500}}`, &timed, "If-Match", `"`+string(seen.Version)+`"`); status != http.StatusOK || timed.BetterName != "1.zh-TW.srt" {
+		t.Fatalf("a timing = %d %+v %+v", status, e, timed)
+	}
+	if doc, status, code := correct("1.cht.srt", timed.Version); status != http.StatusOK || !doc.Managed || doc.Timing == nil || *doc.Timing.Ms != 1500 {
+		t.Errorf("correcting a timed file = %d %s %+v, want its timing kept", status, code, doc)
 	}
 }

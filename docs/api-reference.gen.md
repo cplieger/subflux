@@ -39,6 +39,8 @@ Version\: `1.0`
   - [`GET /api/reference` document.reference](#get-apireference-documentreference) - Read the API reference
   - [`GET /api/version` document.version](#get-apiversion-documentversion) - Read the API version
 - [Area `files`](#area-files)
+  - [`GET /api/instances/{instance}/files/{name}/content` files.content](#get-apiinstancesinstancefilesnamecontent-filescontent) - A subtitle file itself
+  - [`POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name](#post-apiinstancesinstancefilesnamecorrect-name-filescorrect_name) - Correct a file's name
   - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete) - Delete a subtitle file
   - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget) - One subtitle file
   - [`POST /api/instances/{instance}/files/{name}/never-again` files.never\_again](#post-apiinstancesinstancefilesnamenever-again-filesnever_again) - Delete a file for good
@@ -1255,6 +1257,89 @@ Errors of document.version
 
 Subtitle files beside a video\: upload, timing, sync and deletion.
 
+### `GET /api/instances/{instance}/files/{name}/content` files.content
+
+A subtitle file itself
+
+The file byte for byte as it lies beside the video, to be saved under its name. files.render has the same subtitle in a form that a video in a browser can show.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of files.content
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `name` | path | yes | string | `1` to `255` bytes | |
+
+Answers of files.content
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | bytes of `application/octet-stream` |
+
+Errors of files.content
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`timing_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 426 Upgrade Required | [`http11_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+
+### `POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name
+
+Correct a file's name
+
+Some programs write a language in a way that a media server reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better\_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file\: 409 name\_taken, or rename\_unsafe on a share that cannot promise that. A file without a better\_name answers 409 name\_fine. The program that wrote the file may not find it under the new name and fetch it again.
+
+Access\: an API key with scope `get_subtitles`
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of files.correct\_name
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `name` | path | yes | string | `1` to `255` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of files.correct\_name
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`FileDoc`](#shape-filedoc) |
+
+Errors of files.correct\_name
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`timing_invalid`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
+
 ### `DELETE /api/instances/{instance}/files/{name}` files.delete
 
 Delete a subtitle file
@@ -1291,7 +1376,7 @@ Errors of files.delete
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
@@ -1330,7 +1415,7 @@ Errors of files.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1373,7 +1458,7 @@ Errors of files.never\_again
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
@@ -1418,7 +1503,7 @@ Errors of files.render
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1465,7 +1550,7 @@ Errors of files.resync
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`job_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1516,7 +1601,7 @@ Errors of files.sync
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1565,7 +1650,7 @@ Errors of files.timing.save
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1780,7 +1865,7 @@ Errors of instances.preview
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`instance_unknown`](#errors), [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`preview_replaced`](#errors), [`job_not_cancellable`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`preview_replaced`](#errors), [`job_not_cancellable`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`video_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
@@ -1917,7 +2002,7 @@ Errors of jobs.apply\_proposal
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`proposal_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
@@ -2137,7 +2222,7 @@ Errors of library.item.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_barred`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2881,7 +2966,7 @@ What subflux still needs before it finds subtitles.
 
 What is still missing
 
-Says of each part of the setup, in the order they are needed, whether it is there and works\: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.
+Says of each part of the setup, in the order they are needed, whether it is there and works\: the languages, a media source, a folder of it in which subflux can save, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.
 
 Access\: an API key with scope `view`
 
@@ -5403,7 +5488,7 @@ Errors of sources.list
 
 A source's root folders
 
-The folders the source keeps its titles in, what each is called here, and whether it is there, for its path mappings. A source that is switched off, or was added a moment ago and is not read yet, answers source\_unknown.
+The folders the source keeps its titles in, what each is called here, and whether it is there and takes a file, for its path mappings. Nothing is written to find that out. A source that is switched off, or was added a moment ago and is not read yet, answers source\_unknown.
 
 Access\: an API key with scope `connections`
 
@@ -5696,7 +5781,9 @@ Every error code
 | `media_root_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry once the media root is mounted again; the media\_root condition names it. |
 | `media_server_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List media servers at /api/media-servers. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
+| `name_fine` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nothing to do\: every media server reads this name. |
 | `name_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open subflux by a name that stays, then save this again\: you are using one that would go. |
+| `name_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Look at both files and delete the one you do not want\: another file has the better name already. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
 | `not_barred` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Read the item document\: never\_again lists what is barred and its ids. |
 | `not_configured` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Finish setup in Settings, then retry. |
@@ -5713,6 +5800,7 @@ Every error code
 | `proposal_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Propose the sync again\: a proposal is kept 15 minutes after its job ends, for its starter. |
 | `proxy_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open port 8374 of subflux without the proxy, and save this there\: you came through a proxy it would no longer trust. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
+| `rename_unsafe` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Rename the file yourself\: this share cannot do it without the danger of replacing another file. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
 | `root_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List roots at /api/library/roots. |
 | `scan_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Wait for this source's queued scans to start, then retry. |
@@ -6593,6 +6681,7 @@ Members of FileDoc
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `better_name` | string | no | |
 | `flags` | [`FlagsDoc`](#shape-flagsdoc) | yes | |
 | `locked` | boolean | yes | |
 | `managed` | boolean | yes | |
@@ -6644,7 +6733,7 @@ Members of FlagsDoc
 
 ### Shape `FolderState`
 
-Type\: one of `"outside"`, `"unavailable"`, `"found"`, `"missing"`
+Type\: one of `"outside"`, `"unavailable"`, `"found"`, `"missing"`, `"read_only"`
 
 ### Shape `General`
 
@@ -7246,6 +7335,7 @@ Members of ReadinessDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `address` | [`Readiness`](#shape-readiness) | yes | |
+| `folders` | [`Readiness`](#shape-readiness) | yes | |
 | `languages` | [`Readiness`](#shape-readiness) | yes | |
 | `sites` | [`Readiness`](#shape-readiness) | yes | |
 | `sources` | [`Readiness`](#shape-readiness) | yes | |

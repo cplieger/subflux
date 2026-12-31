@@ -20,6 +20,11 @@ var (
 	ErrExpectation = errtext.New("the file changed since it was listed")
 	// ErrPathPending is a name an unsettled write still owns.
 	ErrPathPending = errtext.New("a write to this file is pending")
+	// ErrRenameUnsafe is a share that offers no way to rename a file without the
+	// danger of replacing another.
+	ErrRenameUnsafe = errtext.New("this share cannot rename a file without the danger of replacing another")
+	// ErrNameFine is a file whose name every media server reads.
+	ErrNameFine = errtext.New("the name of this file needs no correction")
 	// ErrNameContended is a delivery whose name an outside writer took, or
 	// whose numbered names were all taken.
 	ErrNameContended = errtext.New("no free name is left for the subtitle")

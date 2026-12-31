@@ -70,7 +70,7 @@ func (p Policy) TargetsFor(labels []string, original Tag, audio []Tag) ([]Target
 	}
 	for _, spoken := range append([]Tag{original}, audio...) {
 		if r, ok := p.p.ruleFor(spoken); ok {
-			return copyTargets(r.targets), WantedByAudio
+			return copyTargets(r.targets), wantedByAudio
 		}
 	}
 	return copyTargets(p.p.defaults), WantedByDefault
@@ -84,11 +84,11 @@ type WantedBy uint8
 const (
 	WantedByTitle WantedBy = iota + 1
 	WantedByTag
-	WantedByAudio
+	wantedByAudio
 	WantedByDefault
 )
 
-var wantedByNames = []string{WantedByTitle: "title", WantedByTag: "tag", WantedByAudio: "audio", WantedByDefault: "default"}
+var wantedByNames = []string{WantedByTitle: "title", WantedByTag: "tag", wantedByAudio: "audio", WantedByDefault: "default"}
 
 // MarshalText is the decider's word.
 func (w WantedBy) MarshalText() ([]byte, error) { return enumtext.Marshal(wantedByNames, "decider", w) }

@@ -152,7 +152,7 @@ func setupRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "readiness.get", Method: http.MethodGet, Path: "/readiness", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus}, Response: reflect.TypeFor[ReadinessDoc](),
-			Summary: "What is still missing", Description: "Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.",
+			Summary: "What is still missing", Description: "Says of each part of the setup, in the order they are needed, whether it is there and works: the languages, a media source, a folder of it in which subflux can save, a subtitle site, and the address subflux is reached by. Without a source nothing is read, and without languages only the titles that have languages of their own are searched. Without a site you can still upload subtitles, and without an address subflux is reached by its number alone, with no passkeys and no single sign-on.",
 		},
 		{
 			Name: "reach.exposure", Method: http.MethodGet, Path: "/reach/exposure", Access: Right(access.RightConnections), Response: reflect.TypeFor[ExposureDoc](),
@@ -273,6 +273,12 @@ func fileRows() []httpwire.Endpoint {
 			Summary: "One subtitle file", Description: "A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.",
 		},
 		{
+			Name: "files.content", Method: http.MethodGet, Path: "/instances/{instance}/files/{name}/content", Access: Right(access.RightView), Kind: httpwire.Raw,
+			ContentTypes: []string{"application/octet-stream"},
+			Params:       reflect.TypeFor[FileParams](), Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
+			Summary: "A subtitle file itself", Description: "The file byte for byte as it lies beside the video, to be saved under its name. files.render has the same subtitle in a form that a video in a browser can show.",
+		},
+		{
 			Name: "files.timing.save", Method: http.MethodPut, Path: "/instances/{instance}/files/{name}/timing", Access: Right(accounts.RightGetSubtitles), IfMatch: true, MaxBody: timingBody,
 			Params: reflect.TypeFor[FileParams](), Request: reflect.TypeFor[TimingRequest](), Response: reflect.TypeFor[FileDoc](),
 			Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
@@ -294,6 +300,11 @@ func fileRows() []httpwire.Endpoint {
 			Params: reflect.TypeFor[FileParams](),
 			Codes:  []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
 			Summary: "Delete a subtitle file", Description: "Removes the file while the version sent as If-Match still names it, else 412 stale_version. A VobSub .sub is listed but never deleted (422 format_unsupported), since its .idx would be orphaned. A retry after a lost success answers 404 file_missing.",
+		},
+		{
+			Name: "files.correct_name", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/correct-name", Access: Right(accounts.RightGetSubtitles), IfMatch: true,
+			Params: reflect.TypeFor[FileParams](), Response: reflect.TypeFor[FileDoc](), Codes: []errcode.Code{fileMissing, fileUnreadable}, Owners: writeOwners(),
+			Summary: "Correct a file's name", Description: "Some programs write a language in a way that a media server reads as another one or as none, such as pob for Brazilian Portuguese. This gives the file the name in its better_name, such as Movie.pt-BR.srt for Movie.pob.srt, and changes nothing in it. It never replaces another file: 409 name_taken, or rename_unsafe on a share that cannot promise that. A file without a better_name answers 409 name_fine. The program that wrote the file may not find it under the new name and fetch it again.",
 		},
 		{
 			Name: "files.never_again", Method: http.MethodPost, Path: "/instances/{instance}/files/{name}/never-again", Access: Right(accounts.RightDeleteSubtitles), IfMatch: true,
@@ -360,7 +371,7 @@ func configRows() []httpwire.Endpoint {
 		{
 			Name: "sources.root_folders", Method: http.MethodGet, Path: "/sources/{source}/root-folders", Access: Right(access.RightConnections),
 			Params: reflect.TypeFor[SourceParams](), Response: reflect.TypeFor[RootFoldersDoc](), Codes: sourceCodes,
-			Summary: "A source's root folders", Description: "The folders the source keeps its titles in, what each is called here, and whether it is there, for its path mappings. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.",
+			Summary: "A source's root folders", Description: "The folders the source keeps its titles in, what each is called here, and whether it is there and takes a file, for its path mappings. Nothing is written to find that out. A source that is switched off, or was added a moment ago and is not read yet, answers source_unknown.",
 		},
 		jobStart(&httpwire.Endpoint{
 			Name: "sources.scan", Path: "/sources/{source}/scan", Access: Right(access.RightSettings),

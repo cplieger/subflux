@@ -133,15 +133,15 @@ unset secret app
 api "$url/readiness"
 ```
 
-You should see `{"languages":"ready","sources":"ready","sites":"ready","address":"missing"}`. That says the setup is complete. The address is only needed for passkeys, for single sign-on and for a reverse proxy, as [Security](hardening.md#give-subflux-its-address) explains.
+You should see `{"languages":"ready","sources":"ready","folders":"ready","sites":"ready","address":"missing"}`. That says the setup is complete. The address is only needed for passkeys, for single sign-on and for a reverse proxy, as [Security](hardening.md#give-subflux-its-address) explains.
 
 | Word | What it means |
 | --- | --- |
-| `missing` | nobody has set it up, or every site is off |
+| `missing` | nobody has set it up, every site is off, or the source has no folder |
 | `off` | it is set up and switched off |
 | `waiting` | subflux has not asked it yet, so ask again in a minute |
-| `refused` | it cannot be reached, refuses the key, or lacks one. `api "$url/sources"` or `api "$url/sites"` says which |
-| `ready` | it answers. With several sources, the best one counts |
+| `refused` | it cannot be reached, refuses the key, or lacks one. `api "$url/sources"` or `api "$url/sites"` says which. For `folders`: none of them takes a file, and `api "$url/sources/tv/root-folders"` says of each what is wrong, such as `read_only` |
+| `ready` | it answers. With several sources or folders, the best one counts |
 
 Then look for problems, such as a media folder that subflux cannot find or cannot write to:
 

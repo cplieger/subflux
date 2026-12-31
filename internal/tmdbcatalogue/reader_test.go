@@ -87,6 +87,9 @@ func TestReadSeasonsAndGroups(t *testing.T) {
 		if got := r.Header.Get("Authorization"); got != "Bearer "+token {
 			t.Errorf("%s sent Authorization %q, want the bearer token", r.URL, got)
 		}
+		if got := r.Header.Get("User-Agent"); !strings.HasPrefix(got, "subflux/") {
+			t.Errorf("%s names %q, want subflux", r.URL, got)
+		}
 		if strings.Contains(r.URL.String(), token) {
 			t.Errorf("%s carries the token", r.URL)
 		}

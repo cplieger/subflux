@@ -23,25 +23,30 @@ func TestReadiness(t *testing.T) {
 		name   string
 		set    func()
 		source wirespec.Readiness
+		folder wirespec.Readiness
 		site   wirespec.Readiness
 	}{
-		{"nothing", func() { r.stored.Sources, r.stored.Sites = nil, nil }, wirespec.Missing, wirespec.Missing},
+		{"nothing", func() { r.stored.Sources, r.stored.Sites = nil, nil }, wirespec.Missing, wirespec.Missing, wirespec.Missing},
 		{"a source and a site that are off", func() {
 			r.stored.Sources, r.stored.Sites = []statedb.SourceRow{source(sonarr, false)}, []provider.Config{{ID: "subdl"}}
-		}, wirespec.Off, wirespec.Missing},
-		{"a source nobody has asked", func() { r.stored.Sources = []statedb.SourceRow{source(radarr, true)} }, wirespec.Waiting, wirespec.Missing},
+		}, wirespec.Off, wirespec.Missing, wirespec.Missing},
+		{"a source nobody has asked", func() { r.stored.Sources = []statedb.SourceRow{source(radarr, true)} }, wirespec.Waiting, wirespec.Missing, wirespec.Missing},
 		{"both refuse", func() {
 			r.status.Report(status.CodeSource, string(radarr), true, nil)
 			r.status.Report(status.CodeProvider, "subdl", true, nil)
 			r.stored.Sites = []provider.Config{{ID: "subdl", Enabled: true}}
-		}, wirespec.Refused, wirespec.Refused},
+		}, wirespec.Refused, wirespec.Missing, wirespec.Refused},
 		{"one of two sources works", func() {
 			r.stored.Sources = append(r.stored.Sources, source(sonarr, true))
 			r.status.Report(status.CodeProvider, "subdl", false, nil)
-		}, wirespec.Ready, wirespec.Ready},
+			r.library.SetFolders([]string{"/elsewhere"})
+		}, wirespec.Ready, wirespec.Refused, wirespec.Ready},
+		{"one of two folders takes a subtitle", func() {
+			r.library.SetFolders([]string{"/elsewhere", r.media})
+		}, wirespec.Ready, wirespec.Ready, wirespec.Ready},
 	} {
 		c.set()
-		want := wirespec.ReadinessDoc{Languages: wirespec.Ready, Sources: c.source, Sites: c.site, Address: wirespec.Missing}
+		want := wirespec.ReadinessDoc{Languages: wirespec.Ready, Sources: c.source, Folders: c.folder, Sites: c.site, Address: wirespec.Missing}
 		if got := get[wirespec.ReadinessDoc](r, "readiness.get", "/api/readiness"); got != want {
 			t.Errorf("%s: %+v, want %+v", c.name, got, want)
 		}

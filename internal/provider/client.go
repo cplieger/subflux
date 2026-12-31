@@ -39,12 +39,6 @@ const (
 	exceptionPause    = time.Hour
 )
 
-// userAgent is what every entry but an Exception with its own UserAgent
-// sends.
-func userAgent() string {
-	return "subflux/" + buildinfo.Version() + " (+https://github.com/cplieger/subflux)"
-}
-
 // Client is the only HTTP path an adapter has. Build makes it from the
 // entry's Hosts.
 type Client struct {
@@ -85,7 +79,7 @@ func newClient(e *Entry, credentialed bool, robots *Robots, credential [32]byte,
 	}
 	return Client{
 		rt: &pinned{
-			base: t, hosts: slices.Clone(e.Hosts), secrets: secrets, ua: cmp.Or(e.UserAgent, userAgent()),
+			base: t, hosts: slices.Clone(e.Hosts), secrets: secrets, ua: cmp.Or(e.UserAgent, buildinfo.UserAgent()),
 			exception: e.Exception, robots: robots, id: e.ID, credential: credential,
 		},
 		quirk:        e.Quirk,

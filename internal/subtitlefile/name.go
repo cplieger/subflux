@@ -143,6 +143,26 @@ func Parse(stem, name string) (Name, bool) {
 	return n, true
 }
 
+// Corrected is name, a subtitle of the video whose stem is stem, with its language
+// spelled the way a media server reads it, and the rest as it is; false when it needs
+// none. A .sub has an .idx of the same name, which a new name would leave behind.
+func Corrected(stem, name string) (string, bool) {
+	n, ok := Parse(stem, name)
+	if !ok || n.Ext == ExtVobSub || n.Tag == (language.Tag{}) {
+		return "", false
+	}
+	rest := name[len(name)-len(strings.TrimPrefix(Plain(name), Plain(stem)+".")):]
+	segment, tail, _ := strings.Cut(rest, ".")
+	if _, ok := language.Misspelt(segment); !ok {
+		return "", false
+	}
+	better := strings.TrimSuffix(name, rest) + language.FilenameTag(n.Tag) + "." + tail
+	if back, ok := Parse(stem, better); !ok || back != n {
+		return "", false
+	}
+	return better, true
+}
+
 // readFlags reads each flag at most once, in either order.
 func readFlags(segs []string) (language.Flags, bool) {
 	var f language.Flags

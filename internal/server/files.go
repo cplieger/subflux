@@ -3,7 +3,11 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -16,10 +20,12 @@ import (
 func (s *server) files() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("files.get", s.getFile),
+		httpwire.BindProducer("files.content", s.fileContent),
 		httpwire.Bind("files.timing.save", s.saveTiming),
 		httpwire.Bind("files.render", s.render),
 		httpwire.Bind("files.delete", s.deleteFile),
 		httpwire.Bind("files.never_again", s.neverAgain),
+		httpwire.Bind("files.correct_name", s.correctName),
 		httpwire.BindProducer("instances.preview", s.preview),
 	}
 }
@@ -61,6 +67,29 @@ func (s *server) getFile(ctx context.Context, c httpwire.Call[wirespec.FileParam
 	}
 	ours, err := s.Store.Files(ctx, c.Params.Instance)
 	return known(&f, ours), err
+}
+
+// fileContent sends the file as one to save: what is in it comes from a stranger, so no
+// browser may show it as a page of subflux.
+func (s *server) fileContent(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.FileParams, none, none, none]) error {
+	f, err := s.found(r.Context(), c.Params.Instance, c.Params.Name)
+	if err == nil && f.Expect == (mediawrite.Expectation{}) {
+		err = refused("file_unreadable", "subflux cannot read this subtitle")
+	}
+	var b []byte
+	if err == nil {
+		b, err = s.Writer.Bytes(r.Context(), f.File, f.Expect)
+	}
+	if err != nil {
+		return refuse(w, r, err, mediawrite.Owner)
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Disposition", "attachment; filename="+strconv.QuoteToASCII(f.Name)+"; filename*=UTF-8''"+strings.ReplaceAll(url.QueryEscape(f.Name), "+", "%20"))
+	h.Set("Content-Length", strconv.Itoa(len(b)))
+	h.Set("X-Content-Type-Options", "nosniff")
+	_, err = w.Write(b)
+	return err
 }
 
 // known is f with what ours, the store's records beside its video, says of it.
@@ -109,7 +138,10 @@ func (s *server) retime(ctx context.Context, ref mediawrite.FileRef, e mediawrit
 	if err != nil {
 		return doc, err
 	}
-	return fileDoc(&mediawrite.Found{
+	if f, err := s.found(ctx, rec.Inst, wirespec.FileName(rec.Name)); err == nil {
+		return fileDoc(&f, &rec), nil
+	}
+	return fileDoc(&mediawrite.Found{ // it is saved, though the folder cannot be read just now
 		File: mediawrite.RefOf(rec), Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, Ordinal: rec.Ordinal, Managed: true,
 		Expect: mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256},
 	}, &rec), nil
@@ -155,4 +187,27 @@ func (s *server) neverAgain(ctx context.Context, c httpwire.Call[wirespec.FilePa
 		return none{}, err
 	}
 	return none{}, s.Store.EnqueueWork(ctx, []statedb.InstanceID{inst}, statedb.Item)
+}
+
+func (s *server) correctName(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, none, none]) (doc wirespec.FileDoc, err error) {
+	inst := c.Params.Instance
+	f, err := s.file(ctx, inst, c.Params.Name, wirespec.Version(c.IfMatch))
+	if err != nil {
+		return doc, err
+	}
+	name, err := s.Writer.Correct(ctx, f.File, f.Expect)
+	if err != nil {
+		return doc, err
+	}
+	if f, err = s.found(ctx, inst, wirespec.FileName(name)); err != nil {
+		return doc, err
+	}
+	if !f.Managed { // the record of a managed one has told it
+		err = s.Store.Renamed(ctx, inst)
+		if err != nil {
+			return doc, err
+		}
+	}
+	ours, err := s.Store.Files(ctx, inst)
+	return known(&f, ours), err
 }
