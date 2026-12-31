@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
+	"github.com/cplieger/subflux/internal/turn"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -59,10 +60,10 @@ type Engine struct {
 	done chan struct{}
 	// slots bounds the Item group: Item rows and manual downloads.
 	slots chan struct{}
-	// The drainer's state, under mu: the instances running, those whose
+	// The drainer's state, under mu: the instances running since when, those whose
 	// run ended since the current poll's read, those waiting out a
 	// failure, and each manual job's cancel.
-	inFlight  map[statedb.InstanceID]bool
+	inFlight  map[statedb.InstanceID]time.Time
 	leftSince map[statedb.InstanceID]bool
 	retries   map[statedb.InstanceID]*retry
 	jobs      map[status.JobID]context.CancelFunc
@@ -86,6 +87,8 @@ type Engine struct {
 	timing    timing.Config
 	drained   bool
 	draining  bool
+	// turn is the drainer's.
+	turn turn.Loop
 }
 
 // bound is one provider a search asks: its entry and config, its built adapter
@@ -122,7 +125,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 	e := &Engine{
 		deps: deps, log: deps.Logger, policy: p, cfg: cfg, timing: tc, next: deps.Store.NextWork,
 		gate: keylock.New(cmp.Compare[statedb.InstanceID]), done: make(chan struct{}, 1),
-		inFlight: map[statedb.InstanceID]bool{}, leftSince: map[statedb.InstanceID]bool{}, retries: map[statedb.InstanceID]*retry{},
+		inFlight: map[statedb.InstanceID]time.Time{}, leftSince: map[statedb.InstanceID]bool{}, retries: map[statedb.InstanceID]*retry{},
 		jobs: map[status.JobID]context.CancelFunc{}, slots: make(chan struct{}, itemRunsInFlight),
 		waiters: map[statedb.InstanceID][]*waiter{}, running: map[statedb.InstanceID]*itemRun{}, withdrawn: map[statedb.InstanceID]bool{},
 		handles: newHandleStore(), kept: newKeptPayloads(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver, openArchive: func(ctx context.Context, data []byte) (pack, error) { return archive.Open(ctx, data) },

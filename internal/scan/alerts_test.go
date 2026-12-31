@@ -45,6 +45,31 @@ func TestHungSourceRaisesAlert(t *testing.T) {
 	})
 }
 
+// TestHungReadIsLate: a read that never ends makes the Scanner late half an hour later,
+// and the quiet between two reads does not, however long it is.
+func TestHungReadIsLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 1)
+		for range 48 {
+			if advance(time.Hour); r.scanner.Late() {
+				t.Fatal("late with nothing wrong")
+			}
+		}
+		started := r.ad.blockWalk()
+		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		walkStarted(t, started)
+		if advance(29 * time.Minute); r.scanner.Late() {
+			t.Error("late after 29 minutes")
+		}
+		if advance(2 * time.Minute); !r.scanner.Late() {
+			t.Error("not late after 31 minutes")
+		}
+	})
+}
+
 func TestWholePassFailureKeepsAlertBetweenAttempts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := booted(t, movieCaps, daily, 1)

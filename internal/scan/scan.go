@@ -90,6 +90,9 @@ const (
 	finishTimeout  = 5 * time.Second
 	changesTimeout = 30 * time.Second
 	probeTimeout   = 10 * time.Second
+	// turnLease is how long a loop may take from one title to the next: each request
+	// ends far sooner, so a longer one hangs.
+	turnLease = 30 * time.Minute
 )
 
 // Scanner owns one loop per source of its Set.
@@ -191,6 +194,18 @@ func (s *Scanner) start(ctx context.Context, l *loop) {
 		l.run(lctx)
 		watching.Wait()
 	})
+}
+
+// Late reports whether the reading of a source hangs.
+func (s *Scanner) Late() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, l := range s.loops {
+		if l.turn.Late() {
+			return true
+		}
+	}
+	return false
 }
 
 // Reread queues refs of src for a one-root pass each at the source's next

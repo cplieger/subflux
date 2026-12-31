@@ -1,6 +1,7 @@
 package search_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -852,4 +853,44 @@ func TestSwapReleasesBindings(t *testing.T) {
 			t.Errorf("the next engine's search = %+v, want its own binding to answer", got)
 		}
 	})
+}
+
+// TestHungSearchIsLate: a search for one video that never ends makes the engine late,
+// and so does a queue that is never read. A quiet one does not.
+func TestHungSearchIsLate(t *testing.T) {
+	t.Parallel()
+	hang := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	for name, c := range map[string]struct {
+		wrap func(*search.Engine)
+		late time.Duration
+	}{
+		"quiet": {wrap: func(*search.Engine) {}, late: 0},
+		"search": {late: 6 * time.Hour, wrap: func(e *search.Engine) {
+			search.WrapRun(e, func(search.RunFunc) search.RunFunc {
+				return func(ctx context.Context, _ statedb.Work) error { return hang(ctx) }
+			})
+		}},
+		"queue": {late: 11 * time.Minute, wrap: func(e *search.Engine) {
+			search.WrapNext(e, func(search.NextFunc) search.NextFunc {
+				return func(ctx context.Context, _ int) ([]statedb.Work, error) { return nil, hang(ctx) }
+			})
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil)
+				inst := r.seed(show, nil, ep1)[0]
+				e := r.engine()
+				c.wrap(e)
+				defer r.drain(e)()
+				r.enqueue(statedb.Scan, inst)
+				if time.Sleep(cmp.Or(c.late, 24*time.Hour) - time.Minute); e.Late() {
+					t.Error("late before its time")
+				}
+				if time.Sleep(2 * time.Minute); e.Late() != (c.late > 0) {
+					t.Errorf("late = %v", e.Late())
+				}
+			})
+		})
+	}
 }

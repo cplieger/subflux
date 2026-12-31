@@ -144,6 +144,7 @@ type batchRun struct {
 func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.NativeRef, c *statedb.Cursor) status.Outcome {
 	l, fails := b.l, 0
 	for i, ref := range roots {
+		l.turn.Next(turnLease)
 		err := l.rootPass(ctx, set, ref, b.cursor(ref, c))
 		se, isSource := errors.AsType[*mediasource.SourceError](err)
 		switch {

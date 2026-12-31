@@ -144,6 +144,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 			w.read = append(w.read, r.Native)
 		}
 		w.roots++
+		l.turn.Next(turnLease)
 		pj.progress(w.roots, 0)
 		return nil
 	}
