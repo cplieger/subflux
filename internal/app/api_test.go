@@ -155,7 +155,7 @@ func TestSetupAtHome(t *testing.T) {
 				t.Errorf("a new one: setup_token_required = %v", got)
 			}
 			at := filepath.Join(folder(&b.paths), "subflux-20261201T010000Z.db")
-			if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte("nobody can read this"), 0o600)); err != nil {
+			if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o700), os.WriteFile(at, []byte("SQLite format 3\x00 and cut off"), 0o600)); err != nil {
 				t.Fatal(err)
 			}
 			if got := asks(); got != true {
