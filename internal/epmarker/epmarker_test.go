@@ -1,6 +1,7 @@
 package epmarker_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -589,4 +590,23 @@ func TestTarget_MatchesBareEpisode(t *testing.T) {
 			t.Error("Any().MatchesBareEpisode() = true, want false")
 		}
 	})
+}
+
+// TestClaimsOfACraftedName: a name made of seasons and ranges stays cheap, and real packs
+// keep their episodes.
+func TestClaimsOfACraftedName(t *testing.T) {
+	var b strings.Builder
+	for i := range 6000 {
+		fmt.Fprintf(&b, "S%dE1.E%d-%d.", i, i%900, i%900+50)
+	}
+	name := b.String()
+	if n := len(epmarker.Claims(name)); n > 6000 {
+		t.Errorf("%d claims for a name of 6,000 seasons, want its own markers alone", n)
+	}
+	if got := testing.AllocsPerRun(1, func() { epmarker.Claims(name) }); got > 100_000 {
+		t.Errorf("%v allocations for one name", got)
+	}
+	if got := epmarker.Claims("Show.S01E01-E03.S02E01"); len(got) != 6 {
+		t.Errorf("a pack of two seasons claims %v, want each season's three", got)
+	}
 }

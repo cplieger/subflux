@@ -114,6 +114,8 @@ const (
 const (
 	maxRangeSpan    = 50
 	maxRangeEpisode = 999
+	// maxRangeSeasons is how many seasons a name with a range may name.
+	maxRangeSeasons = 8
 )
 
 // Marker is the season/episode pair one token claims. Both numbers are
@@ -286,11 +288,18 @@ func Claims(name string) []Marker {
 	singles := Find(name)
 	claims := slices.Clone(singles)
 
-	ranges := findRanges(name)
-	if len(ranges) > 0 {
-		for _, season := range seasonsOf(singles) {
-			for _, r := range ranges {
-				for ep := r[0]; ep <= r[1]; ep++ {
+	// Of a name with many seasons nobody can tell which one a range belongs to,
+	// and all pairs of them could fill the memory.
+	if seasons := seasonsOf(singles); len(seasons) <= maxRangeSeasons {
+		var ranged [maxRangeEpisode + 1]bool
+		for _, r := range findRanges(name) {
+			for ep := r[0]; ep <= r[1]; ep++ {
+				ranged[ep] = true
+			}
+		}
+		for _, season := range seasons {
+			for ep := range ranged {
+				if ranged[ep] {
 					claims = append(claims, Marker{Season: season, Episode: ep})
 				}
 			}
@@ -327,10 +336,14 @@ func findRanges(name string) [][2]int {
 	return out
 }
 
-// seasonsOf returns the distinct seasons a set of markers names, in order.
+// seasonsOf returns the distinct seasons a set of markers names, in order, and
+// stops at one more than maxRangeSeasons.
 func seasonsOf(markers []Marker) []int {
 	var out []int
 	for _, m := range markers {
+		if len(out) > maxRangeSeasons {
+			break
+		}
 		if !slices.Contains(out, m.Season) {
 			out = append(out, m.Season)
 		}

@@ -61,7 +61,7 @@ Reloading the page during setup returns you to the step you were on. Finishing s
 | `post_processing.sync_min_confidence` | `0.6` | The confidence, from 0 to 1, a timing change needs before it is applied |
 | `post_processing.strip_hi` | `false` | Remove hearing-impaired annotations such as `[music]` |
 | `post_processing.strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>` and `<font>` tags |
-| `post_processing.normalize_utf8` | `true` | Convert UTF-16 and Windows-1252 text to UTF-8 |
+| `post_processing.normalize_utf8` | `true` | Convert UTF-16 and Windows-1252 text to UTF-8, and escaped letters such as `N&atilde;o` to `Não` |
 | `post_processing.normalize_endings` | `true` | Convert line endings to CRLF, the SRT standard |
 | `post_processing.clean_whitespace` | `true` | Trim lines and remove empty lines |
 | `post_processing.remove_empty` | `true` | Drop subtitle lines left with no text |
@@ -85,7 +85,7 @@ Reloading the page during setup returns you to the step you were on. Finishing s
 
 Durations accept `s`, `m` and `h`, plus `D` for days, `M` for 730-hour months and `Y` for years. Fractions work, such as `0.5D`, and `s`, `m` and `h` combine, such as `1h30m`.
 
-Language codes are checked when the file loads, so a typo is reported at the start instead of matching nothing. Use the two-letter form: `en`, not `eng` or `EN`, and `pb` rather than `pt-BR`. The error names the code to use.
+Language codes are checked when the file loads, so a typo is reported at the start instead of matching nothing. Use the two-letter form: `en`, not `eng` or `EN`, and `pb` rather than `pt-BR`. The error names the code to use. A subtitle in Brazilian Portuguese is saved as `movie.pt-BR.srt`, which Plex reads, and `movie.pb.srt` still counts.
 
 ## Environment variables in config.yaml
 

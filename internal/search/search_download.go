@@ -209,7 +209,7 @@ func (e *Engine) postProcessSub(data []byte, best *scoredSub,
 	if pp.StripHI && variant != subflux.VariantHI {
 		saveHI = false
 	}
-	subPath = subtitlefile.Path(videoPath, subtitlefile.Tags{Lang: lang, HearingImpaired: saveHI, Forced: best.sub.Forced})
+	subPath = subtitlefile.AutoPath(videoPath, subtitlefile.Tags{Lang: lang, HearingImpaired: saveHI, Forced: best.sub.Forced})
 	return subPath, saveHI, processed
 }
 

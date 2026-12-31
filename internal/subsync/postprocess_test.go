@@ -303,6 +303,26 @@ func TestPostProcessBytes_encoding(t *testing.T) {
 	}
 }
 
+func TestPostProcessBytes_escaped_letters(t *testing.T) {
+	t.Parallel()
+	const (
+		times   = "1\r\n00:00:01,000 --> 00:00:02,000 at N&atilde;o\r\n"
+		literal = " &lt;i&gt; &amp; &amp;atilde; &unknown; &atilde &#10; &#x3C; &notit; &#65; &#x3B1;\r\n"
+		input   = times + "<i>N&atilde;o, voc&ecirc;! A&#231;&#x00000E3;o &Eacute; ótima.</i>" + literal
+		want    = times + "<i>Não, você! Ação É ótima.</i>" + literal
+	)
+	got := PostProcessBytes([]byte(input), PostProcessOptions{NormalizeEncoding: true})
+	if string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if again := PostProcessBytes(got, PostProcessOptions{NormalizeEncoding: true}); string(again) != want {
+		t.Errorf("a second pass gives %q", again)
+	}
+	if off := PostProcessBytes([]byte(input), PostProcessOptions{NormalizeLineEndings: true}); string(off) != input {
+		t.Errorf("without the conversion %q, want it as it was", off)
+	}
+}
+
 func TestPostProcessBytes_no_options(t *testing.T) {
 	t.Parallel()
 	// With no options enabled, data passes through unchanged.

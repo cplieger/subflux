@@ -3,6 +3,7 @@ package search
 import (
 	"strings"
 
+	"github.com/cplieger/subflux/internal/langcode"
 	"github.com/cplieger/subflux/internal/subflux"
 )
 
@@ -19,6 +20,9 @@ func parseExternalSubPath(path, base, ext string) externalSub {
 	sub := externalSub{
 		Path: path,
 		Lang: parts[0],
+	}
+	if langcode.Canonical(sub.Lang) == langcode.BrazilianPortuguese {
+		sub.Lang = langcode.BrazilianPortuguese // "pt-BR" and "pob" in a name are "pb" here
 	}
 
 	for _, p := range parts[1:] {

@@ -10,10 +10,12 @@ package subtitlefile
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/langcode"
 	"github.com/cplieger/subflux/internal/subflux"
 )
 
@@ -48,7 +50,12 @@ type Tags struct {
 // suffix renders the language code plus the tags a filename carries, in the
 // order parseExternalSubPath reads them back.
 func (t Tags) suffix() string {
-	s := t.Lang
+	return t.after(langcode.InFileName(t.Lang))
+}
+
+// after is lang with the variant tags behind it.
+func (t Tags) after(lang string) string {
+	s := lang
 	if t.HearingImpaired {
 		s += ".hi"
 	}
@@ -62,6 +69,23 @@ func (t Tags) suffix() string {
 func Path(videoPath string, tags Tags) string {
 	base := strings.TrimSuffix(videoPath, filepath.Ext(videoPath))
 	return base + "." + tags.suffix() + ExtSRT
+}
+
+// AutoPath is Path, or the name that versions before 0.9.4 gave the same file
+// where that one is there and Path's is not. A second file beside it would count
+// as another subtitle of the language.
+func AutoPath(videoPath string, tags Tags) string {
+	p := Path(videoPath, tags)
+	old := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + "." + tags.after(tags.Lang) + ExtSRT
+	if old == p || exists(p) || !exists(old) {
+		return p
+	}
+	return old
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }
 
 // ManualPath computes a numbered manual subtitle path.
