@@ -47,7 +47,7 @@ require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/core v1.0.0-dev.14 // indirect
-	github.com/cplieger/go/proxyrule v1.0.0-dev.4 // indirect
+	github.com/cplieger/go/proxyrule v1.0.0-dev.5 // indirect
 	github.com/cplieger/go/sealed/v2 v2.0.0-dev.22 // indirect
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.51 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.6 // indirect
