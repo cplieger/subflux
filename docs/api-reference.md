@@ -10,6 +10,7 @@ Version\: `1.0`
   - [Accounts](#accounts)
   - [Request bodies](#request-bodies)
   - [Pages](#pages)
+  - [Searching, sorting and counting a list](#searching-sorting-and-counting-a-list)
   - [Idempotency keys](#idempotency-keys)
   - [Tags and If-Match](#tags-and-if-match)
   - [Sending a write again](#sending-a-write-again)
@@ -18,140 +19,144 @@ Version\: `1.0`
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `backups`](#area-backups)
-  - [`GET /api/backups/attempts/{attempt}` backups.attempts.get](#get-apibackupsattemptsattempt-backupsattemptsget)
-  - [`POST /api/backups/back` backups.back](#post-apibackupsback-backupsback)
-  - [`GET /api/backups/folders` backups.folders](#get-apibackupsfolders-backupsfolders)
-  - [`POST /api/backups/make` backups.make](#post-apibackupsmake-backupsmake)
-  - [`POST /api/backups/move` backups.move](#post-apibackupsmove-backupsmove)
-  - [`GET /api/backups/replaced` backups.replaced](#get-apibackupsreplaced-backupsreplaced)
-  - [`POST /api/backups/restore` backups.restore](#post-apibackupsrestore-backupsrestore)
-  - [`GET /api/backups/runs` backups.runs](#get-apibackupsruns-backupsruns)
-  - [`DELETE /api/backups/runs/{run}` backups.runs.delete](#delete-apibackupsrunsrun-backupsrunsdelete)
-  - [`GET /api/backups/state` backups.state](#get-apibackupsstate-backupsstate)
-  - [`POST /api/backups/withdraw` backups.withdraw](#post-apibackupswithdraw-backupswithdraw)
+  - [`GET /api/backups/attempts/{attempt}` backups.attempts.get](#get-apibackupsattemptsattempt-backupsattemptsget) - Read how an attempt went
+  - [`POST /api/backups/back` backups.back](#post-apibackupsback-backupsback) - Go back to an earlier state
+  - [`GET /api/backups/folders` backups.folders](#get-apibackupsfolders-backupsfolders) - Read the folders to choose from
+  - [`POST /api/backups/make` backups.make](#post-apibackupsmake-backupsmake) - Make a backup now
+  - [`POST /api/backups/move` backups.move](#post-apibackupsmove-backupsmove) - Choose the folder for the backups
+  - [`GET /api/backups/replaced` backups.replaced](#get-apibackupsreplaced-backupsreplaced) - Read the earlier states of the app
+  - [`POST /api/backups/restore` backups.restore](#post-apibackupsrestore-backupsrestore) - Bring a backup back
+  - [`GET /api/backups/runs` backups.runs](#get-apibackupsruns-backupsruns) - Read which backups there are
+  - [`DELETE /api/backups/runs/{run}` backups.runs.delete](#delete-apibackupsrunsrun-backupsrunsdelete) - Delete a backup
+  - [`POST /api/backups/settings` backups.settings](#post-apibackupssettings-backupssettings) - Bring back the settings of a backup alone
+  - [`GET /api/backups/state` backups.state](#get-apibackupsstate-backupsstate) - Read how the backups stand
+  - [`POST /api/backups/withdraw` backups.withdraw](#post-apibackupswithdraw-backupswithdraw) - Take back what waits for the restart
 - [Area `candidates`](#area-candidates)
-  - [`POST /api/candidates/download` candidates.download](#post-apicandidatesdownload-candidatesdownload)
+  - [`POST /api/candidates/download` candidates.download](#post-apicandidatesdownload-candidatesdownload) - Download a candidate
 - [Area `document`](#area-document)
-  - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog)
-  - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget)
-  - [`GET /api/reference` document.reference](#get-apireference-documentreference)
-  - [`GET /api/version` document.version](#get-apiversion-documentversion)
+  - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog) - Read the API catalog
+  - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget) - Read the API document
+  - [`GET /api/reference` document.reference](#get-apireference-documentreference) - Read the API reference
+  - [`GET /api/version` document.version](#get-apiversion-documentversion) - Read the API version
 - [Area `files`](#area-files)
-  - [`GET /api/instances/{instance}/files/{name}/content` files.content](#get-apiinstancesinstancefilesnamecontent-filescontent)
-  - [`POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name](#post-apiinstancesinstancefilesnamecorrect-name-filescorrect_name)
-  - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete)
-  - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget)
-  - [`POST /api/instances/{instance}/files/{name}/never-again` files.never\_again](#post-apiinstancesinstancefilesnamenever-again-filesnever_again)
-  - [`POST /api/instances/{instance}/files/{name}/render` files.render](#post-apiinstancesinstancefilesnamerender-filesrender)
-  - [`POST /api/files/resync` files.resync](#post-apifilesresync-filesresync)
-  - [`POST /api/instances/{instance}/files/{name}/sync` files.sync](#post-apiinstancesinstancefilesnamesync-filessync)
-  - [`PUT /api/instances/{instance}/files/{name}/timing` files.timing.save](#put-apiinstancesinstancefilesnametiming-filestimingsave)
-  - [`POST /api/instances/{instance}/files/upload` files.upload](#post-apiinstancesinstancefilesupload-filesupload)
+  - [`GET /api/instances/{instance}/files/{name}/content` files.content](#get-apiinstancesinstancefilesnamecontent-filescontent) - A subtitle file itself
+  - [`POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name](#post-apiinstancesinstancefilesnamecorrect-name-filescorrect_name) - Correct a file's name
+  - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete) - Delete a subtitle file
+  - [`GET /api/instances/{instance}/files/{name}` files.get](#get-apiinstancesinstancefilesname-filesget) - One subtitle file
+  - [`POST /api/instances/{instance}/files/{name}/never-again` files.never\_again](#post-apiinstancesinstancefilesnamenever-again-filesnever_again) - Delete a file for good
+  - [`POST /api/instances/{instance}/files/{name}/render` files.render](#post-apiinstancesinstancefilesnamerender-filesrender) - Preview a timing as WebVTT
+  - [`POST /api/files/resync` files.resync](#post-apifilesresync-filesresync) - Sync up to 500 files
+  - [`POST /api/instances/{instance}/files/{name}/sync` files.sync](#post-apiinstancesinstancefilesnamesync-filessync) - Propose a sync
+  - [`PUT /api/instances/{instance}/files/{name}/timing` files.timing.save](#put-apiinstancesinstancefilesnametiming-filestimingsave) - Save a file's timing
+  - [`POST /api/instances/{instance}/files/upload` files.upload](#post-apiinstancesinstancefilesupload-filesupload) - Upload a subtitle
 - [Area `history`](#area-history)
-  - [`GET /api/history` history.list](#get-apihistory-historylist)
+  - [`GET /api/history` history.list](#get-apihistory-historylist) - Download history
 - [Area `instances`](#area-instances)
-  - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates)
-  - [`GET /api/instances/{instance}/labels` instances.labels](#get-apiinstancesinstancelabels-instanceslabels)
-  - [`GET /api/instances/{instance}/preview` instances.preview](#get-apiinstancesinstancepreview-instancespreview)
-  - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch)
-  - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock)
+  - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates) - Manual search for one target
+  - [`GET /api/instances/{instance}/labels` instances.labels](#get-apiinstancesinstancelabels-instanceslabels) - How the media servers label a video's subtitles
+  - [`GET /api/instances/{instance}/preview` instances.preview](#get-apiinstancesinstancepreview-instancespreview) - Video preview
+  - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch) - Search this video's missing subtitles now
+  - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock) - Lock or unlock a target
 - [Area `jobs`](#area-jobs)
-  - [`POST /api/jobs/{id}/apply-proposal` jobs.apply\_proposal](#post-apijobsidapply-proposal-jobsapply_proposal)
-  - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel)
-  - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget)
-  - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist)
-  - [`GET /api/jobs/{id}/proposal` jobs.proposal](#get-apijobsidproposal-jobsproposal)
+  - [`POST /api/jobs/{id}/apply-proposal` jobs.apply\_proposal](#post-apijobsidapply-proposal-jobsapply_proposal) - Take a sync job's proposal
+  - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - Cancel a job
+  - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget) - One job
+  - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist) - List unfinished jobs
+  - [`GET /api/jobs/{id}/proposal` jobs.proposal](#get-apijobsidproposal-jobsproposal) - A sync job's proposal
 - [Area `languages`](#area-languages)
-  - [`GET /api/languages` languages.get](#get-apilanguages-languagesget)
+  - [`GET /api/languages` languages.get](#get-apilanguages-languagesget) - Configured languages
 - [Area `library`](#area-library)
-  - [`GET /api/library/items/{key}` library.item.get](#get-apilibraryitemskey-libraryitemget)
-  - [`GET /api/library/roots/{root}/items` library.items](#get-apilibraryrootsrootitems-libraryitems)
-  - [`GET /api/library/roots/{root}/poster` library.poster](#get-apilibraryrootsrootposter-libraryposter)
-  - [`POST /api/library/roots/{root}/rescan` library.rescan](#post-apilibraryrootsrootrescan-libraryrescan)
-  - [`POST /api/library/roots/{root}/reset-languages` library.reset\_languages](#post-apilibraryrootsrootreset-languages-libraryreset_languages)
-  - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget)
-  - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots)
-  - [`POST /api/library/roots/{root}/set-languages` library.set\_languages](#post-apilibraryrootsrootset-languages-libraryset_languages)
-  - [`POST /api/library/items/{key}/never-again/{id}/take-again` library.take\_again](#post-apilibraryitemskeynever-againidtake-again-librarytake_again)
-  - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified)
+  - [`GET /api/library/items/{key}` library.item.get](#get-apilibraryitemskey-libraryitemget) - One item with its files
+  - [`GET /api/library/roots/{root}/items` library.items](#get-apilibraryrootsrootitems-libraryitems) - List a root's items
+  - [`GET /api/library/roots/{root}/poster` library.poster](#get-apilibraryrootsrootposter-libraryposter) - A root's poster
+  - [`POST /api/library/roots/{root}/rescan` library.rescan](#post-apilibraryrootsrootrescan-libraryrescan) - Refetch this root from its source
+  - [`POST /api/library/roots/{root}/reset-languages` library.reset\_languages](#post-apilibraryrootsrootreset-languages-libraryreset_languages) - Give a title back to the rules
+  - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget) - One library root
+  - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots) - Find library roots
+  - [`POST /api/library/roots/{root}/set-languages` library.set\_languages](#post-apilibraryrootsrootset-languages-libraryset_languages) - Give a title its own languages
+  - [`POST /api/library/items/{key}/never-again/{id}/take-again` library.take\_again](#post-apilibraryitemskeynever-againidtake-again-librarytake_again) - Let a search take a subtitle again
+  - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified) - List unidentified items
 - [Area `lists`](#area-lists)
-  - [`GET /api/lists/live` lists.live](#get-apilistslive-listslive)
-  - [`GET /api/lists/now` lists.now](#get-apilistsnow-listsnow)
+  - [`GET /api/lists/live` lists.live](#get-apilistslive-listslive) - Hear when a list changes
+  - [`GET /api/lists/now` lists.now](#get-apilistsnow-listsnow) - Ask at which version lists are
 - [Area `media_servers`](#area-media_servers)
-  - [`POST /api/media-servers` media\_servers.create](#post-apimedia-servers-media_serverscreate)
-  - [`DELETE /api/media-servers/{server}` media\_servers.delete](#delete-apimedia-serversserver-media_serversdelete)
-  - [`GET /api/media-servers/{server}` media\_servers.get](#get-apimedia-serversserver-media_serversget)
-  - [`GET /api/media-servers` media\_servers.list](#get-apimedia-servers-media_serverslist)
-  - [`PUT /api/media-servers/{server}` media\_servers.save](#put-apimedia-serversserver-media_serverssave)
-  - [`POST /api/media-servers/test` media\_servers.test](#post-apimedia-serverstest-media_serverstest)
+  - [`POST /api/media-servers` media\_servers.create](#post-apimedia-servers-media_serverscreate) - Add a media server
+  - [`DELETE /api/media-servers/{server}` media\_servers.delete](#delete-apimedia-serversserver-media_serversdelete) - Remove a media server
+  - [`GET /api/media-servers/{server}` media\_servers.get](#get-apimedia-serversserver-media_serversget) - How a media server is set up
+  - [`GET /api/media-servers` media\_servers.list](#get-apimedia-servers-media_serverslist) - Media servers
+  - [`PUT /api/media-servers/{server}` media\_servers.save](#put-apimedia-serversserver-media_serverssave) - Change a media server
+  - [`POST /api/media-servers/test` media\_servers.test](#post-apimedia-serverstest-media_serverstest) - Try a media server
 - [Area `reach`](#area-reach)
-  - [`GET /api/reach/exposure` reach.exposure](#get-apireachexposure-reachexposure)
+  - [`GET /api/reach/exposure` reach.exposure](#get-apireachexposure-reachexposure) - Whether strangers reach subflux unprotected
 - [Area `readiness`](#area-readiness)
-  - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget)
+  - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget) - What is still missing
 - [Area `security`](#area-security)
-  - [`GET /api/security/changes` security.changes](#get-apisecuritychanges-securitychanges)
-  - [`GET /api/security/export` security.export](#get-apisecurityexport-securityexport)
-  - [`POST /api/security/import` security.import](#post-apisecurityimport-securityimport)
-  - [`GET /api/security/reach` security.reach.get](#get-apisecurityreach-securityreachget)
-  - [`PUT /api/security/reach` security.reach.save](#put-apisecurityreach-securityreachsave)
-  - [`POST /api/security/reach/check` security.reach.save.check](#post-apisecurityreachcheck-securityreachsavecheck)
-  - [`GET /api/security/sections` security.sections](#get-apisecuritysections-securitysections)
-  - [`GET /api/security/sign_in` security.sign\_in.get](#get-apisecuritysign_in-securitysign_inget)
-  - [`PUT /api/security/sign_in` security.sign\_in.save](#put-apisecuritysign_in-securitysign_insave)
-  - [`POST /api/security/sign_in/check` security.sign\_in.save.check](#post-apisecuritysign_incheck-securitysign_insavecheck)
-  - [`GET /api/security/single_sign_on` security.single\_sign\_on.get](#get-apisecuritysingle_sign_on-securitysingle_sign_onget)
-  - [`PUT /api/security/single_sign_on` security.single\_sign\_on.save](#put-apisecuritysingle_sign_on-securitysingle_sign_onsave)
-  - [`POST /api/security/single_sign_on/check` security.single\_sign\_on.save.check](#post-apisecuritysingle_sign_oncheck-securitysingle_sign_onsavecheck)
+  - [`GET /api/security/changes` security.changes](#get-apisecuritychanges-securitychanges) - Page through the history of the settings
+  - [`GET /api/security/export` security.export](#get-apisecurityexport-securityexport) - Take the settings away as a file
+  - [`POST /api/security/import` security.import](#post-apisecurityimport-securityimport) - Bring a file of settings in
+  - [`GET /api/security/reach` security.reach.get](#get-apisecurityreach-securityreachget) - Read the settings How subflux is reached
+  - [`PUT /api/security/reach` security.reach.save](#put-apisecurityreach-securityreachsave) - Save the settings How subflux is reached
+  - [`POST /api/security/reach/check` security.reach.save.check](#post-apisecurityreachcheck-securityreachsavecheck) - Check security.reach.save
+  - [`GET /api/security/sections` security.sections](#get-apisecuritysections-securitysections) - List the sections of the settings
+  - [`GET /api/security/sign_in` security.sign\_in.get](#get-apisecuritysign_in-securitysign_inget) - Read the settings Sign-in
+  - [`PUT /api/security/sign_in` security.sign\_in.save](#put-apisecuritysign_in-securitysign_insave) - Save the settings Sign-in
+  - [`POST /api/security/sign_in/check` security.sign\_in.save.check](#post-apisecuritysign_incheck-securitysign_insavecheck) - Check security.sign\_in.save
+  - [`GET /api/security/single_sign_on` security.single\_sign\_on.get](#get-apisecuritysingle_sign_on-securitysingle_sign_onget) - Read the settings Single sign-on
+  - [`PUT /api/security/single_sign_on` security.single\_sign\_on.save](#put-apisecuritysingle_sign_on-securitysingle_sign_onsave) - Save the settings Single sign-on
+  - [`POST /api/security/single_sign_on/check` security.single\_sign\_on.save.check](#post-apisecuritysingle_sign_oncheck-securitysingle_sign_onsavecheck) - Check security.single\_sign\_on.save
 - [Area `settings`](#area-settings)
-  - [`GET /api/settings/backups` settings.backups.get](#get-apisettingsbackups-settingsbackupsget)
-  - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave)
-  - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck)
-  - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
-  - [`GET /api/settings/embedded_subtitles` settings.embedded\_subtitles.get](#get-apisettingsembedded_subtitles-settingsembedded_subtitlesget)
-  - [`PUT /api/settings/embedded_subtitles` settings.embedded\_subtitles.save](#put-apisettingsembedded_subtitles-settingsembedded_subtitlessave)
-  - [`POST /api/settings/embedded_subtitles/check` settings.embedded\_subtitles.save.check](#post-apisettingsembedded_subtitlescheck-settingsembedded_subtitlessavecheck)
-  - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport)
-  - [`POST /api/settings/import` settings.import](#post-apisettingsimport-settingsimport)
-  - [`GET /api/settings/languages` settings.languages.get](#get-apisettingslanguages-settingslanguagesget)
-  - [`PUT /api/settings/languages` settings.languages.save](#put-apisettingslanguages-settingslanguagessave)
-  - [`POST /api/settings/languages/check` settings.languages.save.check](#post-apisettingslanguagescheck-settingslanguagessavecheck)
-  - [`GET /api/settings/log` settings.log.get](#get-apisettingslog-settingslogget)
-  - [`PUT /api/settings/log` settings.log.save](#put-apisettingslog-settingslogsave)
-  - [`POST /api/settings/log/check` settings.log.save.check](#post-apisettingslogcheck-settingslogsavecheck)
-  - [`GET /api/settings/metadata` settings.metadata.get](#get-apisettingsmetadata-settingsmetadataget)
-  - [`PUT /api/settings/metadata` settings.metadata.save](#put-apisettingsmetadata-settingsmetadatasave)
-  - [`POST /api/settings/metadata/check` settings.metadata.save.check](#post-apisettingsmetadatacheck-settingsmetadatasavecheck)
-  - [`POST /api/settings/metadata/test` settings.metadata.test](#post-apisettingsmetadatatest-settingsmetadatatest)
-  - [`GET /api/settings/post_processing` settings.post\_processing.get](#get-apisettingspost_processing-settingspost_processingget)
-  - [`PUT /api/settings/post_processing` settings.post\_processing.save](#put-apisettingspost_processing-settingspost_processingsave)
-  - [`POST /api/settings/post_processing/check` settings.post\_processing.save.check](#post-apisettingspost_processingcheck-settingspost_processingsavecheck)
-  - [`GET /api/settings/scan` settings.scan.get](#get-apisettingsscan-settingsscanget)
-  - [`PUT /api/settings/scan` settings.scan.save](#put-apisettingsscan-settingsscansave)
-  - [`POST /api/settings/scan/check` settings.scan.save.check](#post-apisettingsscancheck-settingsscansavecheck)
-  - [`GET /api/settings/search` settings.search.get](#get-apisettingssearch-settingssearchget)
-  - [`PUT /api/settings/search` settings.search.save](#put-apisettingssearch-settingssearchsave)
-  - [`POST /api/settings/search/check` settings.search.save.check](#post-apisettingssearchcheck-settingssearchsavecheck)
-  - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
-  - [`GET /api/settings/timing` settings.timing.get](#get-apisettingstiming-settingstimingget)
-  - [`PUT /api/settings/timing` settings.timing.save](#put-apisettingstiming-settingstimingsave)
-  - [`POST /api/settings/timing/check` settings.timing.save.check](#post-apisettingstimingcheck-settingstimingsavecheck)
+  - [`GET /api/settings/backups` settings.backups.get](#get-apisettingsbackups-settingsbackupsget) - Read the settings Backups
+  - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave) - Save the settings Backups
+  - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck) - Check settings.backups.save
+  - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges) - Page through the history of the settings
+  - [`GET /api/settings/embedded_subtitles` settings.embedded\_subtitles.get](#get-apisettingsembedded_subtitles-settingsembedded_subtitlesget) - Read the settings Subtitles inside a video
+  - [`PUT /api/settings/embedded_subtitles` settings.embedded\_subtitles.save](#put-apisettingsembedded_subtitles-settingsembedded_subtitlessave) - Save the settings Subtitles inside a video
+  - [`POST /api/settings/embedded_subtitles/check` settings.embedded\_subtitles.save.check](#post-apisettingsembedded_subtitlescheck-settingsembedded_subtitlessavecheck) - Check settings.embedded\_subtitles.save
+  - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport) - Take the settings away as a file
+  - [`GET /api/settings/general` settings.general.get](#get-apisettingsgeneral-settingsgeneralget) - Read the settings General
+  - [`PUT /api/settings/general` settings.general.save](#put-apisettingsgeneral-settingsgeneralsave) - Save the settings General
+  - [`POST /api/settings/general/check` settings.general.save.check](#post-apisettingsgeneralcheck-settingsgeneralsavecheck) - Check settings.general.save
+  - [`POST /api/settings/import` settings.import](#post-apisettingsimport-settingsimport) - Bring a file of settings in
+  - [`GET /api/settings/languages` settings.languages.get](#get-apisettingslanguages-settingslanguagesget) - Read the settings Languages
+  - [`PUT /api/settings/languages` settings.languages.save](#put-apisettingslanguages-settingslanguagessave) - Save the settings Languages
+  - [`POST /api/settings/languages/check` settings.languages.save.check](#post-apisettingslanguagescheck-settingslanguagessavecheck) - Check settings.languages.save
+  - [`GET /api/settings/log` settings.log.get](#get-apisettingslog-settingslogget) - Read the settings Log
+  - [`PUT /api/settings/log` settings.log.save](#put-apisettingslog-settingslogsave) - Save the settings Log
+  - [`POST /api/settings/log/check` settings.log.save.check](#post-apisettingslogcheck-settingslogsavecheck) - Check settings.log.save
+  - [`GET /api/settings/metadata` settings.metadata.get](#get-apisettingsmetadata-settingsmetadataget) - Read the settings Episode lists
+  - [`PUT /api/settings/metadata` settings.metadata.save](#put-apisettingsmetadata-settingsmetadatasave) - Save the settings Episode lists
+  - [`POST /api/settings/metadata/check` settings.metadata.save.check](#post-apisettingsmetadatacheck-settingsmetadatasavecheck) - Check settings.metadata.save
+  - [`POST /api/settings/metadata/test` settings.metadata.test](#post-apisettingsmetadatatest-settingsmetadatatest) - Try the TMDB token
+  - [`GET /api/settings/post_processing` settings.post\_processing.get](#get-apisettingspost_processing-settingspost_processingget) - Read the settings Clean-up of subtitles
+  - [`PUT /api/settings/post_processing` settings.post\_processing.save](#put-apisettingspost_processing-settingspost_processingsave) - Save the settings Clean-up of subtitles
+  - [`POST /api/settings/post_processing/check` settings.post\_processing.save.check](#post-apisettingspost_processingcheck-settingspost_processingsavecheck) - Check settings.post\_processing.save
+  - [`GET /api/settings/scan` settings.scan.get](#get-apisettingsscan-settingsscanget) - Read the settings Timetable
+  - [`PUT /api/settings/scan` settings.scan.save](#put-apisettingsscan-settingsscansave) - Save the settings Timetable
+  - [`POST /api/settings/scan/check` settings.scan.save.check](#post-apisettingsscancheck-settingsscansavecheck) - Check settings.scan.save
+  - [`GET /api/settings/search` settings.search.get](#get-apisettingssearch-settingssearchget) - Read the settings Search
+  - [`PUT /api/settings/search` settings.search.save](#put-apisettingssearch-settingssearchsave) - Save the settings Search
+  - [`POST /api/settings/search/check` settings.search.save.check](#post-apisettingssearchcheck-settingssearchsavecheck) - Check settings.search.save
+  - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections) - List the sections of the settings
+  - [`GET /api/settings/timing` settings.timing.get](#get-apisettingstiming-settingstimingget) - Read the settings Timing
+  - [`PUT /api/settings/timing` settings.timing.save](#put-apisettingstiming-settingstimingsave) - Save the settings Timing
+  - [`POST /api/settings/timing/check` settings.timing.save.check](#post-apisettingstimingcheck-settingstimingsavecheck) - Check settings.timing.save
 - [Area `sites`](#area-sites)
-  - [`GET /api/sites/{site}` sites.get](#get-apisitessite-sitesget)
-  - [`GET /api/sites` sites.list](#get-apisites-siteslist)
-  - [`PUT /api/sites/{site}` sites.save](#put-apisitessite-sitessave)
-  - [`POST /api/sites/{site}/test` sites.test](#post-apisitessitetest-sitestest)
+  - [`GET /api/sites/{site}` sites.get](#get-apisitessite-sitesget) - How a site is set up
+  - [`GET /api/sites` sites.list](#get-apisites-siteslist) - Subtitle sites
+  - [`PUT /api/sites/{site}` sites.save](#put-apisitessite-sitessave) - Change a site
+  - [`POST /api/sites/{site}/test` sites.test](#post-apisitessitetest-sitestest) - Try a site
 - [Area `sources`](#area-sources)
-  - [`POST /api/sources` sources.create](#post-apisources-sourcescreate)
-  - [`DELETE /api/sources/{source}` sources.delete](#delete-apisourcessource-sourcesdelete)
-  - [`GET /api/sources/{source}` sources.get](#get-apisourcessource-sourcesget)
-  - [`GET /api/sources` sources.list](#get-apisources-sourceslist)
-  - [`GET /api/sources/{source}/root-folders` sources.root\_folders](#get-apisourcessourceroot-folders-sourcesroot_folders)
-  - [`PUT /api/sources/{source}` sources.save](#put-apisourcessource-sourcessave)
-  - [`POST /api/sources/{source}/scan` sources.scan](#post-apisourcessourcescan-sourcesscan)
-  - [`POST /api/sources/test` sources.test](#post-apisourcestest-sourcestest)
+  - [`POST /api/sources` sources.create](#post-apisources-sourcescreate) - Add a source
+  - [`DELETE /api/sources/{source}` sources.delete](#delete-apisourcessource-sourcesdelete) - Remove a source
+  - [`GET /api/sources/{source}` sources.get](#get-apisourcessource-sourcesget) - How a source is set up
+  - [`GET /api/sources` sources.list](#get-apisources-sourceslist) - Media sources
+  - [`GET /api/sources/{source}/root-folders` sources.root\_folders](#get-apisourcessourceroot-folders-sourcesroot_folders) - A source's root folders
+  - [`PUT /api/sources/{source}` sources.save](#put-apisourcessource-sourcessave) - Change a source
+  - [`POST /api/sources/{source}/scan` sources.scan](#post-apisourcessourcescan-sourcesscan) - Scan a source
+  - [`POST /api/sources/test` sources.test](#post-apisourcestest-sourcestest) - Try a source
 - [Area `status`](#area-status)
-  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall)
-  - [`GET /api/status` status.get](#get-apistatus-statusget)
+  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall) - Condition codes
+  - [`GET /api/status` status.get](#get-apistatus-statusget) - Jobs, conditions and providers
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `AddedDoc`](#shape-addeddoc)
@@ -167,7 +172,6 @@ Version\: `1.0`
   - [Shape `BackupMove`](#shape-backupmove)
   - [Shape `BackupOutcome`](#shape-backupoutcome)
   - [Shape `BackupPast`](#shape-backuppast)
-  - [Shape `BackupReaders`](#shape-backupreaders)
   - [Shape `BackupRefused`](#shape-backuprefused)
   - [Shape `BackupReplaced`](#shape-backupreplaced)
   - [Shape `BackupReplacer`](#shape-backupreplacer)
@@ -229,6 +233,8 @@ Version\: `1.0`
   - [Shape `Fit`](#shape-fit)
   - [Shape `FlagsDoc`](#shape-flagsdoc)
   - [Shape `FolderState`](#shape-folderstate)
+  - [Shape `General`](#shape-general)
+  - [Shape `GeneralInput`](#shape-generalinput)
   - [Shape `HistoryDoc`](#shape-historydoc)
   - [Shape `Imported`](#shape-imported)
   - [Shape `ItemDoc`](#shape-itemdoc)
@@ -256,6 +262,7 @@ Version\: `1.0`
   - [Shape `List_UnidentifiedDoc`](#shape-list_unidentifieddoc)
   - [Shape `ListsWord`](#shape-listsword)
   - [Shape `LockRequest`](#shape-lockrequest)
+  - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LogSettings`](#shape-logsettings)
   - [Shape `LogSettingsInput`](#shape-logsettingsinput)
   - [Shape `MatchedBy`](#shape-matchedby)
@@ -287,7 +294,6 @@ Version\: `1.0`
   - [Shape `RenderRequest`](#shape-renderrequest)
   - [Shape `ResyncFile`](#shape-resyncfile)
   - [Shape `ResyncRequest`](#shape-resyncrequest)
-  - [Shape `RootCountsDoc`](#shape-rootcountsdoc)
   - [Shape `RootDoc`](#shape-rootdoc)
   - [Shape `RootFolderDoc`](#shape-rootfolderdoc)
   - [Shape `RootFoldersDoc`](#shape-rootfoldersdoc)
@@ -298,6 +304,7 @@ Version\: `1.0`
   - [Shape `Save_BackupSettings_NoSecrets`](#shape-save_backupsettings_nosecrets)
   - [Shape `Save_CleanUpSettings_NoSecrets`](#shape-save_cleanupsettings_nosecrets)
   - [Shape `Save_EmbeddedSettings_NoSecrets`](#shape-save_embeddedsettings_nosecrets)
+  - [Shape `Save_General_NoSecrets`](#shape-save_general_nosecrets)
   - [Shape `Save_LanguageSettings_NoSecrets`](#shape-save_languagesettings_nosecrets)
   - [Shape `Save_LogSettings_NoSecrets`](#shape-save_logsettings_nosecrets)
   - [Shape `Save_MetadataSettings_TokenSecret`](#shape-save_metadatasettings_tokensecret)
@@ -324,6 +331,7 @@ Version\: `1.0`
   - [Shape `ServerSettingsDoc`](#shape-serversettingsdoc)
   - [Shape `ServerTestRequest`](#shape-servertestrequest)
   - [Shape `ServerType`](#shape-servertype)
+  - [Shape `SettingsOf`](#shape-settingsof)
   - [Shape `SignInSettings`](#shape-signinsettings)
   - [Shape `SignInSettingsInput`](#shape-signinsettingsinput)
   - [Shape `SingleSignOnSettings`](#shape-singlesignonsettings)
@@ -381,6 +389,7 @@ Version\: `1.0`
   - [Shape `View_BackupSettings`](#shape-view_backupsettings)
   - [Shape `View_CleanUpSettings`](#shape-view_cleanupsettings)
   - [Shape `View_EmbeddedSettings`](#shape-view_embeddedsettings)
+  - [Shape `View_General`](#shape-view_general)
   - [Shape `View_LanguageSettings`](#shape-view_languagesettings)
   - [Shape `View_LogSettings`](#shape-view_logsettings)
   - [Shape `View_MetadataSettings`](#shape-view_metadatasettings)
@@ -395,6 +404,7 @@ Version\: `1.0`
   - [Shape `WantedBy`](#shape-wantedby)
   - [Shape `WantedInput`](#shape-wantedinput)
   - [Shape `WhyNot`](#shape-whynot)
+  - [Shape `Withdraw`](#shape-withdraw)
 
 ## Overview
 
@@ -460,9 +470,21 @@ A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 5
 
 `offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.
 
-A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
+A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's and `counts` as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
 
 [`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.
+
+### Searching, sorting and counting a list
+
+Every list that can be searched, sorted or counted takes the same query parameters. Each operation names those that it has.
+
+- **`q`** is what a person types, 1 to 256 bytes. Each word of it has to stand somewhere in the fields that `x-searches` names, as a part of a word too, in any order. Case, accents and apostrophes make no difference\: `pokemon` finds "Pokémon", and `oceans` finds "Ocean's". What stands in double quotes is one piece\: `"no restarts" january`. An operation without `x-searches` says in its description how it finds.
+- **`sort`** is the name of an order. It goes up, and with `-` in front of it down\: `title` is A to Z, `-updated` is the newest first. Without it a list has the first order that the parameter lists. `match` has the best hits of `q` first. A list that has it takes it on its own while there is a `q`, and without one it is the first other order.
+- **A filter** that takes several values has its name repeated\: `state=open&state=merged` finds both. Yes and no are `true` and `false`, and a filter that is left out filters nothing.
+- **From and to** end in `_from` and `_to`, and both include the value they name\: `updated_from=2026-12-28T00:00:00Z`.
+- **`counts=true`** asks for the numbers behind the filters. `counts.state.open` is how many rows there would be with `state=open` in place of the filter `state` that was sent, while everything else stays. Of a filter with more than 100 values the most frequent are counted, and `counts_more` names it. The numbers of one filter need not add up to `total`, since a row can have several values. A client that wants the numbers alone sends `limit=1`.
+
+A cursor belongs to its `q`, `sort` and filters. With others it answers `cursor_invalid`, so a client that changes one of them reads from the first page. `counts` can differ between two pages.
 
 ### Idempotency keys
 
@@ -579,7 +601,7 @@ The backups of the app\: each night's, those by hand and by a key, and the way b
 
 Read how an attempt went
 
-Answers whether the backup is made. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made.
+Answers whether the backup is made, or its settings are back. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made, and the history of the settings what was changed.
 
 Access\: an API key with scope `settings`
 
@@ -607,7 +629,7 @@ Errors of backups.attempts.get
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -667,11 +689,9 @@ Read the folders to choose from
 
 Answers the folders that can hold the backups, by name, whether each lies on the disk of the data, and which one is chosen.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -689,7 +709,8 @@ Errors of backups.folders
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -730,7 +751,7 @@ Errors of backups.make
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`backup_recent`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -743,11 +764,9 @@ Choose the folder for the backups
 
 Sends the backups to another folder from now on. Those that are there already stay where they are.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -776,9 +795,10 @@ Errors of backups.move
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -810,7 +830,7 @@ Errors of backups.replaced
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -890,7 +910,7 @@ Errors of backups.runs
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -935,7 +955,54 @@ Errors of backups.runs.delete
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/backups/settings` backups.settings
+
+Bring back the settings of a backup alone
+
+Begins to bring back the settings of a backup and answers the name of the attempt. Read that attempt until it has ended. The data of today stays, and the app goes on running. What belongs to this installation, such as its address, stays, and the values of the backup are offered. A backup has no secrets, so the attempt names those that a person has to type. It asks for the rights that bringing in a file of settings asks for.
+
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `backupapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`SettingsOf`](#shape-settingsof)
+
+Parameters of backups.settings
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of backups.settings
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`BackupAttempt`](#shape-backupattempt) |
+
+Errors of backups.settings
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_older`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -945,7 +1012,7 @@ Errors of backups.runs.delete
 
 Read how the backups stand
 
-Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, and how the last way back went.
+Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.
 
 Access\: an API key with scope `settings`
 
@@ -967,7 +1034,7 @@ Errors of backups.state
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -978,7 +1045,7 @@ Errors of backups.state
 
 Take back what waits for the restart
 
-Takes back a wish for a backup or an earlier state that waits because the app has not started again. Without one it does nothing.
+Takes back a wish for a backup or an earlier state that waits because the app has not started again. It names the one it means, and is refused when that one does not wait any more.
 
 Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
 
@@ -989,6 +1056,8 @@ Person only\: Reachable only by a person's own session, stepped up where the row
 Adapter\: `backupapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Withdraw`](#shape-withdraw)
 
 Parameters of backups.withdraw
 
@@ -1007,11 +1076,13 @@ Errors of backups.withdraw
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -2353,11 +2424,13 @@ Errors of library.root.get
 
 Find library roots
 
-Series and movies by title, one page per call. Every condition narrows the list\: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.
+Series and movies by title, one page per call. Every condition narrows the list\: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice.
 
 Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `title`, `alt_titles`
 
 Parameters of library.roots
 
@@ -2366,7 +2439,7 @@ Parameters of library.roots
 | `kind` | query | no | [`MediaKind`](#shape-mediakind) | | |
 | `status` | query | no | [`Standing`](#shape-standing) | | |
 | `target` | query | no | string | | |
-| `q` | query | no | string | at most `256` bytes | |
+| `q` | query | no | string | `1` to `256` bytes | |
 | `sort` | query | no | [`RootSort`](#shape-rootsort) | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
@@ -2966,7 +3039,7 @@ Errors of security.changes
 
 Take the settings away as a file
 
-Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section.
+Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
@@ -3003,7 +3076,7 @@ Errors of security.export
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
 
 Access\: a signed-in session with scope `owner`, after a recent full sign-in, a person's own session and never an API key
 
@@ -3190,7 +3263,7 @@ Errors of security.reach.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
 
 Access\: a signed-in session with scope `users`, a person's own session and never an API key
 
@@ -3508,9 +3581,9 @@ Read the settings Backups
 
 Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
 
-Access\: an API key with scope `users`
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users` or `key` (HTTP bearer) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3543,11 +3616,11 @@ Save the settings Backups
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_fewer_backups`.
 
 Adapter\: `settingsapi`
 
@@ -3576,7 +3649,7 @@ Errors of settings.backups.save
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -3585,6 +3658,7 @@ Errors of settings.backups.save
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -3596,11 +3670,9 @@ Check settings.backups.save
 
 Takes what settings.backups.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
 
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3626,7 +3698,7 @@ Errors of settings.backups.save.check
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -3634,6 +3706,7 @@ Errors of settings.backups.save.check
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -3820,7 +3893,7 @@ Errors of settings.embedded\_subtitles.save.check
 
 Take the settings away as a file
 
-Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section.
+Answers one JSON file with every section, and the tables of the app that belong to its settings. No secret is in it, only which ones there were. It asks for the right of each section, and leaves out one that belongs to this installation when the caller may not read it.
 
 Access\: an API key with scope `settings`
 
@@ -3852,11 +3925,146 @@ Errors of settings.export
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `GET /api/settings/general` settings.general.get
+
+Read the settings General
+
+Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `settingsapi`
+
+Answers of settings.general.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_General`](#shape-view_general) |
+
+Errors of settings.general.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/settings/general` settings.general.save
+
+Save the settings General
+
+Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Check\: [`settings.general.save.check`](#post-apisettingsgeneralcheck-settingsgeneralsavecheck) takes the same request, changes nothing and says what this call would refuse
+
+Request body\: JSON [`Save_General_NoSecrets`](#shape-save_general_nosecrets)
+
+Parameters of settings.general.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of settings.general.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_General`](#shape-view_general) |
+
+Errors of settings.general.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/settings/general/check` settings.general.save.check
+
+Check settings.general.save
+
+Takes what settings.general.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Save_General_NoSecrets`](#shape-save_general_nosecrets)
+
+Parameters of settings.general.save.check
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of settings.general.save.check
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Checked`](#shape-checked) |
+
+Errors of settings.general.save.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `POST /api/settings/import` settings.import
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
 
 Access\: an API key with scope `settings`
 
@@ -4760,7 +4968,7 @@ Errors of settings.search.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
 
 Access\: an API key with scope `settings`
 
@@ -5529,7 +5737,7 @@ Every error code
 | `backup_other_app` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Choose a backup that this app has made. |
 | `backup_recent` | 429 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Use the backup that was made a moment ago, or wait for the time that is given. |
 | `backup_running` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Wait until it is done. The state of the backups says when. |
-| `backup_unknown` | 404 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Read the list of the backups again. |
+| `backup_unknown` | 404 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Read the list and the state of the backups again. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -5583,6 +5791,7 @@ Every error code
 | `order_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry after the next scan\: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series. |
 | `outcome_unknown` | 502 | no | no | | [the error envelope](#the-error-envelope) | The request may have run. Read its result before you send it again. |
 | `outside_root` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Map the video's folder into a media root in the source's path mappings. |
+| `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs a person's signed-in session. |
 | `preview_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Close another preview, then retry. |
 | `preview_range` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Seek within 0 to 24 hours. |
 | `preview_replaced` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nothing to do\: a newer preview from the same user replaced this one. |
@@ -5658,7 +5867,9 @@ Members of BackupAttempt
 | `began` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `ended` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `failed` | [`BackupTrouble`](#shape-backuptrouble) | no | |
+| `fields` | array of [`Fault`](#shape-fault) | no | |
 | `run` | string | no | `1` to `255` bytes |
+| `settings` | [`Imported`](#shape-imported) | no | |
 
 ### Shape `BackupBack`
 
@@ -5670,6 +5881,7 @@ Members of BackupBack
 | --- | --- | --- | --- |
 | `agreed` | array of string or null | no | |
 | `state` | string | yes | `1` to `255` bytes |
+| `wish` | string | no | `16` to `64` bytes |
 
 ### Shape `BackupChange`
 
@@ -5686,6 +5898,7 @@ Members of BackupChange
 | `refused` | [`BackupOutcome`](#shape-backupoutcome) | no | |
 | `run` | string | no | `1` to `255` bytes |
 | `state` | string | no | `1` to `255` bytes |
+| `wish` | string | no | `16` to `64` bytes |
 
 ### Shape `BackupCondition`
 
@@ -5738,7 +5951,7 @@ Members of BackupMove
 
 ### Shape `BackupOutcome`
 
-Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"others_can_change"`, `"today_unreadable"`, `"no_room"`, `"withdrawn"`, `"failed"`
+Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"today_unreadable"`, `"no_room"`, `"folder_gone"`, `"withdrawn"`, `"failed"`
 
 ### Shape `BackupPast`
 
@@ -5754,10 +5967,6 @@ Members of BackupPast
 | `refused` | [`BackupRefused`](#shape-backuprefused) | no | |
 | `state` | string | yes | `1` to `255` bytes |
 | `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-
-### Shape `BackupReaders`
-
-Type\: one of `"others"`, `"unknown"`
 
 ### Shape `BackupRefused`
 
@@ -5789,6 +5998,7 @@ Members of BackupRestore
 | `agreed` | array of string or null | no | |
 | `files` | array of string | no | `1` to `100` items |
 | `run` | string | yes | `1` to `255` bytes |
+| `wish` | string | no | `16` to `64` bytes |
 
 ### Shape `BackupRun`
 
@@ -5819,6 +6029,8 @@ Members of BackupRuns
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `others_can_change` | boolean | yes | |
+| `others_can_read` | boolean | yes | |
 | `runs` | array of [`BackupRun`](#shape-backuprun) or null | yes | |
 | `same_disk` | boolean | yes | |
 
@@ -5861,13 +6073,13 @@ Members of BackupState
 | `counts` | map of string to integer or null | yes | |
 | `last_failed` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `last_good` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-| `readers` | [`BackupReaders`](#shape-backupreaders) | no | |
 | `restart_note` | string | no | |
 | `running` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `time_zone` | string | no | |
 
 ### Shape `BackupTrouble`
 
-Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"failed"`
+Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"failed"`
 
 ### Shape `BackupWhy`
 
@@ -6521,6 +6733,26 @@ Members of FlagsDoc
 
 Type\: one of `"outside"`, `"unavailable"`, `"found"`, `"missing"`, `"read_only"`
 
+### Shape `General`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of General
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `time_zone` | string | yes | at most `64` bytes |
+
+### Shape `GeneralInput`
+
+A member not listed here is refused.
+
+Members of GeneralInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `time_zone` | string | yes | at most `64` bytes |
+
 ### Shape `HistoryDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6845,6 +7077,10 @@ Members of LockRequest
 | --- | --- | --- | --- |
 | `locked` | boolean | yes | |
 
+### Shape `LogOrder`
+
+Type\: one of `"-seq"`, `"seq"`
+
 ### Shape `LogSettings`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7146,20 +7382,6 @@ Members of ResyncRequest
 | `files` | array of [`ResyncFile`](#shape-resyncfile) | yes | `1` to `500` items |
 | `method` | [`SyncMethod`](#shape-syncmethod) | yes | |
 
-### Shape `RootCountsDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of RootCountsDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `locked` | integer | yes | `0` to `9007199254740991` |
-| `missing` | integer | yes | `0` to `9007199254740991` |
-| `movies` | integer | yes | `0` to `9007199254740991` |
-| `series` | integer | yes | `0` to `9007199254740991` |
-| `substitute` | integer | yes | `0` to `9007199254740991` |
-
 ### Shape `RootDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7211,7 +7433,8 @@ Members of RootPage
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `counts` | [`RootCountsDoc`](#shape-rootcountsdoc) | no | |
+| `counts` | map of string to map of string to integer or null | no | |
+| `counts_more` | array of string | no | |
 | `items` | array of [`RootDoc`](#shape-rootdoc) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
@@ -7220,7 +7443,7 @@ Members of RootPage
 
 ### Shape `RootSort`
 
-Type\: one of `"title"`, `"missing"`
+Type\: one of `"title"`, `"-title"`, `"missing"`, `"-missing"`
 
 ### Shape `Rule`
 
@@ -7279,6 +7502,18 @@ Members of Save\_EmbeddedSettings\_NoSecrets
 | `clear` | array of string or null | no | |
 | `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
 | `value` | [`EmbeddedSettingsInput`](#shape-embeddedsettingsinput) | yes | |
+
+### Shape `Save_General_NoSecrets`
+
+A member not listed here is refused.
+
+Members of Save\_General\_NoSecrets
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `clear` | array of string or null | no | |
+| `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
+| `value` | [`GeneralInput`](#shape-generalinput) | yes | |
 
 ### Shape `Save_LanguageSettings_NoSecrets`
 
@@ -7486,6 +7721,7 @@ Members of Sections
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `missing` | array of array of string or null or null | yes | |
 | `sections` | array of [`SectionState`](#shape-sectionstate) or null | yes | |
 
 ### Shape `SegmentDoc`
@@ -7590,6 +7826,17 @@ Members of ServerTestRequest
 ### Shape `ServerType`
 
 Type\: one of `"jellyfin"`, `"plex"`
+
+### Shape `SettingsOf`
+
+A member not listed here is refused.
+
+Members of SettingsOf
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `agreed` | array of string or null | no | |
+| `run` | string | yes | `1` to `255` bytes |
 
 ### Shape `SignInSettings`
 
@@ -8201,6 +8448,21 @@ Members of View\_EmbeddedSettings
 | `tag` | string | yes | |
 | `value` | [`EmbeddedSettings`](#shape-embeddedsettings) | yes | |
 
+### Shape `View_General`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of View\_General
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `invalid` | array of [`Fault`](#shape-fault) | no | |
+| `offered` | [`General`](#shape-general) | no | |
+| `saved` | [`Saved`](#shape-saved) | no | |
+| `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
+| `tag` | string | yes | |
+| `value` | [`General`](#shape-general) | yes | |
+
 ### Shape `View_LanguageSettings`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8382,5 +8644,15 @@ Members of WantedInput
 ### Shape `WhyNot`
 
 Type\: one of `"none"`, `"no_candidate"`, `"below_min_fit"`, `"different_cut"`, `"pre_release"`, `"language_manual_only"`, `"partial_coverage"`, `"format_unsupported"`, `"identity_unconfirmed"`, `"different_episode"`, `"episode_count"`, `"order_undetermined"`, `"file_undetermined"`, `"reference_unread"`, `"never_again"`
+
+### Shape `Withdraw`
+
+A member not listed here is refused.
+
+Members of Withdraw
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `asked` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 Generated by wiregen from the OpenAPI document of version `1.0`.

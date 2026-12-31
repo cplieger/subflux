@@ -94,7 +94,7 @@ subflux keeps its settings in its database and reads no settings file. You chang
 
 | Mount | Description |
 | --- | --- |
-| `/data` | The databases in `sqlite-live/`, their backups in `backups/`, the key that encrypts stored passwords in `keys/`, the TLS keys in `tls/` and the public trust bundle in `tls-public/`. It has to be on a local disk. Let your backup tool copy `backups/` and leave out `sqlite-live/` |
+| `/data` | The databases in `sqlite-live/`, their backups in `backups/`, the key that encrypts stored passwords in `keys/`, the TLS keys in `tls/` and the public trust bundle in `tls-public/`. It has to be on a local disk. With nothing mounted here subflux ends at its start and says so, since everything would go with the container. Let your backup tool copy `backups/` and leave out `sqlite-live/` |
 | `/media` | Your media, where subflux writes subtitle files next to each video. If Sonarr and Radarr show it below `/data`, such as `/data/media`, mount it at that path: it fits beside what subflux keeps |
 
 | Port | Description |

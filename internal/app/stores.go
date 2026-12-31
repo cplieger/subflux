@@ -31,8 +31,6 @@ type stores struct {
 	settings *settings.Sections
 	signIn   *accounts.Settings
 	backups  *statedb.Backups
-	// leftBehind says that a reset or a restore has replaced what was there before.
-	leftBehind bool
 }
 
 // hasDatabases reports whether a database, or what goes with one, is in the folder of
@@ -72,7 +70,6 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if s.library, err = statedb.Open(ctx, c); err != nil {
 		return nil, err
 	}
-	s.leftBehind = c.Replaced(ctx)
 	if made && found {
 		slog.Warn("store.key.lost", "detail", "the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
 	}
@@ -147,6 +144,19 @@ func (s *stores) changeReach(ctx context.Context, by adminsock.Command, change f
 		return errtext.Errorf("could not change how subflux is reached: %w", err)
 	}
 	return nil
+}
+
+// timeZone is the one of the settings, and the container's while they cannot be read.
+func (s *stores) timeZone(ctx context.Context) *time.Location {
+	var zone *time.Location
+	err := s.library.DB().Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		zone, err = s.settings.TimeZone(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return time.Local //nolint:gosmopolitan // as before the setting
+	}
+	return zone
 }
 
 // closeTimeout bounds the end of a database whose reads do not.

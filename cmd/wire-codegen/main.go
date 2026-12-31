@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/cplieger/access/accesshttp"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
@@ -84,8 +85,9 @@ func registry() wiregen.Registry {
 	return wiregen.Registry{
 		OpenAPI: wiregen.OpenAPIInfo{Title: "subflux"},
 		Enums: []wiregen.EnumRef{
+			wiregen.StringEnum[accesswire.LogOrder](),
 			wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
-			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](), wiregen.TextEnum[wirespec.RootSort](),
+			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](),
 			wiregen.TextEnum[language.Class](), wiregen.TextEnum[language.Closeness](), wiregen.TextEnum[language.Variant](),
 			wiregen.TextEnum[media.Kind](), wiregen.TextEnum[media.Scheme](), wiregen.TextEnum[mediasource.Reason](), wiregen.TextEnum[mediawrite.FolderState](),
 			wiregen.TextEnum[rank.Fit](), wiregen.TextEnum[rank.MatchedBy](), wiregen.TextEnum[rank.Tri](),
@@ -93,8 +95,8 @@ func registry() wiregen.Registry {
 			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
 			wiregen.TextEnum[wirespec.Readiness](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.TextEnum[language.WantedBy](), wiregen.StringEnum[wirespec.TimingKind](),
-			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.SiteLogin](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
-			wiregen.StringEnum[backupapi.Condition](), wiregen.StringEnum[backupapi.Outcome](), wiregen.StringEnum[backupapi.Readers](), wiregen.StringEnum[backupapi.Refused](), wiregen.StringEnum[backupapi.Replacer](), wiregen.StringEnum[backupapi.Trouble](), wiregen.StringEnum[backupapi.Why](),
+			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.RootSort](), wiregen.StringEnum[wirespec.SiteLogin](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
+			wiregen.StringEnum[backupapi.Condition](), wiregen.StringEnum[backupapi.Outcome](), wiregen.StringEnum[backupapi.Refused](), wiregen.StringEnum[backupapi.Replacer](), wiregen.StringEnum[backupapi.Trouble](), wiregen.StringEnum[backupapi.Why](),
 		},
 		TSNames: map[wiregen.Type]string{
 			wiregen.TypeRef[backupapi.Settings]():           "BackupSettings",
@@ -109,7 +111,6 @@ func registry() wiregen.Registry {
 			wiregen.TypeRef[backupapi.Move]():               "BackupMove",
 			wiregen.TypeRef[backupapi.Outcome]():            "BackupOutcome",
 			wiregen.TypeRef[backupapi.Past]():               "BackupPast",
-			wiregen.TypeRef[backupapi.Readers]():            "BackupReaders",
 			wiregen.TypeRef[backupapi.Refused]():            "BackupRefused",
 			wiregen.TypeRef[backupapi.Replaced]():           "BackupReplaced",
 			wiregen.TypeRef[backupapi.Replacer]():           "BackupReplacer",

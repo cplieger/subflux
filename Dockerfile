@@ -201,7 +201,8 @@ COPY --from=builder --chmod=755 /subflux /subflux
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 # An empty /data that any user may write to, as /tmp: a named volume takes its
 # mode, and the compose file runs as another user than the image's. The folders
-# subflux makes below it are its user's alone.
+# subflux makes below it are its user's alone. With nothing mounted there subflux
+# refuses to start.
 COPY --from=builder --chmod=1777 /data-skel /data
 USER nonroot:nonroot
 EXPOSE 8373 8374 8375
