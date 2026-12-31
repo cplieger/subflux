@@ -39,7 +39,7 @@ func candidateDoc(c *search.Annotated) wirespec.CandidateDoc {
 }
 
 func answerDoc(a *search.ProviderAnswer) wirespec.ProviderAnswerDoc {
-	d := wirespec.ProviderAnswerDoc{Provider: string(a.Provider), Answer: a.Answer, Count: wirespec.Count(a.Count), Cause: a.Cause}
+	d := wirespec.ProviderAnswerDoc{Provider: string(a.Provider), Answer: a.Answer, Count: wirespec.Count(a.Count), More: a.More, Cause: a.Cause}
 	if !a.Until.IsZero() {
 		d.Until = &a.Until
 	}

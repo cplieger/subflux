@@ -115,6 +115,15 @@ type Query struct {
 	// Identifying is the scheme whose id in External identifies the root; a
 	// site taking several ids tries that one first (IDOrder).
 	Identifying media.Scheme
+	// More, when set, becomes true when the site has more than the answer holds.
+	More *bool
+}
+
+// HadMore says that the site has more than the answer holds.
+func (q *Query) HadMore() {
+	if q.More != nil {
+		*q.More = true
+	}
 }
 
 // IDOrder is each of schemes whose id q.External holds, q.Identifying first

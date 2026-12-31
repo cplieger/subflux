@@ -3,6 +3,7 @@ package opensubtitles_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -483,6 +484,27 @@ func TestPartialPagesCarryFailure(t *testing.T) {
 			t.Errorf("%d candidates, %v; want page 1's 50 and a Permanent failure", len(got), err)
 		}
 	})
+}
+
+// TestMorePages: a search says when OpenSubtitles has more pages than were read.
+func TestMorePages(t *testing.T) {
+	for total, want := range map[int]bool{1: false, 3: false, 4: true} {
+		synctest.Test(t, func(t *testing.T) {
+			rec := &recorded{search: func(w http.ResponseWriter, _ *http.Request) bool {
+				_, _ = fmt.Fprintf(w, `{"total_pages":%d,"data":[]}`, total)
+				return true
+			}}
+			more := false
+			q := movie(t, "en")
+			q.More = &more
+			if _, err := providertest.Build(t, opensubtitles.NewEntry(), values).Search(providertest.Serve(t, t.Context(), rec, hosts...), q); err != nil {
+				t.Fatal(err)
+			}
+			if more != want {
+				t.Errorf("of %d pages: more = %v, want %v", total, more, want)
+			}
+		})
+	}
 }
 
 func TestLoginRefused(t *testing.T) {

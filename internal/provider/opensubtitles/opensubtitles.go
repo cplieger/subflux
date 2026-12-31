@@ -184,7 +184,7 @@ func numberings(q *provider.Query) []numbering {
 // the first title when none did or q has no id OpenSubtitles searches by.
 func (a *adapter) searchNumbering(ctx context.Context, s session, q *provider.Query, wires []string, n numbering) ([]provider.Candidate, error) {
 	for _, id := range a.idParams(q, wires, n) {
-		got, err := a.pages(ctx, s, id.params, q.Langs, q.Titles, match{by: rank.ID, id: id.scheme})
+		got, err := a.pages(ctx, s, id.params, q, match{by: rank.ID, id: id.scheme})
 		if err != nil || len(got) > 0 {
 			return got, err
 		}
@@ -194,7 +194,7 @@ func (a *adapter) searchNumbering(ctx context.Context, s session, q *provider.Qu
 	}
 	params := a.commonParams(q, wires, n)
 	params.Set("query", q.Titles[0])
-	return a.pages(ctx, s, params, q.Langs, q.Titles, match{by: rank.Title})
+	return a.pages(ctx, s, params, q, match{by: rank.Title})
 }
 
 // commonParams are the parameters every search sends. The two translation
@@ -281,12 +281,12 @@ type attributes struct {
 	MoviehashMatch    bool    `json:"moviehash_match"`
 }
 
-// pages reads up to maxPages of a search, returning the pages read with a
+// pages reads up to maxPages of a search for q, returning the pages read with a
 // later page's failure.
-func (a *adapter) pages(ctx context.Context, s session, params url.Values, want []language.Tag, titles []string, m match) ([]provider.Candidate, error) {
+func (a *adapter) pages(ctx context.Context, s session, params url.Values, q *provider.Query, m match) ([]provider.Candidate, error) {
 	var out []provider.Candidate
 	uploads := 0
-	for page := 1; page <= maxPages; page++ {
+	for page := 1; ; page++ {
 		if page > 1 {
 			params.Set("page", strconv.Itoa(page))
 		}
@@ -295,17 +295,20 @@ func (a *adapter) pages(ctx context.Context, s session, params url.Values, want 
 			return out, err
 		}
 		for i := range r.Data {
-			files := a.candidates(&r.Data[i].Attributes, want, titles, m)
+			files := a.candidates(&r.Data[i].Attributes, q.Langs, q.Titles, m)
 			if len(files) > 0 {
 				uploads++
 			}
 			out = append(out, files...)
 		}
-		if uploads >= enoughResults || page >= r.TotalPages {
-			break
+		if page >= r.TotalPages {
+			return out, nil
+		}
+		if uploads >= enoughResults || page == maxPages {
+			q.HadMore()
+			return out, nil
 		}
 	}
-	return out, nil
 }
 
 // match is how a search's candidates matched, and for an id the id's scheme.

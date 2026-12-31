@@ -7798,6 +7798,7 @@ Members of ProviderAnswerDoc
 | `cause` | string | no | |
 | `count` | integer | no | `0` to `9007199254740991` |
 | `credit` | [`CreditDoc`](#shape-creditdoc) | no | |
+| `more` | boolean | no | |
 | `provider` | string | yes | |
 | `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 

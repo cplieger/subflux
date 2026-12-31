@@ -45,13 +45,13 @@ func TestCandidateBounds(t *testing.T) {
 		s := &scripted{search: func(context.Context, provider.Client, provider.Query) ([]provider.Candidate, error) {
 			return cands, nil
 		}}
-		logs := captureLog(t)
-		got, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(t.Context(), provider.Query{})
+		logs, more := captureLog(t), false
+		got, err := providertest.Build(t, entry(s, []string{host}), provider.Account{}).Search(t.Context(), provider.Query{More: &more})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != provider.MaxAnswer {
-			t.Fatalf("%d candidates, want %d", len(got), provider.MaxAnswer)
+		if len(got) != provider.MaxAnswer || !more {
+			t.Fatalf("%d candidates and more = %v, want %d and more", len(got), more, provider.MaxAnswer)
 		}
 		first := got[0]
 		if first.Ref.Token() != "long-name" || len(first.Release) > provider.MaxText || strings.ContainsAny(first.Release, "\r\n") || first.Title != "Show" {

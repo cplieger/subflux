@@ -66,7 +66,8 @@ type Annotated struct {
 // Failed one keeps the candidates it read before failing), Until when
 // Paused, Cause, one line, when Failed or NotAsked: a Failure's or a
 // Skipped's redacted by the provider wrapper, any other error's errtext
-// line; Credit is its entry's on every answer.
+// line; Credit is its entry's on every answer. More says that the site has more
+// than was read.
 type ProviderAnswer struct {
 	Until    time.Time
 	Credit   provider.Credit
@@ -74,6 +75,7 @@ type ProviderAnswer struct {
 	Cause    string
 	Count    int
 	Answer   Answer
+	More     bool
 }
 
 // Answer is how a provider answered a manual search.
@@ -244,11 +246,12 @@ func (e *Engine) askAll(ctx context.Context, r *run, target language.Tag) ([]ans
 			budget := time.Now().Add(manualSearchTimeout)
 			sctx, cancel := context.WithDeadline(ctx, budget)
 			defer cancel()
-			q := r.query
-			q.Langs = a.langs
+			q, more := r.query, false
+			q.Langs, q.More = a.langs, &more
 			cands, err := b.search(sctx, providercalls.Interactive, &q)
 			answers[i].cands, answers[i].err = cands, err
 			provs[i] = answerOf(ctx, budget, b.entry.ID, len(cands), err)
+			provs[i].More = more
 		})
 	}
 	wg.Wait()
