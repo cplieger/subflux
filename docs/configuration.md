@@ -251,7 +251,7 @@ The same text sent to `settings/metadata/test` with `api --json @-` tries the to
 
 ## Backups
 
-subflux makes a backup of its databases every night. [Backups](database-maintenance.md#backups) says what is in one, how to choose its folder and how to bring one back. Keeping fewer of them takes somebody who may manage users and has signed in within the last 10 minutes, and so does switching a kind off or on again, since the next backup then removes older ones. An API key cannot do that.
+subflux makes a backup of its databases every night. [Backups](database-maintenance.md#backups) says what is in one, how to choose its folder and how to bring one back. Only somebody who may manage users and has signed in within the last 10 minutes can save this section, and never an API key.
 
 | Field | Default | Description |
 | --- | --- | --- |
