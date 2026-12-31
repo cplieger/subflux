@@ -33,6 +33,7 @@ const (
 	CauseDeadline
 	CauseClosed
 	CauseNotFound
+	causeNotSent // the server has refused the key before
 )
 
 // ServerError is a media-server call's failure as the core shows it. Its
@@ -83,6 +84,11 @@ func (e *ServerError) Error() string { return e.Said().String() }
 
 func (e *ServerError) Unwrap() error { return e.err }
 
+// KeyRefused reports whether the server refused subflux's key.
+func (e *ServerError) KeyRefused() bool {
+	return e.Cause == CauseStatus && (e.Code == http.StatusUnauthorized || e.Code == http.StatusForbidden)
+}
+
 // Said is "media server <id>: <op> failed: <reason>", or the reason alone
 // before the Set filled Server.
 func (e *ServerError) Said() errtext.Said {
@@ -127,6 +133,8 @@ func (e *ServerError) reason() errtext.Said {
 		return said
 	}
 	switch e.Cause {
+	case causeNotSent:
+		return errtext.Say("%w", e.err)
 	case CauseStatus:
 		if text := http.StatusText(e.Code); text != "" {
 			return errtext.Say("the server answered %d %s", e.Code, errtext.Own(text))

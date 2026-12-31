@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -37,6 +38,7 @@ type work struct {
 // credentials.
 func newWork(p *process, st *status.Store, h *accounts.Hasher, deps mediasource.Deps, first *stored) (*work, error) {
 	store, log := p.stores.library, slog.Default()
+	deps.Keys = keygate.New(&keyStore{store, h}, log)
 	w := &work{refresher: mediarefresh.New(mediarefresh.Deps{Store: store, Logger: log}), funnel: providercalls.NewFunnel(store, h, st, p.proxy)}
 	w.live = newLiveSources(w.refresher, mediawrite.Deps{Store: store, Alerts: st, Policy: store.Policy, Logger: log})
 	var err error

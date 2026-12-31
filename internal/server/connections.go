@@ -175,6 +175,9 @@ func (s *server) testSource(ctx context.Context, c httpwire.Call[none, none, wir
 	if failed, ok := errors.AsType[*mediasource.SourceError](err); ok {
 		return wirespec.TestDoc{Reason: sourceReason(failed.Cause), Message: mediasource.PublicText(&mediasource.SourceError{Cause: failed.Cause, Detail: failed.Detail}).String()}, nil
 	}
+	if err == nil {
+		err = s.Outbound.Keys.Forget(ctx, mediasource.KeyKind, string(cfg.ID), cfg.APIKey)
+	}
 	return wirespec.TestDoc{OK: err == nil}, err
 }
 
@@ -297,6 +300,9 @@ func (s *server) testServer(ctx context.Context, c httpwire.Call[none, none, wir
 		return wirespec.TestDoc{Reason: serverReason(failed), Message: errtext.Line(failed)}, nil
 	}
 	if err != nil {
+		return doc, err
+	}
+	if err := s.Outbound.Keys.Forget(ctx, mediaserver.KeyKind, cfg.ID, cfg.APIKey); err != nil {
 		return doc, err
 	}
 	return wirespec.TestDoc{OK: true, Message: folders.Text()}, nil

@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/go/core/pathinside"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
 )
 
@@ -72,11 +73,16 @@ type AdapterKind struct {
 // directory, which a source's folder may not be or contain, so a source
 // never makes it a media root; "" checks none.
 type Deps struct {
+	// Keys stop the calls to a server that refuses its key; nil stops none.
+	Keys     *keygate.Gates
 	HTTP     *http.Client
 	Proxy    func(*http.Request) (*url.URL, error)
 	Logger   *slog.Logger
 	StateDir string
 }
+
+// KeyKind is the kind of server that a source is to Deps.Keys.
+const KeyKind = "source"
 
 // Set is the configured sources behind one check of every answer. It is
 // safe for concurrent use; its owner calls Close when it is done with it.
@@ -100,6 +106,7 @@ type Set struct {
 
 type source struct {
 	adapter Adapter
+	key     *keygate.Key
 	labels  map[string]struct{}
 	// held is guarded by probe.mu.
 	held     *heldCaches
@@ -149,6 +156,9 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps Deps, catalogues []OrderCat
 		}
 		if !src.explicit {
 			src.labels = labelSet([]string{defaultExcludeTag})
+		}
+		if src.key, err = deps.Keys.Key(s.ctx, KeyKind, string(cfg.ID), cfg.APIKey); err != nil {
+			return nil, err
 		}
 		src.probe.first = make(chan struct{})
 		s.byID[cfg.ID] = src
@@ -267,7 +277,7 @@ func (s *Set) Items(ctx context.Context, id media.SourceID, kinds []media.Kind, 
 		return err
 	}
 	w := &walk{a: a, orders: s.orders, yield: yield, unread: unread, labels: labels, kinds: slices.Clone(kinds), seen: map[NativeRef]struct{}{}}
-	err = a.guard(func() error {
+	err = a.guard(ctx, func() error {
 		return a.src.adapter.Items(ctx, slices.Clone(kinds), func(r Root, items []Item) error { return w.root(ctx, r, items) },
 			Unread{Root: w.adapterUnread, Kind: w.adapterUnreadKind})
 	})
@@ -435,7 +445,7 @@ func (s *Set) readRoot(ctx context.Context, a *answer, ref NativeRef, labels map
 		items []Item
 		ok    bool
 	)
-	err := a.guard(func() (err error) { r, items, ok, err = a.src.adapter.Root(ctx, ref); return err })
+	err := a.guard(ctx, func() (err error) { r, items, ok, err = a.src.adapter.Root(ctx, ref); return err })
 	if err != nil {
 		return Root{}, nil, false, fail(ctx, a, err)
 	}
@@ -525,7 +535,7 @@ func (s *Set) Changes(ctx context.Context, id media.SourceID, cur Cursor) ([]Cha
 		changes []Change
 		next    Cursor
 	)
-	err = a.guard(func() (err error) { changes, next, err = a.src.adapter.Changes(ctx, cur); return err })
+	err = a.guard(ctx, func() (err error) { changes, next, err = a.src.adapter.Changes(ctx, cur); return err })
 	if err != nil {
 		return nil, Cursor{}, fail(ctx, a, err)
 	}
@@ -558,7 +568,7 @@ func (s *Set) Rescan(ctx context.Context, id media.SourceID, ref NativeRef) erro
 	if se := a.ref(ref); se != nil {
 		return se
 	}
-	return fail(ctx, a, a.guard(func() error { return a.src.adapter.Rescan(ctx, ref) }))
+	return fail(ctx, a, a.guard(ctx, func() error { return a.src.adapter.Rescan(ctx, ref) }))
 }
 
 // Poster opens a root's poster with its content type; false when it has
@@ -575,7 +585,7 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 		ctype string
 		ok    bool
 	)
-	err = a.guard(func() (err error) { body, ctype, ok, err = a.src.adapter.Poster(ctx, ref); return err })
+	err = a.guard(ctx, func() (err error) { body, ctype, ok, err = a.src.adapter.Poster(ctx, ref); return err })
 	if err == nil {
 		a.note(nil)
 	}
@@ -615,7 +625,7 @@ func (s *Set) folders(ctx context.Context, id media.SourceID, afterProbe bool) (
 	}
 	a.afterProbe = afterProbe
 	var folders []string
-	err = a.guard(func() (err error) { folders, err = a.src.adapter.Folders(ctx); return err })
+	err = a.guard(ctx, func() (err error) { folders, err = a.src.adapter.Folders(ctx); return err })
 	if err != nil {
 		return nil, a.gen, fail(ctx, a, err)
 	}

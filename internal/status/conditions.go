@@ -68,6 +68,7 @@ const (
 	FactOtherCount       = "other_count"
 	FactCatalogue        = "catalogue"
 	FactSeries           = "series"
+	FactRetryAt          = "retry_at"
 	FactFolder           = "folder"
 	FactState            = "state"
 
@@ -192,6 +193,10 @@ var Codes = slices.Concat(health.Codes{
 			{
 				Name: FactSeries, Kind: health.FactText, Optional: true,
 				Meaning: "The title of a series that waits for it, when cause is catalogue_refused, as its source lists it: one line of at most 512 bytes.",
+			},
+			{
+				Name: FactRetryAt, Kind: health.FactInstant, Optional: true,
+				Meaning: "When the key is sent again, when cause is credentials. Absent once it was refused three times: then somebody has to save or test the source.",
 			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",

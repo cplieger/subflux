@@ -273,6 +273,11 @@ func (m *mediaSources) apply(ctx context.Context, next *stored) error {
 	rows := usable(next.sources)
 	e, recatalogued := editsOf(m.rows, rows), !m.token.Equal(next.library.TMDBToken)
 	m.report(next.sources)
+	for i := range rows {
+		if c := &rows[i]; !slices.ContainsFunc(m.rows, func(o statedb.SourceRow) bool { return o.ID == c.ID && o.Tag == c.Tag }) {
+			sendAgain(ctx, m.deps.Keys, mediasource.KeyKind, string(c.ID), c.APIKey)
+		}
+	}
 	if e.none(m.rows, rows) && !recatalogued {
 		m.rows = rows
 		if e.saved {

@@ -30,7 +30,7 @@ func (s *Set) Watch(ctx context.Context, id media.SourceID, ready func(), emit f
 	defer cancel()
 	defer context.AfterFunc(s.ctx, cancel)()
 	st := &stream{a: a, ctx: wctx, cancel: cancel, ready: ready, emit: emit}
-	err = a.guard(func() error { return a.src.adapter.Watch(wctx, st.onReady, st.onHint) })
+	err = a.guard(wctx, func() error { return a.src.adapter.Watch(wctx, st.onReady, st.onHint) })
 	switch refused := st.close(); {
 	case refused != nil:
 		return refused

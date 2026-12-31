@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/panicguard"
@@ -72,11 +73,15 @@ type Set struct {
 // server is one entry; adapter is nil when its New failed with newErr.
 type server struct {
 	adapter Adapter
+	key     *keygate.Key
 	newErr  *ServerError
 	cfg     Config
 	conn    evidence // the setup and folder-read results
 	failure evidence // the unresolved refresh failure
 }
+
+// KeyKind is the kind of server that a media server is to mediasource.Deps.Keys.
+const KeyKind = "media_server"
 
 // connKind is what a server's connectivity evidence holds.
 type connKind int
@@ -134,6 +139,10 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *s
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
 		s.secrets = append(s.secrets, cfg.secrets()...)
 		srv := &server{cfg: cfg}
+		if srv.key, err = deps.Keys.Key(s.life, KeyKind, cfg.ID, cfg.APIKey); err != nil {
+			s.cancel()
+			return nil, err
+		}
 		srv.adapter, srv.newErr = build(kind, &cfg, deps)
 		if srv.newErr != nil {
 			srv.conn = evidence{kind: connSetup, state: status.StateSetupFailed}
@@ -277,7 +286,9 @@ func (c *call) fail(op string, err error) error {
 		return &ServerError{Server: c.id, Op: op, Cause: CauseDeadline}
 	}
 	out := &ServerError{Server: c.id, Op: op, Cause: CauseOther, err: err}
-	if se, ok := errors.AsType[*ServerError](err); ok {
+	if _, ok := errors.AsType[*keygate.NotSentError](err); ok {
+		out.Cause = causeNotSent
+	} else if se, ok := errors.AsType[*ServerError](err); ok {
 		out.Cause, out.Code, out.Answered, out.Name = se.Cause, se.Code, se.Answered, se.Name
 	} else if httpclient.IsTransient(err) {
 		out.Cause = CauseUnreachable
@@ -295,7 +306,7 @@ func (c *call) reportable() bool { return !errors.Is(c.ctx.Err(), context.Cancel
 // evidence.
 func (c *call) folders(report bool) (*resolution, error) {
 	var reported []Folder
-	err := guard(c.id, func() (err error) { reported, err = c.srv.adapter.Folders(c.run); return err })
+	err := c.guard(func() (err error) { reported, err = c.srv.adapter.Folders(c.run); return err })
 	if err != nil {
 		err = c.fail("folder read", err)
 		if report && c.reportable() {
@@ -401,7 +412,7 @@ func (s *Set) Refresh(ctx context.Context, server, videoPath string) error {
 		}
 		return err
 	}
-	err = c.fail("refresh", guard(server, func() error { return c.srv.adapter.Refresh(c.run, t) }))
+	err = c.fail("refresh", c.guard(func() error { return c.srv.adapter.Refresh(c.run, t) }))
 	switch {
 	case !c.reportable() || errors.Is(err, ErrNotHeld) || httpclient.IsTransient(err):
 	case err == nil:
@@ -502,7 +513,7 @@ func (s *Set) labelsCall(ctx context.Context, id, videoPath string) ([]Label, er
 		return nil, err
 	}
 	var labels []Label
-	err = guard(id, func() (err error) { labels, err = c.srv.adapter.Labels(c.run, t); return err })
+	err = c.guard(func() (err error) { labels, err = c.srv.adapter.Labels(c.run, t); return err })
 	return labels, c.fail("labels", err)
 }
 
@@ -645,6 +656,12 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 		return rep, &ServerError{Server: cfg.ID, Op: "connection test", Cause: CauseNoMatch, Answered: true}
 	}
 	return rep, nil
+}
+
+// guard runs call, one call on c's adapter, under panicguard, unless the server has
+// refused its key and waits.
+func (c *call) guard(call func() error) error {
+	return c.srv.key.Call(c.run, func() error { return guard(c.id, call) })
 }
 
 // guard runs call, one call on server id's adapter, under panicguard.

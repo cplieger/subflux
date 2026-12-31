@@ -243,7 +243,7 @@ func (s *Set) runProbe(ctx context.Context, src *source, seq uint64) error {
 	defer cancel()
 	a := &answer{src: src, log: s.log, op: opProbe}
 	var pr Probe
-	err := a.guard(func() (err error) { pr, err = src.adapter.Probe(pctx); return err })
+	err := a.guard(pctx, func() (err error) { pr, err = src.adapter.Probe(pctx); return err })
 	var se *SourceError
 	if err != nil {
 		mapped := fail(pctx, a, err)
