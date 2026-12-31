@@ -115,11 +115,7 @@ func (o *outage) say(err error) error {
 	if why == o.why {
 		return nil
 	}
-	at := []any{"detail", o.help, "error", why, "", errtext.Detail(err)}
-	if o.code == httpwire.CodeAccountsUnavailable {
-		at = append(at, "retry_in", outageRetry)
-	}
-	slog.Error("store.file.open_failed", at...)
+	slog.Error("store.file.open_failed", "detail", o.help, "error", why, "", errtext.Detail(err), "retry_in", outageRetry)
 	page, err := httpserver.OutagePage(httpserver.OutageConfig{
 		Title: outageTitle, App: "subflux", APIPrefix: wirespec.Prefix,
 		Notice: "The reason: " + why + ". " + o.help + ".",
