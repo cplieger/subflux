@@ -205,6 +205,6 @@ COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 COPY --from=builder --chown=65532:65532 /config-skel /config
 USER nonroot:nonroot
 EXPOSE 8373 8374 8375
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=15s \
     CMD ["/subflux", "health"]
 ENTRYPOINT ["/subflux"]
