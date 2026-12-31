@@ -86,7 +86,7 @@ func registry() wiregen.Registry {
 		OpenAPI: wiregen.OpenAPIInfo{Title: "subflux"},
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[accesswire.LogOrder](),
-			wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
+			wiregen.StringEnum[status.ConditionCode](), wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
 			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](), wiregen.TextEnum[statedb.TryResult](),
 			wiregen.TextEnum[language.Class](), wiregen.TextEnum[language.Closeness](), wiregen.TextEnum[language.Variant](),
 			wiregen.TextEnum[media.Kind](), wiregen.TextEnum[media.Scheme](), wiregen.TextEnum[mediasource.Reason](), wiregen.TextEnum[mediawrite.FolderState](),
@@ -121,6 +121,7 @@ func registry() wiregen.Registry {
 			wiregen.TypeRef[backupapi.Trouble]():            "BackupTrouble",
 			wiregen.TypeRef[backupapi.Why]():                "BackupWhy",
 			wiregen.TypeRef[embedded.Config]():              "EmbeddedSettings",
+			wiregen.TypeRef[wirespec.Condition]():           "Condition",
 			wiregen.TypeRef[language.Settings]():            "LanguageSettings",
 			wiregen.TypeRef[mediasource.ScheduleSettings](): "ScanSettings",
 			wiregen.TypeRef[search.Config]():                "SearchSettings",

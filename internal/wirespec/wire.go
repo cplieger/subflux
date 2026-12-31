@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/errcode"
-	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -612,15 +612,19 @@ type ProviderDoc struct {
 	Health status.Health `json:"health"`
 }
 
+// Condition is one thing that is wrong.
+type Condition = httpwire.Condition[status.ConditionCode]
+
 // StatusDoc is the published status. Seq counts snapshots published since
 // Boot. Jobs is a window of the newest 50, newest started first.
 type StatusDoc struct {
-	Jobs       []JobDoc           `json:"jobs"`
-	Conditions []health.Condition `json:"conditions"`
-	Providers  []ProviderDoc      `json:"providers"`
-	Seq        Serial             `json:"seq"`
-	Unfinished Count              `json:"unfinished"` // every unfinished job, every owner
-	Boot       Hex16              `json:"boot"`
+	httpwire.Conditions[status.ConditionCode]
+	Jobs       []JobDoc      `json:"jobs"`
+	Providers  []ProviderDoc `json:"providers"`
+	Seq        Serial        `json:"seq"`
+	Unfinished Count         `json:"unfinished"` // every unfinished job, every owner
+	Boot       Hex16         `json:"boot"`
+	TimeZone   string        `json:"time_zone,omitempty"` // the zone subflux goes by, such as Europe/Paris
 }
 
 // HistoryDoc is one download attempt.
@@ -773,14 +777,14 @@ type SourceKindDoc struct {
 // SourceDoc is one configured media source and its source condition, null
 // when none is active.
 type SourceDoc struct {
-	Condition *health.Condition `json:"condition"`
-	ID        media.SourceID    `json:"id"`
-	Type      SourceType        `json:"type"`
-	Kinds     []SourceKindDoc   `json:"kinds"`
-	Enabled   bool              `json:"enabled"`
-	Events    bool              `json:"events"` // it pushes its changes
-	Tags      bool              `json:"tags"`
-	Probed    bool              `json:"probed"` // false until it answered once, with nothing known of the rest
+	Condition *Condition      `json:"condition"`
+	ID        media.SourceID  `json:"id"`
+	Type      SourceType      `json:"type"`
+	Kinds     []SourceKindDoc `json:"kinds"`
+	Enabled   bool            `json:"enabled"`
+	Events    bool            `json:"events"` // it pushes its changes
+	Tags      bool            `json:"tags"`
+	Probed    bool            `json:"probed"` // false until it answered once, with nothing known of the rest
 	// Held are the titles, 100 at most, of the series whose episode order nobody
 	// can tell now, and HeldCount how many there are: only their new and renumbered
 	// episodes wait.
@@ -807,8 +811,8 @@ type RootFolderDoc struct {
 // MediaServerDoc is one configured media server and its media_server
 // condition, null when none is active.
 type MediaServerDoc struct {
-	Condition *health.Condition `json:"condition"`
-	ID        ServerID          `json:"id"`
-	Type      ServerType        `json:"type"`
-	Enabled   bool              `json:"enabled"`
+	Condition *Condition `json:"condition"`
+	ID        ServerID   `json:"id"`
+	Type      ServerType `json:"type"`
+	Enabled   bool       `json:"enabled"`
 }

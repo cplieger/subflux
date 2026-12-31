@@ -108,10 +108,11 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 
 // apiBeside are the calls that need no library.
 func apiBeside(p *process, accts *accounts.Service, st *status.Store, place string) (*httpwire.API, error) {
+	zone := func(context.Context) *time.Location { return time.Local } //nolint:gosmopolitan // the setting cannot be read
 	backups, err := settingscalls.NewBackups(&settingscalls.Backups{
 		Of: p.stores.backups, Section: p.stores.settings.Backups, Who: who, Restart: p.restart, Place: place,
 		Cut:  func(context.Context) (string, error) { return "", nil },
-		Zone: func() *time.Location { return time.Local }, //nolint:gosmopolitan // the setting cannot be read
+		Zone: func() *time.Location { return zone(context.Background()) },
 	})
 	if err != nil {
 		return nil, err
@@ -119,7 +120,7 @@ func apiBeside(p *process, accts *accounts.Service, st *status.Store, place stri
 	p.found = backups.Found
 	return buildAPI(p, accts, func(calls *httpwire.Adapter) *httpwire.Table {
 		return wirespec.BesideTheLibrary(calls, backups.Adapter())
-	}, server.Status(st))
+	}, server.Status(st, zone))
 }
 
 // beside answers api's calls, and why for the page and every other call.

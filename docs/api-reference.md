@@ -209,6 +209,7 @@ Version\: `1.0`
   - [Shape `Code`](#shape-code)
   - [Shape `CompareDoc`](#shape-comparedoc)
   - [Shape `Condition`](#shape-condition)
+  - [Shape `ConditionCode`](#shape-conditioncode)
   - [Shape `CopyDoc`](#shape-copydoc)
   - [Shape `Coverage`](#shape-coverage)
   - [Shape `CoverageCountDoc`](#shape-coveragecountdoc)
@@ -6712,12 +6713,16 @@ Members of Condition
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `code` | string | yes | |
+| `code` | [`ConditionCode`](#shape-conditioncode) | yes | |
 | `facts` | [`Facts`](#shape-facts) | no | |
 | `id` | string | yes | |
 | `level` | [`Level`](#shape-level) | yes | |
 | `seen` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `ConditionCode`
+
+Type\: one of `"config"`, `"store"`, `"job_records"`, `"backup"`, `"admin_socket"`, `"restart_pending"`, `"pending_writes"`, `"provider"`, `"provider_data"`, `"source"`, `"series_order"`, `"media_server"`, `"media_root"`, `"media_folder"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, or a value a later version adds
 
 ### Shape `CopyDoc`
 
@@ -8647,6 +8652,7 @@ Members of StatusDoc
 | `jobs` | array of [`JobDoc`](#shape-jobdoc) or null | yes | |
 | `providers` | array of [`ProviderDoc`](#shape-providerdoc) or null | yes | |
 | `seq` | integer | yes | `0` to `9007199254740991` |
+| `time_zone` | string | no | |
 | `unfinished` | integer | yes | `0` to `9007199254740991` |
 
 ### Shape `SubtitleVariant`

@@ -100,6 +100,15 @@ const (
 	StateRefreshFailed = "refresh_failed"
 )
 
+// Values are the names of Codes.
+func (ConditionCode) Values() []string { return Codes.Names() }
+
+// Open says that an older page meets codes it does not know.
+func (ConditionCode) Open() bool { return true }
+
+// Bytes is how long a code is.
+func (ConditionCode) Bytes() (lo, hi int) { return 1, 64 }
+
 // Codes is subflux's closed list of condition codes: its own, then those of the
 // libraries.
 var Codes = slices.Concat(health.Codes{

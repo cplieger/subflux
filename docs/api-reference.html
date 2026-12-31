@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="1cb5b3636a2d4bfe">
+<meta name="document-digest" content="12f2b0eba6405ed8">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -431,6 +431,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCodeRequest">Shape <code>CodeRequest</code></a></li>
 <li><a href="#shapeCompareDoc">Shape <code>CompareDoc</code></a></li>
 <li><a href="#shapeCondition">Shape <code>Condition</code></a></li>
+<li><a href="#shapeConditionCode">Shape <code>ConditionCode</code></a></li>
 <li><a href="#shapeCopyDoc">Shape <code>CopyDoc</code></a></li>
 <li><a href="#shapeCoverage">Shape <code>Coverage</code></a></li>
 <li><a href="#shapeCoverageCountDoc">Shape <code>CoverageCountDoc</code></a></li>
@@ -13493,7 +13494,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>code</code></td><td><a href="#shapeConditionCode"><code>ConditionCode</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>facts</code></td><td><a href="#shapeFacts"><code>Facts</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
@@ -13501,6 +13502,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
+<p>Type: one of <code>&#34;config&#34;</code>, <code>&#34;store&#34;</code>, <code>&#34;job_records&#34;</code>, <code>&#34;backup&#34;</code>, <code>&#34;admin_socket&#34;</code>, <code>&#34;restart_pending&#34;</code>, <code>&#34;pending_writes&#34;</code>, <code>&#34;provider&#34;</code>, <code>&#34;provider_data&#34;</code>, <code>&#34;source&#34;</code>, <code>&#34;series_order&#34;</code>, <code>&#34;media_server&#34;</code>, <code>&#34;media_root&#34;</code>, <code>&#34;media_folder&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeCopyDoc">Shape <code>CopyDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -16342,6 +16345,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>jobs</code></td><td>array of <a href="#shapeJobDoc"><code>JobDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>providers</code></td><td>array of <a href="#shapeProviderDoc"><code>ProviderDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>seq</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>time_zone</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>unfinished</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>

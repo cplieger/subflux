@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -16,9 +18,10 @@ import (
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
-// Status are the calls that say how subflux is, which need st alone.
-func Status(st *status.Store) []httpwire.Binding {
-	s := &server{Status: st}
+// Status are the calls that say how subflux is, which need no library: st is what
+// goes on, and zone subflux's own time zone.
+func Status(st *status.Store, zone func(context.Context) *time.Location) []httpwire.Binding {
+	s := &server{Status: st, Zone: zone}
 	return []httpwire.Binding{httpwire.Bind("status.get", s.status), httpwire.Bind("status.codes.all", s.codes)}
 }
 
@@ -33,10 +36,10 @@ func (s *server) jobs() []httpwire.Binding {
 	}
 }
 
-func (s *server) status(context.Context, httpwire.Call[none, none, none, none]) (wirespec.StatusDoc, error) {
+func (s *server) status(ctx context.Context, _ httpwire.Call[none, none, none, none]) (wirespec.StatusDoc, error) {
 	snap, seq := s.Status.Snapshot()
 	return wirespec.StatusDoc{
-		Jobs: each(snap.Jobs, jobDoc), Conditions: snap.Conditions, Unfinished: wirespec.Count(snap.Unfinished), Seq: serial(seq), Boot: snap.Boot,
+		Conditions: httpwire.ConditionsOf[status.ConditionCode](ctx, snap.Conditions), Jobs: each(snap.Jobs, jobDoc), Unfinished: wirespec.Count(snap.Unfinished), Seq: serial(seq), Boot: snap.Boot, TimeZone: settingsapi.ZoneName(s.Zone(ctx)),
 		Providers: each(snap.Providers, func(p *status.ProviderState) wirespec.ProviderDoc {
 			return wirespec.ProviderDoc{ID: p.ID, Health: p.Health, Until: p.Until, Reason: p.Reason}
 		}),

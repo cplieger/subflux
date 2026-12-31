@@ -1470,7 +1470,7 @@
         "additionalProperties": true,
         "properties": {
           "code": {
-            "type": "string"
+            "$ref": "#/components/schemas/ConditionCode"
           },
           "facts": {
             "$ref": "#/components/schemas/Facts"
@@ -1495,12 +1495,46 @@
           }
         },
         "required": [
+          "since",
           "code",
           "id",
-          "level",
-          "since"
+          "level"
         ],
         "type": "object"
+      },
+      "ConditionCode": {
+        "maxLength": 64,
+        "type": "string",
+        "x-extensible-enum": [
+          "config",
+          "store",
+          "job_records",
+          "backup",
+          "admin_socket",
+          "restart_pending",
+          "pending_writes",
+          "provider",
+          "provider_data",
+          "source",
+          "series_order",
+          "media_server",
+          "media_root",
+          "media_folder",
+          "settings_unconfirmed",
+          "tls_root_expiring",
+          "tls_reissue_failed",
+          "tls_leaf_file_unwritten",
+          "tls_candidate_root_invalid",
+          "tls_files_failing",
+          "tls_files_expiring",
+          "trusted_proxies_refused",
+          "trusted_proxies_unverifiable",
+          "host_list_refused",
+          "host_list_empty",
+          "host_setting_refused"
+        ],
+        "x-max-bytes": 64,
+        "x-min-bytes": 1
       },
       "CopyDoc": {
         "additionalProperties": true,
@@ -7698,6 +7732,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "time_zone": {
+            "type": "string"
+          },
           "unfinished": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -7705,8 +7742,8 @@
           }
         },
         "required": [
-          "jobs",
           "conditions",
+          "jobs",
           "providers",
           "seq",
           "unfinished",

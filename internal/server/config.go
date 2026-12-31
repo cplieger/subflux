@@ -77,7 +77,7 @@ func answered(set *mediasource.Set, id media.SourceID) *mediasource.Snapshot {
 	return known
 }
 
-func sourceDoc(c *mediasource.Config, known *mediasource.Snapshot, broken *health.Condition) wirespec.SourceDoc {
+func sourceDoc(c *mediasource.Config, known *mediasource.Snapshot, broken *wirespec.Condition) wirespec.SourceDoc {
 	caps := &known.Probe.Capabilities
 	d := wirespec.SourceDoc{ID: c.ID, Type: wirespec.SourceType(c.Type), Enabled: c.Enabled, Condition: broken, Probed: known.Probed, Events: caps.Events, Tags: caps.Tags, Kinds: []wirespec.SourceKindDoc{}}
 	for _, k := range caps.Served() {
@@ -99,9 +99,10 @@ func (s *server) mediaServers(ctx context.Context, c httpwire.Call[none, wirespe
 }
 
 // condition is the one of code about id, nil when there is none.
-func condition(all []health.Condition, code status.ConditionCode, id string) *health.Condition {
+func condition(all []health.Condition, code status.ConditionCode, id string) *wirespec.Condition {
 	if i := slices.IndexFunc(all, func(c health.Condition) bool { return c.Code == string(code) && c.ID == id }); i >= 0 {
-		return &all[i]
+		c := &all[i]
+		return &wirespec.Condition{Code: code, ID: c.ID, Level: c.Level, Since: c.Since, Seen: c.Seen, Facts: c.Facts}
 	}
 	return nil
 }
