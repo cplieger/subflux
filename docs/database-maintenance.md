@@ -13,17 +13,66 @@ Both databases have more files beside them while subflux runs, such as `subflux.
 
 **Keep `sqlite-live` out of your backup tool.** A copy made while subflux runs can lack the newest saves, and subflux refuses to open one. Save the [backups](#backups) subflux makes instead.
 
-The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not open it there.
+The `sqlite-live` folder has to be on a local disk. On a network share, NFS or SMB, SQLite cannot keep the file safe, so subflux does not open it there. When nothing is mounted at `/config`, a new subflux ends at its start with `the data folder is not mounted`.
 
 ## Backups
 
-subflux makes a backup of both databases every night, into `/config/backups`, and keeps the newest 7 of each. The [`backup` section](configuration.md#backup) changes the hour, the number and the folder. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
+subflux makes a backup of both databases every night, into `/config/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
 **No backup holds a password, a key or a token,** of you or of a service. So keep a copy of `/config/keys` and of `/config/tls/root.pem` in another safe place. Without its key file, subflux makes a new one at the next start, says so in its log, and asks for each password and key again. Authenticator apps do not work then either: `admin temporary-password <name> --reset-second-factor` lets their owners in.
 
-To bring a backup back, with subflux stopped:
+The calls below come from two pages. `api` and its key are those of [Set up subflux with commands](setup.md), and `person` is somebody signed in who may manage users, as in [Give subflux its address](hardening.md#give-subflux-its-address).
+
+### Make one now
+
+A key with the right `settings` starts a backup, once in 5 minutes. That suits a script that updates subflux:
+
+```bash
+api -X POST "$url/backups/make"
+```
+
+The answer names the attempt. `api "$url/backups/attempts/<attempt>"` has `ended` once it is over, and `failed` says why there is none.
+
+### Send them to another folder
+
+1. Mount the folder below `/backups` in your compose file. A network share is fine:
+
+   ```yaml
+       volumes:
+         - "/mnt/nas/subflux:/backups/nas"
+   ```
+
+2. Start the container again with `docker compose up -d subflux`.
+3. Choose the folder by its name. `person "$url/backups/folders"` lists the names.
+
+   ```bash
+   person --json '{"folder": "nas"}' "$url/backups/move"
+   ```
+
+The backups that are there already stay where they are. subflux remembers the folder in `/config/backups` and not in its database, so it still finds your backups after the database is lost. When the share is away, no backup is made anywhere else, and the condition `backup` says so.
+
+### Bring one back
+
+This replaces everything people have saved since that backup, and subflux starts again for it.
+
+1. List the backups with `person "$url/backups/runs"`. Each has its time, its size and how many titles, locks, subtitles and people are in it.
+2. Bring one back by its `run`:
+
+   ```bash
+   person --json '{"run": "<run>"}' "$url/backups/restore"
+   ```
+
+3. Wait until subflux answers again. `change` in `person "$url/backups/state"` then has an `ended`. A `refused` beside it says why nothing was changed.
+
+A call that answers `backup_not_agreed` names in `reason` what you have to agree to first, such as a backup of another subflux in the same folder. Send it again with that word: `{"run": "<run>", "agreed": ["other_store"]}`.
+
+The databases of today stay for 30 days. `person "$url/backups/replaced"` lists them, and `backups/back` returns to one. Everybody stays signed in, and nobody gets a password or a right back that was taken away since.
+
+### Bring one back while subflux is stopped
+
+Use these commands when a database does not open, or when nobody can sign in:
 
 1. Stop the container with `docker compose stop subflux`.
 2. List the backups with `docker compose run --rm subflux store backups`.

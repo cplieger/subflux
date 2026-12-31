@@ -18,12 +18,14 @@ import (
 )
 
 // TestRowsTakeBothSchemes: every row that is not Public, the Keyed ones too,
-// takes the session and the API key.
+// takes the session and the API key, but for what a person alone may do.
 func TestRowsTakeBothSchemes(t *testing.T) {
 	for _, ep := range own(derived(t)) {
 		want := []string{accesswire.SchemeSession, accesswire.SchemeKey}
 		if ep.Access.Class == httpwire.Public {
 			want = nil
+		} else if ep.Access.PersonOnly {
+			want = want[:1]
 		}
 		if !slices.Equal(ep.Access.Schemes, want) {
 			t.Errorf("%s accepts %v, want %v", ep.Name, ep.Access.Schemes, want)

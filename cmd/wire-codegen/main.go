@@ -14,10 +14,10 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/subflux/internal/accounts"
-	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/embedded"
 	"github.com/cplieger/subflux/internal/language"
@@ -96,9 +96,30 @@ func registry() wiregen.Registry {
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
 			wiregen.TextEnum[wirespec.Readiness](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.StringEnum[wirespec.TimingKind](),
 			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.RootSort](), wiregen.StringEnum[wirespec.SiteLogin](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
+			wiregen.StringEnum[backupapi.Condition](), wiregen.StringEnum[backupapi.Outcome](), wiregen.StringEnum[backupapi.Refused](), wiregen.StringEnum[backupapi.Replacer](), wiregen.StringEnum[backupapi.Trouble](), wiregen.StringEnum[backupapi.Why](),
 		},
 		TSNames: map[wiregen.Type]string{
-			wiregen.TypeRef[backup.Config]():                "BackupSettings",
+			wiregen.TypeRef[backupapi.Settings]():           "BackupSettings",
+			wiregen.TypeRef[backupapi.Asked]():              "BackupAsked",
+			wiregen.TypeRef[backupapi.Attempt]():            "BackupAttempt",
+			wiregen.TypeRef[backupapi.Back]():               "BackupBack",
+			wiregen.TypeRef[backupapi.Change]():             "BackupChange",
+			wiregen.TypeRef[backupapi.Condition]():          "BackupCondition",
+			wiregen.TypeRef[backupapi.File]():               "BackupFile",
+			wiregen.TypeRef[backupapi.Folder]():             "BackupFolder",
+			wiregen.TypeRef[backupapi.Folders]():            "BackupFolders",
+			wiregen.TypeRef[backupapi.Move]():               "BackupMove",
+			wiregen.TypeRef[backupapi.Outcome]():            "BackupOutcome",
+			wiregen.TypeRef[backupapi.Past]():               "BackupPast",
+			wiregen.TypeRef[backupapi.Refused]():            "BackupRefused",
+			wiregen.TypeRef[backupapi.Replaced]():           "BackupReplaced",
+			wiregen.TypeRef[backupapi.Replacer]():           "BackupReplacer",
+			wiregen.TypeRef[backupapi.Restore]():            "BackupRestore",
+			wiregen.TypeRef[backupapi.Run]():                "BackupRun",
+			wiregen.TypeRef[backupapi.Runs]():               "BackupRuns",
+			wiregen.TypeRef[backupapi.State]():              "BackupState",
+			wiregen.TypeRef[backupapi.Trouble]():            "BackupTrouble",
+			wiregen.TypeRef[backupapi.Why]():                "BackupWhy",
 			wiregen.TypeRef[embedded.Config]():              "EmbeddedSettings",
 			wiregen.TypeRef[language.Settings]():            "LanguageSettings",
 			wiregen.TypeRef[mediasource.ScheduleSettings](): "ScanSettings",

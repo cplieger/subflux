@@ -65,6 +65,8 @@ func (everyone) Admit(r *http.Request, _ string, _ httpwire.Access, _ bool) http
 
 func (everyone) Codes(httpwire.Access) []errcode.Code { return nil }
 
+func (everyone) Person(context.Context, string) error { return nil }
+
 // unhurried lets every key call as often as it likes.
 type unhurried struct{}
 
@@ -115,7 +117,7 @@ func newRig(t *testing.T, roots ...string) *rig {
 	t.Helper()
 	r := &rig{t: t, roots: roots}
 	keys := statedbtest.Keys(t)
-	sections, err := settings.New(keys, []provider.Entry{r.entry()}, "/config/sqlite-live")
+	sections, err := settings.New(keys, []provider.Entry{r.entry()})
 	r.must(err)
 	r.db = statedbtest.OpenWith(t, statedb.Config{
 		Dir: filepath.Join(t.TempDir(), "sqlite-live"), Version: "test", Answer: server.JobAnswer, Keys: keys, Settings: []sqlitestore.Part{sections.All.Part()},

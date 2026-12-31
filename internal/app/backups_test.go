@@ -1,0 +1,91 @@
+package app
+
+import (
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/subflux/internal/status"
+)
+
+// TestBackupCalls: a key starts a backup, somebody signed in chooses its folder and
+// brings it back, and subflux starts again with what was in it.
+func TestBackupCalls(t *testing.T) {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := sourcesBoot(t, nil)
+	b.jar = jar
+	owner(t, b)
+	key := apiKey(t, b, access.RightSettings, access.RightView)
+	share := filepath.Join(b.paths.Place, "nas")
+	if err := os.MkdirAll(share, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/move", "", `{"folder":"nas"}`); code/100 != 2 {
+		t.Fatalf("the folder = %d %v", code, doc)
+	}
+
+	b.jar = nil
+	if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/restore", key, `{"run":"any"}`); code != http.StatusForbidden || doc["code"] != "person_required" {
+		t.Errorf("a key that brings one back = %d %v, want 403 person_required", code, doc["code"])
+	}
+	saveSection(t, b, "/api/settings/general", key, `{"time_zone":"Europe/Paris"}`)
+	if _, state := askAPI(t, b, "/api/backups/state", key); state["time_zone"] != "Europe/Paris" {
+		t.Errorf("the hour of the backups is one in %v, want the zone just saved", state["time_zone"])
+	}
+	for path, body := range map[string]string{"PUT /api/settings/backups": `{"value":{"hour":3,"nightly":8,"by_hand":7,"by_key":3}}`, "POST /api/backups/move": `{"folder":""}`} {
+		method, path, _ := strings.Cut(path, " ")
+		if code, doc := sendAPI(t, b, method, path, key, body, "If-Match", `"0"`); code != http.StatusForbidden || doc["code"] != "person_required" {
+			t.Errorf("a key at %s = %d %v, want 403 person_required", path, code, doc["code"])
+		}
+	}
+	code, made := sendAPI(t, b, http.MethodPost, "/api/backups/make", key, "")
+	attempt, _ := made["attempt"].(string)
+	if code != http.StatusAccepted || attempt == "" {
+		t.Fatalf("a backup by a key = %d %v", code, made)
+	}
+	b.jar = jar // a key may not ask this often
+	saveSection(t, b, "/api/settings/backups", "", `{"hour":3,"nightly":7,"by_hand":7,"by_key":3}`)
+	if !eventually(func() bool {
+		_, made = askAPI(t, b, "/api/backups/attempts/"+attempt, "")
+		return made["ended"] != nil
+	}) || made["failed"] != nil || len(copies(t, share)) < 2 {
+		t.Fatalf("the attempt ended as %v with %q in the chosen folder", made, copies(t, share))
+	}
+	saveSection(t, b, "/api/settings/general", "", `{"time_zone":"Asia/Tokyo"}`)
+
+	code, asked := sendAPI(t, b, http.MethodPost, "/api/backups/restore", "", `{"run":"`+made["run"].(string)+`"}`)
+	if code != http.StatusAccepted {
+		t.Fatalf("bringing it back = %d %v", code, asked)
+	}
+	if err := b.wait(t); err != nil {
+		t.Fatalf("Run = %v, want an end that Docker starts again after", err)
+	}
+	again := boot(t, nil, func(c *Config) { c.Paths, c.Orders = b.paths, tvdbOnly })
+	again.jar, again.hint = jar, b.hint
+	_, state := askAPI(t, again, "/api/backups/state", "")
+	change, _ := state["change"].(map[string]any)
+	if change["ended"] == nil || change["refused"] != nil || change["asked"] != asked["asked"] || change["by"] != "somebody@home" {
+		t.Errorf("the state says %v, want it done for whoever asked at %v", change, asked["asked"])
+	}
+	if _, general := askAPI(t, again, "/api/settings/general", ""); general["value"].(map[string]any)["time_zone"] != "Europe/Paris" {
+		t.Errorf("the settings are %v, want as in the backup", general["value"])
+	}
+
+	if err := os.RemoveAll(share); err != nil {
+		t.Fatal(err)
+	}
+	again.jar = nil
+	if code, doc := askAPI(t, again, "/api/backups/runs", key); code != http.StatusConflict || doc["code"] != "backup_folder_gone" {
+		t.Errorf("the list without its share = %d %v, want 409 backup_folder_gone", code, doc["code"])
+	}
+	if hasCondition(again.Status, status.CodeStore) {
+		t.Error("a share that is away counts as a fault of the database")
+	}
+}

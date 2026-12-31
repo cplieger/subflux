@@ -13,8 +13,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/go/core/slogx/capture"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/subflux/internal/settingscalls"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
@@ -57,41 +62,87 @@ func (g *gauges) read() (last time.Time, failures int, enabled bool) {
 // rig is a runner's world inside a synctest bubble, whose clock begins at midnight
 // UTC: a real store and the section the runner reads.
 type rig struct {
-	t         *testing.T
-	db        *statedb.Store
-	st        *status.Store
-	m         *gauges
-	logs      []*capture.Recorder
-	mu        sync.Mutex
-	cfg       backup.Config
-	dir, live string
-	cancel    context.CancelFunc
-	done      chan error
-	unused    atomic.Bool // nobody has set subflux up
+	t       *testing.T
+	backups *statedb.Backups
+	st      *status.Store
+	m       *gauges
+	logs    []*capture.Recorder
+	mu      sync.Mutex
+	set     backupapi.Settings
+	zone    *time.Location
+	calls   *backupapi.Calls
+	section *settings.Section[backupapi.Settings]
+	db      *statedb.Store
+	dir     string
+	cancel  context.CancelFunc
+	done    chan error
+	unused  atomic.Bool // nobody has set subflux up
 }
 
-func newRig(t *testing.T, cfg backup.Config) *rig {
+func newRig(t *testing.T, set backupapi.Settings) *rig {
 	t.Helper()
 	dir := t.TempDir()
-	r := &rig{t: t, m: &gauges{}, dir: filepath.Join(dir, "backups"), live: filepath.Join(dir, "sqlite-live"), cfg: cfg}
-	r.db = statedbtest.OpenAt(t, r.live)
-	var err error
+	r := &rig{t: t, m: &gauges{}, dir: filepath.Join(dir, "backups"), zone: time.UTC, section: backupapi.Section()}
+	c := statedb.Config{Dir: filepath.Join(dir, "sqlite-live"), Version: "test", Keys: statedbtest.Keys(t)}
+	all, err := settings.New("subflux", c.Keys, r.section)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Settings, c.Accounts = []sqlitestore.Part{all.Part()}, []sqlitestore.Part{accessdb.Part()}
+	r.db = statedbtest.OpenWith(t, c)
+	if r.backups, err = c.Backups(r.dir, func() *statedb.Store { return r.db }); err != nil {
+		t.Fatal(err)
+	}
+	r.calls, err = settingscalls.NewBackups(&settingscalls.Backups{
+		Of: r.backups, Section: r.section, Who: func(context.Context) string { return "" }, Restart: func() {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.save(set)
 	if r.st, err = status.New(t.Context(), statustest.NewMemPersister()); err != nil {
 		t.Fatal(err)
 	}
 	return r
 }
 
-func (r *rig) set(cfg backup.Config) {
+// save saves set as a person does, and the library hears how many stay.
+func (r *rig) save(set backupapi.Settings) {
+	r.t.Helper()
+	err := r.db.DB().Save(r.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := r.section.Change(ctx, tx, "somebody", func(s *backupapi.Settings) error {
+			*s = set
+			return nil
+		})
+		return err
+	})
+	if err == nil {
+		err = r.calls.Apply(r.t.Context())
+	}
+	if err != nil {
+		r.t.Fatal(err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.cfg = cfg
+	r.set = set
 }
 
-func (r *rig) config() backup.Config {
+func (r *rig) settings() backupapi.Settings {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.cfg
+	return r.set
+}
+
+func (r *rig) moveTo(zone *time.Location) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.zone = zone
+}
+
+func (r *rig) in(context.Context) *time.Location {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.zone
 }
 
 // start runs a runner over the rig until stop, and waits for its first check.
@@ -100,8 +151,7 @@ func (r *rig) start() {
 	logger, rec := capture.New()
 	r.logs = append(r.logs, rec)
 	run := backup.New(backup.Deps{
-		Open:   func(keep int) (*statedb.Backups, error) { return r.db.Backups(r.dir, keep) },
-		Status: r.st, Metrics: r.m, Config: r.config, Logger: logger, SetUp: func(context.Context) bool { return !r.unused.Load() },
+		Backups: r.backups, Status: r.st, Metrics: r.m, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool { return !r.unused.Load() },
 	})
 	ctx, cancel := context.WithCancel(r.t.Context())
 	r.cancel, r.done = cancel, make(chan error, 1)
@@ -122,9 +172,9 @@ func after(d time.Duration) {
 	synctest.Wait()
 }
 
-// in are the backups in dir.
-func (r *rig) in(dir string) int {
-	made, err := filepath.Glob(filepath.Join(dir, "subflux-*.db"))
+// copies are the backups in dir, without those of the accounts.
+func (r *rig) copies(dir string) int {
+	made, err := filepath.Glob(filepath.Join(dir, "subflux-2*.db"))
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -166,7 +216,7 @@ func (r *rig) want(what, wrong string, outcomes ...status.Outcome) {
 	}
 }
 
-var nightly = backup.Config{Enabled: true, Hour: 2, Keep: 7}
+var nightly = backupapi.Settings{Hour: 2, Nightly: 7}
 
 const ok, bad = status.Succeeded, status.Failed
 
@@ -175,8 +225,8 @@ func TestOneEveryNight(t *testing.T) {
 		r := newRig(t, nightly)
 		r.start()
 		r.want("the first start, with none of last night", "", ok)
-		if last, _, on := r.m.read(); r.in(r.dir) != 1 || last.IsZero() || !on {
-			t.Errorf("%d backups, the last %v, on %v", r.in(r.dir), last, on)
+		if last, _, on := r.m.read(); r.copies(r.dir) != 1 || last.IsZero() || !on {
+			t.Errorf("%d backups, the last %v, on %v", r.copies(r.dir), last, on)
 		}
 		after(24 * time.Hour)
 		r.want("a day later", "", ok, ok)
@@ -186,9 +236,27 @@ func TestOneEveryNight(t *testing.T) {
 		r.want("a restart in between", "", ok, ok)
 		hour := nightly
 		hour.Hour = 4
-		r.set(hour)
+		r.save(hour)
 		after(time.Minute)
 		r.want("another hour, at which yesterday has none", "", ok, ok, ok)
+		r.stop()
+	})
+}
+
+// TestHourOfTheZone: the hour is one of the zone that is saved, from the next minute on.
+func TestHourOfTheZone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, nightly)
+		r.moveTo(time.FixedZone("ahead", 60*60)) // 2:00 there is 1:00 in UTC
+		r.start()
+		r.want("the first start", "", ok)
+		after(59 * time.Minute)
+		r.want("1:59 there", "", ok)
+		after(2 * time.Minute)
+		r.want("2:01 there", "", ok, ok)
+		r.moveTo(time.FixedZone("behind", -60*60)) // 2:00 there is 3:00 in UTC
+		after(119 * time.Minute)                   // 3:00 in UTC
+		r.want("another zone, at its hour", "", ok, ok, ok)
 		r.stop()
 	})
 }
@@ -202,7 +270,7 @@ func TestNothingToKeepYet(t *testing.T) {
 		r.start()
 		after(25 * time.Hour)
 		r.want("a day with nobody in it", "")
-		if n := r.in(r.dir); n != 0 {
+		if n := r.copies(r.dir); n != 0 {
 			t.Errorf("%d backups of nothing", n)
 		}
 		r.unused.Store(false)
@@ -214,7 +282,7 @@ func TestNothingToKeepYet(t *testing.T) {
 
 func TestTurnedOff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, backup.Config{Hour: 2, Keep: 7})
+		r := newRig(t, backupapi.Settings{Hour: 2})
 		r.start()
 		after(48 * time.Hour)
 		r.want("turned off", "")
@@ -222,55 +290,35 @@ func TestTurnedOff(t *testing.T) {
 		if _, err := os.Stat(r.dir); !os.IsNotExist(err) || on {
 			t.Errorf("the folder is there: %v; the gauge says on: %v", err, on)
 		}
-		r.set(nightly)
+		r.save(nightly)
 		after(time.Minute)
 		r.want("turned on", "", ok)
 		r.stop()
 	})
 }
 
-// TestChosenFolder: backups go to the folder a person chose once it is there, and
-// nowhere else while it is away.
-func TestChosenFolder(t *testing.T) {
+// TestFailure: a backup that cannot be made is said and counted, tried again after
+// 15 minutes, and tells nobody where the folder is.
+func TestFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cfg := nightly
-		cfg.Path = filepath.Join(t.TempDir(), "MARKER")
-		r := newRig(t, cfg)
-		r.start()
-		defer r.stop()
-		after(5 * time.Minute)
-		r.want("not there yet", status.StateFolderGone)
-		if n := r.failures("MARKER"); n != 1 {
-			t.Errorf("%d lines say so, want one", n)
-		}
-		mkdir(t, cfg.Path)
-		after(time.Minute)
-		r.want("there", "", ok)
-		if err := os.RemoveAll(cfg.Path); err != nil {
+		r := newRig(t, nightly)
+		if err := os.WriteFile(r.dir, nil, 0o600); err != nil { // in the place of the folder
 			t.Fatal(err)
 		}
-		mkdir(t, cfg.Path) // as an unmounted share leaves it
-		after(24 * time.Hour)
-		if got := r.outcomes(); len(got) < 2 || slices.Contains(got[1:], ok) || r.wrong() != status.StateFolderGone {
-			t.Errorf("away: runs %v, state %q; want failures alone", got, r.wrong())
+		r.start()
+		defer r.stop()
+		r.want("no folder", status.StateFailed, bad)
+		after(14 * time.Minute)
+		r.want("14 minutes later", status.StateFailed, bad)
+		if _, failures, on := r.m.read(); failures != 1 || !on || r.failures(filepath.Dir(r.dir)) != 1 {
+			t.Errorf("%d failures counted, on %v", failures, on)
 		}
-		if _, failures, _ := r.m.read(); r.in(cfg.Path)+r.in(r.dir) > 0 || failures == 0 {
-			t.Errorf("%d backups in the empty folder, %d in subflux's own, %d failures counted", r.in(cfg.Path), r.in(r.dir), failures)
+		if err := os.Remove(r.dir); err != nil {
+			t.Fatal(err)
 		}
-		r.failures("MARKER")
-		r.set(nightly)
-		after(time.Minute)
-		if got := r.outcomes(); got[len(got)-1] != ok || r.wrong() != "" || r.in(r.dir) != 1 {
-			t.Errorf("back in subflux's own folder: runs %v, state %q", got, r.wrong())
-		}
+		after(2 * time.Minute)
+		r.want("16 minutes later, with the folder", "", bad, ok)
 	})
-}
-
-func mkdir(t *testing.T, dir string) {
-	t.Helper()
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // failures counts the lines of a failure, none of which, nor any job, may hold marker.
@@ -290,7 +338,7 @@ func (r *rig) failures(marker string) (n int) {
 	}
 	snap, _ := r.st.Snapshot()
 	for _, j := range snap.Jobs {
-		if cause := j.Cause.String(); strings.Contains(cause, marker) || j.Outcome == bad && !strings.Contains(cause, "the folder for the backups is not there") {
+		if cause := j.Cause.String(); strings.Contains(cause, marker) || j.Outcome == bad && cause == "" {
 			r.t.Errorf("the job says %q, want the failure in words and no folder", cause)
 		}
 	}

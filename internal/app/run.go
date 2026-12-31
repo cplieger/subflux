@@ -50,6 +50,8 @@ type Paths struct {
 	// Backups is the folder of their backups, which also says where a person has
 	// sent them.
 	Backups string
+	// Place is the folder below which a person chooses another one for them.
+	Place string
 	// Keys is the key file that seals every stored password and key, with
 	// Keys + ".lock" beside it.
 	Keys string
@@ -65,7 +67,7 @@ type Paths struct {
 
 // DefaultPaths are the container layout.
 var DefaultPaths = Paths{
-	Store: "/config/sqlite-live", Backups: "/config/backups", Keys: "/config/keys/key", Posters: "/config/posters",
+	Store: "/config/sqlite-live", Backups: "/config/backups", Place: "/backups", Keys: "/config/keys/key", Posters: "/config/posters",
 	Socket: adminsock.Path, TLSDir: "/config/tls", TrustBundle: "/config/tls-public/bundle.pem",
 }
 
@@ -166,7 +168,9 @@ func Run(ctx context.Context, cfg Config) error {
 		slog.Error("the outbound proxy settings are refused", "error", errtext.Line(err), "error_type", errtext.Type(err))
 		return err
 	}
-	p := &process{health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths), posters: cfg.Paths.Posters}
+	ctx, restart := context.WithCancel(ctx)
+	defer restart()
+	p := &process{restart: restart, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, copied: olderCopy(&cfg.Paths), posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
@@ -193,6 +197,8 @@ type process struct {
 	copied bool
 	// posters is the folder of the titles' pictures.
 	posters string
+	// restart begins the drain, for Docker to start the container again.
+	restart func()
 }
 
 // newMetrics builds the registry serve serves, read as its condition
@@ -272,11 +278,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	backups := backup.New(backup.Deps{
-		Open:   func(keep int) (*statedb.Backups, error) { return store.Backups(cfg.Paths.Backups, keep) },
-		Status: st, Metrics: m, Logger: slog.Default(), Config: enforcer.backups, SetUp: accts.SetUp,
-	})
-	api, err := newAPI(p, accts, st, w, enforcer, det)
+	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Metrics: m, Logger: slog.Default(), Settings: enforcer.backups, Zone: p.stores.timeZone, SetUp: accts.SetUp})
+	api, err := newAPI(ctx, cfg, p, accts, st, w, enforcer, det)
 	if err != nil {
 		return nil, err
 	}

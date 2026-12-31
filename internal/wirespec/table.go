@@ -74,6 +74,9 @@ func Right(name string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Scoped, Scope: name, Schemes: []string{accesswire.SchemeSession, accesswire.SchemeKey}}
 }
 
+// Admin is a call for a person who manages the others, and for no key.
+var Admin = httpwire.Access{Class: httpwire.Session, Scope: access.RightUsers, PersonOnly: true, Schemes: []string{accesswire.SchemeSession}}
+
 // jobStart is a Keyed POST answering the started job, as it was recorded. The
 // errors of the store come first: nothing started, and a resend may.
 func jobStart(ep *httpwire.Endpoint) httpwire.Endpoint {
@@ -87,9 +90,9 @@ func jobStart(ep *httpwire.Endpoint) httpwire.Endpoint {
 const Prefix = "/api"
 
 // Table answers a fresh copy of subflux's API table with the calls for the
-// accounts, which are access's own, and those of the settings. Derive fills each
-// row's error union.
-func Table(accountCalls, settingsCalls *httpwire.Adapter) *httpwire.Table {
+// accounts, which are access's own, and those of the settings and the backups.
+// Derive fills each row's error union.
+func Table(accountCalls, settingsCalls, backupCalls *httpwire.Adapter) *httpwire.Table {
 	description := httpwire.DescriptionAdapter()
 	return &httpwire.Table{
 		Catalog:   wirecodes.Catalog,
@@ -105,6 +108,8 @@ func Table(accountCalls, settingsCalls *httpwire.Adapter) *httpwire.Table {
 			Adapter: accountCalls, Mount: accountRows, Skip: accountRowsLeftOut, Admits: true,
 		}, {
 			Adapter: settingsCalls, Mount: rowsOf(settingsCalls),
+		}, {
+			Adapter: backupCalls, Mount: rowsOf(backupCalls),
 		}},
 	}
 }

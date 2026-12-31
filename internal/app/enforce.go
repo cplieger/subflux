@@ -14,8 +14,8 @@ import (
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/accounts"
-	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/settings"
@@ -221,5 +221,5 @@ func (e *enforcer) report(next *stored) {
 	e.alerts.Report(status.CodeRestartPending, "", len(pending) > 0, pending)
 }
 
-// backups is the backup section in force.
-func (e *enforcer) backups() backup.Config { return e.now.Load().library.Backup }
+// backups are the settings of the backups in force.
+func (e *enforcer) backups() backupapi.Settings { return e.now.Load().library.Backups }

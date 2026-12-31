@@ -28,6 +28,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
@@ -196,7 +197,7 @@ func testPaths(t *testing.T, dir string) Paths {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sock) })
 	return Paths{
-		Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Keys: filepath.Join(dir, "keys", "key"),
+		Store: filepath.Join(dir, "sqlite-live"), Backups: filepath.Join(dir, "backups"), Place: filepath.Join(dir, "shares"), Keys: filepath.Join(dir, "keys", "key"),
 		Socket:  filepath.Join(sock, "admin.sock"),
 		Posters: filepath.Join(dir, "posters"), TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
@@ -1030,7 +1031,7 @@ func TestDrainsPreferDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backups := backup.New(backup.Deps{Open: func(keep int) (*statedb.Backups, error) { return all.library.Backups(paths.Backups, keep) }, Status: st, Metrics: m, Config: func() backup.Config { return backup.Config{} }})
+	backups := backup.New(backup.Deps{Backups: all.backups, Status: st, Metrics: m, Settings: func() backupapi.Settings { return backupapi.Settings{} }, Zone: all.timeZone, SetUp: accts.SetUp})
 	sock := adminsock.New(adminsock.Deps{Accounts: http.NotFoundHandler(), Reach: all, Store: all.library})
 	ln, err := adminsock.Listen(paths.Socket, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -1063,25 +1064,26 @@ func TestDrainsPreferDone(t *testing.T) {
 }
 
 func TestBootRunsBackups(t *testing.T) {
-	dir := t.TempDir()
 	first := boot(t, nil, nil)
 	owner(t, first)
 	first.cancel()
 	if err := first.wait(t); err != nil {
 		t.Fatal(err)
 	}
-	boot(t, func(s *stores) {
-		put(t, s.library.DB(), s.settings.Backup, func(c *backup.Config) { c.Path = dir })
-	}, func(c *Config) { c.Paths = first.paths })
-	for _, file := range []string{"subflux", "accounts"} {
-		if !eventually(func() bool {
-			names, _ := filepath.Glob(filepath.Join(dir, "*"+file+"*.db"))
-			return len(names) >= 1
-		}) {
-			names, _ := filepath.Glob(filepath.Join(dir, "*"))
-			t.Errorf("the first start with an owner made no backup of %s in the chosen folder: %q", file, names)
-		}
+	boot(t, nil, func(c *Config) { c.Paths = first.paths })
+	if !eventually(func() bool { return len(copies(t, first.paths.Backups)) == 2 }) {
+		t.Errorf("the first start with an owner made %q, want a backup of each database", copies(t, first.paths.Backups))
 	}
+}
+
+// copies are the names of the backups in dir.
+func copies(t *testing.T, dir string) []string {
+	t.Helper()
+	names, err := filepath.Glob(filepath.Join(dir, "subflux-*.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
 }
 
 // Every stored password and key is a secret of the log, so a folder one source

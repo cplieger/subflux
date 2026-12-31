@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="0bc09772d8c62d6f">
+<meta name="document-digest" content="6f6715c708e63765">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -172,6 +172,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opAuthWebauthnSignals"><code>GET /api/auth/webauthn/signals</code> auth.webauthn.signals</a> - Answers the passkeys and user details the browser&#39;s WebAuthn signal calls report</li>
 </ul>
 </li>
+<li><a href="#areaBackups">Area <code>backups</code></a>
+<ul>
+<li><a href="#opBackupsAttemptsGet"><code>GET /api/backups/attempts/{attempt}</code> backups.attempts.get</a> - Read how an attempt went</li>
+<li><a href="#opBackupsBack"><code>POST /api/backups/back</code> backups.back</a> - Go back to an earlier state</li>
+<li><a href="#opBackupsFolders"><code>GET /api/backups/folders</code> backups.folders</a> - Read the folders to choose from</li>
+<li><a href="#opBackupsMake"><code>POST /api/backups/make</code> backups.make</a> - Make a backup now</li>
+<li><a href="#opBackupsMove"><code>POST /api/backups/move</code> backups.move</a> - Choose the folder for the backups</li>
+<li><a href="#opBackupsReplaced"><code>GET /api/backups/replaced</code> backups.replaced</a> - Read the earlier states of the app</li>
+<li><a href="#opBackupsRestore"><code>POST /api/backups/restore</code> backups.restore</a> - Bring a backup back</li>
+<li><a href="#opBackupsRuns"><code>GET /api/backups/runs</code> backups.runs</a> - Read which backups there are</li>
+<li><a href="#opBackupsRunsDelete"><code>DELETE /api/backups/runs/{run}</code> backups.runs.delete</a> - Delete a backup</li>
+<li><a href="#opBackupsSettings"><code>POST /api/backups/settings</code> backups.settings</a> - Bring back the settings of a backup alone</li>
+<li><a href="#opBackupsState"><code>GET /api/backups/state</code> backups.state</a> - Read how the backups stand</li>
+<li><a href="#opBackupsWithdraw"><code>POST /api/backups/withdraw</code> backups.withdraw</a> - Take back what waits for the restart</li>
+</ul>
+</li>
 <li><a href="#areaCandidates">Area <code>candidates</code></a>
 <ul>
 <li><a href="#opCandidatesDownload"><code>POST /api/candidates/download</code> candidates.download</a> - Download a candidate</li>
@@ -274,14 +290,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaSettings">Area <code>settings</code></a>
 <ul>
-<li><a href="#opSettingsBackupGet"><code>GET /api/settings/backup</code> settings.backup.get</a> - Read the settings Backup</li>
-<li><a href="#opSettingsBackupSave"><code>PUT /api/settings/backup</code> settings.backup.save</a> - Save the settings Backup</li>
-<li><a href="#opSettingsBackupSaveCheck"><code>POST /api/settings/backup/check</code> settings.backup.save.check</a> - Check settings.backup.save</li>
+<li><a href="#opSettingsBackupsGet"><code>GET /api/settings/backups</code> settings.backups.get</a> - Read the settings Backups</li>
+<li><a href="#opSettingsBackupsSave"><code>PUT /api/settings/backups</code> settings.backups.save</a> - Save the settings Backups</li>
+<li><a href="#opSettingsBackupsSaveCheck"><code>POST /api/settings/backups/check</code> settings.backups.save.check</a> - Check settings.backups.save</li>
 <li><a href="#opSettingsChanges"><code>GET /api/settings/changes</code> settings.changes</a> - Page through the history of the settings</li>
 <li><a href="#opSettingsEmbeddedSubtitlesGet"><code>GET /api/settings/embedded_subtitles</code> settings.embedded_subtitles.get</a> - Read the settings Subtitles inside a video</li>
 <li><a href="#opSettingsEmbeddedSubtitlesSave"><code>PUT /api/settings/embedded_subtitles</code> settings.embedded_subtitles.save</a> - Save the settings Subtitles inside a video</li>
 <li><a href="#opSettingsEmbeddedSubtitlesSaveCheck"><code>POST /api/settings/embedded_subtitles/check</code> settings.embedded_subtitles.save.check</a> - Check settings.embedded_subtitles.save</li>
 <li><a href="#opSettingsExport"><code>GET /api/settings/export</code> settings.export</a> - Take the settings away as a file</li>
+<li><a href="#opSettingsGeneralGet"><code>GET /api/settings/general</code> settings.general.get</a> - Read the settings General</li>
+<li><a href="#opSettingsGeneralSave"><code>PUT /api/settings/general</code> settings.general.save</a> - Save the settings General</li>
+<li><a href="#opSettingsGeneralSaveCheck"><code>POST /api/settings/general/check</code> settings.general.save.check</a> - Check settings.general.save</li>
 <li><a href="#opSettingsImport"><code>POST /api/settings/import</code> settings.import</a> - Bring a file of settings in</li>
 <li><a href="#opSettingsLanguagesGet"><code>GET /api/settings/languages</code> settings.languages.get</a> - Read the settings Languages</li>
 <li><a href="#opSettingsLanguagesSave"><code>PUT /api/settings/languages</code> settings.languages.save</a> - Save the settings Languages</li>
@@ -345,8 +364,28 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeAuthenticationResponseJSON">Shape <code>AuthenticationResponseJSON</code></a></li>
 <li><a href="#shapeAuthenticatorAssertionResponseJSON">Shape <code>AuthenticatorAssertionResponseJSON</code></a></li>
 <li><a href="#shapeAuthenticatorAttestationResponseJSON">Shape <code>AuthenticatorAttestationResponseJSON</code></a></li>
+<li><a href="#shapeBackupAsked">Shape <code>BackupAsked</code></a></li>
+<li><a href="#shapeBackupAttempt">Shape <code>BackupAttempt</code></a></li>
+<li><a href="#shapeBackupBack">Shape <code>BackupBack</code></a></li>
+<li><a href="#shapeBackupChange">Shape <code>BackupChange</code></a></li>
+<li><a href="#shapeBackupCondition">Shape <code>BackupCondition</code></a></li>
+<li><a href="#shapeBackupFile">Shape <code>BackupFile</code></a></li>
+<li><a href="#shapeBackupFolder">Shape <code>BackupFolder</code></a></li>
+<li><a href="#shapeBackupFolders">Shape <code>BackupFolders</code></a></li>
+<li><a href="#shapeBackupMove">Shape <code>BackupMove</code></a></li>
+<li><a href="#shapeBackupOutcome">Shape <code>BackupOutcome</code></a></li>
+<li><a href="#shapeBackupPast">Shape <code>BackupPast</code></a></li>
+<li><a href="#shapeBackupRefused">Shape <code>BackupRefused</code></a></li>
+<li><a href="#shapeBackupReplaced">Shape <code>BackupReplaced</code></a></li>
+<li><a href="#shapeBackupReplacer">Shape <code>BackupReplacer</code></a></li>
+<li><a href="#shapeBackupRestore">Shape <code>BackupRestore</code></a></li>
+<li><a href="#shapeBackupRun">Shape <code>BackupRun</code></a></li>
+<li><a href="#shapeBackupRuns">Shape <code>BackupRuns</code></a></li>
 <li><a href="#shapeBackupSettings">Shape <code>BackupSettings</code></a></li>
 <li><a href="#shapeBackupSettingsInput">Shape <code>BackupSettingsInput</code></a></li>
+<li><a href="#shapeBackupState">Shape <code>BackupState</code></a></li>
+<li><a href="#shapeBackupTrouble">Shape <code>BackupTrouble</code></a></li>
+<li><a href="#shapeBackupWhy">Shape <code>BackupWhy</code></a></li>
 <li><a href="#shapeBrowserView">Shape <code>BrowserView</code></a></li>
 <li><a href="#shapeCandidateDoc">Shape <code>CandidateDoc</code></a></li>
 <li><a href="#shapeCandidateList">Shape <code>CandidateList</code></a></li>
@@ -406,6 +445,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeFit">Shape <code>Fit</code></a></li>
 <li><a href="#shapeFlagsDoc">Shape <code>FlagsDoc</code></a></li>
 <li><a href="#shapeFolderState">Shape <code>FolderState</code></a></li>
+<li><a href="#shapeGeneral">Shape <code>General</code></a></li>
+<li><a href="#shapeGeneralInput">Shape <code>GeneralInput</code></a></li>
 <li><a href="#shapeHistoryDoc">Shape <code>HistoryDoc</code></a></li>
 <li><a href="#shapeImported">Shape <code>Imported</code></a></li>
 <li><a href="#shapeInviteAcceptRequest">Shape <code>InviteAcceptRequest</code></a></li>
@@ -517,6 +558,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSaveBackupSettingsNoSecrets">Shape <code>Save_BackupSettings_NoSecrets</code></a></li>
 <li><a href="#shapeSaveCleanUpSettingsNoSecrets">Shape <code>Save_CleanUpSettings_NoSecrets</code></a></li>
 <li><a href="#shapeSaveEmbeddedSettingsNoSecrets">Shape <code>Save_EmbeddedSettings_NoSecrets</code></a></li>
+<li><a href="#shapeSaveGeneralNoSecrets">Shape <code>Save_General_NoSecrets</code></a></li>
 <li><a href="#shapeSaveLanguageSettingsNoSecrets">Shape <code>Save_LanguageSettings_NoSecrets</code></a></li>
 <li><a href="#shapeSaveLogSettingsNoSecrets">Shape <code>Save_LogSettings_NoSecrets</code></a></li>
 <li><a href="#shapeSaveMetadataSettingsTokenSecret">Shape <code>Save_MetadataSettings_TokenSecret</code></a></li>
@@ -548,6 +590,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSessionRenewedResponse">Shape <code>SessionRenewedResponse</code></a></li>
 <li><a href="#shapeSessionView">Shape <code>SessionView</code></a></li>
 <li><a href="#shapeSetPasswordRequest">Shape <code>SetPasswordRequest</code></a></li>
+<li><a href="#shapeSettingsOf">Shape <code>SettingsOf</code></a></li>
 <li><a href="#shapeSetupPasswordRequest">Shape <code>SetupPasswordRequest</code></a></li>
 <li><a href="#shapeSignInOutcome">Shape <code>SignInOutcome</code></a></li>
 <li><a href="#shapeSignInSettings">Shape <code>SignInSettings</code></a></li>
@@ -621,6 +664,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewBackupSettings">Shape <code>View_BackupSettings</code></a></li>
 <li><a href="#shapeViewCleanUpSettings">Shape <code>View_CleanUpSettings</code></a></li>
 <li><a href="#shapeViewEmbeddedSettings">Shape <code>View_EmbeddedSettings</code></a></li>
+<li><a href="#shapeViewGeneral">Shape <code>View_General</code></a></li>
 <li><a href="#shapeViewLanguageSettings">Shape <code>View_LanguageSettings</code></a></li>
 <li><a href="#shapeViewLogSettings">Shape <code>View_LogSettings</code></a></li>
 <li><a href="#shapeViewMetadataSettings">Shape <code>View_MetadataSettings</code></a></li>
@@ -634,6 +678,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeWanted">Shape <code>Wanted</code></a></li>
 <li><a href="#shapeWantedInput">Shape <code>WantedInput</code></a></li>
 <li><a href="#shapeWhyNot">Shape <code>WhyNot</code></a></li>
+<li><a href="#shapeWithdraw">Shape <code>Withdraw</code></a></li>
 </ul>
 </li>
 </ul>
@@ -6127,6 +6172,587 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaBackups">
+<h2 id="areaBackups">Area <code>backups</code></h2>
+<p>The backups of the app: each night&#39;s, those by hand and by a key, and the way back to one. No call hands out a file.</p>
+<h3 id="opBackupsAttemptsGet"><code>GET /api/backups/attempts/{attempt}</code> backups.attempts.get</h3>
+<p>Read how an attempt went</p>
+<p>Answers whether the backup is made, or its settings are back. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made, and the history of the settings what was changed.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+</dl>
+<table>
+<caption>Parameters of backups.attempts.get</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>attempt</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>255</code> bytes</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of backups.attempts.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeBackupAttempt"><code>BackupAttempt</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.attempts.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsBack"><code>POST /api/backups/back</code> backups.back</h3>
+<p>Go back to an earlier state</p>
+<p>Replaces all data of the app with that of an earlier state, as bringing a backup back does.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeBackupBack"><code>BackupBack</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of backups.back</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of backups.back</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeBackupAsked"><code>BackupAsked</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.back</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsFolders"><code>GET /api/backups/folders</code> backups.folders</h3>
+<p>Read the folders to choose from</p>
+<p>Answers the folders that can hold the backups, by name, whether each lies on the disk of the data, and which one is chosen.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+</dl>
+<table>
+<caption>Answers of backups.folders</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeBackupFolders"><code>BackupFolders</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.folders</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsMake"><code>POST /api/backups/make</code> backups.make</h3>
+<p>Make a backup now</p>
+<p>Begins a backup and answers the name of the attempt. Read that attempt until it has ended. An API key makes one in five minutes.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of backups.make</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of backups.make</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeBackupAttempt"><code>BackupAttempt</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.make</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>backup_recent</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsMove"><code>POST /api/backups/move</code> backups.move</h3>
+<p>Choose the folder for the backups</p>
+<p>Sends the backups to another folder from now on. Those that are there already stay where they are.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeBackupMove"><code>BackupMove</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of backups.move</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of backups.move</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.move</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_folder_closed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsReplaced"><code>GET /api/backups/replaced</code> backups.replaced</h3>
+<p>Read the earlier states of the app</p>
+<p>Answers what an update, a restore or a reset has replaced, until when it is kept, and whether this version can go back to it.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+</dl>
+<table>
+<caption>Answers of backups.replaced</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeBackupReplaced"><code>BackupReplaced</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.replaced</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsRestore"><code>POST /api/backups/restore</code> backups.restore</h3>
+<p>Bring a backup back</p>
+<p>Replaces all data of the app with that of the backup. The app starts again for it. What was there before stays among the earlier states. The state of the backups says how it went, under the time that this call answers.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeBackupRestore"><code>BackupRestore</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of backups.restore</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of backups.restore</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeBackupAsked"><code>BackupAsked</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.restore</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsRuns"><code>GET /api/backups/runs</code> backups.runs</h3>
+<p>Read which backups there are</p>
+<p>Answers each backup with when, why and by whom it was made, how much is in it, what is not, and whether this version can take it back. The newest is first.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+</dl>
+<table>
+<caption>Answers of backups.runs</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeBackupRuns"><code>BackupRuns</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.runs</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsRunsDelete"><code>DELETE /api/backups/runs/{run}</code> backups.runs.delete</h3>
+<p>Delete a backup</p>
+<p>Deletes a backup with all its files, for good.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of backups.runs.delete</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>run</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>255</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of backups.runs.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.runs.delete</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsSettings"><code>POST /api/backups/settings</code> backups.settings</h3>
+<p>Bring back the settings of a backup alone</p>
+<p>Begins to bring back the settings of a backup and answers the name of the attempt. Read that attempt until it has ended. The data of today stays, and the app goes on running. What belongs to this installation, such as its address, stays, and the values of the backup are offered. A backup has no secrets, so the attempt names those that a person has to type. It asks for the rights that bringing in a file of settings asks for.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSettingsOf"><code>SettingsOf</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of backups.settings</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of backups.settings</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeBackupAttempt"><code>BackupAttempt</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.settings</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsState"><code>GET /api/backups/state</code> backups.state</h3>
+<p>Read how the backups stand</p>
+<p>Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+</dl>
+<table>
+<caption>Answers of backups.state</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeBackupState"><code>BackupState</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.state</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opBackupsWithdraw"><code>POST /api/backups/withdraw</code> backups.withdraw</h3>
+<p>Take back what waits for the restart</p>
+<p>Takes back a wish for a backup or an earlier state that waits because the app has not started again. It names the one it means, and is refused when that one does not wait any more.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dt>Adapter</dt>
+<dd><code>backupapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeWithdraw"><code>Withdraw</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of backups.withdraw</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of backups.withdraw</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of backups.withdraw</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaCandidates">
 <h2 id="areaCandidates">Area <code>candidates</code></h2>
 <p>Subtitles a manual search found, downloaded by handle.</p>
@@ -8667,19 +9293,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaSettings">
 <h2 id="areaSettings">Area <code>settings</code></h2>
 <p>The settings of the app: each section by itself, their history, and all of them as one file.</p>
-<h3 id="opSettingsBackupGet"><code>GET /api/settings/backup</code> settings.backup.get</h3>
-<p>Read the settings Backup</p>
+<h3 id="opSettingsBackupsGet"><code>GET /api/settings/backups</code> settings.backups.get</h3>
+<p>Read the settings Backups</p>
 <p>Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>settings</code></dd>
+<dd>an API key with scope <code>users</code></dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code> or <code>key</code> (HTTP bearer) with scope <code>users</code></dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
 <table>
-<caption>Answers of settings.backup.get</caption>
+<caption>Answers of settings.backups.get</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
@@ -8688,7 +9314,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <table>
-<caption>Errors of settings.backup.get</caption>
+<caption>Errors of settings.backups.get</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
@@ -8707,25 +9333,27 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
-<h3 id="opSettingsBackupSave"><code>PUT /api/settings/backup</code> settings.backup.save</h3>
-<p>Save the settings Backup</p>
+<h3 id="opSettingsBackupsSave"><code>PUT /api/settings/backups</code> settings.backups.save</h3>
+<p>Save the settings Backups</p>
 <p>Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>settings</code></dd>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>keep_fewer_backups</code>.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsBackupSaveCheck"><code>settings.backup.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveBackupSettingsNoSecrets"><code>Save_BackupSettings_NoSecrets</code></a></dd>
 </dl>
 <table>
-<caption>Parameters of settings.backup.save</caption>
+<caption>Parameters of settings.backups.save</caption>
 <thead>
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
@@ -8736,7 +9364,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <table>
-<caption>Answers of settings.backup.save</caption>
+<caption>Answers of settings.backups.save</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
@@ -8745,13 +9373,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <table>
-<caption>Errors of settings.backup.save</caption>
+<caption>Errors of settings.backups.save</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
-<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
@@ -8760,21 +9388,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
-<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
-<h3 id="opSettingsBackupSaveCheck"><code>POST /api/settings/backup/check</code> settings.backup.save.check</h3>
-<p>Check settings.backup.save</p>
-<p>Takes what settings.backup.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.</p>
+<h3 id="opSettingsBackupsSaveCheck"><code>POST /api/settings/backups/check</code> settings.backups.save.check</h3>
+<p>Check settings.backups.save</p>
+<p>Takes what settings.backups.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>settings</code></dd>
+<dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
 <dt>Credentials</dt>
-<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -8783,7 +9412,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dd>JSON <a href="#shapeSaveBackupSettingsNoSecrets"><code>Save_BackupSettings_NoSecrets</code></a></dd>
 </dl>
 <table>
-<caption>Parameters of settings.backup.save.check</caption>
+<caption>Parameters of settings.backups.save.check</caption>
 <thead>
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
@@ -8793,7 +9422,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <table>
-<caption>Answers of settings.backup.save.check</caption>
+<caption>Answers of settings.backups.save.check</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
 </thead>
@@ -8802,13 +9431,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <table>
-<caption>Errors of settings.backup.save.check</caption>
+<caption>Errors of settings.backups.save.check</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
 </thead>
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
-<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
@@ -8816,7 +9445,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
-<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
@@ -9063,6 +9691,162 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSettingsGeneralGet"><code>GET /api/settings/general</code> settings.general.get</h3>
+<p>Read the settings General</p>
+<p>Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>settingsapi</code></dd>
+</dl>
+<table>
+<caption>Answers of settings.general.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeViewGeneral"><code>View_General</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of settings.general.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSettingsGeneralSave"><code>PUT /api/settings/general</code> settings.general.save</h3>
+<p>Save the settings General</p>
+<p>Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>settingsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
+<dt>Check</dt>
+<dd><a href="#opSettingsGeneralSaveCheck"><code>settings.general.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveGeneralNoSecrets"><code>Save_General_NoSecrets</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of settings.general.save</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of settings.general.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeViewGeneral"><code>View_General</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of settings.general.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSettingsGeneralSaveCheck"><code>POST /api/settings/general/check</code> settings.general.save.check</h3>
+<p>Check settings.general.save</p>
+<p>Takes what settings.general.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-sfx_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>settingsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveGeneralNoSecrets"><code>Save_General_NoSecrets</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of settings.general.save.check</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of settings.general.save.check</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeChecked"><code>Checked</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of settings.general.save.check</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -11055,6 +11839,16 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>auth_unknown_right</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This app has no such permission.</td></tr>
 <tr><td><code>auth_username_invalid</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The username is not valid.</td></tr>
 <tr><td><code>auth_username_taken</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The username is taken.</td></tr>
+<tr><td><code>backup_damaged</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose another backup. This one cannot be read.</td></tr>
+<tr><td><code>backup_folder_closed</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Let the app write into this folder, or choose another one.</td></tr>
+<tr><td><code>backup_folder_gone</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Mount the folder for the backups again, or choose another one.</td></tr>
+<tr><td><code>backup_newer</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Update the app to the version that made this backup, or choose another one.</td></tr>
+<tr><td><code>backup_not_agreed</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask the person about what the reason names, and send it in agreed.</td></tr>
+<tr><td><code>backup_older</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Only the version from before the update goes back to this state. Install it, and use the command on the server.</td></tr>
+<tr><td><code>backup_other_app</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose a backup that this app has made.</td></tr>
+<tr><td><code>backup_recent</code></td><td>429</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use the backup that was made a moment ago, or wait for the time that is given.</td></tr>
+<tr><td><code>backup_running</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait until it is done. The state of the backups says when.</td></tr>
+<tr><td><code>backup_unknown</code></td><td>404</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list and the state of the backups again.</td></tr>
 <tr><td><code>bad_body</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
 <tr><td><code>body_too_large</code></td><td>413</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
@@ -11263,6 +12057,200 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>transports</code></td><td>array of string or null</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeBackupAsked">Shape <code>BackupAsked</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupAsked</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>asked</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupAttempt">Shape <code>BackupAttempt</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupAttempt</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>attempt</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>began</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>ended</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>failed</code></td><td><a href="#shapeBackupTrouble"><code>BackupTrouble</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeFault"><code>Fault</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>run</code></td><td>string</td><td>no</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>settings</code></td><td><a href="#shapeImported"><code>Imported</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupBack">Shape <code>BackupBack</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of BackupBack</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>agreed</code></td><td>array of string or null</td><td>no</td><td></td></tr>
+<tr><td><code>state</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>wish</code></td><td>string</td><td>no</td><td><code>16</code> to <code>64</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupChange">Shape <code>BackupChange</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupChange</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>asked</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>by</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>ended</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>file</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>refused</code></td><td><a href="#shapeBackupOutcome"><code>BackupOutcome</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>run</code></td><td>string</td><td>no</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>state</code></td><td>string</td><td>no</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>wish</code></td><td>string</td><td>no</td><td><code>16</code> to <code>64</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupCondition">Shape <code>BackupCondition</code></h3>
+<p>Type: one of <code>&#34;backup_late&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_old_stay&#34;</code></p>
+<h3 id="shapeBackupFile">Shape <code>BackupFile</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupFile</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>bytes</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>file</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupFolder">Shape <code>BackupFolder</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupFolder</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>folder</code></td><td>string</td><td>yes</td><td>at most <code>255</code> bytes</td></tr>
+<tr><td><code>same_disk</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupFolders">Shape <code>BackupFolders</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupFolders</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>chosen</code></td><td>string</td><td>no</td><td>at most <code>255</code> bytes</td></tr>
+<tr><td><code>folders</code></td><td>array of <a href="#shapeBackupFolder"><code>BackupFolder</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>gone</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupMove">Shape <code>BackupMove</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of BackupMove</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>folder</code></td><td>string</td><td>yes</td><td>at most <code>255</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupOutcome">Shape <code>BackupOutcome</code></h3>
+<p>Type: one of <code>&#34;too_late&#34;</code>, <code>&#34;cut_short&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;newer&#34;</code>, <code>&#34;older&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;foreign&#34;</code>, <code>&#34;today_unreadable&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;withdrawn&#34;</code>, <code>&#34;failed&#34;</code></p>
+<h3 id="shapeBackupPast">Shape <code>BackupPast</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupPast</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>by</code></td><td><a href="#shapeBackupReplacer"><code>BackupReplacer</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>files</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>refused</code></td><td><a href="#shapeBackupRefused"><code>BackupRefused</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>state</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>until</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupRefused">Shape <code>BackupRefused</code></h3>
+<p>Type: one of <code>&#34;backup_newer&#34;</code>, <code>&#34;backup_older&#34;</code>, <code>&#34;backup_damaged&#34;</code>, <code>&#34;backup_other_app&#34;</code></p>
+<h3 id="shapeBackupReplaced">Shape <code>BackupReplaced</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupReplaced</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>states</code></td><td>array of <a href="#shapeBackupPast"><code>BackupPast</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>unread</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupReplacer">Shape <code>BackupReplacer</code></h3>
+<p>Type: one of <code>&#34;update&#34;</code>, <code>&#34;restore&#34;</code>, <code>&#34;back&#34;</code>, <code>&#34;reset&#34;</code></p>
+<h3 id="shapeBackupRestore">Shape <code>BackupRestore</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of BackupRestore</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>agreed</code></td><td>array of string or null</td><td>no</td><td></td></tr>
+<tr><td><code>files</code></td><td>array of string</td><td>no</td><td><code>1</code> to <code>100</code> items</td></tr>
+<tr><td><code>run</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>wish</code></td><td>string</td><td>no</td><td><code>16</code> to <code>64</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupRun">Shape <code>BackupRun</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupRun</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>asks</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>by</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>counts</code></td><td>map of string to integer or null</td><td>yes</td><td></td></tr>
+<tr><td><code>files</code></td><td>array of <a href="#shapeBackupFile"><code>BackupFile</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>made</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>missing</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>refused</code></td><td><a href="#shapeBackupRefused"><code>BackupRefused</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>run</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>unchanged_since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>version</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>why</code></td><td><a href="#shapeBackupWhy"><code>BackupWhy</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>without</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupRuns">Shape <code>BackupRuns</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupRuns</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>others_can_change</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>others_can_read</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>runs</code></td><td>array of <a href="#shapeBackupRun"><code>BackupRun</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>same_disk</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeBackupSettings">Shape <code>BackupSettings</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -11271,10 +12259,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>hour</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>keep</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>by_hand</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1000</code></td></tr>
+<tr><td><code>by_key</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1000</code></td></tr>
+<tr><td><code>hour</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>23</code></td></tr>
+<tr><td><code>nightly</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1000</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeBackupSettingsInput">Shape <code>BackupSettingsInput</code></h3>
@@ -11285,12 +12273,34 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>hour</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>keep</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>by_hand</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1000</code></td></tr>
+<tr><td><code>by_key</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1000</code></td></tr>
+<tr><td><code>hour</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>23</code></td></tr>
+<tr><td><code>nightly</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1000</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeBackupState">Shape <code>BackupState</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of BackupState</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>change</code></td><td><a href="#shapeBackupChange"><code>BackupChange</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>conditions</code></td><td>array of <a href="#shapeBackupCondition"><code>BackupCondition</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>counts</code></td><td>map of string to integer or null</td><td>yes</td><td></td></tr>
+<tr><td><code>last_failed</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>last_good</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>restart_note</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>running</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>time_zone</code></td><td>string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeBackupTrouble">Shape <code>BackupTrouble</code></h3>
+<p>Type: one of <code>&#34;running&#34;</code>, <code>&#34;not_kept&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;refused&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;failed&#34;</code></p>
+<h3 id="shapeBackupWhy">Shape <code>BackupWhy</code></h3>
+<p>Type: one of <code>&#34;nightly&#34;</code>, <code>&#34;by_hand&#34;</code>, <code>&#34;by_key&#34;</code>, <code>&#34;unknown&#34;</code></p>
 <h3 id="shapeBrowserView">Shape <code>BrowserView</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -12084,6 +13094,28 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeFolderState">Shape <code>FolderState</code></h3>
 <p>Type: one of <code>&#34;outside&#34;</code>, <code>&#34;unavailable&#34;</code>, <code>&#34;found&#34;</code>, <code>&#34;missing&#34;</code></p>
+<h3 id="shapeGeneral">Shape <code>General</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of General</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>time_zone</code></td><td>string</td><td>yes</td><td>at most <code>64</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeGeneralInput">Shape <code>GeneralInput</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of GeneralInput</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>time_zone</code></td><td>string</td><td>yes</td><td>at most <code>64</code> bytes</td></tr>
+</tbody>
+</table>
 <h3 id="shapeHistoryDoc">Shape <code>HistoryDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -13413,6 +14445,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>value</code></td><td><a href="#shapeEmbeddedSettingsInput"><code>EmbeddedSettingsInput</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSaveGeneralNoSecrets">Shape <code>Save_General_NoSecrets</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of Save_General_NoSecrets</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>clear</code></td><td>array of string or null</td><td>no</td><td></td></tr>
+<tr><td><code>secrets</code></td><td><a href="#shapeNoSecrets"><code>NoSecrets</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>value</code></td><td><a href="#shapeGeneralInput"><code>GeneralInput</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSaveLanguageSettingsNoSecrets">Shape <code>Save_LanguageSettings_NoSecrets</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -13816,6 +14861,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>password</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>ticket</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSettingsOf">Shape <code>SettingsOf</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of SettingsOf</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>agreed</code></td><td>array of string or null</td><td>no</td><td></td></tr>
+<tr><td><code>run</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>255</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeSetupPasswordRequest">Shape <code>SetupPasswordRequest</code></h3>
@@ -14675,6 +15732,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>value</code></td><td><a href="#shapeEmbeddedSettings"><code>EmbeddedSettings</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeViewGeneral">Shape <code>View_General</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of View_General</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>invalid</code></td><td>array of <a href="#shapeFault"><code>Fault</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>offered</code></td><td><a href="#shapeGeneral"><code>General</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>saved</code></td><td><a href="#shapeSaved"><code>Saved</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>secrets</code></td><td>map of string to <a href="#shapeSecretState"><code>SecretState</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>value</code></td><td><a href="#shapeGeneral"><code>General</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeViewLanguageSettings">Shape <code>View_LanguageSettings</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -14863,6 +15936,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeWhyNot">Shape <code>WhyNot</code></h3>
 <p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;no_candidate&#34;</code>, <code>&#34;below_min_fit&#34;</code>, <code>&#34;different_cut&#34;</code>, <code>&#34;pre_release&#34;</code>, <code>&#34;language_manual_only&#34;</code>, <code>&#34;partial_coverage&#34;</code>, <code>&#34;format_unsupported&#34;</code>, <code>&#34;identity_unconfirmed&#34;</code>, <code>&#34;different_episode&#34;</code>, <code>&#34;episode_count&#34;</code>, <code>&#34;order_undetermined&#34;</code>, <code>&#34;file_undetermined&#34;</code>, <code>&#34;reference_unread&#34;</code></p>
+<h3 id="shapeWithdraw">Shape <code>Withdraw</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of Withdraw</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>asked</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
 </section>
 </main>
 <footer>

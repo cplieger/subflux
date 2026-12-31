@@ -24,10 +24,18 @@ Passwords and keys go into `secrets`, beside `value`. Read them into a variable 
 Three more calls help with everything at once:
 
 - `api "$url/settings/changes"` lists who changed which field and when, without the values.
-- `api "$url/settings/export" > settings.json` writes everything you have set up to a file, without a password or a key. How people sign in and how subflux is reached is not in it.
+- `api "$url/settings/export" > settings.json` writes everything you have set up to a file, without a password or a key. How people sign in, how subflux is reached, the backups and the log are not in it.
 - `api --json @settings.json "$url/settings/import"` takes such a file in, all of it or nothing. The sections of the file replace those of today. A media source or a media server that is there already stays as it is, and a new one waits for its key.
 
 After an update, a stored value that the new version no longer takes raises the `config` condition. subflux uses the defaults for that section until you save it again. Without valid languages or search settings it searches nothing.
+
+## General
+
+`settings/general` holds what every part of subflux goes by.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `time_zone` | empty | The time zone that the hour of the nightly [backup](#backups) is in, by its name, such as `Europe/Paris`. While it is empty, the container's clock counts, which follows the variable `TZ` and is in UTC without it. The log is always in UTC |
 
 ## Languages
 
@@ -216,16 +224,16 @@ unset secret
 
 The same text sent to `settings/metadata/test` with `api --json @-` tries the token and saves nothing.
 
-## Backup
+## Backups
 
-subflux makes a backup of its databases every night. [Backups](database-maintenance.md#backups) says what is in one and how to bring one back.
+subflux makes a backup of its databases every night. [Backups](database-maintenance.md#backups) says what is in one, how to choose its folder and how to bring one back. Only somebody who may manage users and has signed in within the last 10 minutes can save this section, and never an API key.
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `enabled` | `true` | Make a backup every night |
-| `hour` | `2` | The hour, from 0 to 23, in the container's time zone. A backup that was missed is made after the next start |
-| `keep` | `7` | How many nightly backups to keep, from 1 to 365 |
-| `path` | empty | The folder for the backups. Empty means `/config/backups`. Another folder has to exist already, can be a network share, and has to lie outside `/config/sqlite-live` |
+| `hour` | `2` | The hour, from 0 to 23, in the time zone of [`general`](#general). A backup that was missed is made after the next start, and one that failed is tried again after 15 minutes |
+| `nightly` | `7` | How many nightly backups to keep, from 0 to 1000. With `0`, none is made |
+| `by_hand` | `7` | How many backups that people started to keep, from 0 to 1000. With `0`, nobody can start one |
+| `by_key` | `3` | How many backups that an API key started to keep, from 0 to 1000. With `0`, no key can start one |
 
 ## Log
 
@@ -260,6 +268,7 @@ subflux reads these once at its start.
 | Variable | Description | Default |
 | --- | --- | --- |
 | `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container. It cannot use port 8373 or 8374 | `:8375` |
+| `TZ` | The time zone for the hour of the nightly backup, such as `Europe/Paris`, while the setting [`time_zone`](#general) is empty | `UTC` |
 | `HTTPS_PROXY` | The proxy for `https` requests, such as `http://proxy.lan:3128`. It cannot read what goes through it | _(unset)_ |
 | `HTTP_PROXY` | The proxy for `http` requests. It can read them, with the API keys in them, so name your own servers in `NO_PROXY` | _(unset)_ |
 | `NO_PROXY` | Hosts that are reached without the proxy, separated by commas | _(unset)_ |

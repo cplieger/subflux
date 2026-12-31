@@ -29,6 +29,7 @@ type stores struct {
 	accounts *sqlitestore.DB
 	settings *settings.Sections
 	signIn   *accounts.Settings
+	backups  *statedb.Backups
 	// leftBehind says that something of somebody was there at the start: a library,
 	// or a state that a reset or a restore has replaced.
 	leftBehind bool
@@ -64,6 +65,10 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	c.Kept = before
+	if s.backups, err = c.Backups(paths.Backups, func() *statedb.Store { return s.library }); err != nil {
+		return nil, err
+	}
+	s.backups.CarryOut(ctx)
 	if s.library, err = statedb.Open(ctx, c); err != nil {
 		return nil, err
 	}
@@ -84,7 +89,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 // config describes the databases under s's key.
 func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config, err error) {
 	keys := s.keys.Sealer()
-	if s.settings, err = settings.New(keys, sites, paths.Store); err != nil {
+	if s.settings, err = settings.New(keys, sites); err != nil {
 		return c, err
 	}
 	if s.signIn, err = accounts.NewSettings(keys); err != nil {
@@ -138,6 +143,19 @@ func (s *stores) ResetReach(ctx context.Context) error {
 		return errtext.Errorf("could not reset how subflux is reached: %w", err)
 	}
 	return nil
+}
+
+// timeZone is the one of the settings, and the container's while they cannot be read.
+func (s *stores) timeZone(ctx context.Context) *time.Location {
+	var zone *time.Location
+	err := s.library.DB().Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		zone, err = s.settings.TimeZone(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return time.Local //nolint:gosmopolitan // as before the setting
+	}
+	return zone
 }
 
 // closeTimeout bounds the end of a database whose reads do not.
