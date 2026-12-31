@@ -82,7 +82,7 @@ Each mapping's `to`, or each root folder when there are no mappings, is one medi
 
 Language tags are checked when the file loads, so a typo is reported at the start instead of matching nothing. Write each tag in its standard form, such as `en`, `pt-BR`, `es-419` or `zh-Hant`. The error names the form to use: `eng` answers "use en" and `pb` answers "use pt-BR". A Chinese target names its script, `zh-Hans` or `zh-Hant`. A file may hold at most 64 rules and 32 distinct target languages.
 
-Subtitle files named the way other tools name them still count. `movie.pb.srt` reads as `pt-BR`, and `movie.cht.srt` as `zh-Hant`. That is also why `cht`, `spl` and `es-LA` are refused as targets: a file named with them reads as Traditional Chinese or Latin American Spanish, so name those targets `zh-Hant` and `es-419`.
+Subtitle files named the way other tools name them still count. For Brazilian Portuguese, set the target to `pt-BR`. Subflux writes `movie.pt-BR.srt` for Plex and also recognizes existing `movie.pb.srt` and `movie.pob.srt` files. European Portuguese uses `movie.pt-PT.srt`. Similarly, `movie.cht.srt` reads as `zh-Hant`. That is also why `cht`, `spl` and `es-LA` are refused as targets: a file named with them reads as Traditional Chinese or Latin American Spanish, so name those targets `zh-Hant` and `es-419`.
 
 ### `providers`
 
