@@ -137,7 +137,7 @@ Subtitle files named the way other tools name them still count. For Brazilian Po
 | --- | --- | --- |
 | `post_processing.strip_hi` | `false` | Remove hearing-impaired annotations such as `[music]` and speaker labels such as `JOHN:`. Overlapping annotations end at the first closing bracket, so `(a[b)c]` keeps `c]`, and a speaker label never takes the next line |
 | `post_processing.strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag, such as `<iframe>`, stays as text |
-| `post_processing.normalize_utf8` | `true` | Convert the text to UTF-8 from the encoding subflux detects, with the subtitle's language as a hint, and drop a byte order mark; text in an encoding subflux cannot name is written as it arrived |
+| `post_processing.normalize_utf8` | `true` | Convert the text to UTF-8 from the encoding subflux detects, with the subtitle's language as a hint, and drop a byte order mark. In SRT files, decode escaped non-ASCII Latin letters such as `N&atilde;o` → `Não`. Text in an unknown encoding is written as it arrived |
 | `post_processing.normalize_line_endings` | `true` | Convert line endings to CRLF, the SRT standard |
 | `post_processing.clean_whitespace` | `true` | Trim lines and remove empty lines |
 | `post_processing.remove_empty` | `true` | Drop subtitle lines left with no text |
