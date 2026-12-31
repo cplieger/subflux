@@ -26,7 +26,18 @@ type supervision struct {
 // parts, then those the others hand their work to. What is late is named, and the
 // databases stay open under it.
 func (s *supervision) run(ctx context.Context, drain func()) error {
-	err := lifecycle.Run(ctx, lifecycle.Config{Drain: drain, Parts: s.parts, Close: []func(context.Context) error{s.close}, Within: drainBudget})
+	parts := make([]lifecycle.Part, len(s.parts))
+	for i, p := range s.parts {
+		parts[i] = p
+		parts[i].Run = func(ctx context.Context) error {
+			err := p.Run(ctx)
+			if err == nil || errors.Is(err, context.Canceled) {
+				return err
+			}
+			return errtext.Errorf("the %s component failed: %w", errtext.Own(p.Name), err)
+		}
+	}
+	err := lifecycle.Run(ctx, lifecycle.Config{Drain: drain, Parts: parts, Close: []func(context.Context) error{s.close}, Within: drainBudget})
 	var errs []error
 	for _, e := range each(err) {
 		switch e := e.(type) { //nolint:errorlint // each has taken the joins apart
@@ -35,11 +46,12 @@ func (s *supervision) run(ctx context.Context, drain func()) error {
 			if e.Err == nil {
 				errs = append(errs, errtext.Errorf("the %s component exited", errtext.Own(e.Part)))
 			} else {
-				errs = append(errs, errtext.Errorf("the %s component failed: %w", errtext.Own(e.Part), e.Err))
+				errs = append(errs, e.Err)
 			}
 		case *lifecycle.LateError:
 			errs = append(errs, s.late(e))
 		default:
+			slog.Error("app.drain.failed", "detail", "something failed while subflux stopped", "error", errtext.Line(e), "", errtext.Detail(e))
 			errs = append(errs, e)
 		}
 	}
