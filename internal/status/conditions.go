@@ -301,7 +301,7 @@ func (s *Store) keyFileAwayLocked() bool {
 // to while only the key file is away.
 func lacksKey(code ConditionCode, facts health.Facts) bool {
 	why, _ := facts.Text(map[ConditionCode]string{CodeSource: FactCause, CodeProvider: FactReason, CodeMediaServer: FactState}[code])
-	switch string(why) {
+	switch why {
 	case CauseKeyAgain, ReasonIncomplete, StateSetupFailed:
 		return true
 	}

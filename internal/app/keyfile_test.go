@@ -2,8 +2,6 @@ package app
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -13,13 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
-	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
-	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -74,7 +70,7 @@ func TestKeyFileAway(t *testing.T) {
 		t.Helper()
 		b := start()
 		facts, stands := conditionFacts(b.Status, why)
-		if at, _ := facts.Text(status.FactPath); !stands || string(at) != paths.Keys || !strings.Contains(logs.String(), line) {
+		if at, _ := facts.Text(status.FactPath); !stands || at != paths.Keys || !strings.Contains(logs.String(), line) {
 			t.Errorf("%s stands: %v, at %q; want it with the file's path, and a line in the log", why, stands, at)
 		}
 		if code, body := healthz(); code != http.StatusServiceUnavailable || !strings.Contains(body, string(why)) {
@@ -83,11 +79,12 @@ func TestKeyFileAway(t *testing.T) {
 		if code, doc := askAPI(t, b, "/api/library/roots?limit=1", key); code != http.StatusOK {
 			t.Errorf("the library = %d %v, want it listed", code, doc)
 		}
-		if err := b.Store.Change(t.Context(), "add a source", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := b.Store.AddSource(ctx, tx, &mediasource.Config{ID: "films", Type: "radarr", URL: "http://radarr.invalid", APIKey: masked.NewSecret(arrtest.Key), Enabled: true})
-			return err
-		}); opens(b) || !errors.Is(err, sealed.ErrNoKey) {
-			t.Errorf("a stored key opens: %v; a new one is sealed: %v; want neither", opens(b), err)
+		if opens(b) {
+			t.Error("a stored key opens")
+		}
+		body := `{"id":"films","type":"radarr","url":"http://radarr.invalid","api_key":"a-key","enabled":true,"path_mappings":[]}`
+		if code, doc := sendAPI(t, b, http.MethodPost, "/api/sources", key, body); code != http.StatusServiceUnavailable || doc["code"] != "secret_without_key" {
+			t.Errorf("another source = %d %v, want 503 secret_without_key", code, doc)
 		}
 		if hasCondition(b.Status, status.CodeSource, "tv") {
 			t.Error("somebody is asked for the source's key again")
@@ -104,7 +101,7 @@ func TestKeyFileAway(t *testing.T) {
 	b := start()
 	addSource(t, b.Store, "tv", "sonarr", "http://sonarr.invalid")
 	owner(t, b)
-	key = apiKey(t, b, "view")
+	key = apiKey(t, b, access.RightView, access.RightConnections)
 	if code, said := newKey(b); code != 1 || !strings.Contains(said, "key_there") {
 		t.Errorf("new-key beside the file = %d %q, want it refused", code, said)
 	}

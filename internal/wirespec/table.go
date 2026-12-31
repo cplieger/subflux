@@ -118,7 +118,7 @@ func Table(accountCalls, settingsCalls, backupCalls *httpwire.Adapter) *httpwire
 		}, {
 			Adapter: accountCalls, Mount: accountRows, Skip: accountRowsLeftOut, Admits: true,
 		}, {
-			Adapter: settingsCalls, Mount: rowsOf(settingsCalls),
+			Adapter: settingsCalls, Mount: slices.DeleteFunc(rowsOf(settingsCalls), func(name string) bool { return name == signInImportCheck }), Skip: []string{signInImportCheck},
 		}, {
 			Adapter: backupCalls, Mount: rowsOf(backupCalls),
 		}},
@@ -137,6 +137,9 @@ func BesideTheLibrary(accountCalls, backupCalls *httpwire.Adapter) *httpwire.Tab
 	backups.Mount, backups.Skip = slices.DeleteFunc(backups.Mount, func(name string) bool { return name == intoLibrary }), []string{intoLibrary}
 	return t
 }
+
+// signInImportCheck says what a file of settings changes of the sign-in, which is nothing.
+const signInImportCheck = "signin.import.check"
 
 func rowsOf(a *httpwire.Adapter) []string {
 	out := make([]string, len(a.Endpoints))

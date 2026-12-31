@@ -107,15 +107,18 @@ func (c *Calls) Begin(ctx context.Context, db *sqlitestore.DB, kept bool) error 
 	return nil
 }
 
+// may reports whether whoever makes the call has right.
+func may(ctx context.Context, right string) bool {
+	p, ok := accesswire.Principal(ctx)
+	return ok && p.May(right)
+}
+
 func (c *Config) library(backups settingsapi.Row) settingsapi.Set {
 	of := c.Settings
 	set := settingsapi.Set{
 		Name: "settings", Settings: of.All, File: c.Library,
 		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings), Landed: c.Landed,
-		Who: c.Who, May: func(ctx context.Context, right string) bool {
-			p, ok := accesswire.Principal(ctx)
-			return ok && p.May(right)
-		},
+		Who: c.Who, May: may,
 		Tables: []settingsapi.Table{
 			{Name: statedb.SourcesTable, Take: c.Sources, ReadRight: access.RightConnections, SaveRight: access.RightConnections},
 			{Name: statedb.MediaServersTable, Take: c.MediaServers, ReadRight: access.RightConnections, SaveRight: access.RightConnections},
@@ -194,7 +197,7 @@ func (c *Config) security() settingsapi.Set {
 	owner.Scope, owner.RecentAuth = access.RightOwner, httpwire.RecentFullSignIn
 	still := []errcode.Code{access.CodeRecentAuthRequired, access.CodeRightRequired} // what the save itself finds has ended
 	return settingsapi.Set{
-		Name: "signin", Settings: of.All, File: c.Accounts, Read: person, Save: owner, Who: c.Who,
+		Name: "signin", Settings: of.All, File: c.Accounts, Read: person, Save: owner, May: may, Who: c.Who,
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[accounts.SignIn, settingsapi.NoSecrets]{
 				Section: of.SignIn, Title: "Sign-in", Rule: c.signIn, Codes: still,
