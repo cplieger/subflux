@@ -107,7 +107,8 @@ type enforcer struct {
 	engine   *engines
 	now      atomic.Pointer[stored]
 	wake     chan struct{}
-	format   slogx.Format // the one the process logs in
+	applied  chan struct{} // holds one after a try to put something in force
+	format   slogx.Format  // the one the process logs in
 }
 
 // watch wakes run at every save of settings, sources or media servers, and
@@ -151,11 +152,15 @@ func (e *enforcer) run(ctx context.Context) error {
 		case <-e.wake:
 		}
 		err := e.enforce(ctx)
+		select {
+		case e.applied <- struct{}{}:
+		default:
+		}
 		if err == nil || ctx.Err() != nil {
 			wait = enforceRetryFloor
 			continue
 		}
-		slog.Error("the settings are not all in force; subflux tries again", "retry_in", wait, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("the settings are not all in force; subflux tries again", "retry_in", wait, "error", errtext.Line(err), "", errtext.Detail(err))
 		again.Reset(wait)
 		wait = min(2*wait, enforceRetryMax)
 	}
@@ -164,7 +169,7 @@ func (e *enforcer) run(ctx context.Context) error {
 func (e *enforcer) end(ctx context.Context) {
 	e.engine.stop()
 	if err := endCalls(ctx, e.servers.set.Load()); err != nil {
-		slog.Warn("a media server's calls did not end in time", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Warn("a media server's calls did not end in time", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 

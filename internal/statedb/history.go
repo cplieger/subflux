@@ -140,7 +140,7 @@ func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 			if err := exec(ctx, tx, "insert into history_episodes (name, season, episode, try) values (?, ?, ?, ?) on conflict do nothing", p.name, p.season, p.episode, id); err != nil {
 				return err
 			}
-			if _, err := tx.Changed(ctx, "history", p.name); err != nil {
+			if _, err := tx.Changed(ctx, changedHistory, p.name); err != nil {
 				return err
 			}
 		}

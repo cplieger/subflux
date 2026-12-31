@@ -159,7 +159,7 @@ const causeRootAway = "media_root_unavailable"
 // again, which it finds changed.
 func (a *Aligner) noted(job status.JobID, err error) {
 	if err != nil {
-		a.log.Warn("what a sync has done is not noted", "job", job, "error", errtext.Line(err), "error_type", errtext.Type(err))
+		a.log.Warn("what a sync has done is not noted", "job", job, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 

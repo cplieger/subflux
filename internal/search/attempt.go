@@ -172,7 +172,7 @@ func (e *Engine) attempt(ctx context.Context, t *trial, p *pick) (string, error)
 		o, err := e.try(ctx, t, j)
 		switch {
 		case errors.Is(err, mediawrite.ErrNameContended), errors.Is(err, mediawrite.ErrOutsideRoot):
-			e.log.Warn("the delivery is refused, its pair skipped", "instance", t.r.inst.ID, "target", t.want.target, "err", errtext.Line(err), "error_type", errtext.Type(err))
+			e.log.Warn("the delivery is refused, its pair skipped", "instance", t.r.inst.ID, "target", t.want.target, "err", errtext.Line(err), "", errtext.Detail(err))
 			return t.skipped(writeSkip(err)), nil
 		case err != nil:
 			return "", err
@@ -233,7 +233,7 @@ func (e *Engine) unfetched(ctx context.Context, t *trial, j *judged, err error) 
 		return refused, e.ended(ctx, t, &row, ctx.Err())
 	}
 	row.Refusal = fetchRefusal(err)
-	e.log.Info("the subtitle fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	e.log.Info("the subtitle fetch failed", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(err), "", errtext.Detail(err))
 	t.rows = append(t.rows, row)
 	return refused, nil
 }
@@ -252,7 +252,7 @@ func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, a *aligned, 
 	row.Provenance.Facts = a.facts
 	if a.refusal != refusalNone {
 		row.Refusal = a.refusal
-		e.log.Info("the attempt is refused", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(a.cause), "error_type", errtext.Type(a.cause))
+		e.log.Info("the attempt is refused", "instance", row.Inst, "provider", row.Provenance.Provider, "refusal", row.Refusal, "err", errtext.Line(a.cause), "", errtext.Detail(a.cause))
 		t.rows = append(t.rows, row)
 		return refused, nil
 	}

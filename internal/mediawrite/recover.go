@@ -74,7 +74,7 @@ func (w *Writer) recoverRoot(ctx context.Context, rs *rootState) {
 	kept, err := w.recoverIntents(ctx, rs, h)
 	if err != nil {
 		if ctx.Err() == nil {
-			w.log.Warn("reading the pending writes for recovery failed", append(attrs, "err", errtext.Line(err), "error_type", errtext.Type(err))...)
+			w.log.Warn("reading the pending writes for recovery failed", append(attrs, "err", errtext.Line(err), "", errtext.Detail(err))...)
 		}
 		return
 	}
@@ -153,7 +153,7 @@ func (w *Writer) recoverIntent(ctx context.Context, b *borrowed, it *statedb.Int
 	defer unlock()
 	current, err := w.matches(ctx, it)
 	if err != nil {
-		w.log.Warn("re-reading a pending write failed; it stays pending", "instance", it.Inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		w.log.Warn("re-reading a pending write failed; it stays pending", "instance", it.Inst, "err", errtext.Line(err), "", errtext.Detail(err))
 		return false
 	}
 	if !current {
@@ -163,7 +163,7 @@ func (w *Writer) recoverIntent(ctx context.Context, b *borrowed, it *statedb.Int
 	if it.Op == statedb.Deliver {
 		d, found, rerr := w.store.PendingDeliverOf(ctx, it.Inst, it.Name)
 		if rerr != nil || !found {
-			w.log.Warn("reading a pending delivery failed; it stays pending", "instance", it.Inst, "err", errtext.Line(rerr), "error_type", errtext.Type(rerr))
+			w.log.Warn("reading a pending delivery failed; it stays pending", "instance", it.Inst, "err", errtext.Line(rerr), "", errtext.Detail(rerr))
 			return false
 		}
 		removes = d.Removes
@@ -183,7 +183,7 @@ func (w *Writer) recoverIntent(ctx context.Context, b *borrowed, it *statedb.Int
 	case errors.Is(err, ErrPathPending):
 		return false
 	case err != nil:
-		w.log.Warn("recovering a pending write failed; it stays pending", "instance", it.Inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		w.log.Warn("recovering a pending write failed; it stays pending", "instance", it.Inst, "err", errtext.Line(err), "", errtext.Detail(err))
 		return false
 	}
 	return true
@@ -390,7 +390,7 @@ func (w *Writer) settleOrphans(ctx context.Context) (kept []statedb.Intent, ok b
 	intents, err := w.store.PendingWrites(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			w.log.Warn("reading the pending writes failed", "err", errtext.Line(err), "error_type", errtext.Type(err))
+			w.log.Warn("reading the pending writes failed", "err", errtext.Line(err), "", errtext.Detail(err))
 		}
 		return nil, false
 	}
@@ -413,7 +413,7 @@ func (w *Writer) settleOrphan(ctx context.Context, it *statedb.Intent) bool {
 		return err == nil
 	}
 	if err := w.fs.End(ctx, it.Op, it.Inst, it.Name, false); err != nil {
-		w.log.Warn("settling a pending write of an unconfigured root failed", "instance", it.Inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		w.log.Warn("settling a pending write of an unconfigured root failed", "instance", it.Inst, "err", errtext.Line(err), "", errtext.Detail(err))
 		return false
 	}
 	w.log.Warn("the media root of a pending write is no longer configured; it is settled not landed and its file left alone",
@@ -446,7 +446,7 @@ func (w *Writer) countPending(ctx context.Context) {
 	intents, err := w.store.PendingWrites(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			w.log.Warn("reading the pending writes to count them failed", "err", errtext.Line(err), "error_type", errtext.Type(err))
+			w.log.Warn("reading the pending writes to count them failed", "err", errtext.Line(err), "", errtext.Detail(err))
 		}
 		return
 	}

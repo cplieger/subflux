@@ -509,7 +509,7 @@ func TestMovieSubtitlesFetch(t *testing.T) {
 	for name, c := range map[string]struct{ location, msg string }{
 		"a redirect to another host":   {"https://" + elsewhere + inceptionZip, "the request's host is not one of the provider's hosts"},
 		"a protocol-relative redirect": {"//" + elsewhere + inceptionZip, "the request's host is not one of the provider's hosts"},
-		"a redirect to plain HTTP":     {"http://" + host + inceptionZip, "the address is refused (a disallowed scheme)"},
+		"a redirect to plain HTTP":     {"http://" + host + inceptionZip, "The address uses a protocol that is not allowed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

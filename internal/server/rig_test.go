@@ -67,6 +67,14 @@ func (everyone) Codes(httpwire.Access) []errcode.Code { return nil }
 
 func (everyone) Person(context.Context, string) error { return nil }
 
+func (everyone) CountsHolds() {}
+
+func (everyone) MayRead(_ context.Context, _ httpwire.Principal, reads []httpwire.Access) ([]bool, error) {
+	return slices.Repeat([]bool{true}, len(reads)), nil
+}
+
+func (everyone) PersonOf(httpwire.Principal) string { return "" }
+
 // unhurried lets every key call as often as it likes.
 type unhurried struct{}
 

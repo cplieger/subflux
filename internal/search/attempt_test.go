@@ -54,6 +54,14 @@ func alignedAs(t *testing.T, v timing.Verdict) searchtest.Result {
 	}}
 }
 
+// forAnotherCut is an Align answer that says so of srt, with the best timing it found.
+func forAnotherCut(t *testing.T, confidence float64) searchtest.Result {
+	t.Helper()
+	r := alignedAs(t, timing.DifferentCut)
+	r.Aligned.Timing, r.Aligned.Outcome.OffsetMs, r.Aligned.Outcome.Confidence, r.Err = timing.Shift{Ms: 2000}, 2000, confidence, syncsched.ErrDifferentCut
+	return r
+}
+
 var (
 	refusedCut  = searchtest.Result{Err: syncsched.ErrDifferentCut}
 	unreadable  = searchtest.Result{Err: timing.ErrFormatUnsupported}
@@ -456,7 +464,7 @@ func TestFetchFailureLogsNoLink(t *testing.T) {
 			t.Fatal(err)
 		}
 		const logged = "the subtitle fetch failed"
-		if !r.logs.AttrContains(logged, "err", "the host name did not resolve") || r.logs.AttrContains(logged, "err", token) {
+		if !r.logs.AttrContains(logged, "err", "The server's name leads to no address") || r.logs.AttrContains(logged, "err", token) {
 			t.Errorf("logs %v, want the failure logged without the link's token", r.logs.Records())
 		}
 	})
@@ -1015,7 +1023,7 @@ func TestAttemptLogsNoReleaseName(t *testing.T) {
 	t.Run("upload refused", func(t *testing.T) {
 		inRig(t, "en", func(t *testing.T, r *rig) {
 			inst := r.seed(show, nil, ep1)[0]
-			r.script(refusedCut)
+			r.script(unreadable)
 			if j := r.uploaded(r.engine(), inst, uploadOf(r.firstItem(inst), marker+".srt", srtBytes)); j.Outcome != status.Failed {
 				t.Fatalf("upload job %v, want Failed", j.Outcome)
 			}

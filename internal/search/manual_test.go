@@ -28,7 +28,7 @@ func TestManualPackNeverRefusedByCount(t *testing.T) {
 		outcome status.Outcome
 	}{
 		{name: "the own order's member is delivered", align: alignedAs(t, timing.Verified), outcome: status.Succeeded},
-		{name: "its timing refusal is another episode", align: refusedCut, outcome: status.Failed, cause: search.RefusalDifferentEpisode},
+		{name: "and is, too, when the timing says another cut", align: forAnotherCut(t, 0.4), outcome: status.Succeeded},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			inRig(t, "en", func(t *testing.T, r *rig) {

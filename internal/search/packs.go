@@ -175,6 +175,9 @@ var (
 func (e *Engine) alignOne(ctx context.Context, t *trial, j *judged, data []byte, out *aligned, cut string) error {
 	a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Plan(out.facts, t.want.variant, e.timing))
 	out.Aligned, out.failed = a, errors.Is(err, syncsched.ErrSyncFailed)
+	if t.manual && errors.Is(err, syncsched.ErrDifferentCut) {
+		return nil // what a person picks is saved, and its verdict says so
+	}
 	switch refusal := alignRefusal(err, cut); {
 	case refusal != "":
 		out.refusal, out.cause, out.unread = refusal, err, refusal == RefusalFormatUnsupported
@@ -223,7 +226,10 @@ const maxNames = 256 << 10
 // first member left unmeasured, -1 for none of either, and why a member was
 // left so, was refused by the reference or could not be read.
 type comparison struct {
-	fit                      syncsched.Aligned
+	fit syncsched.Aligned
+	// cut is the most confident of the members the reference refused, at offAt.
+	cut                      syncsched.Aligned
+	offAt                    int
 	unmeasured, off, damaged error
 	best, open               int
 	// failures are the members the reference could not be read for.
@@ -237,7 +243,8 @@ type comparison struct {
 // confident fit into out; one trial whatever their number. A fit that is not verified
 // never wins beside an unmeasured member, which may be the right one, unless
 // t is sure of them all: then it does, and with no fit the first unmeasured
-// member is aligned as a single one would be.
+// member is aligned as a single one would be. When all of them are for another cut, a
+// person's pick is the one that fits best.
 func (e *Engine) compare(ctx context.Context, t *trial, j *judged, a pack, members []int, out *aligned) error {
 	film := t.r.subject.kind == media.Movie
 	members = slices.SortedStableFunc(slices.Values(members), t.closer)
@@ -249,6 +256,8 @@ func (e *Engine) compare(ctx context.Context, t *trial, j *judged, a pack, membe
 		out.Aligned, out.flags, out.failed = r.fit, t.members[r.best].flags, r.failed
 	case r.open >= 0 && t.sure:
 		return e.alignMember(ctx, t, j, a, r.open, out)
+	case r.open < 0 && r.offAt >= 0 && t.manual: // as alignOne saves a single one
+		out.Aligned, out.flags = r.cut, t.members[r.offAt].flags
 	default:
 		out.refusal, out.cause = r.refusal(film)
 	}
@@ -293,7 +302,7 @@ var (
 // measureAll measures at most maxCompared of members, those the archive has no
 // room for beside the others after them.
 func (e *Engine) measureAll(ctx context.Context, t *trial, j *judged, from pack, members []int) (comparison, error) {
-	r := comparison{best: -1, open: -1}
+	r := comparison{best: -1, open: -1, offAt: -1}
 	rest := members[:min(len(members), maxCompared)]
 	for range maxLoads {
 		if len(rest) == 0 || r.failures == maxFailures {
@@ -372,7 +381,9 @@ func (r *comparison) unread(ctx context.Context, err error) error {
 func (r *comparison) note(m int, a syncsched.Aligned, err error) error {
 	switch {
 	case errors.Is(err, syncsched.ErrDifferentCut):
-		r.off = err
+		if r.off = err; r.offAt < 0 || a.Outcome.Confidence > r.cut.Outcome.Confidence {
+			r.offAt, r.cut = m, a
+		}
 	case errors.Is(err, timing.ErrFormatUnsupported):
 		r.damaged = err
 	case err != nil && !errors.Is(err, syncsched.ErrSyncFailed):

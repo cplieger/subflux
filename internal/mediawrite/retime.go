@@ -150,7 +150,7 @@ func (w *Writer) retimeRecord(ctx context.Context, video string, rec *statedb.Fi
 	}
 	if err := w.fs.End(context.WithoutCancel(ctx), statedb.Retime, rec.Inst, rec.Name, true); err != nil {
 		err = errtext.Errorf("%w of the subtitle: %w", errSettle, err)
-		w.log.Error("a write is left for recovery", "instance", rec.Inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		w.log.Error("a write is left for recovery", "instance", rec.Inst, "err", errtext.Line(err), "", errtext.Detail(err))
 		return statedb.FileRecord{}, errtext.Errorf("the retime of a subtitle of instance %d is left for recovery: %w", rec.Inst, err)
 	}
 	return w.record(ctx, rec.Inst, rec.Name)

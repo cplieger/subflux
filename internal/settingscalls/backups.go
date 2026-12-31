@@ -55,5 +55,6 @@ func NewBackups(b *Backups) (*backupapi.Calls, error) {
 	see, back := wirespec.Right(access.RightSettings), backAccess()
 	return b.Of.Calls(&backupapi.Config{
 		Section: b.Section, Who: b.Who, Restart: b.Restart, RestartNote: b.Cut, Place: b.Place, Zone: b.Zone, Read: see, Make: see, Settings: back, Restore: back,
+		Changes: wirespec.ListBackups,
 	})
 }

@@ -300,12 +300,12 @@ func connectionRows() []httpwire.Endpoint {
 	site := reflect.TypeFor[SiteParams]()
 	return []httpwire.Endpoint{
 		{
-			Name: "sites.list", Method: http.MethodGet, Path: "/sites", Access: Right(access.RightView), List: true,
+			Name: "sites.list", Method: http.MethodGet, Path: "/sites", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus}, List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[SiteDoc]](), Owners: connectionOwners(),
 			Summary: "Subtitle sites", Description: "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.",
 		},
 		{
-			Name: "sites.get", Method: http.MethodGet, Path: "/sites/{site}", Access: Right(access.RightConnections),
+			Name: "sites.get", Method: http.MethodGet, Path: "/sites/{site}", Access: Right(access.RightConnections), Changes: []string{ListSetup},
 			Params: site, Response: reflect.TypeFor[SiteSettingsDoc](), Codes: []errcode.Code{siteUnknown}, Owners: siteOwners(),
 			Summary: "How a site is set up", Description: "Everything about one site but its secrets, of which it says how each is. Send tag as If-Match when you save it.",
 		},
@@ -328,7 +328,7 @@ func connectionRows() []httpwire.Endpoint {
 			Summary: "Try the TMDB token", Description: "Asks TMDB whether it takes the token and says so. Saves nothing. A token you leave out is the stored one.",
 		},
 		{
-			Name: "sources.get", Method: http.MethodGet, Path: sourcePath, Access: Right(access.RightConnections),
+			Name: "sources.get", Method: http.MethodGet, Path: sourcePath, Access: Right(access.RightConnections), Changes: []string{ListSetup, ListLibrary},
 			Params: source, Response: reflect.TypeFor[SourceSettingsDoc](), Codes: []errcode.Code{sourceUnknown}, Owners: connectionOwners(),
 			Summary: "How a source is set up", Description: "Everything about one source but its API key, of which it says whether it is there. only_here counts the titles no other source has. Send tag as If-Match when you save or delete the source.",
 		},
@@ -353,7 +353,7 @@ func connectionRows() []httpwire.Endpoint {
 			Summary: "Try a source", Description: "Asks the source you describe who it is and says whether subflux can work with it. Saves nothing. To try a stored source with changes, send its id and leave out api_key: the stored key is used. It is a POST because a key does not belong into an address.",
 		},
 		{
-			Name: "media_servers.get", Method: http.MethodGet, Path: serverPath, Access: Right(access.RightConnections),
+			Name: "media_servers.get", Method: http.MethodGet, Path: serverPath, Access: Right(access.RightConnections), Changes: []string{ListSetup},
 			Params: server, Response: reflect.TypeFor[ServerSettingsDoc](), Codes: []errcode.Code{serverUnknown}, Owners: connectionOwners(),
 			Summary: "How a media server is set up", Description: "Everything about one media server but its key, of which it says whether it is there. Send tag as If-Match when you save or delete it.",
 		},

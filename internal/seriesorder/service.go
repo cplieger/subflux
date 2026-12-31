@@ -134,7 +134,7 @@ func (s *Service) failedFetch(l *listing, kept []mediasource.SeriesEvidence, err
 		if !st.fetchWarned {
 			st.fetchWarned = true
 			s.log.Warn("no new reading of a series' episode list",
-				"source", l.q.Source, "series", l.q.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
+				"source", l.q.Source, "series", l.q.ID, "err", errtext.Line(err), "", errtext.Detail(err))
 		}
 	})
 	if errors.Is(err, mediasource.ErrCatalogueRefused) && !l.q.Order.KeyOrder {

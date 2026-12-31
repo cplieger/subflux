@@ -98,7 +98,7 @@ func (w *work) resume(ctx context.Context) error {
 	for {
 		if _, known := w.live.MediaRoots(ctx); known {
 			if err := w.aligner.Resume(ctx); err != nil && ctx.Err() == nil {
-				slog.Warn("a sync cannot go on yet", "error", errtext.Line(err), "error_type", errtext.Type(err))
+				slog.Warn("a sync cannot go on yet", "error", errtext.Line(err), "", errtext.Detail(err))
 			}
 		}
 		select {

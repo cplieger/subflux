@@ -473,6 +473,12 @@ func undelivered(tries []Download) []Download {
 // then the names it goes by.
 const changedVideos = "written"
 
+// The kinds of the lists a save changes; the keys are titles.
+const (
+	changedLibrary = "library"
+	changedHistory = "history"
+)
+
 // landed brings up to date what hangs on the subtitles of the video at path, if
 // the library still has it.
 func (s *Store) landed(ctx context.Context, tx *sqlitestore.Tx, path string) error {

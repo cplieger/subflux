@@ -108,7 +108,7 @@ func TestProviderStateNamesDNSCause(t *testing.T) {
 		q := animeQuery(t)
 		q.External.TVDB = 0
 		failUntil(t, ctx, b, searchWith(a, q), func() bool { return r.state().Health != status.OK })
-		if s := r.state(); s.Reason != feedHost+" does not resolve" {
+		if s := r.state(); s.Reason != feedHost+": The server's name could not be looked up" {
 			t.Errorf("state %+v; want the DNS cause", s)
 		}
 	})

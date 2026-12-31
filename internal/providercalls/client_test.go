@@ -111,7 +111,7 @@ func TestProviderStateNamesDNSCause(t *testing.T) {
 		if f, ok := errors.AsType[*provider.Failure](err); !ok || f.Cause != httpclient.CauseDNS {
 			t.Errorf("last call: %v, want a DNS failure", err)
 		}
-		if s := r.providerState(t); s.Health != status.Degraded || s.Reason != feedHost+" does not resolve" {
+		if s := r.providerState(t); s.Health != status.Degraded || s.Reason != feedHost+": The server's name could not be looked up" {
 			t.Errorf("state %+v; want the DNS cause", s)
 		}
 	})

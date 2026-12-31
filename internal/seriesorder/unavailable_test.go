@@ -3,6 +3,7 @@ package seriesorder
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -19,11 +20,11 @@ func TestUnavailableErrorType(t *testing.T) {
 	if got, want := errtext.Line(hung), errtext.Line(errHung); got != want {
 		t.Errorf("Line = %q, want errHung's %q", got, want)
 	}
-	if got := errtext.Type(hung); got.Kind() != errtext.Type(errHung).Kind() || got.String() != errtext.Type(errHung).String() {
-		t.Errorf("Type = %q, want errHung's %q, not the fetch error's", got, errtext.Type(errHung))
+	if got := errtext.Detail(hung); !got.Equal(errtext.Detail(errHung)) {
+		t.Errorf("Detail = %v, want errHung's %v, not the fetch error's", got, errtext.Detail(errHung))
 	}
 	failed := s.unavailable(nil, nil, marker)
-	if got := errtext.Type(failed).String(); got != "*errors.errorString" {
-		t.Errorf("Type of a printed fetch error = %q, want *errors.errorString", got)
+	if got, want := errtext.Detail(failed), slog.GroupValue(slog.String("error_type", "*errors.errorString")); !got.Equal(want) {
+		t.Errorf("Detail of a printed fetch error = %v, want %v", got, want)
 	}
 }

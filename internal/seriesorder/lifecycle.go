@@ -179,7 +179,7 @@ func (s *Service) titlesIn(ctx context.Context, q *mediasource.JoinQuery, c *med
 			if !st.titleWarned[lang] {
 				st.titleWarned[lang] = true
 				s.log.Warn("the episode list did not answer a series' titles; they are asked again in an hour",
-					"source", q.Source, "series", q.ID, "language", lang, "err", errtext.Line(err), "error_type", errtext.Type(err))
+					"source", q.Source, "series", q.ID, "language", lang, "err", errtext.Line(err), "", errtext.Detail(err))
 			}
 		})
 		return nil

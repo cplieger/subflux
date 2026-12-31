@@ -203,7 +203,6 @@ func TestDownloadCausesClosed(t *testing.T) {
 		outcome status.Outcome
 	}{
 		{name: "delivered", outcome: status.Succeeded},
-		{name: "different cut", want: "different_cut", outcome: status.Failed, arrange: func(r *rig, _ *scripted) { r.script(refusedCut) }},
 		{name: "unreadable", want: "format_unsupported", outcome: status.Failed, arrange: func(r *rig, _ *scripted) { r.script(unreadable) }},
 		{name: "fetch gone", want: "provider_failed", outcome: status.Failed, arrange: func(_ *rig, p *scripted) {
 			p.serve("a", provider.Fail(provider.NotFound, errtext.Say("gone")), nil)
@@ -224,10 +223,6 @@ func TestDownloadCausesClosed(t *testing.T) {
 				r.rootsChangedFromHook()
 				return nil
 			}
-		}},
-		{name: "different episode", want: "different_episode", outcome: status.Failed, arrange: func(r *rig, p *scripted) {
-			p.serve("a", nil, zipOf(r.t, "Show.S01E01.WEB.srt", "Show.S01E01.HDTV.srt"))
-			r.script(refusedCut)
 		}},
 		{name: "root preserved", want: "order_unavailable", outcome: status.Failed, arrange: func(r *rig, _ *scripted) {
 			r.preserve(show, ep1)

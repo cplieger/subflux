@@ -45,7 +45,7 @@ func (p *relyingParties) get(v *Values) *webauthn.RelyingParty {
 	}
 	rp, err := webauthn.New(webauthn.RPConfig{ID: id, DisplayName: appName, Origins: []string{v.Reach.Address}})
 	if err != nil {
-		p.logger.Error("passkeys are off: their address is refused", "setting", "reach.address", "error", errtext.Line(accessError(err)), "error_type", errtext.Type(accessError(err)))
+		p.logger.Error("passkeys are off: their address is refused", "setting", "reach.address", "error", errtext.Line(accessError(err)), "", errtext.Detail(accessError(err)))
 	}
 	p.rp, p.address = rp, v.Reach.Address
 	return rp

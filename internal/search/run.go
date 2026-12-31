@@ -107,21 +107,21 @@ func (e *Engine) failed(ctx context.Context, w statedb.Work, err error) {
 		return
 	}
 	if n == 1 {
-		e.log.Error("the search run failed", "instance", w.Inst, "retry_in", wait, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		e.log.Error("the search run failed", "instance", w.Inst, "retry_in", wait, "err", errtext.Line(err), "", errtext.Detail(err))
 		return
 	}
-	e.log.Warn("the search run failed again", "instance", w.Inst, "failures", n, "retry_in", wait, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	e.log.Warn("the search run failed again", "instance", w.Inst, "failures", n, "retry_in", wait, "err", errtext.Line(err), "", errtext.Detail(err))
 }
 
 // giveUp acknowledges a row whose stored record does not decode; a failed
 // acknowledgement leaves it waiting as before.
 func (e *Engine) giveUp(ctx context.Context, w statedb.Work, cause error) {
 	if err := e.deps.Store.AckWork(ctx, []statedb.Work{w}); err != nil {
-		e.log.Warn("acknowledging a corrupt instance's work failed", "instance", w.Inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		e.log.Warn("acknowledging a corrupt instance's work failed", "instance", w.Inst, "err", errtext.Line(err), "", errtext.Detail(err))
 		return
 	}
 	e.mu.Lock()
 	delete(e.retries, w.Inst)
 	e.mu.Unlock()
-	e.log.Error("the work is acknowledged; its instance's stored record does not decode", "instance", w.Inst, "failures", corruptAcks, "err", errtext.Line(cause), "error_type", errtext.Type(cause))
+	e.log.Error("the work is acknowledged; its instance's stored record does not decode", "instance", w.Inst, "failures", corruptAcks, "err", errtext.Line(cause), "", errtext.Detail(cause))
 }

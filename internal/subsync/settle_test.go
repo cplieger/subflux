@@ -428,3 +428,16 @@ func TestThreeBreaksGuarded(t *testing.T) {
 		return v
 	})}, false)
 }
+
+// TestSettle_anotherCutKeepsTheFit: a person's pick is saved with the timing that fits
+// most of it, also when that is too little for the gate.
+func TestSettle_anotherCutKeepsTheFit(t *testing.T) {
+	t.Parallel()
+	r := Result{
+		Method: timing.MethodReference, Measured: true, Confidence: referenceGate - 0.2, Timing: timing.Shift{Ms: 2_000},
+		Shape: Shape{InsertedMs: maxRiseMs + 1, EdgeFit: 1}, IdentityShape: Shape{InsertedMs: maxRiseMs + 1, EdgeFit: 1},
+	}
+	if tm, v, err := Settle(&r, false, AtIdentity); tm != (timing.Shift{Ms: 2_000}) || v != timing.DifferentCut || !errors.Is(err, ErrDifferentCut) {
+		t.Errorf("Settle = %#v %v %v, want the fit's own timing, marked as of another cut", tm, v, err)
+	}
+}

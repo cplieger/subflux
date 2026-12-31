@@ -147,22 +147,29 @@ func TestLineRendersTypedFactsOnly(t *testing.T) {
 		"a withheld JSON position":   {&json.SyntaxError{Offset: 0}, "invalid JSON"},
 		"a JSON type error":          {decodeErr(t, `{"MARKER":"MARKER"}`, new(map[string]int)), "a JSON string where a number belongs at byte 18"},
 		"a cut JSON stream":          {cutStream(t), "unexpected end of input"},
-		"an ssrf refusal":            {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindNonPublicIP, "MARKER", marker)), "the address is refused (not a public host)"},
-		"an ssrf refusal's host":     {ssrfRefusal(t, "https://MARKER/", true), "the address is refused (not a public host)"},
-		"an ssrf refusal's value":    {ssrfRefusal(t, "https://[fe80::1%25MARKER]/", false), "the address is refused (not a valid URL)"},
-		"an ssrf scheme refusal":     {ssrfRefusal(t, "MARKER://h.example/", false), "the address is refused (a disallowed scheme)"},
-		"an ssrf failed lookup":      {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindDNSFailed, "MARKER", &net.DNSError{Name: "MARKER.example", Err: "MARKER", IsTimeout: true, UnwrapErr: context.DeadlineExceeded})), "the host name did not resolve"},
-		"an ssrf proxy failure":      {fmt.Errorf("MARKER: %w", &ssrf.ProxyError{Reason: ssrf.ProxyAuthRequired}), "the proxy asked for credentials or refused them"},
-		"an ssrf proxy outage":       {fmt.Errorf("MARKER: %w", &ssrf.ProxyError{Reason: ssrf.ProxyUnavailable}), "the proxy could not reach the site right now"},
-		"a proxy refusing the dial":  {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}), "the proxy did not take the connection"},
-		"a proxy name not resolving": {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}), "the proxy's host name did not resolve"},
-		"a proxy's TLS failing":      {proxyConnect(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), "the TLS handshake with the proxy failed"},
-		"a proxy dial timing out":    {proxyConnect(dialErr(t.Context(), time.Now().Add(-time.Second))), "the proxy timed out"},
+		"an ssrf refusal":            {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindNonPublicIP, "MARKER", marker)), "The address is not public, and only public ones are allowed"},
+		"an ssrf refusal's host":     {ssrfRefusal(t, "https://MARKER/", true), "The server's name has no dot, which is not allowed"},
+		"an ssrf refusal's value":    {ssrfRefusal(t, "https://[fe80::1%25MARKER]/", false), "The server's name is not a valid name"},
+		"an ssrf scheme refusal":     {ssrfRefusal(t, "MARKER://h.example/", false), "The address uses a protocol that is not allowed"},
+		"an ssrf failed lookup":      {fmt.Errorf("MARKER: %w", ssrf.NewError(ssrf.KindDNSFailed, "MARKER", &net.DNSError{Name: "MARKER.example", Err: "MARKER", IsTimeout: true, UnwrapErr: context.DeadlineExceeded})), "The name server did not answer in time"},
+		"an ssrf proxy failure":      {fmt.Errorf("MARKER: %w", &ssrf.ProxyError{Reason: ssrf.ProxyAuthRequired}), "The proxy wants a login, or did not accept the one it got"},
+		"an ssrf proxy outage":       {fmt.Errorf("MARKER: %w", &ssrf.ProxyError{Reason: ssrf.ProxyUnavailable}), "The proxy could not reach the server"},
+		"a proxy refusing the dial":  {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}), "The proxy could not be reached"},
+		"a proxy name not resolving": {proxyConnect(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}), "The proxy's name could not be looked up"},
+		"a proxy's TLS failing":      {proxyConnect(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), "The secure connection to the proxy failed"},
+		"a proxy dial timing out":    {proxyConnect(dialErr(t.Context(), time.Now().Add(-time.Second))), "The proxy did not answer in time"},
 		"a proxy dial canceled":      {proxyConnect(dialErr(canceled, time.Time{})), "canceled"},
-		"a proxy resetting the dial": {proxyConnect(&net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNRESET}}), "the proxy closed the connection"},
-		"a DNS failure":              {&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}, "the host name did not resolve"},
-		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "the connection was refused"},
-		"a connection reset":         {&net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNRESET}}, "the connection was reset"},
+		"a proxy resetting the dial": {proxyConnect(&net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNRESET}}), "The proxy closed the connection"},
+		"a DNS failure":              {&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "MARKER.invalid", Err: "MARKER"}}, "The server's name could not be looked up"},
+		"a refusal":                  {&net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{Port: 1}, Err: syscall.ECONNREFUSED}, "Nothing answers at the server's address and port"},
+		"a connection reset":         {&net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNRESET}}, "The connection ended before the answer was complete"},
+		"a call's deadline":          {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: context.DeadlineExceeded}, "No answer came in time"},
+		"a canceled call":            {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: context.Canceled}, "canceled"},
+		"a canceled lookup":          {ssrf.NewError(ssrf.KindDNSFailed, "MARKER", context.Canceled), "canceled"},
+		"an ssrf proxy setting":      {&ssrf.ProxyError{Reason: ssrf.ProxySchemeRefused}, "This kind of proxy cannot be used here"},
+		"an answer not in HTTP":      {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`malformed HTTP response "MARKER"`)}, "The server's answer is not valid HTTP"},
+		"an untyped call failure":    {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: marker}, "an unexpected error"},
+		"an untyped socket failure":  {&net.OpError{Op: "read", Net: "tcp", Err: marker}, "an unexpected error"},
 		"a cut answer":               {fmt.Errorf("MARKER: %w", io.ErrUnexpectedEOF), "unexpected end of input"},
 		"an end of input":            {fmt.Errorf("MARKER: %w", io.EOF), "end of input"},
 		"an unparsable Location":     {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.New(`failed to parse Location header "%zz?token=MARKER": invalid URL escape "%zz"`)}, "the redirect's Location header does not parse"},
@@ -196,11 +203,11 @@ func TestLineNamesEachProxyTunnelAnswer(t *testing.T) {
 		status int
 		want   string
 	}{
-		"a 407":         {http.StatusProxyAuthRequired, "the proxy asked for credentials or refused them"},
-		"a 403":         {http.StatusForbidden, "the proxy refused the tunnel"},
-		"a 2xx not 200": {http.StatusNoContent, "the proxy refused the tunnel"},
-		"a 503":         {http.StatusServiceUnavailable, "the proxy could not reach the site right now"},
-		"a 501":         {http.StatusNotImplemented, "the proxy refused the tunnel"},
+		"a 407":         {http.StatusProxyAuthRequired, "The proxy wants a login, or did not accept the one it got"},
+		"a 403":         {http.StatusForbidden, "The proxy refused to connect to the server"},
+		"a 2xx not 200": {http.StatusNoContent, "The proxy refused to connect to the server"},
+		"a 503":         {http.StatusServiceUnavailable, "The proxy could not reach the server"},
+		"a 501":         {http.StatusNotImplemented, "The proxy refused to connect to the server"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -253,7 +260,7 @@ func TestLineNamesEachProxyFailureMidTunnel(t *testing.T) {
 		"an http proxy closing after CONNECT": {
 			proxy:  func(t *testing.T) string { return "http://MARKER:MARKER@" + connectProxy(t, nil, "") },
 			client: newClient,
-			want:   "the proxy closed the connection",
+			want:   "The proxy closed the connection",
 		},
 		"an http proxy sending a malformed answer": {
 			proxy: func(t *testing.T) string {
@@ -261,7 +268,7 @@ func TestLineNamesEachProxyFailureMidTunnel(t *testing.T) {
 			},
 			client: newClient,
 			answer: "missing colon",
-			want:   "an unexpected error",
+			want:   "The server's answer is not valid HTTP",
 		},
 		"an https proxy closing with close_notify": {
 			proxy: func(t *testing.T) string {
@@ -287,19 +294,19 @@ func TestLineNamesEachProxyFailureMidTunnel(t *testing.T) {
 				return "http://MARKER:MARKER@" + addr
 			},
 			client: connectDeadlineClient,
-			want:   "the proxy timed out",
+			want:   "The proxy did not answer in time",
 		},
 		"a SOCKS5 proxy refusing the login": {
 			proxy:  func(t *testing.T) string { return "socks5://MARKER:MARKER@" + socksProxy(t, 1, 0) },
 			client: newClient,
 			answer: "username/password",
-			want:   "the proxy asked for credentials or refused them",
+			want:   "The proxy wants a login, or did not accept the one it got",
 		},
 		"a SOCKS5 proxy answering 05": {
 			proxy:  func(t *testing.T) string { return "socks5://MARKER:MARKER@" + socksProxy(t, 0, 5) },
 			client: newClient,
 			answer: "connection refused",
-			want:   "the proxy could not reach the site right now",
+			want:   "The proxy could not reach the server",
 		},
 	}
 	for name, c := range cases {
@@ -453,7 +460,7 @@ func TestOneLineWhereverWrapped(t *testing.T) {
 		"two untyped errors":            {errors.Join(marker, errors.New("MARKER")), "an unexpected error"},
 		"two library errors":            {errors.Join(&fs.PathError{Op: "write", Path: "/MARKER", Err: syscall.ENOSPC}, context.Canceled), "could not write the file: no space left on device; canceled"},
 		"a library's join":              {fmt.Errorf("%w: %w", marker, syscall.ENOSPC), "no space left on device"},
-		"a library's join under a link": {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.Join(marker, refused)}, "the connection was refused"},
+		"a library's join under a link": {&url.Error{Op: "Get", URL: "https://h/MARKER", Err: errors.Join(marker, refused)}, "Nothing answers at the server's address and port"},
 		"own words in a join":           {fmt.Errorf("MARKER %w %w", errtext.New("one"), context.Canceled), "one; canceled"},
 		"a wrapped errno":               {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, syscall.ENOSPC), namedWords), "the named thing failed: no space left on device"},
 		"own words in a Wrap's join":    {errtext.Wrap(fmt.Errorf("%w: %w", errNamed, errtext.New("own words")), namedWords), "the named thing failed; own words"},

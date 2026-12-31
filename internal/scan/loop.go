@@ -442,7 +442,7 @@ func (l *loop) confirmScope(ctx context.Context, set sources, instance string) e
 	bumped, err := l.s.store.ConfirmScope(ctx, l.src, set.Number(l.src), instance)
 	if err != nil {
 		if ctx.Err() == nil {
-			l.s.log.Warn("cannot confirm the source's scope", "source", l.src, "error", errtext.Line(err), "error_type", errtext.Type(err))
+			l.s.log.Warn("cannot confirm the source's scope", "source", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		return err
 	}
@@ -471,7 +471,7 @@ func (l *loop) readCursor(ctx context.Context) error {
 	c, found, err := l.s.store.SourceCursor(ctx, l.src)
 	if err != nil {
 		if ctx.Err() == nil {
-			l.s.log.Warn("cannot read the stored change cursor", "source", l.src, "error", errtext.Line(err), "error_type", errtext.Type(err))
+			l.s.log.Warn("cannot read the stored change cursor", "source", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		return err
 	}

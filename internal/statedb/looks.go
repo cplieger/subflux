@@ -137,7 +137,7 @@ func (s *Store) settle(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID)
 		if err := s.endLocks(ctx, tx, name, inst); err != nil {
 			return err
 		}
-		if _, err := tx.Changed(ctx, "library", name); err != nil {
+		if _, err := tx.Changed(ctx, changedLibrary, name); err != nil {
 			return err
 		}
 	}
@@ -257,7 +257,7 @@ func (s *Store) setLock(ctx context.Context, tx *sqlitestore.Tx, r *rules, inst 
 		}
 	}
 	for _, name := range names {
-		if _, err := tx.Changed(ctx, "library", name); err != nil {
+		if _, err := tx.Changed(ctx, changedLibrary, name); err != nil {
 			return err
 		}
 	}
@@ -314,8 +314,22 @@ func (s *Store) NoteRefusal(ctx context.Context, inst InstanceID, tag language.T
 		return errtext.New("the refusal to note is empty")
 	}
 	return s.save(ctx, "note a refusal", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, `insert into refusals (video, target, variant, refusal) select id, ?, ?, ? from videos where id = ?
-			on conflict (video, target, variant) do update set refusal = excluded.refusal`, tag.String(), int(v), refusal, inst)
+		res, err := tx.ExecContext(ctx, `insert into refusals (video, target, variant, refusal) select id, ?, ?, ? from videos where id = ?
+			on conflict (video, target, variant) do update set refusal = excluded.refusal where refusal <> excluded.refusal`, tag.String(), int(v), refusal, inst)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		names, err := namesOf(ctx, tx, inst)
+		for _, name := range names {
+			if err == nil {
+				_, err = tx.Changed(ctx, changedLibrary, name)
+			}
+		}
+		return err
 	})
 }
 

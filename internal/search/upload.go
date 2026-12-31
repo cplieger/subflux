@@ -106,12 +106,12 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	case ctx.Err() != nil:
 		return status.Interrupted, causeSettingsChanged
 	case errors.Is(err, archive.ErrReader):
-		e.log.Warn("the uploaded archive could not be read now", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		e.log.Warn("the uploaded archive could not be read now", "instance", inst, "err", errtext.Line(err), "", errtext.Detail(err))
 		return status.Failed, causeArchiveUnread
 	case err != nil:
 		return status.Failed, e.writeCause(inst, err)
 	case a.refusal != refusalNone:
-		e.log.Info("the upload is refused", "instance", inst, "refusal", a.refusal, "err", errtext.Line(a.cause), "error_type", errtext.Type(a.cause))
+		e.log.Info("the upload is refused", "instance", inst, "refusal", a.refusal, "err", errtext.Line(a.cause), "", errtext.Detail(a.cause))
 		return status.Failed, a.refusal
 	}
 	a.flags = f.Variant.Flags()

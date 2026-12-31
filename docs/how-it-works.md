@@ -91,7 +91,7 @@ Every site but four is read through its official API or its published feed. YIFY
 
 ## Manual downloads and locks
 
-A download you pick by hand, or a subtitle file you upload, is saved as a numbered file next to the automatic one, for example `movie.fr.1.srt`, and locks that item's language and variant from automation. A lock ends once subflux has looked at the video and its folder and finds no subtitle left that it protects, such as after you deleted the file or the source replaced the video. You can also release it with the call `instances.set_lock`. It stays while the source does not list the video.
+A download you pick by hand, or a subtitle file you upload, is saved as a numbered file next to the automatic one, for example `movie.fr.1.srt`, and locks that item's language and variant from automation. It is always saved, also when the timing check says that it is for another cut of the video. It then has the best timing subflux found, and `different_cut` stands in its timing's `verdict`, so you can see that it may not fit. Of an archive in which no file fits, subflux saves the one that fits best. A lock ends once subflux has looked at the video and its folder and finds no subtitle left that it protects, such as after you deleted the file or the source replaced the video. You can also release it with the call `instances.set_lock`. It stays while the source does not list the video.
 
 ## Timing
 
@@ -100,7 +100,7 @@ Downloaded subtitles rarely match your exact file, so subflux re-times each down
 - It compares the download's dialogue with a text subtitle track inside the video, which may be in another language, and finds the offset and any frame-rate difference between them. When that track cannot be read or holds too few lines, it can try one more text track.
 - Audio timing compares a voice-activity detector's output with the subtitle's dialogue. The detector is ported from WebRTC and re-tuned for film audio. It runs only when `timing.audio_fallback` is on and the subtitle tracks cannot verify the timing.
 
-A timing subflux is confident of is applied and marked verified. A download that fits the video's track too poorly to be the same cut is refused, and the search moves to the next result. One that fits a little better, but not well enough to verify, is saved as it arrived and marked "Timing unverified". The same happens when the video has no usable subtitle track and audio timing is off. Audio timing and an offset of your own are always available through the API.
+A timing subflux is confident of is applied and marked verified. In a search by itself, a download that fits the video's track too poorly to be the same cut is refused, and the search moves to the next result. One that fits a little better, but not well enough to verify, is saved as it arrived and marked "Timing unverified". The same happens when the video has no usable subtitle track and audio timing is off. Audio timing and an offset of your own are always available through the API.
 
 Downloads matched by file hash or from the same release skip timing, because their timing is already right. Forced subtitles skip it too, because they have too few lines to align. `timing.sync` turns timing off for every download.
 
@@ -120,7 +120,8 @@ Everything subflux does can be seen and done through its API, by a script or by 
 - `instances.candidates` to search every site for one video, with the fit class of each result and why subflux would not take it by itself,
 - `candidates.download` to take one of those results,
 - `files.sync` and `files.timing.save` to correct the timing of a file,
-- `history.list` for every download and search.
+- `history.list` for every download and search,
+- `lists.live` to hear at once when a list has changed. It is one open connection for all lists. `lists.now` says the same once.
 
 ## Rejected credentials
 

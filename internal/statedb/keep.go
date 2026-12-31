@@ -44,7 +44,7 @@ func (s *Store) noteSave(what string, err error) bool {
 		if errors.Is(err, f) {
 			s.health.LastFailed = s.now()
 			s.health.Failures++
-			slog.Error("a state store write did not commit", "op", what, "error", errtext.Line(err), "error_type", errtext.Type(err))
+			slog.Error("a state store write did not commit", "op", what, "error", errtext.Line(err), "", errtext.Detail(err))
 			return true
 		}
 	}
@@ -148,6 +148,18 @@ func (s *Store) countAgain(ctx context.Context, tx *sqlitestore.Tx, name string)
 	}
 	after, _, err := sqlitestore.One(ctx, tx, scanText, numbers, name)
 	return before == after, err
+}
+
+// OnListed calls do after each save that changed what the library or the history
+// lists. It holds up no save, and does not call stop.
+func (s *Store) OnListed(do func(library, history bool)) (stop func()) {
+	return s.db.OnSaved(func(changes []sqlitestore.Change) {
+		library := slices.ContainsFunc(changes, func(c sqlitestore.Change) bool { return c.Kind == changedLibrary || c.Kind == changedVideos })
+		history := slices.ContainsFunc(changes, func(c sqlitestore.Change) bool { return c.Kind == changedHistory })
+		if library || history {
+			do(library, history)
+		}
+	})
 }
 
 // OnWritten calls do with the public names under which subtitles were written,

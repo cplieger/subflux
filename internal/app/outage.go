@@ -51,7 +51,7 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 		slog.Error("subflux ends", "error", storecmd.Explain("subflux", err))
 		return nil, err
 	case errors.Is(err, errRunning), errors.Is(err, statedb.ErrLocked):
-		slog.Error("could not open what subflux keeps", "error", errtext.Line(err), "error_type", errtext.Type(err))
+		slog.Error("could not open what subflux keeps", "error", errtext.Line(err), "", errtext.Detail(err))
 		return nil, err
 	}
 	o, wrong := newOutage()
@@ -76,7 +76,7 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 	case ctx.Err() != nil:
 		return nil, errors.Join(ports.err, s.close())
 	case ports.err != nil: // such as a client that was too slow; the ports are closed
-		slog.Warn("the ports that said why did not end well", "error", errtext.Line(ports.err), "error_type", errtext.Type(ports.err))
+		slog.Warn("the ports that said why did not end well", "error", errtext.Line(ports.err), "", errtext.Detail(ports.err))
 	}
 	return s, nil
 }
@@ -110,7 +110,7 @@ func (o *outage) say(err error) error {
 	if why == o.why {
 		return nil
 	}
-	slog.Error("could not open what subflux keeps; it tries again by itself, and to repair it, "+repair, "error", why, "error_type", errtext.Type(err), "retry_in", outageRetry)
+	slog.Error("could not open what subflux keeps; it tries again by itself, and to repair it, "+repair, "error", why, "", errtext.Detail(err), "retry_in", outageRetry)
 	page, err := httpserver.OutagePage(httpserver.OutageConfig{
 		Title: outageTitle, App: "subflux", APIPrefix: wirespec.Prefix,
 		Notice: "The reason: " + why + ". subflux tries again by itself. To repair it, " + repair + ".",

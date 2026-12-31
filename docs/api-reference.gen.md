@@ -15,6 +15,7 @@ Version\: `1.0`
   - [Tags and If-Match](#tags-and-if-match)
   - [Sending a write again](#sending-a-write-again)
   - [Conditional reads](#conditional-reads)
+  - [Streams and live lists](#streams-and-live-lists)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `backups`](#area-backups)
@@ -69,6 +70,9 @@ Version\: `1.0`
   - [`GET /api/library/roots/{root}` library.root.get](#get-apilibraryrootsroot-libraryrootget) - One library root
   - [`GET /api/library/roots` library.roots](#get-apilibraryroots-libraryroots) - Find library roots
   - [`GET /api/library/unidentified` library.unidentified](#get-apilibraryunidentified-libraryunidentified) - List unidentified items
+- [Area `lists`](#area-lists)
+  - [`GET /api/lists/live` lists.live](#get-apilistslive-listslive) - Hear when a list changes
+  - [`GET /api/lists/now` lists.now](#get-apilistsnow-listsnow) - Ask at which version lists are
 - [Area `media_servers`](#area-media_servers)
   - [`POST /api/media-servers` media\_servers.create](#post-apimedia-servers-media_serverscreate) - Add a media server
   - [`DELETE /api/media-servers/{server}` media\_servers.delete](#delete-apimedia-serversserver-media_serversdelete) - Remove a media server
@@ -248,6 +252,7 @@ Version\: `1.0`
   - [Shape `List_SiteDoc`](#shape-list_sitedoc)
   - [Shape `List_SourceDoc`](#shape-list_sourcedoc)
   - [Shape `List_UnidentifiedDoc`](#shape-list_unidentifieddoc)
+  - [Shape `ListsWord`](#shape-listsword)
   - [Shape `LockRequest`](#shape-lockrequest)
   - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LogSettings`](#shape-logsettings)
@@ -513,6 +518,12 @@ A write that ended without a success, or whose time is over, did nothing only if
 ### Conditional reads
 
 A `Conditional` row is a GET whose 200 carries an `ETag`, a required header of its 200 in the document. A request whose `If-None-Match` matches the current entity-tag is answered `304 Not Modified` with no body ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) sections 13.1.2 and 15.4.5). The match is the weak comparison over every field line, and `*` matches only as the whole field. A 304 carries the `ETag`, `Cache-Control`, `Vary` and `Expires` its 200 would carry.
+
+### Streams and live lists
+
+A `Stream` row answers `text/event-stream`, the [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) format. Its operation's 200 lists each event it sends under `x-events`, with the event's name and the schema of its `data`, one JSON value. httpwire does not write or check an event\: the server's publisher keeps each event's `data` within its schema's bounds and writes its sets sorted by wire text, repeats dropped.
+
+A page learns that a list changed by the list's version. Every 2xx, 404 and 410 of a read that names lists (`x-changes`) carries `List-Version`, an [RFC 9651](https://www.rfc-editor.org/rfc/rfc9651) dictionary with the version of each, such as `tasks="7KQ2M9XW4RTB.41"`, taken before the rows were read. `lists.live` says at which version each list the client asks for is\: when the stream opens, after each change, and at least every 15 seconds. `lists.now` answers the same once. A client compares the two versions, and reads the list again when they differ. The part of a version before the first dot names the run of the server. When a read has another one than the last word of the stream, that stream leads to a server that is gone, and the client opens a new one. A version says nothing else, and the higher of two is not the newer one. A list missing from what they say may not be read by the caller.
 
 ### Caching, waits and HTTP versions
 
@@ -1075,7 +1086,7 @@ Subtitles a manual search found, downloaded by handle.
 
 Download a candidate
 
-Starts a download job for a handle from instances.candidates; a handle starts one download. A resend with the same Idempotency-Key and body answers the same job.
+Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. A resend with the same Idempotency-Key and body answers the same job.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -1514,7 +1525,7 @@ Errors of files.timing.save
 
 Upload a subtitle
 
-Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.
+Starts a download job that delivers a subtitle file or archive you send for one item, target and variant, through the archive caps, parsing and the timing match, numbered and pinned, labelled Uploaded by you. It is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. bytes is the file in base64, at most 10,000,000 bytes decoded; the body is at most 13,398,872 bytes. A resend with the same Idempotency-Key and body answers the same job.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -2313,6 +2324,86 @@ Errors of library.unidentified
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+## Area `lists`
+
+Tells a page when a list it shows has changed, so that it reads the list again.
+
+### `GET /api/lists/live` lists.live
+
+Hear when a list changes
+
+Says at which version each of the lists is\: when the stream opens, after each change, and at least every 15 seconds. A list shown at another version than the one said is read again. A list that is missing may not be read by the caller.
+
+Access\: an API key with scope `view`, not counted as session activity
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of lists.live
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `kind` | query | yes | array of string | `1` to `64` items; one name=value per element | |
+
+Answers of lists.live
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | an event stream (`text/event-stream`) of the events below |
+
+Events of lists.live
+
+| Event | Data |
+| --- | --- |
+| `lists` | [`ListsWord`](#shape-listsword) |
+
+Errors of lists.live
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors), [`held_limit`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
+
+### `GET /api/lists/now` lists.now
+
+Ask at which version lists are
+
+Answers once what lists.live says, for a client that cannot hold a stream open.
+
+Access\: an API key with scope `view`, not counted as session activity
+
+Credentials\: `session` (cookie `__Host-sfx_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of lists.now
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `kind` | query | yes | array of string | `1` to `64` items; one name=value per element | |
+
+Answers of lists.now
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`ListsWord`](#shape-listsword) |
+
+Errors of lists.now
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`accounts_unavailable`](#errors) |
 
 ## Area `media_servers`
 
@@ -5375,6 +5466,7 @@ Every error code
 | Code | Status | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
 | `address_first` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Save the new address first, and the path mappings once the source has been read whole. |
 | `address_missing` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Save the address of subflux first\: the login service sends people back to it. |
 | `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs HTTPS. |
@@ -5401,6 +5493,7 @@ Every error code
 | `file_unreadable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Give subflux the right to read the file, or make it smaller than 16 MiB. |
 | `format_unsupported` | 422 | yes | no | | [the error envelope](#the-error-envelope) | subflux reads SRT, ASS, SSA and WebVTT only. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
+| `held_limit` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for an open request or stream to end, then retry. |
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Add this request's host name to reach.names, or use a host name it lists. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
 | `idempotency_credential_changed` | 409 | yes | no | | [the error envelope](#the-error-envelope) | This key's request was made under an earlier sign-in and was answered there. Check whether the action happened before doing it again. |
@@ -6666,6 +6759,16 @@ Members of List\_UnidentifiedDoc
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `ListsWord`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ListsWord
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | map of string to string or null | yes | |
+
 ### Shape `LockRequest`
 
 A member not listed here is refused.
@@ -7780,7 +7883,7 @@ Type\: one of `"none"`, `"hash"`, `"same_release"`, `"forced"`, `"disabled"`
 
 ### Shape `TimingVerdict`
 
-Type\: one of `"trusted"`, `"verified"`, `"unverified"`
+Type\: one of `"trusted"`, `"verified"`, `"unverified"`, `"different_cut"`
 
 ### Shape `TimingWire`
 

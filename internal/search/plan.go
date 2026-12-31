@@ -314,7 +314,7 @@ func (e *Engine) unopened(inst *statedb.Instance, err error) error {
 	case errors.Is(err, mediawrite.ErrInvalidRef):
 		return nil
 	}
-	e.log.Warn("the video cannot be opened", "instance", inst.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	e.log.Warn("the video cannot be opened", "instance", inst.ID, "err", errtext.Line(err), "", errtext.Detail(err))
 	return nil
 }
 
@@ -324,7 +324,7 @@ func (e *Engine) probe(ctx context.Context, inst statedb.InstanceID, video *os.F
 	if err == nil {
 		return p, nil
 	}
-	e.log.Warn("the probe failed, planning with what is stored", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+	e.log.Warn("the probe failed, planning with what is stored", "instance", inst, "err", errtext.Line(err), "", errtext.Detail(err))
 	p, _, err = e.deps.Store.Embedded(ctx, inst)
 	if err != nil {
 		return statedb.VideoProbe{}, errtext.Errorf("could not read instance %d's probe: %w", inst, err)
@@ -355,7 +355,7 @@ func (e *Engine) inventory(ctx context.Context, inst statedb.InstanceID) (mediaw
 func (e *Engine) hash(inst statedb.InstanceID, video *os.File) uint64 {
 	h, err := videoHash(video)
 	if err != nil {
-		e.log.Warn("the video is not hashed", "instance", inst, "err", errtext.Line(err), "error_type", errtext.Type(err))
+		e.log.Warn("the video is not hashed", "instance", inst, "err", errtext.Line(err), "", errtext.Detail(err))
 	}
 	return h
 }

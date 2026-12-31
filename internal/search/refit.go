@@ -42,7 +42,7 @@ func (e *Engine) refit(ctx context.Context, r *run, probed statedb.VideoStamp, i
 		case errors.Is(err, mediawrite.ErrRootUnavailable):
 			return inv, err
 		case err != nil:
-			e.log.Warn("a subtitle could not be judged anew for the video there is now", "instance", r.inst.ID, "err", errtext.Line(err), "error_type", errtext.Type(err))
+			e.log.Warn("a subtitle could not be judged anew for the video there is now", "instance", r.inst.ID, "err", errtext.Line(err), "", errtext.Detail(err))
 		}
 		anew = anew || judged
 	}

@@ -33,8 +33,8 @@ type Aligned struct {
 // and Skip is Identity and Trusted at once. Otherwise the reference runs up
 // to subsync.MaxModel, then, under ReferenceThenAudio, audio when the
 // reference neither verified nor refused, after a reference failure too
-// unless ffmpeg is missing or the video cannot be opened. Another cut returns
-// ErrDifferentCut alone, a failure with no verified result Identity and
+// unless ffmpeg is missing or the video cannot be opened. Another cut returns the
+// best timing found beside ErrDifferentCut, a failure with no verified result Identity and
 // Unverified beside ErrSyncFailed, and an ended context its error.
 func (a *Aligner) Align(ctx context.Context, inst statedb.InstanceID, payload []byte, tag language.Tag, d timing.Decision) (Aligned, error) {
 	cues, err := timing.ParseCues(payload)
@@ -53,10 +53,13 @@ func (a *Aligner) Align(ctx context.Context, inst statedb.InstanceID, payload []
 		reference: true, audio: d.Action == timing.ReferenceThenAudio, rigid: d.Action == timing.RigidReference,
 	}
 	r, err := a.runPass(ctx, classAutomatic, &p)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrDifferentCut) {
 		return Aligned{}, err
 	}
 	out := Aligned{Cues: cues, Timing: r.timing, Outcome: r.outcome(d)}
+	if err != nil {
+		return out, err
+	}
 	if r.failure != nil {
 		return out, errtext.Errorf("%w: %w", ErrSyncFailed, r.failure)
 	}
@@ -127,7 +130,7 @@ func (a *Aligner) logPass(p *pass, r *result, err error) {
 	case errors.Is(err, ErrDifferentCut):
 		a.log.Info("the subtitle is for a different cut of the video", "instance", p.inst, "origin", p.origin, "method", methodLabels[r.fit.Method])
 	case err == nil && r.failure != nil:
-		a.log.Warn("the sync failed", "instance", p.inst, "origin", p.origin, "error", errtext.Line(r.failure), "error_type", errtext.Type(r.failure))
+		a.log.Warn("the sync failed", "instance", p.inst, "origin", p.origin, "error", errtext.Line(r.failure), "", errtext.Detail(r.failure))
 	}
 }
 
@@ -210,7 +213,7 @@ const frameMs = vad.FrameSamples / 8
 func settle(fit *subsync.Result, p *pass, failure error) (result, error) {
 	tm, v, err := subsync.Settle(fit, p.forced, p.below)
 	if err != nil {
-		return result{fit: *fit}, err
+		return result{timing: tm, verdict: v, fit: *fit}, err
 	}
 	r := result{timing: tm, verdict: v, fit: *fit}
 	if v != timing.Verified {
