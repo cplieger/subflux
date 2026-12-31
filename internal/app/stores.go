@@ -178,8 +178,11 @@ func (s *stores) timeZone(ctx context.Context) *time.Location {
 // closeTimeout bounds the end of a database whose reads do not.
 const closeTimeout = 5 * time.Second
 
-func (s *stores) close() error {
-	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+func (s *stores) close() error { return s.end(context.Background()) }
+
+// end is close within what is left of ctx.
+func (s *stores) end(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, closeTimeout)
 	defer cancel()
 	var errs []error
 	if s.library != nil {
