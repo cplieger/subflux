@@ -137,6 +137,19 @@ func TestExtractRAR(t *testing.T) {
 	if got, err := extractRAR(greedyRAR(), epmarker.Any()); got != nil || err == nil {
 		t.Errorf("one that asks for 4 GiB = %q, %v; want no answer from it", got, err)
 	}
+	rarTurn <- struct{}{}
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		_, _ = Extract(data, epmarker.Any())
+	}()
+	select {
+	case <-read:
+		t.Error("Extract read a rar without waiting for its turn, so not in the process that has limits")
+	case <-time.After(200 * time.Millisecond):
+	}
+	<-rarTurn
+	<-read
 	cut := append([]byte("Rar!\x1a\x07\x01\x00"), bytes.Repeat([]byte{0xff}, 40)...)
 	if got, err := extractRAR(cut, epmarker.Any()); got != nil || err == nil || errors.Is(err, ErrReader) {
 		t.Errorf("a broken one = %q, %v; want a refusal of it", got, err)

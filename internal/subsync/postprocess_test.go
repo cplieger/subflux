@@ -307,7 +307,7 @@ func TestPostProcessBytes_escaped_letters(t *testing.T) {
 	t.Parallel()
 	const (
 		times   = "1\r\n00:00:01,000 --> 00:00:02,000 at N&atilde;o\r\n"
-		literal = " &lt;i&gt; &amp; &amp;atilde; &unknown; &atilde &#10; &#x3C; &notit; &#65; &#x3B1;\r\n"
+		literal = " &lt;i&gt; &amp; &amp;atilde; &unknown; &atilde &#10; &#x3C; &notit; &#65; &#x3B1; &#8547;\r\n"
 		input   = times + "<i>N&atilde;o, voc&ecirc;! A&#231;&#x00000E3;o &Eacute; ótima.</i>" + literal
 		want    = times + "<i>Não, você! Ação É ótima.</i>" + literal
 	)

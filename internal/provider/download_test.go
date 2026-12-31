@@ -5,12 +5,15 @@ import (
 	"bytes"
 	"compress/flate"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/httpx/v5"
 	"github.com/cplieger/subflux/internal/epmarker"
 	"github.com/cplieger/subflux/internal/httpwire"
+	"github.com/cplieger/subflux/internal/provider/archive"
 )
 
 // srtInZip packs one subtitle file into a zip archive, the shape most providers
@@ -280,5 +283,16 @@ func TestExtractAndValidate_a_wrong_pack_is_not_transient(t *testing.T) {
 	}
 	if httpwire.IsTransient(err) {
 		t.Errorf("IsTransient(%v) = true, want false: the archive holds no such episode", err)
+	}
+}
+
+// TestRefusal: another try may read an archive whose reader gave no answer.
+func TestRefusal(t *testing.T) {
+	t.Parallel()
+	if err := fmt.Errorf("%w: it was killed", archive.ErrReader); httpx.IsPermanent(refusal(err)) {
+		t.Error("an archive nothing is known of is refused for good")
+	}
+	if !httpx.IsPermanent(refusal(io.ErrUnexpectedEOF)) {
+		t.Error("a damaged archive is fetched again")
 	}
 }

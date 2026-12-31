@@ -170,6 +170,27 @@ func TestRecordSubtitleFiles_codec_change_updates_and_preserves_offset(t *testin
 	}
 }
 
+// TestRecordSubtitleFiles_language_change_keeps_offset: the same file under another
+// language has its offset still, and a file that is gone leaves none behind.
+func TestRecordSubtitleFiles_language_change_keeps_offset(t *testing.T) {
+	db, _ := openTemp(t)
+	const path = "/m/x.pt-BR.srt"
+	record := func(files ...subflux.SubtitleFile) {
+		if _, err := db.RecordSubtitleFiles(t.Context(), covMT, "tmdb-1", files); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(subFile("pt-BR", vStd, srcExt, "srt", path))
+	setFileOffset(t, db, path, 2000)
+	for _, want := range []int64{2000, 0} {
+		record(subFile("pb", vStd, srcExt, "srt", path))
+		if rows := listFiles(t, db, covMT, "tmdb-1"); len(rows) != 1 || rows[0].Language != "pb" || rows[0].OffsetMs != want {
+			t.Errorf("rows = %+v, want one in pb with the offset %d", rows, want)
+		}
+		record()
+	}
+}
+
 func TestRecordSubtitleFiles_deletes_stale(t *testing.T) {
 	db, _ := openTemp(t)
 	if _, err := db.RecordSubtitleFiles(t.Context(), covMT, "tmdb-1", []subflux.SubtitleFile{

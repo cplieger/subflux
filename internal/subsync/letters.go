@@ -28,7 +28,7 @@ func decodeLetters(data []byte) []byte {
 		return letterRef.ReplaceAllFunc(line, func(ref []byte) []byte {
 			decoded := html.UnescapeString(string(ref))
 			r, n := utf8.DecodeRuneInString(decoded)
-			if n == len(decoded) && r >= utf8.RuneSelf && unicode.Is(unicode.Latin, r) {
+			if n == len(decoded) && r >= utf8.RuneSelf && unicode.IsLetter(r) && unicode.Is(unicode.Latin, r) {
 				return []byte(decoded)
 			}
 			return ref

@@ -72,20 +72,14 @@ func Path(videoPath string, tags Tags) string {
 }
 
 // AutoPath is Path, or the name that versions before 0.9.4 gave the same file
-// where that one is there and Path's is not. A second file beside it would count
-// as another subtitle of the language.
+// where that one is there: it is subflux's own, and one with Path's name beside
+// it is somebody else's.
 func AutoPath(videoPath string, tags Tags) string {
-	p := Path(videoPath, tags)
 	old := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + "." + tags.after(tags.Lang) + ExtSRT
-	if old == p || exists(p) || !exists(old) {
-		return p
+	if _, err := os.Lstat(old); err == nil {
+		return old
 	}
-	return old
-}
-
-func exists(path string) bool {
-	_, err := os.Lstat(path)
-	return err == nil
+	return Path(videoPath, tags)
 }
 
 // ManualPath computes a numbered manual subtitle path.

@@ -261,6 +261,32 @@ func TestDownloadAndSave_counts_only_saved_subtitles(t *testing.T) {
 	}
 }
 
+// TestDownloadAndSave_keeps_the_old_name: beside a "movie.pb.srt" of an older version a
+// better subtitle goes into that file, and somebody else's "movie.pt-BR.srt" stays.
+func TestDownloadAndSave_keeps_the_old_name(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, name := range []string{"movie.pb.srt", "movie.pt-BR.srt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("before"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &mockProvider{name: "subdl", data: []byte("1\n00:00:01,000 --> 00:00:02,000\nBetter.\n\n")}
+	e := newEngine([]provider.Provider{p}, &mockStore{}, &mockConfig{}, &mockMetrics{},
+		scorer.New(&subflux.DefaultScores), Syncer{}, noopDetector{})
+	best := &scoredSub{sub: subflux.Subtitle{Provider: "subdl", ID: "1", Language: "pb"}, score: 10}
+	if _, err := e.downloadAndSave(t.Context(), &subflux.SearchRequest{MediaType: subflux.MediaTypeMovie},
+		best, filepath.Join(dir, "movie.mkv"), subflux.MediaTypeMovie, "tmdb-1", "pb", subflux.VariantStandard); err != nil {
+		t.Fatal(err)
+	}
+	for name, better := range map[string]bool{"movie.pb.srt": true, "movie.pt-BR.srt": false} {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || (string(b) != "before") != better {
+			t.Errorf("%s holds %q, %v; want the better subtitle in it: %v", name, b, err, better)
+		}
+	}
+}
+
 // --- detectExisting with external subs ---
 
 func TestDetectExisting_finds_external_subs(t *testing.T) {

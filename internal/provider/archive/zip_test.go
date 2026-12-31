@@ -735,3 +735,18 @@ func TestExtractFromZip_read_failure_renders_on_one_line(t *testing.T) {
 		t.Errorf("err = %v, want the chain to reach zip.ErrAlgorithm", err)
 	}
 }
+
+// TestDistinctClaims: a refusal counts each episode once, and no more than it needs to.
+func TestDistinctClaims(t *testing.T) {
+	t.Parallel()
+	if got := distinctClaims([]string{"Show.S01E01-E03.srt", "Show.S01E03.srt"}); len(got) != 3 {
+		t.Errorf("two names claim %v, want three episodes", got)
+	}
+	var names []string
+	for season := range maxClaims / 50 {
+		names = append(names, fmt.Sprintf("Show.S%02dE01-E51.srt", season+1))
+	}
+	if n := len(distinctClaims(names)); n != maxClaims {
+		t.Errorf("%d episodes counted, want %d", n, maxClaims)
+	}
+}

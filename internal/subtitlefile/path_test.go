@@ -20,14 +20,14 @@ func TestBrazilianPortugueseIsNamedAsPlexReadsIt(t *testing.T) {
 	}
 }
 
-// TestAutoPathKeepsAnOldName: a file from before 0.9.4 is replaced where it lies, so no
-// second one stands beside it.
+// TestAutoPathKeepsAnOldName: a file from before 0.9.4 is replaced where it lies, also
+// where somebody else's has the new name.
 func TestAutoPathKeepsAnOldName(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	video, pb := filepath.Join(dir, "Movie.mkv"), Tags{Lang: "pb"}
 	older, newer := filepath.Join(dir, "Movie.pb.srt"), filepath.Join(dir, "Movie.pt-BR.srt")
-	for _, step := range []struct{ make, want string }{{"", newer}, {older, older}, {newer, newer}} {
+	for _, step := range []struct{ make, want string }{{"", newer}, {newer, newer}, {older, older}} {
 		if step.make != "" {
 			if err := os.WriteFile(step.make, []byte("x"), 0o600); err != nil {
 				t.Fatal(err)

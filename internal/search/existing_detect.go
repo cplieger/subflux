@@ -4,8 +4,10 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/cplieger/subflux/internal/langcode"
 	"github.com/cplieger/subflux/internal/subflux"
 	"github.com/cplieger/subflux/internal/subtitleext"
 	"github.com/cplieger/subflux/internal/subtitlefile"
@@ -86,9 +88,19 @@ func scanExternalSubs(videoPath string, result *existingSubs) {
 			continue
 		}
 		sub := parseExternalSubPath(match, base, ext)
-		if sub.Lang != "" {
-			result.External = append(result.External, sub)
+		if sub.Lang == "" {
+			continue
 		}
+		// "pt-BR" and "pob" in a name are "pb" here. Beside one that is "pb" already
+		// they stay as written, for two under one address could not be told apart.
+		if langcode.Canonical(sub.Lang) == langcode.BrazilianPortuguese {
+			as := sub
+			as.Lang = langcode.BrazilianPortuguese
+			if !slices.ContainsFunc(result.External, as.sameAddress) {
+				sub = as
+			}
+		}
+		result.External = append(result.External, sub)
 	}
 	if len(result.External) > 0 {
 		langs := make([]string, len(result.External))

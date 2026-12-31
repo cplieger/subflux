@@ -114,8 +114,8 @@ const (
 const (
 	maxRangeSpan    = 50
 	maxRangeEpisode = 999
-	// maxRangeSeasons is how many seasons a name with a range may name.
-	maxRangeSeasons = 8
+	// maxRangeSeasons is how many seasons a name with a range may name; no show has as many.
+	maxRangeSeasons = 100
 )
 
 // Marker is the season/episode pair one token claims. Both numbers are
@@ -288,8 +288,7 @@ func Claims(name string) []Marker {
 	singles := Find(name)
 	claims := slices.Clone(singles)
 
-	// Of a name with many seasons nobody can tell which one a range belongs to,
-	// and all pairs of them could fill the memory.
+	// Of a name with many seasons nobody can tell which one a range belongs to.
 	if seasons := seasonsOf(singles); len(seasons) <= maxRangeSeasons {
 		var ranged [maxRangeEpisode + 1]bool
 		for _, r := range findRanges(name) {
