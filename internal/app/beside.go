@@ -5,8 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -18,6 +16,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/settingscalls"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -89,11 +88,10 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	if err != nil {
 		return nil, err
 	}
-	saved := make(chan struct{}, 1)
 	producers := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []component{
 		httpProducer([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
-		{name: "settings of the sign-in", run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, saved, apply) }},
-		{name: "damaged library", run: func(ctx context.Context) error { return onChange(ctx, p.stores.library.Path(), p.restart) }},
+		{name: "settings of the sign-in", run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, apply) }},
+		{name: "damaged library", run: func(ctx context.Context) error { return putRight(ctx, p.stores.library, p.restart) }},
 		{name: "accounts' database", run: func(ctx context.Context) error { return untilStopped(ctx, nil, p.stores.accounts.Stopped()) }},
 		{name: "trusted proxies", run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
@@ -127,29 +125,19 @@ func (o *outage) beside(api *httpwire.API) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", *o.page.Load())
 	mux.Handle("/.well-known/", api)
-	rows := api.Table().Endpoints
 	served := map[string]bool{}
+	rows := api.Table().Endpoints
 	for i := range rows {
-		area, _, _ := strings.Cut(rows[i].Path[1:], "/")
-		if at := wirespec.Prefix + "/" + area; !served[at] {
+		if at := wirespec.Prefix + rows[i].Path; !served[at] {
 			served[at] = true
 			mux.Handle(at, api)
-			mux.Handle(at+"/", api)
 		}
 	}
 	return mux
 }
 
-// onChange calls again, once, when the file at path is another one than it was: somebody
-// has put it right by hand.
-func onChange(ctx context.Context, path string, again func()) error {
-	look := func() (at time.Time, size int64) {
-		if f, err := os.Stat(path); err == nil {
-			at, size = f.ModTime(), f.Size()
-		}
-		return at, size
-	}
-	at, size := look()
+// putRight starts subflux again once somebody has put the damaged library right by hand.
+func putRight(ctx context.Context, library *statedb.Store, again func()) error {
 	tick := time.NewTicker(outageRetry)
 	defer tick.Stop()
 	for {
@@ -158,7 +146,7 @@ func onChange(ctx context.Context, path string, again func()) error {
 			return nil
 		case <-tick.C:
 		}
-		if now, long := look(); !now.Equal(at) || long != size {
+		if library.PutRight() {
 			slog.Info("store.file.changed", "detail", "the database is another one now, so subflux starts again and opens it")
 			again()
 			<-ctx.Done()
@@ -168,13 +156,18 @@ func onChange(ctx context.Context, path string, again func()) error {
 }
 
 // followSignIn applies the settings of the sign-in after each save of them.
-func (s *stores) followSignIn(ctx context.Context, saved chan struct{}, apply func(context.Context) error) error {
+func (s *stores) followSignIn(ctx context.Context, apply func(context.Context) error) error {
+	saved := make(chan struct{}, 1)
 	defer s.accounts.OnSaved(func([]sqlitestore.Change) {
 		select {
 		case saved <- struct{}{}:
 		default:
 		}
 	})()
+	select {
+	case saved <- struct{}{}: // for what was saved between the start's read and now
+	default:
+	}
 	for {
 		select {
 		case <-ctx.Done():

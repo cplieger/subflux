@@ -110,10 +110,10 @@ var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,
 		Facts: []health.FactSpec{
-			{Name: FactFailedCount, Kind: health.FactNumber, Reading: true, Meaning: "Writes to the two databases that failed since start."},
+			{Name: FactFailedCount, Kind: health.FactNumber, Optional: true, Reading: true, Meaning: "Writes to the two databases that failed since start; absent when one of them does not open."},
 			{Name: FactLastOKAt, Kind: health.FactInstant, Optional: true, Reading: true, Meaning: "The newest write of the library that succeeded; absent when none has since start."},
 		},
-		Meaning: "The latest write to one of the databases failed and none has succeeded since.",
+		Meaning: "One of the two databases does not open, or the latest write to one failed and none has succeeded since.",
 	},
 	{
 		Name: string(CodeJobRecords), Level: health.LevelWarning,
