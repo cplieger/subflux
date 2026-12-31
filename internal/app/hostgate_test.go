@@ -141,7 +141,7 @@ func TestBootSnapshotRefusalLogsThroughTheInstalledLogger(t *testing.T) {
 	refusals := 0
 	for line := range strings.Lines(out.String()) {
 		var rec struct{ Level, Msg, Host, Remote string }
-		if json.Unmarshal([]byte(line), &rec) != nil || rec.Msg != "httpserver: host not allowed" {
+		if json.Unmarshal([]byte(line), &rec) != nil || rec.Msg != "httpserver.host.refused" {
 			continue
 		}
 		refusals++
