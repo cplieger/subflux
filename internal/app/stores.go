@@ -81,7 +81,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
 	}
-	if err = s.checkKey(ctx, paths.Keys); err != nil {
+	if err := s.checkKey(ctx, paths.Keys); err != nil {
 		return nil, err
 	}
 	return s, nil
