@@ -73,7 +73,7 @@ func (s *server) getSite(ctx context.Context, c httpwire.Call[wirespec.SiteParam
 		return v, err
 	}
 	err = s.Store.DB().Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		st, gerr := site.Section.Get(ctx, tx)
+		st, gerr := site.Section.Stored(ctx, tx)
 		v = settingsapi.ViewOf(st)
 		return gerr
 	})
