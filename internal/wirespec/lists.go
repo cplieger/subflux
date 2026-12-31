@@ -2,7 +2,6 @@ package wirespec
 
 import (
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/subflux/internal/enumtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -10,6 +9,12 @@ import (
 
 // ListQuery pages a list.
 type ListQuery struct {
+	httpwire.Page
+}
+
+// ItemsQuery pages the episodes of a title, or of one of its seasons.
+type ItemsQuery struct {
+	Season *Count `json:"season,omitempty"`
 	httpwire.Page
 }
 
@@ -22,7 +27,7 @@ type RootsQuery struct {
 	Status *statedb.Standing `json:"status,omitempty"`
 	Target *language.Tag     `json:"target,omitempty"`
 	Q      SearchText        `json:"q,omitempty"`
-	Sort   RootSort          `json:"sort,omitempty"`
+	Sort   statedb.RootSort  `json:"sort,omitempty"`
 	httpwire.Page
 	Counts bool `json:"counts,omitempty"`
 }
@@ -33,29 +38,6 @@ type SearchText string
 // Bytes bounds a SearchText.
 func (SearchText) Bytes() (lo, hi int) { return 0, 256 }
 
-// RootSort is the order of titles.
-type RootSort uint8
-
-// The orders: by title, which is meant without one, and those that lack most
-// first.
-const (
-	SortTitle RootSort = iota + 1
-	SortMissing
-)
-
-var rootSortNames = []string{SortTitle: "title", SortMissing: "missing"}
-
-// MarshalText is title or missing.
-func (o RootSort) MarshalText() ([]byte, error) { return enumtext.Marshal(rootSortNames, "order", o) }
-
-// UnmarshalText reads MarshalText's words and refuses every other text.
-func (o *RootSort) UnmarshalText(b []byte) error {
-	return enumtext.Unmarshal(rootSortNames, "order", b, o)
-}
-
-// Values lists the words MarshalText writes.
-func (RootSort) Values() []string { return enumtext.Values(rootSortNames) }
-
 // RootPage is a page of titles. Counts are the titles the query would choose
 // with another kind or status in place of its own, when it asked for them.
 type RootPage struct {
@@ -63,19 +45,28 @@ type RootPage struct {
 	Counts *RootCountsDoc `json:"counts,omitempty"`
 }
 
-// RootCountsDoc is statedb.RootCounts.
+// RootCountsDoc is statedb.RootCounts; MissingSubtitles counts subtitles, not titles.
 type RootCountsDoc struct {
-	Series     Count `json:"series"`
-	Movies     Count `json:"movies"`
-	Missing    Count `json:"missing"`
-	Substitute Count `json:"substitute"`
-	Locked     Count `json:"locked"`
+	Series           Count `json:"series"`
+	Movies           Count `json:"movies"`
+	Missing          Count `json:"missing"`
+	Substitute       Count `json:"substitute"`
+	Locked           Count `json:"locked"`
+	MissingSubtitles Count `json:"missing_subtitles"`
 }
 
-// HistoryQuery pages the history of one root, one item or the whole library.
+// HistoryQuery chooses tries and pages them: those of one root, one item or the
+// whole library. Q is part of one of the title's names, without regard to case and
+// accents, or of the release's name.
 type HistoryQuery struct {
-	Root *media.RootKey `json:"root,omitempty"`
-	Item *media.Key     `json:"item,omitempty"`
+	Root   *media.RootKey     `json:"root,omitempty"`
+	Item   *media.Key         `json:"item,omitempty"`
+	Season *Count             `json:"season,omitempty"`
+	Kind   *media.Kind        `json:"kind,omitempty"`
+	Target *language.Tag      `json:"target,omitempty"`
+	Result *statedb.TryResult `json:"result,omitempty"`
+	Q      SearchText         `json:"q,omitempty"`
+	Site   *SiteID            `json:"site,omitempty"`
 	httpwire.Page
 }
 

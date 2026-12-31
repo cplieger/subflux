@@ -36,7 +36,16 @@ type funnelMetrics struct {
 	calls   *measure.LabeledCounter
 	seconds *measure.LabeledHistogram
 	health  *measure.StateSet
+	saves   *measure.LabeledCounter
 }
+
+// The saves series' by and result labels.
+const (
+	bySearch   = "search"
+	byPerson   = "person"
+	saveDone   = "saved"
+	saveFailed = "failed"
+)
 
 func newFunnelMetrics() *funnelMetrics {
 	const id, op = "provider", "op"
@@ -45,12 +54,14 @@ func newFunnelMetrics() *funnelMetrics {
 			measure.WithValues(op, opNames[Search:]...), measure.WithValues("result", results...)),
 		seconds: measure.NewLabeledHistogram("provider_call_duration_seconds", "Time a provider call ran, after admission.", measure.UnitSeconds, []string{id, op}, measure.WithBuckets(measure.APIBuckets()), measure.WithValues(op, opNames[Search:]...)),
 		health:  measure.NewStateSet("provider_health", "1 for the provider's current health, 0 for the others.", []string{id, "health"}, healthNames[status.OK:]),
+		saves: measure.NewLabeledCounter("subtitle_saves_total", "Subtitles of a provider that were saved beside a video or failed to be, by who asked for them.", measure.UnitCount, []string{id, "by", "result"},
+			measure.WithValues("by", bySearch, byPerson), measure.WithValues("result", saveDone, saveFailed)),
 	}
 }
 
 // Collectors are the funnel's series, for app to register through obs.
 func (f *Funnel) Collectors() []measure.Metric {
-	return []measure.Metric{f.metrics.calls, f.metrics.seconds, f.metrics.health}
+	return []measure.Metric{f.metrics.calls, f.metrics.seconds, f.metrics.health, f.metrics.saves}
 }
 
 // seed serves every op and result of a provider the funnel first sees at 0,
@@ -62,6 +73,23 @@ func (m *funnelMetrics) seed(id provider.ProviderID) {
 			m.calls.Add(0, string(id), o, r)
 		}
 	}
+	for _, by := range []string{bySearch, byPerson} {
+		m.saves.Add(0, string(id), by, saveDone)
+		m.saves.Add(0, string(id), by, saveFailed)
+	}
+}
+
+// Saved counts a subtitle of b's provider that a person or a search by itself wanted
+// saved, and err is what kept it from being.
+func (b *Binding) Saved(person bool, err error) {
+	by, result := bySearch, saveDone
+	if person {
+		by = byPerson
+	}
+	if err != nil {
+		result = saveFailed
+	}
+	b.f.metrics.saves.Inc(string(b.p.id), by, result)
 }
 
 func (m *funnelMetrics) count(id provider.ProviderID, op Op, err error) {

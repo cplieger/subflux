@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	aSite     = `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","priority":1,"enabled":true}}`
+	aSite     = `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","languages":[],"priority":1,"enabled":true}}`
 	there     = `"type":"sonarr","url":"http://sonarr","path_mappings":[],"enabled":true` // the source sonarr as it is stored
-	otherSite = `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","priority":2,"enabled":true}}`
+	otherSite = `{"value":{"options":{"use_hash":false,"include_ai_translated":false,"include_machine_translated":false},"username":"me","languages":[],"priority":2,"enabled":true}}`
 )
 
 // TestSentAgain: a write whose answer was lost and that comes a second time has

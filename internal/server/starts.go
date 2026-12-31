@@ -25,6 +25,7 @@ func (s *server) starts() []httpwire.Binding {
 		httpwire.Bind("files.resync", s.resync),
 		httpwire.Bind("instances.search", s.searchNow),
 		httpwire.Bind("library.rescan", s.rescan),
+		httpwire.Bind("library.search", s.searchTitle),
 		httpwire.Bind("sources.scan", s.scan),
 	}
 }
@@ -65,6 +66,18 @@ func (s *server) searchNow(ctx context.Context, c httpwire.Call[wirespec.Instanc
 		return doc, errNotConfigured()
 	}
 	return started(active.Search.SearchNow(ctx, s.Caller(ctx).Owner, c.Params.Instance))
+}
+
+func (s *server) searchTitle(ctx context.Context, c httpwire.Call[wirespec.RootParams, wirespec.SeasonQuery, none, none]) (doc wirespec.JobDoc, err error) {
+	active, ok := s.Active()
+	if !ok {
+		return doc, errNotConfigured()
+	}
+	insts, err := s.lackingOf(ctx, c.Params.Root, c.Query.Season)
+	if err != nil {
+		return doc, err
+	}
+	return started(active.Search.SearchMany(ctx, s.Caller(ctx).Owner, c.Params.Root.String(), insts))
 }
 
 func (s *server) propose(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, wirespec.SyncRequest, none]) (doc wirespec.JobDoc, err error) {

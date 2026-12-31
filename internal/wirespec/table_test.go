@@ -127,7 +127,7 @@ func TestTableHasUpload(t *testing.T) {
 	}
 }
 
-var jobStarts = []string{"candidates.download", "files.upload", "instances.search", "library.rescan", "sources.scan", "files.sync", "files.resync"}
+var jobStarts = []string{"candidates.download", "files.upload", "instances.search", "library.rescan", "library.search", "sources.scan", "files.sync", "files.resync"}
 
 func TestJobStarts(t *testing.T) {
 	tbl := derived(t)
@@ -183,6 +183,7 @@ func TestRights(t *testing.T) {
 	want := map[string]string{
 		"instances.preview": accounts.RightWatch, "files.delete": accounts.RightDeleteSubtitles, "files.never_again": accounts.RightDeleteSubtitles, "library.take_again": accounts.RightGetSubtitles, "files.correct_name": accounts.RightGetSubtitles, "sources.scan": access.RightSettings, "settings.metadata.test": access.RightSettings,
 		"library.set_languages": access.RightSettings, "library.reset_languages": access.RightSettings,
+		"files.delete_many": accounts.RightDeleteSubtitles, "sites.resume": access.RightConnections,
 		"sources.root_folders": access.RightConnections, "reach.exposure": access.RightConnections,
 	}
 	for _, of := range []string{"sources.", "media_servers.", "sites."} {
@@ -194,7 +195,7 @@ func TestRights(t *testing.T) {
 	delete(want, "sites.delete")
 	for _, name := range []string{
 		"instances.search", "instances.candidates", "candidates.download", "files.upload", "files.timing.save", "files.sync", "files.resync",
-		"jobs.proposal", "jobs.apply_proposal", "jobs.cancel", "instances.set_lock", "library.rescan",
+		"jobs.proposal", "jobs.apply_proposal", "jobs.cancel", "instances.set_lock", "library.rescan", "library.search",
 	} {
 		want[name] = accounts.RightGetSubtitles
 	}

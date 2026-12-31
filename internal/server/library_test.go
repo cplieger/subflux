@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
@@ -83,7 +84,7 @@ func TestFindTitles(t *testing.T) {
 		}
 	}
 	got := get[wirespec.RootPage](r, "library.roots", "/api/library/roots?kind=movie&counts=true&limit=1")
-	if want := (wirespec.RootCountsDoc{Series: 2, Movies: 1, Missing: 1}); got.Counts == nil || *got.Counts != want {
+	if want := (wirespec.RootCountsDoc{Series: 2, Movies: 1, Missing: 1, MissingSubtitles: 1}); got.Counts == nil || *got.Counts != want {
 		t.Errorf("the counts: %+v, want %+v", got.Counts, want)
 	}
 	if status, e := r.call("library.roots", http.MethodGet, "/api/library/roots?sort=size", "", nil); status != http.StatusBadRequest || e.Code != "bad_query" {
@@ -305,6 +306,8 @@ func TestHistoryOfATitleOrAnItem(t *testing.T) {
 	for target, want := range map[string][]wirespec.Count{
 		"/api/history": {3, 2, 1}, "/api/history?root=tvdb-1": {3, 2, 1}, "/api/history?item=tvdb-1-s01e01": {3, 1}, "/api/history?root=tvdb-2": nil,
 		"/api/history?root=tvdb-1&item=tvdb-1-s01e01": {3, 1}, "/api/history?root=tvdb-2&item=tvdb-1-s01e01": nil,
+		"/api/history?q=ex&kind=episode&target=en&result=refused": {3, 2, 1}, "/api/history?q=other": nil, "/api/history?kind=movie": nil,
+		"/api/history?target=fr": nil, "/api/history?result=delivered": nil, "/api/history?site=hdbits": nil,
 	} {
 		var got []wirespec.Count
 		for _, h := range get[httpwire.List[wirespec.HistoryDoc]](r, "history.list", target).Items {
@@ -384,5 +387,46 @@ func TestSetLock(t *testing.T) {
 	}
 	if status, e := r.call("instances.set_lock", http.MethodPost, "/api/instances/999/locks/en/standard/set-lock", `{"locked":true}`, nil); status != http.StatusNotFound || e.Code != "instance_unknown" {
 		t.Errorf("a video that is not there: %d %s, want 404 instance_unknown", status, e.Code)
+	}
+}
+
+// TestWaits: an episode names the sites that a search by itself does not ask yet, and
+// none that it asks again now or that waits for another episode.
+func TestWaits(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/1.mkv"), episode(2, "/tv/2.mkv"))
+	next := time.Now().Add(7 * 24 * time.Hour).Truncate(time.Millisecond).UTC()
+	first, second := keyOf(t, "tvdb-1-s01e01"), keyOf(t, "tvdb-1-s01e02")
+	r.must(r.db.PutNoResults(t.Context(), []statedb.NoResult{
+		{Key: first, Provider: "gestdown", Tag: english(t), Count: 2, Next: next},
+		{Key: first, Provider: "hdbits", Tag: english(t), Count: 1, Next: time.Now().Add(-time.Minute)},
+		{Key: second, Provider: "subdl", Tag: english(t), Count: 1, Next: next},
+	}))
+	got := get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01").Waits
+	if want := []wirespec.WaitDoc{{NextAt: next, Site: "gestdown", Target: english(t), Times: 2}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the episode waits for %+v, want %+v", got, want)
+	}
+}
+
+// TestCompare: two names are graded as a search grades them, and nothing is asked for.
+func TestCompare(t *testing.T) {
+	r := newRig(t)
+	for query, want := range map[string]string{
+		"video=Ex.S01E01.1080p.WEB-DL.x264-GRP&subtitle=Ex.S01E01.720p.WEB-DL.x264-GRP":                                 "same_release same",
+		"video=Ex.S01E01.1080p.WEB-DL.x264-GRP&subtitle=Ex.S01E01.720p.WEB-DL.x264-OTHER":                               "same_source differs",
+		"video=Ex.S01E01.1080p.WEB-DL.x264-GRP&subtitle=Ex.S01E01.BluRay.x264-OTHER":                                    "other differs",
+		"kind=movie&video=Film.2001.Extended.1080p.BluRay.x264-GRP&subtitle=Film.2001.Theatrical.1080p.BluRay.x264-GRP": "conflict same",
+	} {
+		got := get[wirespec.CompareDoc](r, "releases.compare", "/api/releases/compare?"+query)
+		fit, err := got.Fit.MarshalText()
+		r.must(err)
+		group, err := got.Facts.Group.MarshalText()
+		r.must(err)
+		if said := string(fit) + " " + string(group); said != want {
+			t.Errorf("%s: %s, want %s", query, said, want)
+		}
+	}
+	if status, e := r.call("releases.compare", http.MethodGet, "/api/releases/compare?video=Ex.S01E01", "", nil); status != http.StatusBadRequest {
+		t.Errorf("without a subtitle: %d %s, want 400", status, e.Code)
 	}
 }

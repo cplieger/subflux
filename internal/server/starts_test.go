@@ -67,6 +67,7 @@ func startable(t *testing.T) (*rig, map[string]start) {
 		"files.resync":        {body: `{"files":[{"version":"` + string(file.Version) + `","ref":{"instance_id":` + string(must(json.Marshal(rows[0].Inst))) + `,"name":"` + name + `"}}],"method":"audio"}`, target: "/api/files/resync"},
 		"instances.search":    {target: inst + "/search"},
 		"library.rescan":      {target: "/api/library/roots/tvdb-1/rescan"},
+		"library.search":      {target: "/api/library/roots/tvdb-1/search?season=1"},
 		"sources.scan":        {target: "/api/sources/sonarr/scan"},
 	}
 }
@@ -76,7 +77,7 @@ func startable(t *testing.T) (*rig, map[string]start) {
 func TestStarts(t *testing.T) {
 	kinds := map[string]status.Kind{
 		"candidates.download": status.Download, "files.upload": status.Download, "files.sync": status.Sync, "files.resync": status.Sync,
-		"instances.search": status.ItemScan, "library.rescan": status.ItemScan, "sources.scan": status.Scan,
+		"instances.search": status.ItemScan, "library.search": status.ItemScan, "library.rescan": status.ItemScan, "sources.scan": status.Scan,
 	}
 	for row, kind := range kinds {
 		t.Run(row, func(t *testing.T) {

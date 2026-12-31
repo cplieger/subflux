@@ -86,8 +86,8 @@ func TestWriteErrnoSchedulesProbe(t *testing.T) {
 	if got := probes.Load(); got != 2 {
 		t.Errorf("write probes after EACCES = %d, want 2", got)
 	}
-	if n := alerts.activeCount(); n != 0 {
-		t.Errorf("%d alerts active after a path error, want none", n)
+	if first, active := folders(alerts); alerts.rootDown(b) || !active || first != filepath.Join(b, "Show") {
+		t.Errorf("after a path error the root is down: %v, and the refusing folder is %q, %v; want the folder alone", alerts.rootDown(b), first, active)
 	}
 
 	readOnly.Store(true)

@@ -93,7 +93,7 @@ func (w *Writer) applyRootsLocked(paths []string, origins map[string][]string) {
 			continue
 		}
 		rs.gone = true
-		w.unwritable.clearRoot(p)
+		w.unwritable.forgetRoot(p)
 		if rs.cur != nil {
 			rs.cur.retireLocked()
 			rs.cur = nil

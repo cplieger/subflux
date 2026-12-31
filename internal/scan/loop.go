@@ -58,6 +58,7 @@ type loop struct {
 	// read with stored, and noOrder those and the ones no read has got yet.
 	storedHeld map[mediasource.NativeRef]string
 	noOrder    atomic.Pointer[[]string]
+	nextWhole  atomic.Int64 // when the next whole pass is due, in Unix ms
 
 	// retry holds the roots whose read failed while the source still
 	// answered, at most one entry per root; it lives in memory, since a
@@ -180,6 +181,7 @@ func (l *loop) run(ctx context.Context) {
 		default:
 		}
 		at := l.nextWake(now, sched)
+		l.nextWhole.Store(l.wholeDueAt(sched).UnixMilli())
 		var err error
 		switch {
 		case !at.After(now):

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -28,6 +30,9 @@ func (s *server) library() []httpwire.Binding {
 		httpwire.Bind("library.item.get", s.item),
 		httpwire.Bind("library.unidentified", s.unidentified),
 		httpwire.Bind("history.list", s.history),
+		httpwire.Bind("releases.compare", s.compare),
+		httpwire.Bind("library.files", s.titleFiles),
+		httpwire.Bind("library.lacking", s.lacking),
 		httpwire.Bind("instances.labels", s.labels),
 		httpwire.Bind("instances.set_lock", s.setLock),
 	}
@@ -35,7 +40,7 @@ func (s *server) library() []httpwire.Binding {
 
 func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.RootsQuery, none, none]) (doc wirespec.RootPage, err error) {
 	q := &c.Query
-	f := statedb.RootFilter{Text: string(q.Q), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), MostMissing: q.Sort == wirespec.SortMissing}
+	f := statedb.RootFilter{Text: string(q.Q), Kind: or(q.Kind), Standing: or(q.Status), Target: or(q.Target), Sort: q.Sort}
 	doc.List, err = page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.RootRow], error) {
 		return s.Store.Roots(ctx, f, from, limit)
 	}, rootDoc)
@@ -44,7 +49,7 @@ func (s *server) roots(ctx context.Context, c httpwire.Call[none, wirespec.Roots
 	}
 	n, err := s.Store.CountRoots(ctx, f)
 	doc.Counts = &wirespec.RootCountsDoc{
-		Series: wirespec.Count(n.Series), Movies: wirespec.Count(n.Movies), Missing: wirespec.Count(n.Missing), Substitute: wirespec.Count(n.Substitute), Locked: wirespec.Count(n.Locked),
+		Series: wirespec.Count(n.Series), Movies: wirespec.Count(n.Movies), Missing: wirespec.Count(n.Missing), Substitute: wirespec.Count(n.Substitute), Locked: wirespec.Count(n.Locked), MissingSubtitles: wirespec.Count(n.Subtitles),
 	}
 	return doc, err
 }
@@ -77,10 +82,14 @@ func (s *server) unsetLanguages(ctx context.Context, c httpwire.Call[wirespec.Ro
 
 func (s *server) titleLanguages(ctx context.Context, root media.RootKey, list []language.Wanted) error {
 	err := s.Store.SetTitleLanguages(ctx, root, list)
-	if errors.Is(err, statedb.ErrNoTitle) {
+	switch {
+	case errors.Is(err, statedb.ErrNoTitle):
 		return errRootUnknown()
+	case err != nil:
+		return err
 	}
-	return err
+	s.log().Info("library.languages.changed", "root", root, "own", list != nil, "account_id", s.Caller(ctx).Owner)
+	return nil
 }
 
 func (s *server) rootOf(ctx context.Context, root media.RootKey) (wirespec.RootDoc, error) {
@@ -114,9 +123,14 @@ func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[
 
 func errRootUnknown() error { return refused("root_unknown", "no source has this title") }
 
-func (s *server) items(ctx context.Context, c httpwire.Call[wirespec.RootParams, wirespec.ListQuery, none, none]) (httpwire.List[wirespec.ItemRowDoc], error) {
-	return page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.ItemRow], error) {
-		p, err := s.Store.Items(ctx, c.Params.Root, from, limit)
+func (s *server) items(ctx context.Context, c httpwire.Call[wirespec.RootParams, wirespec.ItemsQuery, none, none]) (httpwire.List[wirespec.ItemRowDoc], error) {
+	return page(ctx, &c, s.itemsOf(&c), itemRowDoc)
+}
+
+// itemsOf reads the pages of the title and the season c names.
+func (s *server) itemsOf(c *httpwire.Call[wirespec.RootParams, wirespec.ItemsQuery, none, none]) func(context.Context, statedb.From, int) (statedb.Page[statedb.ItemRow], error) {
+	return func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.ItemRow], error) {
+		p, err := s.Store.SeasonItems(ctx, c.Params.Root, seasonOf(c.Query.Season), from, limit)
 		if err == nil && p.Total == 0 {
 			var found bool
 			if _, found, err = s.Store.Root(ctx, c.Params.Root); err == nil && !found {
@@ -124,7 +138,51 @@ func (s *server) items(ctx context.Context, c httpwire.Call[wirespec.RootParams,
 			}
 		}
 		return p, err
-	}, itemRowDoc)
+	}
+}
+
+func seasonOf(n *wirespec.Count) *int {
+	if n == nil {
+		return nil
+	}
+	return new(int(*n))
+}
+
+// titleFiles reads the folder of each video on the page, so one that cannot be read
+// says so and keeps no other from being answered.
+func (s *server) titleFiles(ctx context.Context, c httpwire.Call[wirespec.RootParams, wirespec.ItemsQuery, none, none]) (list httpwire.List[wirespec.ItemFilesDoc], err error) {
+	list, err = page(ctx, &c, s.itemsOf(&c), func(r *statedb.ItemRow) wirespec.ItemFilesDoc {
+		return wirespec.ItemFilesDoc{Key: r.Key, Instance: r.Inst}
+	})
+	active, ok := s.Active()
+	if err != nil || !ok {
+		return list, err
+	}
+	for i := range list.Items {
+		d := &list.Items[i]
+		if d.Instance == 0 {
+			continue
+		}
+		if d.Embedded, _, err = s.inside(ctx, d.Instance, &active); err != nil {
+			return list, err
+		}
+		if d.Files, d.Unread, err = s.filesBeside(ctx, d.Instance); err != nil {
+			return list, err
+		}
+	}
+	return list, nil
+}
+
+func (s *server) lacking(ctx context.Context, c httpwire.Call[wirespec.RootParams, wirespec.SeasonQuery, none, none]) (doc wirespec.LackingDoc, err error) {
+	insts, err := s.lackingOf(ctx, c.Params.Root, c.Query.Season)
+	return wirespec.LackingDoc{Videos: wirespec.Count(len(insts))}, err
+}
+
+func (s *server) lackingOf(ctx context.Context, root media.RootKey, season *wirespec.Count) ([]statedb.InstanceID, error) {
+	if _, err := s.rootOf(ctx, root); err != nil {
+		return nil, err
+	}
+	return s.Store.Lacking(ctx, root, seasonOf(season))
 }
 
 func (s *server) unidentified(ctx context.Context, c httpwire.Call[none, wirespec.ListQuery, none, none]) (httpwire.List[wirespec.UnidentifiedDoc], error) {
@@ -132,20 +190,29 @@ func (s *server) unidentified(ctx context.Context, c httpwire.Call[none, wirespe
 }
 
 func (s *server) history(ctx context.Context, c httpwire.Call[none, wirespec.HistoryQuery, none, none]) (httpwire.List[wirespec.HistoryDoc], error) {
-	var scope statedb.HistoryScope
-	root, item := c.Query.Root, c.Query.Item
+	var f statedb.HistoryFilter
+	q := &c.Query
+	root, item := q.Root, q.Item
 	if root != nil {
-		scope = statedb.RootHistory(*root)
+		f = statedb.RootHistory(*root)
 	}
 	if item != nil {
-		scope = statedb.ItemHistory(*item)
+		f = statedb.ItemHistory(*item)
 	}
+	f.Season = seasonOf(q.Season)
+	f.Text, f.Site, f.Kind, f.Target, f.Result = string(q.Q), string(or(q.Site)), or(q.Kind), or(q.Target), or(q.Result)
 	return page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.Download], error) {
 		if root != nil && item != nil && item.Root() != *root {
 			return statedb.Page[statedb.Download]{}, nil // the item is none of the title's
 		}
-		return s.Store.History(ctx, scope, from, limit)
+		return s.Store.History(ctx, f, from, limit)
 	}, historyDoc)
+}
+
+func (*server) compare(_ context.Context, c httpwire.Call[none, wirespec.CompareQuery, none, none]) (wirespec.CompareDoc, error) {
+	kind := cmp.Or(or(c.Query.Kind), media.Episode)
+	f := rank.Compare(rank.Read(string(c.Query.Video), kind), 0, rank.Read(string(c.Query.Subtitle), kind), 0, rank.Title, true)
+	return wirespec.CompareDoc{Fit: rank.FitOf(f), Facts: wirespec.FactsDoc(f)}, nil
 }
 
 func (s *server) setLock(ctx context.Context, c httpwire.Call[wirespec.LockParams, none, wirespec.LockRequest, none]) (none, error) {
@@ -156,5 +223,9 @@ func (s *server) setLock(ctx context.Context, c httpwire.Call[wirespec.LockParam
 	if _, ok := s.Active(); !ok {
 		return none{}, errNotConfigured()
 	}
-	return none{}, s.Store.SetLock(ctx, i.ID, c.Params.Target, c.Params.Variant, c.Body.Locked)
+	if err := s.Store.SetLock(ctx, i.ID, c.Params.Target, c.Params.Variant, c.Body.Locked); err != nil {
+		return none{}, err
+	}
+	s.log().Info("library.lock.changed", "instance_id", i.ID, "target", c.Params.Target, "locked", c.Body.Locked, "account_id", s.Caller(ctx).Owner)
+	return none{}, nil
 }

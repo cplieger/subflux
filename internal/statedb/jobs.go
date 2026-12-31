@@ -176,8 +176,10 @@ func (s *Store) DeleteJobsEndedBefore(ctx context.Context, t time.Time) (n int, 
 			return e
 		}
 		gone, e := res.RowsAffected()
-		n = int(gone)
-		return e
+		if n = int(gone); e != nil {
+			return e
+		}
+		return exec(ctx, tx, "delete from resync_files where result <> '' and not exists (select 1 from jobs where id = resync_files.job)")
 	})
 	return n, err
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/syncsched"
@@ -29,6 +30,15 @@ func TestResyncAppliesOnlyVerified(t *testing.T) {
 	job := r.resync(t, timing.MethodReference, fits, refused, alsoFits)
 	if !ended(&job, status.Partial, "different_cut") || job.Done != 3 || job.Total != 3 {
 		t.Errorf("job %+v, want Partial with the refusal's cause, 3 of 3 done", job)
+	}
+	files, err := r.store.ResyncedFiles(t.Context(), job.ID)
+	if err != nil || len(files) != 3 {
+		t.Fatalf("%d files of the job, %v; want 3", len(files), err)
+	}
+	for i, want := range []statedb.ResyncEnd{{Result: statedb.ResyncDone, OffsetMs: 1_500}, {Result: "different_cut"}, {Result: statedb.ResyncDone, OffsetMs: -800}} {
+		if got := files[i]; got.Result != want.Result || got.OffsetMs != want.OffsetMs || (got.Confidence > 0) != (want.Result == statedb.ResyncDone) {
+			t.Errorf("file %d ended %+v, want %+v and how certain it is", i, got, want)
+		}
 	}
 	managed, _ := r.current(t, fits)
 	if o := managed.Outcome; managed.Timing != (timing.Shift{Ms: 1_500}) || o == nil || o.Verdict != timing.Verified || o.Method != timing.MethodReference || o.Decision != byReference {

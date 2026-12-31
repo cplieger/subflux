@@ -28,6 +28,7 @@ func (s *server) sites() []httpwire.Binding {
 		httpwire.Bind("sites.get", s.getSite),
 		httpwire.Bind("sites.save", s.saveSite),
 		httpwire.Bind("sites.test", s.testSite),
+		httpwire.Bind("sites.resume", s.resumeSite),
 		httpwire.Bind("settings.metadata.test", s.testToken),
 	}
 }
@@ -106,6 +107,16 @@ func sectionRefusal(err error) error {
 		}
 	}
 	return e
+}
+
+func (s *server) resumeSite(ctx context.Context, c httpwire.Call[wirespec.SiteParams, none, none, none]) (none, error) {
+	site, err := s.site(c.Params.Site)
+	if err != nil {
+		return none{}, err
+	}
+	s.Funnel.Resume(site.Entry.ID)
+	s.log().Info("provider.rest.ended", "provider", site.Entry.ID, "account_id", s.Caller(ctx).Owner)
+	return none{}, nil
 }
 
 func (s *server) testSite(ctx context.Context, c httpwire.Call[wirespec.SiteParams, none, wirespec.SiteSaveRequest, none]) (doc wirespec.TestDoc, err error) {

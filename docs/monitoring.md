@@ -6,7 +6,7 @@ This page lists what subflux reports about itself and the alert rules that ship 
 
 subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers every IP address, `localhost` and the names you saved for subflux. When your scraper uses a name, such as `subflux`, save it among them, else the scrape is refused with 403 `host_not_allowed`. The change takes effect at once, and the name is then also answered on ports 8373 and 8374. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish it.
 
-The `dev` branch is being rebuilt, so its image exports only the series below. The series for searches, downloads, providers, media roots and the database return with the parts of subflux that own them.
+These are the series of subflux itself.
 
 | Metric | Owner | Meaning |
 | --- | --- | --- |
@@ -23,6 +23,15 @@ The `dev` branch is being rebuilt, so its image exports only the series below. T
 | `subflux_backup_enabled` | backup | 1 while the nightly backups are on, else 0 |
 | `subflux_backup_last_success_timestamp_seconds` | backup | when the newest good backup was made; 0 before any |
 | `subflux_backup_failures_total` | backup | nightly backups that failed |
+| `subflux_provider_calls_total{provider,op,result}` | subtitle sites | calls to each subtitle site: a `search`, a `fetch` of a subtitle or a `test`, by how it ended, such as `ok`, `auth` for refused credentials or `rate_limited` |
+| `subflux_provider_call_duration_seconds{provider,op}` | subtitle sites | how long such a call took |
+| `subflux_provider_health{provider,health}` | subtitle sites | 1 for the state a site is in, `ok`, `degraded` while it rests, or `disabled` after it has refused its credentials three times, and 0 for the others |
+| `subflux_subtitle_saves_total{provider,by,result}` | search | subtitles from each site that were `saved` beside a video, or `failed` to be, by a `search` or by a `person` |
+| `subflux_sync_runs_total{origin,method,verdict}` | timing | timing checks, by what asked for them, what the subtitle was compared with, and what came out |
+| `subflux_sync_failures_total{stage}` | timing | timing checks that broke off, by where |
+| `subflux_sync_run_seconds{method}` | timing | how long a timing check took |
+| `subflux_sync_slot_wait_seconds` | timing | how long a timing check waited for its turn |
+| `subflux_sync_queue_depth{class}` | timing | timing checks that wait for their turn |
 
 The `go_*` and `process_*` series, such as `process_start_time_seconds`, describe the subflux process itself.
 
@@ -49,6 +58,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxHTTP5xx` | more than 5 server errors in 10m on one instance | warning |
 | `SubfluxProviderUnusable` | a subtitle site's problem has stood for 65m, longer than one cooldown and the retry after it | warning |
 | `SubfluxMediaUnavailable` | a media root could not be read for 5m | warning |
+| `SubfluxMediaUnwritable` | a folder has refused subtitle files for 5m, though the rest of its share takes them | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | for 5m, a database has not opened, or writes to the library or the accounts have failed | critical |
@@ -88,6 +98,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `series_order` | the episode list of a series in this media source cannot be read. subflux goes on with the episodes it knows, and the new and renumbered ones wait. The `series` fact names one such series, `other_count` says how many more there are, and `held` in `sources.list` names them. Refreshing the series in its source brings most of them back | `SubfluxSeriesOrderUnread` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
+| `media_folder` | a folder lets subflux save no subtitle, though the rest of its media root does. Its `folder` fact names the first such folder and `other_count` says how many more there are. subflux tries each again every 5 minutes, and searches for their videos once they take files | `SubfluxMediaUnwritable` |
 | `trusted_proxies_refused` | never raised: subflux checks each trusted proxy when you save it | none |
 | `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `trusted_proxies` lists a network, so no listed network is trusted. A proxy listed by its address is | `SubfluxTrustedProxiesUnverifiable` |
 | `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](https.md#rotating-the-root) | `SubfluxTLSRootExpiring` |

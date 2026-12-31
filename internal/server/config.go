@@ -57,6 +57,7 @@ func (s *server) sources(ctx context.Context, c httpwire.Call[none, wirespec.Lis
 		d := sourceDoc(&r.Config, answered(read, r.ID), condition(snap.Conditions, status.CodeSource, string(r.ID)))
 		held := s.Scan.Held(r.ID)
 		d.Held, d.HeldCount = append([]string{}, held[:min(len(held), maxHeld)]...), wirespec.Count(len(held))
+		d.NextScanAt = s.Scan.Next(r.ID)
 		return d
 	})
 }

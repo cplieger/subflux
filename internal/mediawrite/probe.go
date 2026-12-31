@@ -70,6 +70,11 @@ func (w *Writer) startProbeLocked(ctx context.Context, rs *rootState, write bool
 		if !stopped {
 			<-fired
 		}
+		if res.err == nil {
+			tctx, tcancel := context.WithTimeout(detached, rootProbeTimeout)
+			defer tcancel()
+			w.tryFolders(tctx, rs.path, log)
+		}
 	})
 	return r
 }
@@ -188,7 +193,7 @@ func (r *probeRun) settleLocked(ok bool) {
 // unavailableLocked raises rs's media_root condition, logging cause once
 // per outage, since the condition carries no words.
 func (w *Writer) unavailableLocked(rs *rootState, cause error) {
-	w.unwritable.clearRoot(rs.path)
+	w.unwritable.forgetRoot(rs.path)
 	if rs.cur != nil {
 		rs.cur.retireLocked()
 		rs.cur = nil

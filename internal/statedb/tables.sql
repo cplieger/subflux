@@ -335,5 +335,8 @@ create table resync_files(
   video   integer not null,
   name    text not null,
   version text not null,                    -- the file its caller saw
+  result  text not null default '',         -- how it ended, '' while it is to be done
+  moved   integer not null default 0,       -- by how many ms, and how certain that is
+  certain real not null default 0,
   primary key(job, place)
 ) strict, without rowid;

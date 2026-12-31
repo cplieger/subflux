@@ -880,6 +880,8 @@ func TestCollectors(t *testing.T) {
 		_ = b.Call(t.Context(), Search, Interactive, returns(nil))
 		_ = b.Call(t.Context(), Fetch, Interactive, returns(rateFail(time.Minute)))
 		_ = b.Call(t.Context(), Fetch, Interactive, returns(nil))
+		b.Saved(true, nil)
+		b.Saved(false, errors.New("the folder refused it"))
 		rec := httptest.NewRecorder()
 		reg.Handler()(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/metrics", nil))
 		body := rec.Body.String()
@@ -893,6 +895,9 @@ func TestCollectors(t *testing.T) {
 			`subflux_provider_calls_total{op="test",provider="example",result="not_found"} 0`,
 			`subflux_provider_calls_total{op="search",provider="example",result="canceled"} 0`,
 			`subflux_provider_call_duration_seconds_count{op="test",provider="example"} 0`,
+			`subflux_subtitle_saves_total{by="person",provider="example",result="saved"} 1`,
+			`subflux_subtitle_saves_total{by="search",provider="example",result="failed"} 1`,
+			`subflux_subtitle_saves_total{by="search",provider="example",result="saved"} 0`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("exposition lacks %s", want)

@@ -25,8 +25,29 @@ type ResyncFile struct {
 	Place   int
 }
 
+// ResyncEnd is how a sync of many files ended for one of them. Result is
+// ResyncDone, ResyncStopped, or the code of what kept it from being saved.
+type ResyncEnd struct {
+	Result     string
+	OffsetMs   int64
+	Confidence float64
+}
+
+// The results that are no code of a refusal.
+const (
+	ResyncDone    = "synced"
+	ResyncStopped = "stopped"
+)
+
+// ResyncedFile is a file of a sync of many, Result being "" while it is to be done.
+type ResyncedFile struct {
+	Name string
+	Inst InstanceID
+	ResyncEnd
+}
+
 func keepResync(ctx context.Context, tx *sqlitestore.Tx, job status.JobID, r *Resync) error {
-	if err := exec(ctx, tx, "delete from resync_files where job = ?", string(r.Replaces)); err != nil {
+	if err := exec(ctx, tx, "delete from resync_files where job = ? and result = ''", string(r.Replaces)); err != nil {
 		return err
 	}
 	for i := range r.Files {
@@ -39,17 +60,18 @@ func keepResync(ctx context.Context, tx *sqlitestore.Tx, job status.JobID, r *Re
 	return nil
 }
 
-// Resynced notes that job has nothing more to do at place.
-func (s *Store) Resynced(ctx context.Context, job status.JobID, place int) error {
+// Resynced notes how job ended at place, where it has nothing more to do.
+func (s *Store) Resynced(ctx context.Context, job status.JobID, place int, end ResyncEnd) error {
 	return s.save(ctx, "note a synced file", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "delete from resync_files where job = ? and place = ?", string(job), place)
+		return exec(ctx, tx, "update resync_files set result = ?, moved = ?, certain = ? where job = ? and place = ?", end.Result, end.OffsetMs, end.Confidence, string(job), place)
 	})
 }
 
-// ForgetResync notes that job has nothing more to do.
+// ForgetResync notes that job has nothing more to do and was stopped before it was
+// through.
 func (s *Store) ForgetResync(ctx context.Context, job status.JobID) error {
 	return s.save(ctx, "forget the files of a sync", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "delete from resync_files where job = ?", string(job))
+		return exec(ctx, tx, "update resync_files set result = ? where job = ? and result = ''", ResyncStopped, string(job))
 	})
 }
 
@@ -69,7 +91,19 @@ func (s *Store) Resyncs(ctx context.Context) (out []Resync, err error) {
 			last := &out[len(out)-1]
 			last.Files = append(last.Files, f)
 			return nil
-		}, "select job, owner, audio, place, video, name, version from resync_files order by job, place")
+		}, "select job, owner, audio, place, video, name, version from resync_files where result = '' order by job, place")
+	})
+	return out, err
+}
+
+// ResyncedFiles answers every file of the sync job in its order, for as long as the
+// job's record is kept.
+func (s *Store) ResyncedFiles(ctx context.Context, job status.JobID) (out []ResyncedFile, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		out, rerr = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (f ResyncedFile, err error) {
+			return f, rs.Scan(&f.Inst, &f.Name, &f.Result, &f.OffsetMs, &f.Confidence)
+		}, "select video, name, result, moved, certain from resync_files where job = ? order by place", string(job))
+		return rerr
 	})
 	return out, err
 }

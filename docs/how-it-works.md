@@ -148,20 +148,18 @@ Saving settings restarts search with them. A search in progress stops and runs a
 
 ## Media folders that cannot be written
 
-subflux saves subtitles next to the media, so a read-only media folder prevents any subtitle from being saved. It checks each folder by writing and deleting a small hidden file:
+subflux saves subtitles next to the media, so it needs to write there. It finds out in two ways:
 
-- in each media root before a full scan,
-- in the folder a single-item scan, an import or a manual download writes into, before it starts,
-- in a folder where a save just failed,
-- every 5 minutes in a folder found unwritable.
+- **A whole media root.** Every 5 minutes subflux looks whether it can be read. At its start and after a failed save it also writes and deletes a small hidden file in it. A root that refuses counts as unavailable, as the next section says.
+- **One folder of it.** When a folder refuses a subtitle while the rest of its root takes files, subflux remembers that folder. It writes a small hidden file into it every 5 minutes until that works.
 
-When subtitles cannot be written in a folder, subflux stops searching for and downloading subtitles there. It raises an alert in `status.get` naming the folder and the error. It resumes once a write test there succeeds. subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
+While a folder refuses, subflux searches nothing by itself for the videos in it, so no download is wasted. You can still search by hand. `status.get` shows the condition `media_folder`, which names the folder and says how many more there are. The log has one ERROR line for each folder, and the `SubfluxMediaUnwritable` alert rule fires after 5 minutes. Once the folder takes files again, the condition ends and its videos are searched.
 
-While such a folder stays unwritable, later imports from the same source also wait, whatever folder they land in. That includes the other imports reported in the same check. None is lost. They are processed in order once the folder recovers, and the next full scan covers healthy folders meanwhile. A waiting import is also released once it no longer needs a subtitle there. That happens when you tag its series with one of its source's `sources[].exclude_tags`, or when you delete its video. subflux checks it again at most 5 minutes plus one `change_interval_ms` after its last check.
+subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
 
 ## Missing and unmounted media
 
-A video counts as deleted only when it is missing from a media root that is present, readable and not empty. An unmounted share usually looks like an empty root. If the root is missing or empty, or a file check fails or takes over 10 seconds, subflux keeps the subtitle records and manual locks. It also holds new imports there, shows an alert and checks again every 5 minutes. The alert names the root by a short id, eight hex digits derived from its path, such as `3f2a9c1b`, not by its path. The log line `a media root is unavailable` adds the source setting the root comes from, such as `sonarr path mapping 2`. The `SubfluxMediaUnavailable` alert rule fires once that has lasted 5 minutes.
+A video counts as deleted only when it is missing from a media root that is present, readable and not empty. An unmounted share usually looks like an empty root. If the root is missing or empty, or a file check fails or takes over 10 seconds, subflux keeps the subtitle records and manual locks. It also holds new imports there, shows an alert and checks again every 5 minutes. The alert names the root by a short id, eight hex digits derived from its path, such as `3f2a9c1b`, not by its path. The log line `media_root.folder.unavailable` adds the source setting the root comes from, such as `sonarr path mapping 2`. The `SubfluxMediaUnavailable` alert rule fires once that has lasted 5 minutes.
 
 Give each mounted share its own media root, as its own root folder in the source's app or its own `sources[].path_mappings` entry, so an unmounted one shows up as an empty root.
 

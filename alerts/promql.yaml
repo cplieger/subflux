@@ -73,6 +73,17 @@ groups:
           description: >
             A file under this media root could not be checked for 5m, so the
             share is likely unmounted or hung. Check the mount.
+      - alert: SubfluxMediaUnwritable
+        expr: subflux_condition{code="media_folder"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux cannot save subtitles in a media folder"
+          description: >
+            A folder with videos has refused a subtitle for 5m, though the rest
+            of its share takes files. Make it writable for the container user.
+            status.get and the subflux log say which one it is.
       # subflux_source_reachable is 0 after a probe or scan of the source
       # failed to reach it, was refused or got an answer that is not its API,
       # so the source's other problems (an id conflict, a lost capability,

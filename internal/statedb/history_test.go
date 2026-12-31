@@ -5,10 +5,11 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
 )
 
 // tries are the numbers of scope's tries, the newest first.
-func (l library) tries(scope HistoryScope) []int {
+func (l library) tries(scope HistoryFilter) []int {
 	l.t.Helper()
 	page, err := l.History(l.t.Context(), scope, From{}, 100)
 	l.must(err)
@@ -88,7 +89,7 @@ func TestTryForTwoEpisodes(t *testing.T) {
 				t.Errorf("%s: %s has %v, want %v", what, name, got, want)
 			}
 		}
-		if got := l.tries(HistoryScope{}); !slices.Equal(got, []int{2, 1}) {
+		if got := l.tries(HistoryFilter{}); !slices.Equal(got, []int{2, 1}) {
 			t.Errorf("%s: all are %v, want each once", what, got)
 		}
 	}
@@ -138,5 +139,61 @@ func TestWhoIsTold(t *testing.T) {
 	stop()
 	if !slices.Equal(roots, []media.RootKey{key(t, "tvdb-1", 1).Root()}) || !slices.Equal(videos, []string{a}) {
 		t.Errorf("a removal is told of %v at %q, want the series and its video", roots, videos)
+	}
+}
+
+// TestHistoryFilter: each condition narrows the tries, and a title is found by any of
+// its names, without its accents.
+func TestHistoryFilter(t *testing.T) {
+	l := newLibrary(t, "sonarr", "radarr")
+	heist := series("1", 1)
+	heist.Title, heist.AltTitles = "La casa de papel", []string{"Money Heist"}
+	l.report("sonarr", heist, ep("1", 1, "/tv/heist.mkv"))
+	amelie := film("4", 4)
+	amelie.Title = "Amélie"
+	l.report("radarr", amelie, mediasource.Item{Native: "4", Variant: "f", VideoPath: "/m/4.mkv", Title: "Amélie"})
+	movie, err := media.ParseKey("tmdb-4")
+	l.must(err)
+	episode := key(t, "tvdb-1", 1)
+	try := func(n int, k media.Key, site, release, lang string, delivered bool) {
+		l.must(l.RecordAttempts(t.Context(), []Download{{
+			Items: []media.Key{k}, Attempt: n, Target: tag(lang), Provenance: Provenance{Provider: site, Release: release},
+		}}))
+		if delivered {
+			l.exec("update history set state = ? where id = (select max(id) from history)", stateDelivered)
+		}
+	}
+	try(1, episode, "gestdown", "Money.Heist.S01E01.WEB", "en", false)
+	try(2, episode, "opensubtitles", "Money.Heist.S01E01.WEB", "fr", true)
+	try(3, movie, "opensubtitles", "Amelie.2001.BluRay", "fr", false)
+	try(4, key(t, "tvdb-9", 1), "gestdown", "Gone.S01E01", "en", true)
+
+	fr := tag("fr")
+	for what, c := range map[string]struct {
+		f    HistoryFilter
+		want []int
+	}{
+		"all":                            {HistoryFilter{}, []int{4, 3, 2, 1}},
+		"a word of another title":        {HistoryFilter{Text: "money he"}, []int{2, 1}},
+		"a word without its accent":      {HistoryFilter{Text: "AMELIE"}, []int{3}},
+		"a part of the release":          {HistoryFilter{Text: "bluray"}, []int{3}},
+		"a title no source lists":        {HistoryFilter{Text: "gone.s01"}, []int{4}},
+		"a sign SQL reads as any":        {HistoryFilter{Text: "%"}, nil},
+		"blanks are no word":             {HistoryFilter{Text: "  "}, []int{4, 3, 2, 1}},
+		"films":                          {HistoryFilter{Kind: media.Movie}, []int{3}},
+		"episodes":                       {HistoryFilter{Kind: media.Episode}, []int{4, 2, 1}},
+		"a language":                     {HistoryFilter{Target: fr}, []int{3, 2}},
+		"a site":                         {HistoryFilter{Site: "gestdown"}, []int{4, 1}},
+		"the first season":               {HistoryFilter{Season: new(1)}, []int{4, 2, 1}},
+		"a season without tries":         {func() HistoryFilter { f := RootHistory(episode.Root()); f.Season = new(2); return f }(), nil},
+		"what was saved":                 {HistoryFilter{Result: TryDelivered}, []int{4, 2}},
+		"what was refused of one site":   {HistoryFilter{Result: TryRefused, Site: "opensubtitles"}, []int{3}},
+		"French of one title":            {func() HistoryFilter { f := RootHistory(episode.Root()); f.Target = fr; return f }(), []int{2}},
+		"a word, a kind and a language":  {HistoryFilter{Text: "heist", Kind: media.Episode, Target: tag("en")}, []int{1}},
+		"a word of a title and no match": {HistoryFilter{Text: "heist", Kind: media.Movie}, nil},
+	} {
+		if got := l.tries(c.f); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", what, got, c.want)
+		}
 	}
 }

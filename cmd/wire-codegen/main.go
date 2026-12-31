@@ -85,7 +85,7 @@ func registry() wiregen.Registry {
 		OpenAPI: wiregen.OpenAPIInfo{Title: "subflux"},
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](),
-			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](), wiregen.TextEnum[wirespec.RootSort](),
+			wiregen.TextEnum[clientaddr.Reason](), wiregen.TextEnum[statedb.Coverage](), wiregen.TextEnum[statedb.Standing](), wiregen.TextEnum[statedb.TryResult](), wiregen.TextEnum[statedb.RootSort](),
 			wiregen.TextEnum[language.Class](), wiregen.TextEnum[language.Closeness](), wiregen.TextEnum[language.Variant](),
 			wiregen.TextEnum[media.Kind](), wiregen.TextEnum[media.Scheme](), wiregen.TextEnum[mediasource.Reason](), wiregen.TextEnum[mediawrite.FolderState](),
 			wiregen.TextEnum[rank.Fit](), wiregen.TextEnum[rank.MatchedBy](), wiregen.TextEnum[rank.Tri](),

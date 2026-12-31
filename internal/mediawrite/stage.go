@@ -138,11 +138,11 @@ func (w *Writer) stage(ctx context.Context, b *borrowed, s *staged) (string, err
 	if err != nil {
 		err = w.writeErr(ctx, b, err)
 		if denied(err) && !errors.Is(err, ErrRootUnavailable) && s.haveDir {
-			w.unwritable.record(key, s.dirID, time.Now())
+			w.refusedBy(key, s, err)
 		}
 		return "", w.abandon(ctx, s, "", errtext.Errorf("could not create the stage of the subtitle: %w", err))
 	}
-	w.unwritable.clear(key)
+	w.takesAgain(ctx, key)
 	if err := w.fill(s, f); err != nil {
 		return "", w.abandon(ctx, s, stage, errtext.Errorf("could not write the stage of the subtitle: %w", w.writeErr(ctx, b, err)))
 	}

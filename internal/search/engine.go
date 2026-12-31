@@ -92,6 +92,11 @@ type bound struct {
 	config  provider.Config
 }
 
+// takes reports whether b is asked for target at all.
+func (b *bound) takes(target language.Tag) bool {
+	return len(b.config.Languages) == 0 || slices.Contains(b.config.Languages, target)
+}
+
 // errRegistry is every New refusal: a fault in the provider registry, never a
 // user's value.
 var errRegistry = errtext.New("the provider registry has a fault")

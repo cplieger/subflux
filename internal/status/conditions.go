@@ -31,6 +31,7 @@ const (
 	CodeSeriesOrder    ConditionCode = "series_order"
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
+	CodeMediaFolder    ConditionCode = "media_folder"
 
 	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
 	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
@@ -65,6 +66,7 @@ const (
 	FactOtherCount       = "other_count"
 	FactCatalogue        = "catalogue"
 	FactSeries           = "series"
+	FactFolder           = "folder"
 	FactState            = "state"
 
 	ReasonIncomplete = "login_incomplete"
@@ -208,6 +210,14 @@ var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeMediaRoot), Subject: string(SubjectMediaRoot), Level: health.LevelProblem,
 		Meaning: "A media root cannot be read, so the share is likely unmounted or hung.",
+	},
+	{
+		Name: string(CodeMediaFolder), Level: health.LevelProblem,
+		Facts: []health.FactSpec{
+			{Name: FactFolder, Kind: health.FactText, Meaning: "The first such folder by its path, as subflux sees it: one line of at most 512 bytes."},
+			{Name: FactOtherCount, Kind: health.FactNumber, Reading: true, Meaning: "How many more folders are in the same state."},
+		},
+		Meaning: "A folder with videos lets subflux save no subtitle, though the rest of its share does. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
 	},
 }, httpserver.ConditionCodes())
 

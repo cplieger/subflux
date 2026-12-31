@@ -182,17 +182,25 @@ func (p *pouring) send(ctx context.Context, part []byte) error {
 // refuse writes err's refusal, in owners' codes, in a call that writes its own
 // answer; it hands an err none of them knows back.
 func refuse(w http.ResponseWriter, r *http.Request, err error, owners ...*httpwire.Owner) error {
-	refusal, ok := errors.AsType[*httpwire.Error](err)
-	for _, o := range owners {
-		for _, c := range o.Codes {
-			if !ok && c.Err != nil && errors.Is(err, c.Err) {
-				refusal, ok = &httpwire.Error{Code: c.Code, Message: err.Error()}, true
-			}
-		}
-	}
+	refusal, ok := refusalOf(err, owners...)
 	if !ok {
 		return err
 	}
 	wirecodes.Catalog.WriteError(w, r, refusal)
 	return nil
+}
+
+// refusalOf is err in owners' codes, false when none of them knows it.
+func refusalOf(err error, owners ...*httpwire.Owner) (*httpwire.Error, bool) {
+	if refusal, ok := errors.AsType[*httpwire.Error](err); ok {
+		return refusal, true
+	}
+	for _, o := range owners {
+		for _, c := range o.Codes {
+			if c.Err != nil && errors.Is(err, c.Err) {
+				return &httpwire.Error{Code: c.Code, Message: err.Error()}, true
+			}
+		}
+	}
+	return nil, false
 }

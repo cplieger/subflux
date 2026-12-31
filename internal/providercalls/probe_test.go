@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // probe reports whether Probe ran its fn.
@@ -206,6 +207,53 @@ func TestProbeWaitsNoLongerThanForAnAnswer(t *testing.T) {
 		busy.Wait()
 		if called, _, err := probe(t, r.f, "", nil); !called || err != nil {
 			t.Errorf("once it is free: ran %v, err %v", called, err)
+		}
+	})
+}
+
+// TestResume: a person ends the rest subflux has given a site and the wait after a
+// refused key. What the site asked for itself, and a key it refused three times, stay.
+func TestResume(t *testing.T) {
+	inBubble(t, "a rest after failures", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 0)
+		for range healthThreshold {
+			_ = b.Call(t.Context(), Search, Interactive, returns(transientFail(httpclient.CauseDNS, "feed.example.invalid")))
+		}
+		r.f.Resume(prov)
+		if _, raised := r.alert(t); raised || r.providerState(t).Health != status.OK {
+			t.Errorf("the site is %+v with a condition %v, want it well", r.providerState(t), raised)
+		}
+		if called, err := ran(t, b, Search, Automatic); !called || err != nil {
+			t.Errorf("the next search: ran %v, err %v", called, err)
+		}
+	})
+	inBubble(t, "a refused key", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "key-a", 0)
+		_ = b.Call(t.Context(), Search, Automatic, returns(authFail()))
+		r.f.Resume(prov)
+		if called, err := ran(t, b, Search, Automatic); !called || err != nil {
+			t.Errorf("the next search: ran %v, err %v", called, err)
+		}
+	})
+	inBubble(t, "what stays", func(t *testing.T) {
+		r := newRig(t)
+		b := r.f.Bind(prov, "", 0)
+		_ = b.Call(t.Context(), Search, Automatic, returns(rateFail(20*time.Minute)))
+		r.f.Resume(prov)
+		if called, _ := ran(t, b, Search, Automatic); called {
+			t.Error("a pause the site asked for ended by hand")
+		}
+		r = newRig(t)
+		b = r.f.Bind(prov, "key-a", 0)
+		disable(t, b)
+		r.f.Resume(prov)
+		if called, err := ran(t, b, Search, Interactive); called || !errors.Is(err, ErrCredentialDisabled) {
+			t.Errorf("a key refused three times: ran %v, err %v; want it still off", called, err)
+		}
+		if _, raised := r.alert(t); !raised {
+			t.Error("the condition of the refused key ended")
 		}
 	})
 }

@@ -1,10 +1,14 @@
 package mediawrite_test
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -14,7 +18,36 @@ import (
 
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 )
+
+// folders is what the condition of refusing folders names first.
+func folders(a *fakeAlerts) (first string, active bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	f, active := a.active[condKey{status.CodeMediaFolder, ""}]
+	_ = json.Unmarshal(f[status.FactFolder], &first)
+	return first, active
+}
+
+func nextWork(t *testing.T, s *statedb.Store) []statedb.Work {
+	t.Helper()
+	work, err := s.NextWork(t.Context(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return work
+}
+
+// due are the videos that are searched now, in their order.
+func due(t *testing.T, s *statedb.Store) (ids []statedb.InstanceID) {
+	t.Helper()
+	for _, w := range nextWork(t, s) {
+		ids = append(ids, w.Inst)
+	}
+	slices.Sort(ids)
+	return ids
+}
 
 func TestUnwritableDirSkipsProviderCalls(t *testing.T) {
 	t.Parallel()
@@ -28,10 +61,17 @@ func TestUnwritableDirSkipsProviderCalls(t *testing.T) {
 		}
 		store := openStoreAt(t, filepath.Join(tmp, "subflux.bolt"), enOnly)
 		ids := seed(t, store, videos...)
-		var denyStage, denyRemove, rootDown atomic.Bool
+		var denyStage, denyProbe, denyRemove, rootDown atomic.Bool
+		alerts := &fakeAlerts{}
 		var frozen atomic.Pointer[fs.FileInfo]
-		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(root)}, func(f *mediawrite.Faults) {
-			create, remove, stat, dirStat := f.CreateStage, f.Remove, f.Stat, f.DirStat
+		w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(root), Alerts: alerts}, func(f *mediawrite.Faults) {
+			create, remove, stat, dirStat, probe := f.CreateStage, f.Remove, f.Stat, f.DirStat, f.ProbeWrite
+			f.ProbeWrite = func(ctx context.Context, dir *os.Root, log *slog.Logger) error {
+				if denyProbe.Load() && filepath.Base(dir.Name()) == "Show" {
+					return syscall.EROFS
+				}
+				return probe(ctx, dir, log)
+			}
 			f.DirStat = func(dir *os.Root) (fs.FileInfo, error) {
 				if info := frozen.Load(); info != nil && filepath.Base(dir.Name()) == "Show" {
 					return *info, nil
@@ -92,10 +132,31 @@ func TestUnwritableDirSkipsProviderCalls(t *testing.T) {
 			t.Error("a chmod of the folder left it unwritable")
 		}
 
+		if err := store.AckWork(t.Context(), nextWork(t, store)); err != nil { // that of a new library
+			t.Fatal(err)
+		}
 		refused("a second refusal")
+		if facts, active := folders(alerts); !active || facts != show {
+			t.Errorf("the condition names %q, %v; want %q", facts, active, show)
+		}
+		denyProbe.Store(true)
 		time.Sleep(24 * time.Hour)
+		if !unwritable(ids[0]) {
+			t.Error("the folder that goes on refusing lists writable after 24 hours")
+		}
+		if n := len(due(t, store)); n != 0 {
+			t.Errorf("%d videos are searched meanwhile, want none", n)
+		}
+		denyProbe.Store(false)
+		time.Sleep(5*time.Minute + time.Second)
 		if unwritable(ids[0]) {
-			t.Error("the folder still lists unwritable after 24 hours")
+			t.Error("the folder that takes files again lists unwritable after 5 minutes")
+		}
+		if _, active := folders(alerts); active {
+			t.Error("the condition stays after the folder takes files again")
+		}
+		if got := due(t, store); !slices.Equal(got, ids[:2]) {
+			t.Errorf("the videos %v are searched then, want both of the folder, %v", got, ids[:2])
 		}
 
 		refused("a third refusal")

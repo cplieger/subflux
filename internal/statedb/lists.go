@@ -41,7 +41,9 @@ type RootRow struct {
 	Counts     []CoverageCount
 	Root       mediasource.Root
 	Key        media.RootKey
+	Original   language.Tag // the language it was made in, zero when no source says
 	HasHistory bool
+	Excluded   bool // by a tag of its source
 }
 
 // CoverageRow is how a video has one wanted pair, whether a person has locked it,
@@ -98,17 +100,18 @@ type RootTarget struct {
 	VideoPaths []string
 }
 
-const rootColumns = "t.source, t.kind, t.native, t.title, t.year, t.scheme, t.reason, t.tvdb, t.tmdb, t.imdb, t.facts"
+const rootColumns = "t.source, t.kind, t.native, t.title, t.year, t.scheme, t.reason, t.tvdb, t.tmdb, t.imdb, t.spoken, t.excluded, t.facts"
 
 // rootScan are the places of rootColumns, and root what they say.
 type rootScan struct {
-	source, native, title, facts string
-	kind, year, scheme, reason   int
-	tvdb, tmdb, imdb             int64
+	source, native, title, spoken, facts string
+	kind, year, scheme, reason           int
+	tvdb, tmdb, imdb                     int64
+	excluded                             bool
 }
 
 func (r *rootScan) to() []any {
-	return []any{&r.source, &r.kind, &r.native, &r.title, &r.year, &r.scheme, &r.reason, &r.tvdb, &r.tmdb, &r.imdb, &r.facts}
+	return []any{&r.source, &r.kind, &r.native, &r.title, &r.year, &r.scheme, &r.reason, &r.tvdb, &r.tmdb, &r.imdb, &r.spoken, &r.excluded, &r.facts}
 }
 
 func (r *rootScan) root() (mediasource.Root, error) {
@@ -200,23 +203,50 @@ func (s *Standing) UnmarshalText(b []byte) error {
 // Values lists the words MarshalText writes.
 func (Standing) Values() []string { return enumtext.Values(standingNames) }
 
+// RootSort is the order of titles.
+type RootSort uint8
+
+// The orders: by title, which is meant without one, and from its end; those that lack
+// most first; by the day a series was first shown, a film by its year.
+const (
+	SortTitle RootSort = iota + 1
+	SortMissing
+	SortTitleBack
+	SortNewest
+	SortOldest
+)
+
+var rootSortNames = []string{SortTitle: "title", SortMissing: wordMissing, SortTitleBack: "title_desc", SortNewest: "newest", SortOldest: "oldest"}
+
+// MarshalText is title, missing, title_desc, newest or oldest.
+func (o RootSort) MarshalText() ([]byte, error) { return enumtext.Marshal(rootSortNames, "order", o) }
+
+// UnmarshalText reads MarshalText's words and refuses every other text.
+func (o *RootSort) UnmarshalText(b []byte) error {
+	return enumtext.Unmarshal(rootSortNames, "order", b, o)
+}
+
+// Values lists the words MarshalText writes.
+func (RootSort) Values() []string { return enumtext.Values(rootSortNames) }
+
 // RootFilter chooses titles; its zero value chooses all.
 type RootFilter struct {
 	Text     string // part of one of its names, as titlenorm compares
 	Target   language.Tag
 	Kind     media.Kind
 	Standing Standing // for Target when that is set, else for any
-	// MostMissing lists the titles that lack most first, not by title.
-	MostMissing bool
+	Sort     RootSort
 }
 
 // RootCounts are the titles a filter would leave with another Kind or Standing in
-// place of its own.
-type RootCounts struct{ Series, Movies, Missing, Substitute, Locked int }
+// place of its own, and the subtitles that lack in those it leaves.
+type RootCounts struct{ Series, Movies, Missing, Substitute, Locked, Subtitles int }
 
 const (
 	oneRoot  = "titles t where t.name is not null and t.id = (select o.id from titles o where o.name = t.name order by o.source, o.id limit 1)"
 	standing = " and exists (select 1 from missing m where m.name = t.name and m.rules = ? and m."
+	// firstShown is a day or a year, which both compare as text.
+	firstShown = "coalesce((select min(e.aired) from entries e where e.title = t.id and e.aired <> '' and e.season <> 0), printf('%04d', t.year))"
 )
 
 // list is the query f makes of the titles under the rules of generation.
@@ -246,9 +276,13 @@ func (f *RootFilter) list(generation int64) *list {
 func (s *Store) Roots(ctx context.Context, f RootFilter, from From, limit int) (Page[RootRow], error) {
 	generation := s.generation()
 	l := f.list(generation)
-	if f.MostMissing {
+	switch f.Sort {
+	case SortMissing:
 		l.order = append([]string{fmt.Sprintf("-coalesce((select sum(m.lacking) from missing m where m.name = t.name and m.rules = %d), 0)", generation)}, l.order...)
+	case SortNewest, SortOldest:
+		l.order = append([]string{firstShown}, l.order...)
 	}
+	l.desc = f.Sort == SortTitleBack || f.Sort == SortNewest
 	return pageOf(ctx, s, l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]RootRow, error) {
 		out := make([]RootRow, 0, len(places))
 		for _, place := range places {
@@ -290,7 +324,15 @@ func (s *Store) CountRoots(ctx context.Context, f RootFilter) (c RootCounts, err
 			}
 			*one.to = n
 		}
-		return nil
+		l := f.list(generation)
+		lacking, args := "select coalesce(sum(m.lacking), 0) from missing m where m.rules = ?", []any{generation}
+		if f.Target != (language.Tag{}) {
+			lacking += " and m.target = ?"
+			args = append(args, f.Target.String())
+		}
+		n, _, e := sqlitestore.One(ctx, tx, scanInt, lacking+" and m.name in (select t.name from "+l.from+")", append(args, l.args...)...)
+		c.Subtitles = int(n)
+		return e
 	})
 	return c, err
 }
@@ -319,7 +361,7 @@ func (s *Store) rootRow(ctx context.Context, tx *sqlitestore.Tx, name string) (r
 	if err != nil || !found {
 		return row, false, err
 	}
-	row.Source = media.SourceID(r.source)
+	row.Source, row.Original, row.Excluded = media.SourceID(r.source), tagOf(r.spoken), r.excluded
 	if row.Key, err = media.ParseRootKey(name); err != nil {
 		return row, false, err
 	}
@@ -365,7 +407,16 @@ func (s *Store) counts(ctx context.Context, tx *sqlitestore.Tx, name string, own
 
 // Items answers up to limit of root's episodes in order.
 func (s *Store) Items(ctx context.Context, root media.RootKey, from From, limit int) (Page[ItemRow], error) {
+	return s.SeasonItems(ctx, root, nil, from, limit)
+}
+
+// SeasonItems is Items for season alone when that is not nil.
+func (s *Store) SeasonItems(ctx context.Context, root media.RootKey, season *int, from From, limit int) (Page[ItemRow], error) {
 	l := list{from: itemsFrom, args: []any{root.String()}, order: []string{"e.season", "e.episode", "coalesce(e.video, 0)"}}
+	if season != nil {
+		l.from += " and e.season = ?"
+		l.args = append(l.args, *season)
+	}
 	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]ItemRow, error) {
 		first, err := cells[[3]int64](places[0])
 		if err != nil {
@@ -378,6 +429,28 @@ func (s *Store) Items(ctx context.Context, root media.RootKey, from From, limit 
 		return s.itemRows(ctx, tx, root.String(), "and (e.season, e.episode, coalesce(e.video, 0)) between (?, ?, ?) and (?, ?, ?)", len(places),
 			first[0], first[1], first[2], last[0], last[1], last[2])
 	})
+}
+
+// Lacking are the videos of root, of season alone when that is not nil, in which a
+// subtitle is missing that no person has locked.
+func (s *Store) Lacking(ctx context.Context, root media.RootKey, season *int) (out []InstanceID, err error) {
+	where, args := "", []any(nil)
+	if season != nil {
+		where, args = "and e.season = ?", []any{*season}
+	}
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		rows, e := s.itemRows(ctx, tx, root.String(), where, -1, args...)
+		out = nil
+		for i := range rows {
+			r := &rows[i]
+			lacks := func(c CoverageRow) bool { return c.Coverage == Missing && !c.Locked }
+			if r.Inst != 0 && !r.Item.Excluded && slices.ContainsFunc(r.Coverage, lacks) && !slices.Contains(out, r.Inst) {
+				out = append(out, r.Inst)
+			}
+		}
+		return e
+	})
+	return out, err
 }
 
 // Copies answers k as Items lists it, once for each of its files; none when no

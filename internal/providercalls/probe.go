@@ -77,6 +77,25 @@ func (p *providerState) admitProbe() error {
 	return nil
 }
 
+// Resume ends the waits subflux has set for id itself, after failures and after a
+// refused credential, so the next search asks it again. A pause the site asked for
+// stays, and so does a credential it has refused three times.
+func (f *Funnel) Resume(id provider.ProviderID) {
+	p := f.provider(id)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.coolUntil, p.window = time.Time{}, nil
+	for _, c := range p.creds {
+		if !c.disabled {
+			c.authUntil = time.Time{}
+		}
+	}
+	if latest := p.lookup(p.latest); latest == nil || !latest.disabled {
+		f.clear(p)
+	}
+	f.publish(p)
+}
+
 func (f *Funnel) probePassed(ctx context.Context, p *providerState, credential string) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

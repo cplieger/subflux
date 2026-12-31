@@ -342,3 +342,74 @@ func TestCorrectName(t *testing.T) {
 		t.Errorf("correcting a timed file = %d %s %+v, want its timing kept", status, code, doc)
 	}
 }
+
+// TestDeleteMany: each file is deleted or says why not, and none stops the others.
+func TestDeleteMany(t *testing.T) {
+	r := newRig(t)
+	inst := r.beside()
+	r.file("1.fr.srt", line)
+	versions := map[string]string{}
+	for _, f := range get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01").Files {
+		versions[string(f.Ref.Name)] = string(f.Version)
+	}
+	var files []string
+	for _, f := range [][2]string{{"1.de.srt", versions["1.en.srt"]}, {"1.fr.srt", "0000000000000000.0"}, {"1.en.srt", versions["1.en.srt"]}} {
+		files = append(files, fmt.Sprintf(`{"ref":{"instance_id":%q,"name":%q},"version":%q}`, inst, f[0], f[1]))
+	}
+	var got wirespec.DeletedFilesDoc
+	if status, e := r.call("files.delete_many", http.MethodPost, "/api/files/delete-many", `{"files":[`+strings.Join(files, ",")+`]}`, &got); status != http.StatusOK {
+		t.Fatalf("%d %s %q", status, e.Code, e.Message)
+	}
+	var said []string
+	for _, f := range got.Files {
+		said = append(said, string(f.File.Name)+" "+string(f.Error))
+	}
+	if want := []string{"1.de.srt file_missing", "1.fr.srt stale_version", "1.en.srt "}; !slices.Equal(said, want) {
+		t.Errorf("%q, want %q", said, want)
+	}
+	if _, err := os.Stat(filepath.Join(r.media, "1.en.srt")); !os.IsNotExist(err) {
+		t.Errorf("the deleted file: %v, want it gone", err)
+	}
+	if r.read("1.fr.srt") != line {
+		t.Error("the refused file changed")
+	}
+}
+
+// TestTitleFiles: one call lists the files beside every video of a title, of one season
+// when it is asked for, and a video that cannot be read says so.
+func TestTitleFiles(t *testing.T) {
+	r := newRig(t)
+	second := episode(1, r.file("s2.mkv", "video"))
+	second.Native, second.Variant, second.Numbering.Season, second.SeriesNumbering.Season = "201", "201", 2, 2
+	r.report(sonarr, series("7", "Ex", 1), episode(1, r.file("1.mkv", "video")), episode(2, filepath.Join(r.media, "gone.mkv")), second)
+	r.file("1.en.srt", line)
+	r.file("s2.fr.srt", line)
+	files := func(query string) (out []string) {
+		for _, v := range get[httpwire.List[wirespec.ItemFilesDoc]](r, "library.files", "/api/library/roots/tvdb-1/files"+query).Items {
+			text := v.Key.String()
+			for _, f := range v.Files {
+				text += fmt.Sprintf(" %s %d", f.Ref.Name, f.SizeBytes)
+			}
+			if v.Unread != 0 {
+				b, err := v.Unread.MarshalText()
+				r.must(err)
+				text += " " + string(b)
+			}
+			out = append(out, text)
+		}
+		return out
+	}
+	size := fmt.Sprint(len(line))
+	if got, want := files(""), []string{"tvdb-1-s01e01 1.en.srt " + size, "tvdb-1-s01e02 video_gone", "tvdb-1-s02e01 s2.fr.srt " + size}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	if got, want := files("?season=2"), []string{"tvdb-1-s02e01 s2.fr.srt " + size}; !slices.Equal(got, want) {
+		t.Errorf("the second season: %q, want %q", got, want)
+	}
+	lacking := func(query string) int {
+		return int(get[wirespec.LackingDoc](r, "library.lacking", "/api/library/roots/tvdb-1/lacking"+query).Videos)
+	}
+	if got := []int{lacking(""), lacking("?season=2"), lacking("?season=9")}; !slices.Equal(got, []int{3, 1, 0}) {
+		t.Errorf("%v videos lack a subtitle, want 3, 1 and 0", got)
+	}
+}

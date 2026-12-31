@@ -50,7 +50,7 @@ func TestSize(t *testing.T) {
 	l.exec("insert into beside(video, name, language, flags, size, modified) select id, 'x.en.srt', 'en', 0, 0, 0 from videos where id % 3 > 0")
 	timed("a page of 50 titles", func() { _, err := l.Roots(t.Context(), RootFilter{}, From{}, 50); l.must(err) })
 	timed("the titles that lack French, most first", func() {
-		_, err := l.Roots(t.Context(), RootFilter{Standing: StandsMissing, Target: tag("fr"), MostMissing: true}, From{}, 50)
+		_, err := l.Roots(t.Context(), RootFilter{Standing: StandsMissing, Target: tag("fr"), Sort: SortMissing}, From{}, 50)
 		l.must(err)
 	})
 	timed("the counts for one word", func() { _, err := l.CountRoots(t.Context(), RootFilter{Text: "7"}); l.must(err) })

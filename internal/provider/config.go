@@ -2,6 +2,8 @@ package provider
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/cplieger/go/keyenc"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/number"
 )
 
@@ -49,16 +52,19 @@ type Options struct {
 
 // Config is one provider as it is set up.
 type Config struct {
-	Account  Account
-	ID       ProviderID
-	Priority int
-	Enabled  bool
+	Account Account
+	ID      ProviderID
+	// Languages are the wanted languages the provider is asked for, all when there
+	// is none.
+	Languages []language.Tag
+	Priority  int
+	Enabled   bool
 }
 
 // Equal reports whether c and o are the same.
 func (c *Config) Equal(o *Config) bool {
 	a, b := &c.Account, &o.Account
-	return c.ID == o.ID && c.Priority == o.Priority && c.Enabled == o.Enabled &&
+	return c.ID == o.ID && c.Priority == o.Priority && c.Enabled == o.Enabled && slices.Equal(c.Languages, o.Languages) &&
 		a.Username == b.Username && a.Options == b.Options && a.Password.Equal(b.Password) && a.APIKey.Equal(b.APIKey)
 }
 
@@ -69,6 +75,8 @@ type Site struct {
 	Options Options `json:"options"`
 	// Username is empty for a provider that asks for none.
 	Username string `json:"username"`
+	// Languages are those of the wanted ones it is asked for, all when there is none.
+	Languages []language.Tag `json:"languages"`
 	// Priority breaks a tie between equally ranked subtitles of two sites,
 	// the lower one first.
 	Priority number.Count `json:"priority"`
@@ -84,11 +92,14 @@ const (
 	fieldOptions   = "options"
 	fieldPriority  = "priority"
 	fieldUsername  = "username"
+	fieldLanguages = "languages"
 	secretPassword = "password"
 	secretKey      = "api_key"
 
 	maxPriority = 100
 	maxUsername = 255
+	// maxLanguages is how many the languages section can name.
+	maxLanguages = 32
 )
 
 // NewSection is e's section, switched off until somebody switches it on.
@@ -98,9 +109,9 @@ func (e *Entry) NewSection() *Section {
 		Name: sectionPrefix + string(e.ID),
 		Default: func() Site {
 			if !options {
-				return Site{}
+				return Site{Languages: []language.Tag{}}
 			}
-			return Site{Options: Options{UseHash: true}}
+			return Site{Languages: []language.Tag{}, Options: Options{UseHash: true}}
 		},
 		Check: func(f settings.Findings, v Site) { checkSite(f, &v, login, options) },
 	}
@@ -127,6 +138,14 @@ func checkSite(f settings.Findings, v *Site, login Login, options bool) {
 	case v.Username != "" && (!login.user() || len(v.Username) > maxUsername || !utf8.ValidString(v.Username) || strings.ContainsFunc(v.Username, textsafe.IsUnsafeSingleLine)):
 		f.Refuse(fieldUsername, errcode.FieldMalformed, fieldUsername)
 	}
+	if len(v.Languages) > maxLanguages {
+		f.RefuseRange(fieldLanguages, errcode.Range{Min: new(int64(0)), Max: new(int64(maxLanguages)), Of: errcode.RangeItems}, fieldLanguages)
+	}
+	for i, l := range v.Languages {
+		if slices.Contains(v.Languages[:i], l) {
+			f.Refuse(fmt.Sprintf("%s[%d]", fieldLanguages, i), errcode.FieldDuplicate, fieldLanguages)
+		}
+	}
 	if !options && v.Options != (Options{}) {
 		f.Refuse(fieldOptions, errcode.FieldMalformed, fieldOptions)
 	}
@@ -151,7 +170,7 @@ func (e *Entry) Read(ctx context.Context, q sqlitestore.Queryer, s *Section) (Co
 
 // Config is e with v and secrets, by the names of e's section.
 func (e *Entry) Config(v *Site, secrets map[string]masked.Secret) Config {
-	return Config{ID: e.ID, Enabled: v.Enabled, Priority: int(v.Priority), Account: Account{Username: v.Username, Password: secrets[secretPassword], APIKey: secrets[secretKey], Options: v.Options}}
+	return Config{ID: e.ID, Enabled: v.Enabled, Priority: int(v.Priority), Languages: v.Languages, Account: Account{Username: v.Username, Password: secrets[secretPassword], APIKey: secrets[secretKey], Options: v.Options}}
 }
 
 // Complete reports whether a holds all that e asks for.

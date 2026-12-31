@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="535f55b58ab3e5b4">
+<meta name="document-digest" content="a808a83c9fbc179a">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -198,6 +198,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opFilesContent"><code>GET /api/instances/{instance}/files/{name}/content</code> files.content</a></li>
 <li><a href="#opFilesCorrectName"><code>POST /api/instances/{instance}/files/{name}/correct-name</code> files.correct_name</a></li>
 <li><a href="#opFilesDelete"><code>DELETE /api/instances/{instance}/files/{name}</code> files.delete</a></li>
+<li><a href="#opFilesDeleteMany"><code>POST /api/files/delete-many</code> files.delete_many</a></li>
 <li><a href="#opFilesGet"><code>GET /api/instances/{instance}/files/{name}</code> files.get</a></li>
 <li><a href="#opFilesNeverAgain"><code>POST /api/instances/{instance}/files/{name}/never-again</code> files.never_again</a></li>
 <li><a href="#opFilesRender"><code>POST /api/instances/{instance}/files/{name}/render</code> files.render</a></li>
@@ -225,6 +226,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><a href="#opJobsApplyProposal"><code>POST /api/jobs/{id}/apply-proposal</code> jobs.apply_proposal</a></li>
 <li><a href="#opJobsCancel"><code>POST /api/jobs/{id}/cancel</code> jobs.cancel</a></li>
+<li><a href="#opJobsFiles"><code>GET /api/jobs/{id}/files</code> jobs.files</a></li>
 <li><a href="#opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</a></li>
 <li><a href="#opJobsList"><code>GET /api/jobs</code> jobs.list</a></li>
 <li><a href="#opJobsProposal"><code>GET /api/jobs/{id}/proposal</code> jobs.proposal</a></li>
@@ -237,13 +239,16 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaLibrary">Area <code>library</code></a>
 <ul>
+<li><a href="#opLibraryFiles"><code>GET /api/library/roots/{root}/files</code> library.files</a></li>
 <li><a href="#opLibraryItemGet"><code>GET /api/library/items/{key}</code> library.item.get</a></li>
 <li><a href="#opLibraryItems"><code>GET /api/library/roots/{root}/items</code> library.items</a></li>
+<li><a href="#opLibraryLacking"><code>GET /api/library/roots/{root}/lacking</code> library.lacking</a></li>
 <li><a href="#opLibraryPoster"><code>GET /api/library/roots/{root}/poster</code> library.poster</a></li>
 <li><a href="#opLibraryRescan"><code>POST /api/library/roots/{root}/rescan</code> library.rescan</a></li>
 <li><a href="#opLibraryResetLanguages"><code>POST /api/library/roots/{root}/reset-languages</code> library.reset_languages</a></li>
 <li><a href="#opLibraryRootGet"><code>GET /api/library/roots/{root}</code> library.root.get</a></li>
 <li><a href="#opLibraryRoots"><code>GET /api/library/roots</code> library.roots</a></li>
+<li><a href="#opLibrarySearch"><code>POST /api/library/roots/{root}/search</code> library.search</a></li>
 <li><a href="#opLibrarySetLanguages"><code>POST /api/library/roots/{root}/set-languages</code> library.set_languages</a></li>
 <li><a href="#opLibraryTakeAgain"><code>POST /api/library/items/{key}/never-again/{id}/take-again</code> library.take_again</a></li>
 <li><a href="#opLibraryUnidentified"><code>GET /api/library/unidentified</code> library.unidentified</a></li>
@@ -273,6 +278,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#areaReadiness">Area <code>readiness</code></a>
 <ul>
 <li><a href="#opReadinessGet"><code>GET /api/readiness</code> readiness.get</a></li>
+</ul>
+</li>
+<li><a href="#areaReleases">Area <code>releases</code></a>
+<ul>
+<li><a href="#opReleasesCompare"><code>GET /api/releases/compare</code> releases.compare</a></li>
 </ul>
 </li>
 <li><a href="#areaSecurity">Area <code>security</code></a>
@@ -332,6 +342,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><a href="#opSitesGet"><code>GET /api/sites/{site}</code> sites.get</a></li>
 <li><a href="#opSitesList"><code>GET /api/sites</code> sites.list</a></li>
+<li><a href="#opSitesResume"><code>POST /api/sites/{site}/resume</code> sites.resume</a></li>
 <li><a href="#opSitesSave"><code>PUT /api/sites/{site}</code> sites.save</a></li>
 <li><a href="#opSitesTest"><code>POST /api/sites/{site}/test</code> sites.test</a></li>
 </ul>
@@ -403,6 +414,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeClosedValue">Shape <code>ClosedValue</code></a></li>
 <li><a href="#shapeCode">Shape <code>Code</code></a></li>
 <li><a href="#shapeCodeRequest">Shape <code>CodeRequest</code></a></li>
+<li><a href="#shapeCompareDoc">Shape <code>CompareDoc</code></a></li>
 <li><a href="#shapeCondition">Shape <code>Condition</code></a></li>
 <li><a href="#shapeCopyDoc">Shape <code>CopyDoc</code></a></li>
 <li><a href="#shapeCoverage">Shape <code>Coverage</code></a></li>
@@ -412,7 +424,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCreditDoc">Shape <code>CreditDoc</code></a></li>
 <li><a href="#shapeCurrentSessionView">Shape <code>CurrentSessionView</code></a></li>
 <li><a href="#shapeDecisionDoc">Shape <code>DecisionDoc</code></a></li>
+<li><a href="#shapeDeleteFilesRequest">Shape <code>DeleteFilesRequest</code></a></li>
 <li><a href="#shapeDeleteRequest">Shape <code>DeleteRequest</code></a></li>
+<li><a href="#shapeDeletedFileDoc">Shape <code>DeletedFileDoc</code></a></li>
+<li><a href="#shapeDeletedFilesDoc">Shape <code>DeletedFilesDoc</code></a></li>
 <li><a href="#shapeDeletedResponse">Shape <code>DeletedResponse</code></a></li>
 <li><a href="#shapeDownloadRequest">Shape <code>DownloadRequest</code></a></li>
 <li><a href="#shapeEmbeddedSettings">Shape <code>EmbeddedSettings</code></a></li>
@@ -450,8 +465,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeInviteAcceptRequest">Shape <code>InviteAcceptRequest</code></a></li>
 <li><a href="#shapeInviteRequest">Shape <code>InviteRequest</code></a></li>
 <li><a href="#shapeItemDoc">Shape <code>ItemDoc</code></a></li>
+<li><a href="#shapeItemFilesDoc">Shape <code>ItemFilesDoc</code></a></li>
 <li><a href="#shapeItemRowDoc">Shape <code>ItemRowDoc</code></a></li>
 <li><a href="#shapeJobDoc">Shape <code>JobDoc</code></a></li>
+<li><a href="#shapeJobFileDoc">Shape <code>JobFileDoc</code></a></li>
+<li><a href="#shapeJobFilesDoc">Shape <code>JobFilesDoc</code></a></li>
 <li><a href="#shapeJobKind">Shape <code>JobKind</code></a></li>
 <li><a href="#shapeJobOutcome">Shape <code>JobOutcome</code></a></li>
 <li><a href="#shapeJobPage">Shape <code>JobPage</code></a></li>
@@ -462,6 +480,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeKeyView">Shape <code>KeyView</code></a></li>
 <li><a href="#shapeLabelDoc">Shape <code>LabelDoc</code></a></li>
 <li><a href="#shapeLabelsDoc">Shape <code>LabelsDoc</code></a></li>
+<li><a href="#shapeLackingDoc">Shape <code>LackingDoc</code></a></li>
 <li><a href="#shapeLanguageClass">Shape <code>LanguageClass</code></a></li>
 <li><a href="#shapeLanguageCloseness">Shape <code>LanguageCloseness</code></a></li>
 <li><a href="#shapeLanguageSettings">Shape <code>LanguageSettings</code></a></li>
@@ -470,6 +489,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeLevel">Shape <code>Level</code></a></li>
 <li><a href="#shapeListChange">Shape <code>List_Change</code></a></li>
 <li><a href="#shapeListHistoryDoc">Shape <code>List_HistoryDoc</code></a></li>
+<li><a href="#shapeListItemFilesDoc">Shape <code>List_ItemFilesDoc</code></a></li>
 <li><a href="#shapeListItemRowDoc">Shape <code>List_ItemRowDoc</code></a></li>
 <li><a href="#shapeListMediaServerDoc">Shape <code>List_MediaServerDoc</code></a></li>
 <li><a href="#shapeListSiteDoc">Shape <code>List_SiteDoc</code></a></li>
@@ -653,6 +673,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTokenSecret">Shape <code>TokenSecret</code></a></li>
 <li><a href="#shapeTokenView">Shape <code>TokenView</code></a></li>
 <li><a href="#shapeTrackDoc">Shape <code>TrackDoc</code></a></li>
+<li><a href="#shapeTryResult">Shape <code>TryResult</code></a></li>
 <li><a href="#shapeUnidentifiedDoc">Shape <code>UnidentifiedDoc</code></a></li>
 <li><a href="#shapeUnidentifiedReason">Shape <code>UnidentifiedReason</code></a></li>
 <li><a href="#shapeUnread">Shape <code>Unread</code></a></li>
@@ -675,6 +696,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewSingleSignOnSettings">Shape <code>View_SingleSignOnSettings</code></a></li>
 <li><a href="#shapeViewSiteSettings">Shape <code>View_SiteSettings</code></a></li>
 <li><a href="#shapeViewTimingSettings">Shape <code>View_TimingSettings</code></a></li>
+<li><a href="#shapeWaitDoc">Shape <code>WaitDoc</code></a></li>
 <li><a href="#shapeWanted">Shape <code>Wanted</code></a></li>
 <li><a href="#shapeWantedBy">Shape <code>WantedBy</code></a></li>
 <li><a href="#shapeWantedInput">Shape <code>WantedInput</code></a></li>
@@ -6635,6 +6657,58 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opFilesDeleteMany"><code>POST /api/files/delete-many</code> files.delete_many</h3>
+<p>Delete up to 500 subtitle files</p>
+<p>Deletes each listed file that is still the version its caller saw, and says of each what happened: no error for a deleted one, else the code files.delete refuses it with, such as stale_version or file_missing. One that is refused stops no other.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>delete_subtitles</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>delete_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>delete_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeDeleteFilesRequest"><code>DeleteFilesRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of files.delete_many</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of files.delete_many</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeDeletedFilesDoc"><code>DeletedFilesDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of files.delete_many</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opFilesGet"><code>GET /api/instances/{instance}/files/{name}</code> files.get</h3>
 <p>One subtitle file</p>
 <p>A file beside a video as library.item.get lists it, with the version a change of it sends as If-Match.</p>
@@ -7022,7 +7096,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The record of subtitle deliveries and refusals.</p>
 <h3 id="opHistoryList"><code>GET /api/history</code> history.list</h3>
 <p>Download history</p>
-<p>Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. An item of another root than the one named has no rows.</p>
+<p>Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: q is part of the title, whatever the case and the accents, or of the name of the release; kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -7037,6 +7111,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>root</code></td><td>query</td><td>no</td><td>string</td><td></td><td></td></tr>
 <tr><td><code>item</code></td><td>query</td><td>no</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>season</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>kind</code></td><td>query</td><td>no</td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td></td><td></td></tr>
+<tr><td><code>target</code></td><td>query</td><td>no</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>result</code></td><td>query</td><td>no</td><td><a href="#shapeTryResult"><code>TryResult</code></a></td><td></td><td></td></tr>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>32</code> bytes</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 </tbody>
@@ -7420,6 +7500,49 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>job_unrecorded</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opJobsFiles"><code>GET /api/jobs/{id}/files</code> jobs.files</h3>
+<p>The files of a sync of many</p>
+<p>What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, or the code of what went wrong. Any other job has no files.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of jobs.files</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of jobs.files</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeJobFilesDoc"><code>JobFilesDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of jobs.files</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>job_unrecorded</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opJobsGet"><code>GET /api/jobs/{id}</code> jobs.get</h3>
 <p>One job</p>
 <p>A job&#39;s state, progress and outcome, live or from its record, kept 24 hours after the job ends.</p>
@@ -7591,9 +7714,57 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaLibrary">
 <h2 id="areaLibrary">Area <code>library</code></h2>
 <p>The series and movies the sources report, their items and coverage.</p>
+<h3 id="opLibraryFiles"><code>GET /api/library/roots/{root}/files</code> library.files</h3>
+<p>List a root&#39;s subtitle files</p>
+<p>The subtitle files beside each video of one root, or of one season of it, and the tracks inside it, as library.item.get lists them, one page of videos per call. It reads the folders, so a page takes longer than one of library.items. When the files of a video cannot be read, unread says why and the rest is answered.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of library.files</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>season</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.files</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListItemFilesDoc"><code>List_ItemFilesDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.files</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opLibraryItemGet"><code>GET /api/library/items/{key}</code> library.item.get</h3>
 <p>One item with its files</p>
-<p>The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered.</p>
+<p>The root, the item, its languages, every subtitle file with provenance, timing, lock and If-Match version, and the embedded tracks. An item in several files answers one of them, the first unless instance names another, and lists them all. Before there is a source that can be read, the files and tracks are null. When the files cannot be read, unread says why and the rest is answered. waits names each site that had nothing the last time and from when on a search by itself asks it again; a search by hand asks it at any time.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -7639,7 +7810,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opLibraryItems"><code>GET /api/library/roots/{root}/items</code> library.items</h3>
 <p>List a root&#39;s items</p>
-<p>The episodes or the movie of one root with coverage per configured target, one page per call.</p>
+<p>The episodes or the movie of one root, or of one season of it, with coverage per configured target, one page per call.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -7653,6 +7824,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>season</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 </tbody>
@@ -7680,6 +7852,49 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opLibraryLacking"><code>GET /api/library/roots/{root}/lacking</code> library.lacking</h3>
+<p>Count the videos a search would ask for</p>
+<p>How many videos of this root, or of one season of it, lack a subtitle that no person has locked: those that library.search searches.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of library.lacking</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>season</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.lacking</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeLackingDoc"><code>LackingDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.lacking</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opLibraryPoster"><code>GET /api/library/roots/{root}/poster</code> library.poster</h3>
@@ -7872,7 +8087,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opLibraryRoots"><code>GET /api/library/roots</code> library.roots</h3>
 <p>Find library roots</p>
-<p>Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing lists those that lack most first. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query.</p>
+<p>Series and movies by title, one page per call. Every condition narrows the list: q is part of a title or of one of its other titles, whatever the case and the accents; kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort is title, title_desc, missing for those that lack most first, or newest or oldest by the day a series was first shown and by the year of a movie. A title whose place in that order changes between two pages can be left out or come twice. counts=true adds how many titles each kind and each status would leave with the rest of the query, and in missing_subtitles how many subtitles lack in the titles it leaves, in target when that is given.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -7918,6 +8133,60 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opLibrarySearch"><code>POST /api/library/roots/{root}/search</code> library.search</h3>
+<p>Search a season&#39;s or a title&#39;s missing subtitles now</p>
+<p>Starts one job that searches every video of this root, or of one season of it, that lacks a subtitle, one after the other. It goes on without a page, jobs.cancel stops it, and done and total say how far it is. library.lacking counts the videos before. A site may have a daily limit, which a long series can use up. When nothing is missing, the job ends at once.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>get_subtitles</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>Idempotency</dt>
+<dd><a href="#conceptIdempotency"><code>Idempotency-Key</code></a> required; window <code>86400</code> seconds</dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same key</dd>
+</dl>
+<table>
+<caption>Parameters of library.search</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>season</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>Idempotency-Key</code></td><td>header</td><td>yes</td><td>string</td><td><code>24</code> to <code>257</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>yes</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of library.search</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>202 Accepted</td><td>JSON <a href="#shapeJobDoc"><code>JobDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of library.search</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>candidate_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>variant_unserved</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opLibrarySetLanguages"><code>POST /api/library/roots/{root}/set-languages</code> library.set_languages</h3>
@@ -8537,6 +8806,54 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaReleases">
+<h2 id="areaReleases">Area <code>releases</code></h2>
+<p>Release names, as a search reads them.</p>
+<h3 id="opReleasesCompare"><code>GET /api/releases/compare</code> releases.compare</h3>
+<p>Compare two release names</p>
+<p>How well a subtitle&#39;s release name fits a video&#39;s, as a search grades it, with each fact it goes by. It asks no site and needs no video. A search can know more than the names: a file hash that matches makes any of them exact, and the frame rate counts when a site gives it.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of releases.compare</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>kind</code></td><td>query</td><td>no</td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td></td><td></td></tr>
+<tr><td><code>video</code></td><td>query</td><td>yes</td><td>string</td><td><code>1</code> to <code>255</code> bytes</td><td></td></tr>
+<tr><td><code>subtitle</code></td><td>query</td><td>yes</td><td>string</td><td><code>1</code> to <code>255</code> bytes</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of releases.compare</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeCompareDoc"><code>CompareDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of releases.compare</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
@@ -10965,6 +11282,52 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opSitesResume"><code>POST /api/sites/{site}/resume</code> sites.resume</h3>
+<p>End a site&#39;s rest</p>
+<p>subflux leaves a site alone for an hour after five failures, and for some minutes after it has refused its key. This ends both, so the next search asks the site again. A pause that the site itself has asked for stays. A site that has refused its key three times stays off until it is saved with another one or passes sites.test.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>connections</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of sites.resume</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>site</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>32</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of sites.resume</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of sites.resume</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>site_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opSitesSave"><code>PUT /api/sites/{site}</code> sites.save</h3>
 <p>Change a site</p>
 <p>Saves the site whole. A secret that is left out or empty stays, and clear removes one. With another user name the stored password is asked for again. The site with the lower priority wins between equally good subtitles.</p>
@@ -12083,6 +12446,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeCandidateDoc"><code>CandidateDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>providers</code></td><td>array of <a href="#shapeProviderAnswerDoc"><code>ProviderAnswerDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>until</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
 </table>
@@ -12272,6 +12636,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>ticket</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeCompareDoc">Shape <code>CompareDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of CompareDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>facts</code></td><td><a href="#shapeFactsDoc"><code>FactsDoc</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>fit</code></td><td><a href="#shapeFit"><code>Fit</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeCondition">Shape <code>Condition</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -12390,6 +12766,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>skip</code></td><td><a href="#shapeTimingSkip"><code>TimingSkip</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeDeleteFilesRequest">Shape <code>DeleteFilesRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of DeleteFilesRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>files</code></td><td>array of <a href="#shapeResyncFile"><code>ResyncFile</code></a></td><td>yes</td><td><code>1</code> to <code>500</code> items</td></tr>
+</tbody>
+</table>
 <h3 id="shapeDeleteRequest">Shape <code>DeleteRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -12401,6 +12788,29 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>keys</code></td><td>array of integer or null</td><td>no</td><td></td></tr>
 <tr><td><code>users</code></td><td>array of integer or null</td><td>no</td><td></td></tr>
 <tr><td><code>whole</code></td><td>boolean</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeDeletedFileDoc">Shape <code>DeletedFileDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of DeletedFileDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>error</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>file</code></td><td><a href="#shapeFileRefDoc"><code>FileRefDoc</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeDeletedFilesDoc">Shape <code>DeletedFilesDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of DeletedFilesDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>files</code></td><td>array of <a href="#shapeDeletedFileDoc"><code>DeletedFileDoc</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeDeletedResponse">Shape <code>DeletedResponse</code></h3>
@@ -12783,6 +13193,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>ordinal</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>provenance</code></td><td><a href="#shapeProvenanceDoc"><code>ProvenanceDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>ref</code></td><td><a href="#shapeFileRefDoc"><code>FileRefDoc</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>size_bytes</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>tag_name</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>timing</code></td><td><a href="#shapeTimingWire"><code>TimingWire</code></a></td><td>no</td><td></td></tr>
@@ -12913,8 +13324,24 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>unread</code></td><td><a href="#shapeUnread"><code>Unread</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>unwritable</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>video_name</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>waits</code></td><td>array of <a href="#shapeWaitDoc"><code>WaitDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>wanted_by</code></td><td><a href="#shapeWantedBy"><code>WantedBy</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>writing</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeItemFilesDoc">Shape <code>ItemFilesDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ItemFilesDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>embedded</code></td><td>array of <a href="#shapeTrackDoc"><code>TrackDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>files</code></td><td>array of <a href="#shapeFileDoc"><code>FileDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>instance</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>unread</code></td><td><a href="#shapeUnread"><code>Unread</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeItemRowDoc">Shape <code>ItemRowDoc</code></h3>
@@ -12959,6 +13386,31 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>started</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>state</code></td><td><a href="#shapeJobState"><code>JobState</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeJobFileDoc">Shape <code>JobFileDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JobFileDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>confidence</code></td><td>number</td><td>no</td><td></td></tr>
+<tr><td><code>file</code></td><td><a href="#shapeFileRefDoc"><code>FileRefDoc</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>offset_ms</code></td><td>integer</td><td>no</td><td><code>-21600000</code> to <code>21600000</code></td></tr>
+<tr><td><code>result</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeJobFilesDoc">Shape <code>JobFilesDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of JobFilesDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>files</code></td><td>array of <a href="#shapeJobFileDoc"><code>JobFileDoc</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeJobKind">Shape <code>JobKind</code></h3>
@@ -13059,6 +13511,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>servers</code></td><td>array of <a href="#shapeServerLabelsDoc"><code>ServerLabelsDoc</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeLackingDoc">Shape <code>LackingDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of LackingDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>videos</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeLanguageClass">Shape <code>LanguageClass</code></h3>
 <p>Type: one of <code>&#34;exact&#34;</code>, <code>&#34;substitute&#34;</code>, <code>&#34;manual_only&#34;</code>, <code>&#34;unrelated&#34;</code></p>
 <h3 id="shapeLanguageCloseness">Shape <code>LanguageCloseness</code></h3>
@@ -13130,6 +13593,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeHistoryDoc"><code>HistoryDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListItemFilesDoc">Shape <code>List_ItemFilesDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_ItemFilesDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeItemFilesDoc"><code>ItemFilesDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -14054,6 +14532,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>locked</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>missing</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>missing_subtitles</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>movies</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>series</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>substitute</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
@@ -14069,11 +14548,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>alt_titles</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>counts</code></td><td>array of <a href="#shapeCoverageCountDoc"><code>CoverageCountDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>excluded</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>external</code></td><td><a href="#shapeExternalIDsDoc"><code>ExternalIDsDoc</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>has_history</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>kind</code></td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>link</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>original_lang</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>own_languages</code></td><td>array of <a href="#shapeWanted"><code>Wanted</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>tag_labels</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
@@ -14122,7 +14603,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeRootSort">Shape <code>RootSort</code></h3>
-<p>Type: one of <code>&#34;title&#34;</code>, <code>&#34;missing&#34;</code></p>
+<p>Type: one of <code>&#34;title&#34;</code>, <code>&#34;missing&#34;</code>, <code>&#34;title_desc&#34;</code>, <code>&#34;newest&#34;</code>, <code>&#34;oldest&#34;</code></p>
 <h3 id="shapeRule">Shape <code>Rule</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -14755,6 +15236,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>languages</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>options</code></td><td><a href="#shapeOptions"><code>Options</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>priority</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>username</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -14769,6 +15251,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>languages</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>options</code></td><td><a href="#shapeOptionsInput"><code>OptionsInput</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>priority</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>username</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -14818,6 +15301,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>held_count</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>kinds</code></td><td>array of <a href="#shapeSourceKindDoc"><code>SourceKindDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_scan_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>probed</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>tags</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>type</code></td><td><a href="#shapeSourceType"><code>SourceType</code></a></td><td>yes</td><td></td></tr>
@@ -15326,6 +15810,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeTryResult">Shape <code>TryResult</code></h3>
+<p>Type: one of <code>&#34;delivered&#34;</code>, <code>&#34;refused&#34;</code></p>
 <h3 id="shapeUnidentifiedDoc">Shape <code>UnidentifiedDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -15648,6 +16134,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>secrets</code></td><td>map of string to <a href="#shapeSecretState"><code>SecretState</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>value</code></td><td><a href="#shapeTimingSettings"><code>TimingSettings</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeWaitDoc">Shape <code>WaitDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of WaitDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>next_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>site</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>32</code> bytes</td></tr>
+<tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>times</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeWanted">Shape <code>Wanted</code></h3>

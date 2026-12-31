@@ -302,8 +302,11 @@ func (f *Funnel) publish(p *providerState) {
 	f.status.SetProvider(s)
 	f.metrics.setHealth(p.id, s.Health)
 	level := slog.LevelWarn
-	if s.Health == status.OK {
+	switch s.Health {
+	case status.OK:
 		level = slog.LevelInfo
+	case status.Disabled: // nothing but a person puts it right
+		level = slog.LevelError
 	}
 	slog.Log(context.Background(), level, "provider.state.changed", "provider", p.id, "health", healthNames[s.Health], "until", s.Until, "reason", s.Reason)
 }

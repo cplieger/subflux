@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
@@ -32,6 +31,7 @@ type Found struct {
 	// the one it has.
 	Better  string
 	Expect  Expectation
+	Size    int64 // 0 when it is not known
 	Ordinal int
 	Managed bool
 }
@@ -108,8 +108,13 @@ func (w *Writer) list(ctx context.Context, inst statedb.InstanceID, opts ListOpt
 		return Inventory{}, err
 	}
 	if info, err := w.fs.DirStat(l.dir); err == nil {
-		id, ok := dirIDOf(info)
-		inv.Unwritable = ok && w.unwritable.holds(dirKey{root: b.state.path, dir: l.dirRel}, id, time.Now())
+		if id, ok := dirIDOf(info); ok {
+			k := dirKey{root: b.state.path, dir: l.dirRel}
+			known, same := w.unwritable.holds(k, id, l.inst)
+			if inv.Unwritable = same; known && !same {
+				w.takesAgain(ctx, k)
+			}
+		}
 	}
 	return inv, nil
 }
@@ -366,7 +371,7 @@ func (l *listing) read(w *Writer, opts ListOptions, e fs.DirEntry) listed {
 		r.unparsed = mine || shared
 		return r
 	}
-	r.found = &Found{Name: name, Tag: n.Tag, Flags: n.Flags, File: FileRef{inst: l.inst, name: name}, Ordinal: n.Ordinal, Better: l.better(name)}
+	r.found = &Found{Name: name, Tag: n.Tag, Flags: n.Flags, File: FileRef{inst: l.inst, name: name}, Ordinal: n.Ordinal, Size: info.Size(), Better: l.better(name)}
 	if opts.UnmanagedExpect && !l.expect(w, r.found, info, sum, hashed) {
 		r.found = nil
 	}
@@ -383,7 +388,7 @@ func (l *listing) readManaged(w *Writer, r *listed, info fs.FileInfo, rec *state
 	case recordHeld, recordUnread:
 		r.found = &Found{
 			Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, File: FileRef{inst: rec.Inst, name: rec.Name},
-			Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Managed: true, Better: l.better(rec.Name),
+			Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Size: info.Size(), Managed: true, Better: l.better(rec.Name),
 		}
 		return sum, hashed, true
 	case recordGone:

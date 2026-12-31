@@ -33,7 +33,7 @@ type Deps struct {
 
 // resyncs remembers what a sync of many files has still to do.
 type resyncs interface {
-	Resynced(ctx context.Context, job status.JobID, place int) error
+	Resynced(ctx context.Context, job status.JobID, place int, end statedb.ResyncEnd) error
 	ForgetResync(ctx context.Context, job status.JobID) error
 	Resyncs(ctx context.Context) ([]statedb.Resync, error)
 }

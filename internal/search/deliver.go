@@ -21,7 +21,11 @@ func (e *Engine) deliver(ctx context.Context, t *trial, j *judged, row *statedb.
 	if !t.manual {
 		d.Supersedes = t.r.supersedes(t.want.pair)
 	}
-	if _, err := e.deliverTo(ctx, d); err != nil {
+	_, err := e.deliverTo(ctx, d)
+	if j.from != nil { // an upload comes from no site
+		j.from.binding.Saved(t.manual, err)
+	}
+	if err != nil {
 		return errtext.Errorf("could not deliver instance %d's %s subtitle: %w", row.Inst, errtext.Own(t.want.target.String()), err)
 	}
 	e.log.Info("search.subtitle.delivered", "instance_id", row.Inst, "target", t.want.target, "provider", row.Provenance.Provider,

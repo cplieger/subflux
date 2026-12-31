@@ -111,7 +111,7 @@ func New(d Deps) *Writer {
 		fs:         productionFS(d.Store),
 		leases:     newLeases(),
 		hashes:     newHashCache(),
-		unwritable: newUnwritableDirs(),
+		unwritable: newUnwritableDirs(d.Alerts),
 		started:    make(chan struct{}),
 		kick:       make(chan struct{}, 1),
 		recoverReq: make(chan struct{}, 1),
