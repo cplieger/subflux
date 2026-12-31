@@ -52,6 +52,8 @@ type Config struct {
 	Reaches func(r *http.Request, next accounts.Reach) Ends
 	// Backups are the calls over the backups, which bring the section with their hour.
 	Backups *backupapi.Calls
+	// Landed runs after each save, and after a yes to the settings.
+	Landed func(ctx context.Context) error
 	// Sources and MediaServers take those of an exported file in.
 	Sources, MediaServers storesettings.TakeRows
 }
@@ -76,24 +78,40 @@ const (
 	codeUnwanted errcode.Code = "target_unconfigured"
 )
 
-// New is the adapter of the calls.
-func New(c *Config) (*httpwire.Adapter, error) {
+// Calls are those of the settings.
+type Calls struct {
+	Adapter *httpwire.Adapter
+	library settingsapi.Set
+}
+
+// New builds the calls.
+func New(c *Config) (*Calls, error) {
 	backups, err := backupsRow(c.Backups)
 	if err != nil {
 		return nil, err
 	}
-	a, err := settingsapi.Adapter(c.library(backups), c.security())
-	if err != nil {
+	calls := &Calls{library: c.library(backups)}
+	if calls.Adapter, err = settingsapi.Adapter(calls.library, c.security()); err != nil {
 		return nil, errtext.Errorf("could not build the calls of the settings: %w", err)
 	}
-	return a, nil
+	return calls, nil
+}
+
+// Begin finds out at a start, before any job, which settings somebody has to confirm.
+// kept says that db was there before, so that it holds what the settings could delete.
+func (c *Calls) Begin(ctx context.Context, db *sqlitestore.DB, kept bool) error {
+	err := db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return c.library.Begin(ctx, tx, kept) })
+	if err != nil {
+		return errtext.Errorf("could not see which settings somebody has to confirm: %w", err)
+	}
+	return nil
 }
 
 func (c *Config) library(backups settingsapi.Row) settingsapi.Set {
 	of := c.Settings
 	set := settingsapi.Set{
 		Name: "settings", Settings: of.All, File: c.Library,
-		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings), Landed: c.Backups.Apply,
+		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings), Landed: c.Landed,
 		Who: c.Who, May: func(ctx context.Context, right string) bool {
 			p, ok := accesswire.Principal(ctx)
 			return ok && p.May(right)

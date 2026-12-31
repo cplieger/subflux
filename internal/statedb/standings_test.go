@@ -13,9 +13,9 @@ import (
 // condition's.
 func TestStandings(t *testing.T) {
 	i := slices.IndexFunc(status.Codes, func(c health.Code) bool { return c.Name == string(status.CodeBackup) })
-	for _, c := range backup.Conditions() {
-		if s := standings[c]; s == "" || !slices.Contains(status.Codes[i].Facts[0].Values, s) {
-			t.Errorf("%s is told as %q", c, s)
+	for _, c := range backup.ConditionCodes() {
+		if s := standings[c.Name]; s == "" || !slices.Contains(status.Codes[i].Facts[0].Values, s) {
+			t.Errorf("%s is told as %q", c.Name, s)
 		}
 	}
 }

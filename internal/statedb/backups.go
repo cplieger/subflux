@@ -97,7 +97,7 @@ var standings = map[string]string{
 func (b *Backups) Standing(now time.Time) (last time.Time, wrong string) {
 	st := b.b.State(now)
 	if len(st.Conditions) > 0 { // the first says most
-		wrong = standings[st.Conditions[0]]
+		wrong = standings[st.Conditions[0].Code]
 	}
 	return st.Files[file].LastGood, wrong
 }

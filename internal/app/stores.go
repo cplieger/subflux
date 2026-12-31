@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/buildinfo"
@@ -90,7 +91,7 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 	}
 	return statedb.Config{
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
-		Settings: []sqlitestore.Part{s.settings.All.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
+		Settings: []sqlitestore.Part{s.settings.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
 	}, nil
 }
 

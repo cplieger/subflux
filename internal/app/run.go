@@ -299,6 +299,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			return errors.Join(w.keepPosters(canceled(ctx)), accts.Run(canceled(ctx)))
 		})
 	}()
+	sets, err := newSettingsCalls(ctx, cfg, p, accts, st, enforcer)
+	if err != nil {
+		return nil, err
+	}
 	if err = enforcer.enforce(ctx); err != nil {
 		slog.Error("settings.apply.failed", "detail", "the settings are not all in force at the start", "error", errtext.Line(err), "", errtext.Detail(err))
 	}
@@ -310,7 +314,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return nil, err
 	}
 	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Metrics: m, Logger: slog.Default(), Settings: enforcer.backups, Zone: p.stores.timeZone, SetUp: accts.SetUp})
-	api, err := newAPI(ctx, cfg, p, accts, st, w, enforcer, det)
+	api, err := newAPI(ctx, p, accts, st, w, enforcer, det, sets)
 	if err != nil {
 		return nil, err
 	}

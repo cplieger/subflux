@@ -49,6 +49,8 @@ type Store struct {
 	there func(ctx context.Context, path string) bool
 	// version is subflux's.
 	version string
+	// made says that this start has made the store.
+	made bool
 	// reads are the reads under way; mu guards them and what they have seen.
 	reads map[*Read]bool
 	// rules are in force once the first Rules has answered.
@@ -87,7 +89,8 @@ func (c Config) set() sqlitestore.Config {
 // Open opens the store, and makes it where nothing of one is there or was.
 func Open(ctx context.Context, c Config) (*Store, error) {
 	set, err := sqlitestore.Open(ctx, c.set())
-	if errors.Is(err, sqlitestore.ErrMissing) && !c.Kept {
+	made := errors.Is(err, sqlitestore.ErrMissing) && !c.Kept
+	if made {
 		set, err = sqlitestore.Create(ctx, c.set())
 	}
 	if err != nil {
@@ -97,7 +100,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
 	}
-	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s := &Store{set: set, config: c, made: made, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
 }
@@ -106,6 +109,9 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 func (s *Store) Answers() httpwire.IdempotencyStore {
 	return storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.db.DB, nil })
 }
+
+// Made reports whether this start has made the store.
+func (s *Store) Made() bool { return s.made }
 
 // DB is the library's database, for the settings beside the library.
 func (s *Store) DB() *sqlitestore.DB { return s.db.DB }

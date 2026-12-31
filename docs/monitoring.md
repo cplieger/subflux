@@ -99,6 +99,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
 | `media_folder` | a folder lets subflux save no subtitle, though the rest of its media root does. Its `folder` fact names the first such folder and `other_count` says how many more there are. subflux tries each again every 5 minutes, and searches for their videos once they take files | `SubfluxMediaUnwritable` |
+| `settings_unconfirmed` | a backup was brought back, or subflux goes by a value nobody has saved, so no old backup is deleted until somebody has confirmed the settings. The `effects` fact says `deletes` | none |
 | `trusted_proxies_refused` | never raised: subflux checks each trusted proxy when you save it | none |
 | `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `trusted_proxies` lists a network, so no listed network is trusted. A proxy listed by its address is | `SubfluxTrustedProxiesUnverifiable` |
 | `tls_root_expiring` | the local TLS root expires within 90 days. Its `not_after_at` fact is when, and its `root_fingerprint` fact is the root's SHA-256 fingerprint. Rotate it in the five steps of [Rotating the root](https.md#rotating-the-root) | `SubfluxTLSRootExpiring` |

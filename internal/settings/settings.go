@@ -91,7 +91,6 @@ func New(s *sealed.Sealer, sites []provider.Entry) (*Sections, error) {
 		PostProcessing: mediawrite.NewSection(), Embedded: embedded.NewSection(), Backups: backupapi.Section(), Metadata: tmdbcatalogue.NewSection(),
 		Log: newLogSection(), Sites: make([]Site, len(sites)),
 	}
-	c.General.Default = func() (none settingsapi.GeneralSettings) { return none } // get asks every section for it
 	own := make([]settings.Definition, len(sites))
 	for i := range sites {
 		c.Sites[i] = Site{Entry: sites[i], Section: sites[i].NewSection()}

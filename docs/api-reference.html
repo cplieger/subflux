@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="823652ffd29ee2ad">
+<meta name="document-digest" content="2446f3dc032482ad">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -300,6 +300,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opSettingsBackupsSave"><code>PUT /api/settings/backups</code> settings.backups.save</a> - Save the settings Backups</li>
 <li><a href="#opSettingsBackupsSaveCheck"><code>POST /api/settings/backups/check</code> settings.backups.save.check</a> - Check settings.backups.save</li>
 <li><a href="#opSettingsChanges"><code>GET /api/settings/changes</code> settings.changes</a> - Page through the history of the settings</li>
+<li><a href="#opSettingsConfirm"><code>POST /api/settings/confirm</code> settings.confirm</a> - Say that the settings are right</li>
 <li><a href="#opSettingsEmbeddedSubtitlesGet"><code>GET /api/settings/embedded_subtitles</code> settings.embedded_subtitles.get</a> - Read the settings Subtitles inside a video</li>
 <li><a href="#opSettingsEmbeddedSubtitlesSave"><code>PUT /api/settings/embedded_subtitles</code> settings.embedded_subtitles.save</a> - Save the settings Subtitles inside a video</li>
 <li><a href="#opSettingsEmbeddedSubtitlesSaveCheck"><code>POST /api/settings/embedded_subtitles/check</code> settings.embedded_subtitles.save.check</a> - Check settings.embedded_subtitles.save</li>
@@ -444,6 +445,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeDeletedFilesDoc">Shape <code>DeletedFilesDoc</code></a></li>
 <li><a href="#shapeDeletedResponse">Shape <code>DeletedResponse</code></a></li>
 <li><a href="#shapeDownloadRequest">Shape <code>DownloadRequest</code></a></li>
+<li><a href="#shapeEffect">Shape <code>Effect</code></a></li>
 <li><a href="#shapeEmbeddedSettings">Shape <code>EmbeddedSettings</code></a></li>
 <li><a href="#shapeEmbeddedSettingsInput">Shape <code>EmbeddedSettingsInput</code></a></li>
 <li><a href="#shapeEnrolledResponse">Shape <code>EnrolledResponse</code></a></li>
@@ -613,6 +615,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSearchSettingsInput">Shape <code>SearchSettingsInput</code></a></li>
 <li><a href="#shapeSecondFactorProof">Shape <code>SecondFactorProof</code></a></li>
 <li><a href="#shapeSecretState">Shape <code>SecretState</code></a></li>
+<li><a href="#shapeSectionEffect">Shape <code>SectionEffect</code></a></li>
 <li><a href="#shapeSectionState">Shape <code>SectionState</code></a></li>
 <li><a href="#shapeSections">Shape <code>Sections</code></a></li>
 <li><a href="#shapeSecurityLogView">Shape <code>SecurityLogView</code></a></li>
@@ -9412,7 +9415,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Check</dt>
-<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dd><a href="#opSettingsBackupsSaveCheck"><code>settings.backups.save.check</code></a> takes the same request, changes nothing and says what this call would refuse; it warns with <code>save_deletes</code></dd>
 <dt>Request body</dt>
 <dd>JSON <a href="#shapeSaveBackupSettingsNoSecrets"><code>Save_BackupSettings_NoSecrets</code></a></dd>
 </dl>
@@ -9580,6 +9583,70 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSettingsConfirm"><code>POST /api/settings/confirm</code> settings.confirm</h3>
+<p>Say that the settings are right</p>
+<p>The app may go by its settings from now on. Where its data is older than its settings, and after a restore, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale_version: then nobody says yes to a value they have not seen. Once more changes nothing.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session with scope <code>users</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>keep_fewer_backups</code>.</dd>
+<dt>Adapter</dt>
+<dd><code>settingsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of settings.confirm</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of settings.confirm</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Reasons of settings.confirm</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of settings.confirm</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a>, <a href="#errors"><code>person_required</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9947,7 +10014,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSettingsImport"><code>POST /api/settings/import</code> settings.import</h3>
 <p>Bring a file of settings in</p>
-<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.</p>
+<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
@@ -11002,7 +11069,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</h3>
 <p>List the sections of the settings</p>
-<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.</p>
+<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now, and whether somebody has confirmed the settings: until then the app deletes, trusts and shares nothing by them.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
@@ -11304,7 +11371,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSigninImport"><code>POST /api/signin/import</code> signin.import</h3>
 <p>Bring a file of settings in</p>
-<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.</p>
+<p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.</p>
 <dl>
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>owner</code>, after a recent full sign-in, a person&#39;s own session and never an API key</dd>
@@ -11529,7 +11596,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSigninSections"><code>GET /api/signin/sections</code> signin.sections</h3>
 <p>List the sections of the settings</p>
-<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.</p>
+<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now, and whether somebody has confirmed the settings: until then the app deletes, trusts and shares nothing by them.</p>
 <dl>
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>users</code>, a person&#39;s own session and never an API key</dd>
@@ -12962,7 +13029,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeBackupCondition">Shape <code>BackupCondition</code></h3>
-<p>Type: one of <code>&#34;backup_late&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_old_stay&#34;</code></p>
+<p>Type: one of <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code></p>
 <h3 id="shapeBackupFile">Shape <code>BackupFile</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -13292,6 +13359,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>count</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>field</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>oldest_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeClaimantDoc">Shape <code>ClaimantDoc</code></h3>
@@ -13605,6 +13673,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>variant</code></td><td><a href="#shapeSubtitleVariant"><code>SubtitleVariant</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEffect">Shape <code>Effect</code></h3>
+<p>Type: one of <code>&#34;deletes&#34;</code>, <code>&#34;trusts&#34;</code>, <code>&#34;shares&#34;</code>, <code>&#34;starts&#34;</code></p>
 <h3 id="shapeEmbeddedSettings">Shape <code>EmbeddedSettings</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -15695,6 +15765,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeSecretState">Shape <code>SecretState</code></h3>
 <p>Type: one of <code>&#34;not_set&#34;</code>, <code>&#34;usable&#34;</code>, <code>&#34;again&#34;</code></p>
+<h3 id="shapeSectionEffect">Shape <code>SectionEffect</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SectionEffect</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>effect</code></td><td><a href="#shapeEffect"><code>Effect</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSectionState">Shape <code>SectionState</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -15703,6 +15785,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>effects</code></td><td>array of <a href="#shapeSectionEffect"><code>SectionEffect</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>invalid</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>offered</code></td><td>boolean</td><td>yes</td><td></td></tr>
@@ -15719,8 +15802,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>confirmed</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>missing</code></td><td>array of array of string or null or null</td><td>yes</td><td></td></tr>
 <tr><td><code>sections</code></td><td>array of <a href="#shapeSectionState"><code>SectionState</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>waits</code></td><td>array of <a href="#shapeEffect"><code>Effect</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSecurityLogView">Shape <code>SecurityLogView</code></h3>

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -51,6 +52,9 @@ func TestBackupCalls(t *testing.T) {
 		t.Fatalf("a backup by a key = %d %v", code, made)
 	}
 	b.jar = jar // a key may not ask this often
+	if hasCondition(b.Status, status.CodeUnconfirmed) {
+		t.Error("a new subflux asks somebody to confirm settings that nobody has made")
+	}
 	saveSection(t, b, "/api/settings/backups", "", `{"hour":3,"nightly":7,"by_hand":7,"by_key":3}`)
 	if !eventually(func() bool {
 		_, made = askAPI(t, b, "/api/backups/attempts/"+attempt, "")
@@ -76,6 +80,18 @@ func TestBackupCalls(t *testing.T) {
 	}
 	if _, general := askAPI(t, again, "/api/settings/general", ""); general["value"].(map[string]any)["time_zone"] != "Europe/Paris" {
 		t.Errorf("the settings are %v, want as in the backup", general["value"])
+	}
+
+	facts, waits := conditionFacts(again.Status, status.CodeUnconfirmed)
+	if text := fmt.Sprint(facts); !waits || !strings.Contains(text, "deletes") {
+		t.Errorf("after the restore %v waits for a yes (%v), want deleting old backups alone", text, waits)
+	}
+	_, list := askAPI(t, again, "/api/settings/sections", "")
+	if code, doc := sendAPI(t, again, http.MethodPost, "/api/settings/confirm", "", "", "If-Match", `"`+list["tag"].(string)+`"`); code != http.StatusNoContent {
+		t.Errorf("saying that the settings are right = %d %v", code, doc)
+	}
+	if !eventually(func() bool { return !hasCondition(again.Status, status.CodeUnconfirmed) }) {
+		t.Error("the condition stays after the yes")
 	}
 
 	if err := os.RemoveAll(share); err != nil {

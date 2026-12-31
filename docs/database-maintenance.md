@@ -68,6 +68,12 @@ This replaces everything people have saved since that backup, and subflux starts
 
 A call that answers `backup_not_agreed` names in `reason` what you have to agree to first, such as a backup of another subflux in the same folder. Send it again with that word: `{"run": "<run>", "agreed": ["other_store"]}`.
 
+After that, subflux deletes no old backup until you have looked at the settings, since the ones in the backup may keep fewer. `person "$url/settings/sections"` lists them with a `tag`. Read them, and say that they are right:
+
+```bash
+person -X POST -H 'If-Match: "<tag>"' "$url/settings/confirm"
+```
+
 The databases of today stay for 30 days. `person "$url/backups/replaced"` lists them, and `backups/back` returns to one. Everybody stays signed in, and nobody gets a password or a right back that was taken away since.
 
 ### Bring one back while subflux is stopped

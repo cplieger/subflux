@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -31,6 +32,8 @@ type stored struct {
 	servers []statedb.ServerRow
 	// invalid are the sections this version no longer takes.
 	invalid []string
+	// unconfirmed says what waits until somebody has confirmed the settings.
+	unconfirmed []health.Condition
 }
 
 // secrets are the values no log line may show.
@@ -67,6 +70,9 @@ func (s *stores) read(ctx context.Context) (*stored, error) {
 			return err
 		}
 		if c.sources, c.servers, err = s.library.Connections(ctx, tx); err != nil {
+			return err
+		}
+		if c.unconfirmed, err = settingsapi.Conditions(ctx, tx); err != nil {
 			return err
 		}
 		return invalid(ctx, tx, s.settings.All)
@@ -111,6 +117,14 @@ type enforcer struct {
 	format   slogx.Format  // the one the process logs in
 }
 
+// poke wakes run.
+func (e *enforcer) poke() {
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
 // watch wakes run at every save of settings, sources or media servers, and
 // answers what ends that.
 func (e *enforcer) watch() (stop func()) {
@@ -120,10 +134,7 @@ func (e *enforcer) watch() (stop func()) {
 		}) {
 			return
 		}
-		select {
-		case e.wake <- struct{}{}:
-		default:
-		}
+		e.poke()
 	}
 	one, two := e.stores.library.DB().OnSaved(saved), e.stores.accounts.OnSaved(saved)
 	return func() { one(); two() }
@@ -219,6 +230,11 @@ func (e *enforcer) report(next *stored) {
 		slog.Warn("settings.section.refused", "detail", "this version no longer takes some stored settings; what needs them is paused", "sections", strings.Join(next.invalid, ", "))
 	}
 	e.alerts.Report(status.CodeConfig, "", len(next.invalid) > 0, nil)
+	var waits health.Facts
+	for _, c := range next.unconfirmed {
+		waits = c.Facts
+	}
+	e.alerts.Report(status.CodeUnconfirmed, "", len(next.unconfirmed) > 0, waits)
 	var pending health.Facts
 	if f := next.library.Log.SlogFormat(); f != e.format {
 		pending.SetText(status.FactLogFormat, health.Text(next.library.Log.Format))
