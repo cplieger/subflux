@@ -77,7 +77,7 @@ END
 
 All lists together can name 32 languages. Write each one in its standard form: `en`, not `eng`. Chinese names its script, `zh-Hans` or `zh-Hant`, and Latin American Spanish is `es-419`.
 
-Subtitle files that other tools have named still count. `movie.pb.srt` reads as `pt-BR`, and `movie.cht.srt` as `zh-Hant`.
+For Brazilian Portuguese, subflux writes `movie.pt-BR.srt`, which Plex reads. Subtitle files that other tools have named still count. `movie.pb.srt` and `movie.pob.srt` read as `pt-BR`, and `movie.cht.srt` as `zh-Hant`.
 
 ### Languages of a single title
 
@@ -224,7 +224,7 @@ Send the same text to `sites/<name>/test` with `api --json @-` to try a site wit
 | --- | --- | --- |
 | `strip_hi` | `false` | Remove hearing-impaired notes such as `[music]`, and speaker labels such as `JOHN:` |
 | `strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag stays as text |
-| `normalize_utf8` | `true` | Convert the text to UTF-8. Text in an encoding subflux cannot name stays as it arrived |
+| `normalize_utf8` | `true` | Convert the text to UTF-8, and in an SRT file escaped letters such as `N&atilde;o` to `Não`. Text in an encoding subflux cannot name stays as it arrived |
 | `normalize_line_endings` | `true` | Use the line endings of the SRT standard |
 | `clean_whitespace` | `true` | Trim lines and remove empty ones |
 | `remove_empty` | `true` | Drop entries that have no text left |

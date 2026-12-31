@@ -114,9 +114,19 @@ func boundSelf(seconds uint64) error {
 		os.Exit(exitTime)
 	}()
 	return errors.Join(
-		syscall.Setrlimit(syscall.RLIMIT_AS, &syscall.Rlimit{Cur: size + rarMemory, Max: size + rarMemory}),
-		syscall.Setrlimit(syscall.RLIMIT_CPU, &syscall.Rlimit{Cur: seconds, Max: seconds + 1}),
+		lower(syscall.RLIMIT_AS, size+rarMemory, size+rarMemory),
+		lower(syscall.RLIMIT_CPU, seconds, seconds+1),
 	)
+}
+
+// lower sets a limit of the process, or keeps the one it has where that is
+// lower: only root may raise it again.
+func lower(what int, soft, hard uint64) error {
+	var has syscall.Rlimit
+	if err := syscall.Getrlimit(what, &has); err != nil {
+		return err
+	}
+	return syscall.Setrlimit(what, &syscall.Rlimit{Cur: min(soft, has.Cur), Max: min(hard, has.Max)})
 }
 
 // addressSpace is what the process has mapped.
