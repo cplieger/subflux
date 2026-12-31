@@ -1,3 +1,5 @@
+//go:build linux
+
 package archive
 
 import (
@@ -46,10 +48,6 @@ const (
 	exitNotArchive = 4
 	exitTime       = 5
 )
-
-// ErrReader says that the reader of rar files did not get to an answer, which
-// says nothing about the file: another try may read it.
-var ErrReader = errors.New("the reader of rar files gave no answer")
 
 var (
 	errRARFault = errors.New("could not read the rar: it is damaged, or needs more memory than a subtitle archive may")
@@ -117,7 +115,7 @@ func lower(what int, soft, hard uint64) error {
 	if err := syscall.Getrlimit(what, &has); err != nil {
 		return err
 	}
-	return syscall.Setrlimit(what, &syscall.Rlimit{Cur: min(soft, has.Max), Max: min(hard, has.Max)})
+	return syscall.Setrlimit(what, &syscall.Rlimit{Cur: min(soft, has.Cur), Max: min(hard, has.Max)})
 }
 
 // addressSpace is what the process has mapped.

@@ -38,8 +38,12 @@ type externalSub struct {
 // sameAddress reports whether o has the language, the variant and the number
 // that a request for s names.
 func (s externalSub) sameAddress(o externalSub) bool {
-	return s.Lang == o.Lang && s.HI == o.HI && s.Forced == o.Forced &&
+	return s.Lang == o.Lang && s.variant() == o.variant() &&
 		subtitlefile.ManualOrdinal(s.Path) == subtitlefile.ManualOrdinal(o.Path)
+}
+
+func (s externalSub) variant() subflux.Variant {
+	return subtitlefile.VariantFromFlags(subtitlefile.Tags{HearingImpaired: s.HI, Forced: s.Forced})
 }
 
 // hasSubtitle checks if a usable subtitle exists for the given target.

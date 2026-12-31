@@ -48,6 +48,10 @@ const (
 // describes an archive that DID open.
 var ErrNotArchive = errors.New("not a readable zip or rar archive")
 
+// ErrReader says that the reader of rar files did not get to an answer, which
+// says nothing about the file: another try may read it.
+var ErrReader = errors.New("the reader of rar files gave no answer")
+
 // Extract returns the subtitle for want from an archive.
 //
 // Tries ZIP first, then RAR, using magic bytes to skip a probe that cannot

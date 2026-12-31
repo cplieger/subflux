@@ -285,22 +285,13 @@ func isAlnum(b byte) bool {
 // guessing, and the cost of guessing wrong is the wrong episode's subtitle
 // written under the right episode's name.
 func Claims(name string) []Marker {
-	singles := Find(name)
-	claims := slices.Clone(singles)
-
+	claims := Find(name)
 	// Of a name with many seasons nobody can tell which one a range belongs to.
-	if seasons := seasonsOf(singles); len(seasons) <= maxRangeSeasons {
-		var ranged [maxRangeEpisode + 1]bool
-		for _, r := range findRanges(name) {
-			for ep := r[0]; ep <= r[1]; ep++ {
-				ranged[ep] = true
-			}
-		}
+	if seasons := seasonsOf(claims); len(seasons) <= maxRangeSeasons {
+		episodes := rangedEpisodes(name)
 		for _, season := range seasons {
-			for ep := range ranged {
-				if ranged[ep] {
-					claims = append(claims, Marker{Season: season, Episode: ep})
-				}
+			for _, ep := range episodes {
+				claims = append(claims, Marker{Season: season, Episode: ep})
 			}
 		}
 	}
@@ -316,6 +307,18 @@ func Claims(name string) []Marker {
 		return nil
 	}
 	return claims
+}
+
+// rangedEpisodes returns the episodes of name's ranges, each once.
+func rangedEpisodes(name string) []int {
+	var out []int
+	for _, r := range findRanges(name) {
+		for ep := r[0]; ep <= r[1]; ep++ {
+			out = append(out, ep)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // findRanges returns each multi-episode span in name as a [first, last] pair.

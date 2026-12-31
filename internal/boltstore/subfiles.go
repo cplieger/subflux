@@ -90,19 +90,12 @@ func (d *DB) RecordSubtitleFiles(_ context.Context, mediaType subflux.MediaType,
 // chokepoint, returning whether any row was actually removed. A file that is
 // still there and only reads as another language now keeps its sync offset.
 func deleteStaleFileRows(tx *bolt.Tx, mediaType subflux.MediaType, mediaID string, have map[subFileKey]fileRec, want map[subFileKey]string) (bool, error) {
-	changed := false
-	there := make(map[string]bool, len(want))
-	for k := range want {
-		there[k.path] = true
-	}
 	offsets := tx.Bucket([]byte(bucketSyncOffsets))
+	kept := storedOffsets(offsets, want)
+	changed := false
 	for k := range have {
 		if _, ok := want[k]; ok {
 			continue
-		}
-		var offset []byte
-		if there[k.path] && k.path != "" && offsets != nil {
-			offset = bytes.Clone(offsets.Get([]byte(k.path)))
 		}
 		key := subtitleFileKey(mediaType, mediaID, k.lang, subflux.Variant(k.variant), subflux.SubtitleSource(k.source), k.path)
 		existed, derr := deleteSubtitleFile(tx, key)
@@ -112,13 +105,27 @@ func deleteStaleFileRows(tx *bolt.Tx, mediaType subflux.MediaType, mediaID strin
 		if existed {
 			changed = true
 		}
-		if offset != nil {
+		if offset, ok := kept[k.path]; ok {
 			if perr := offsets.Put([]byte(k.path), offset); perr != nil {
 				return false, fmt.Errorf("boltstore: keep sync offset of %s: %w", k.path, perr)
 			}
 		}
 	}
 	return changed, nil
+}
+
+// storedOffsets copies the sync offsets of the files in want, by path.
+func storedOffsets(offsets *bolt.Bucket, want map[subFileKey]string) map[string][]byte {
+	kept := map[string][]byte{}
+	if offsets == nil {
+		return kept
+	}
+	for k := range want {
+		if v := offsets.Get([]byte(k.path)); v != nil {
+			kept[k.path] = bytes.Clone(v)
+		}
+	}
+	return kept
 }
 
 // applyWantedFileRows inserts the rows in `want` missing from `have` and

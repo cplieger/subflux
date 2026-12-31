@@ -933,6 +933,7 @@ func TestDetectExisting_brazilian_portuguese(t *testing.T) {
 		{[]string{"pt-br.forced.srt", "pt.srt"}, []string{"pb", "pt"}},
 		{[]string{"pb.srt", "pob.srt", "pt-BR.srt"}, []string{"pb", "pob", "pt-BR"}},
 		{[]string{"pb.srt", "pt-BR.2.srt", "pt-BR.hi.srt"}, []string{"pb", "pb", "pb"}},
+		{[]string{"pb.hi.2.srt", "pt-BR.hi.forced.2.srt"}, []string{"pb", "pt-BR"}},
 	} {
 		dir := t.TempDir()
 		for _, name := range tc.files {
