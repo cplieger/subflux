@@ -153,6 +153,42 @@
     },
     {
       "code": "DS1501",
+      "symbol": "go://github.com/cplieger/subflux/internal/statedb#SortMissing",
+      "path": "internal/statedb/lists.go",
+      "reason": "A member of statedb.RootSort, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
+    },
+    {
+      "code": "DS1501",
+      "symbol": "go://github.com/cplieger/subflux/internal/statedb#SortTitleBack",
+      "path": "internal/statedb/lists.go",
+      "reason": "A member of statedb.RootSort, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
+    },
+    {
+      "code": "DS1501",
+      "symbol": "go://github.com/cplieger/subflux/internal/statedb#SortNewest",
+      "path": "internal/statedb/lists.go",
+      "reason": "A member of statedb.RootSort, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
+    },
+    {
+      "code": "DS1501",
+      "symbol": "go://github.com/cplieger/subflux/internal/statedb#SortOldest",
+      "path": "internal/statedb/lists.go",
+      "reason": "A member of statedb.RootSort, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
+    },
+    {
+      "code": "DS1501",
+      "symbol": "go://github.com/cplieger/subflux/internal/statedb#TryDelivered",
+      "path": "internal/statedb/history.go",
+      "reason": "A member of statedb.TryResult, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
+    },
+    {
+      "code": "DS1501",
+      "symbol": "go://github.com/cplieger/subflux/internal/statedb#TryRefused",
+      "path": "internal/statedb/history.go",
+      "reason": "A member of statedb.TryResult, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
+    },
+    {
+      "code": "DS1501",
       "symbol": "go://github.com/cplieger/subflux/internal/wirespec#SyncAudio",
       "path": "internal/wirespec/wire.go",
       "reason": "A member of wirespec.SyncMethod, an exported closed enum: a package holding one names any of its values, so the set is exported whole."
