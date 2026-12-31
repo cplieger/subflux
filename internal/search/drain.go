@@ -34,10 +34,11 @@ const (
 	// connection test's one: a closed cache's fetch ends with its request's
 	// cancellation.
 	closeTimeout = 5 * time.Second
-	// pollLease is how long the drainer may take for a turn, and runLease how long the
-	// search for one video may, its wait for the one timing at a time included.
+	// pollLease is how long the drainer may take for a turn, and stepLease how long one
+	// step of a video's search may, its wait for the one timing at a time included. The
+	// steps have no such bound together: a video can miss many languages.
 	pollLease = 10 * time.Minute
-	runLease  = 6 * time.Hour
+	stepLease = 6 * time.Hour
 )
 
 var errDrainTwice = errtext.New("the work queue's drainer started twice")
@@ -84,11 +85,20 @@ func (e *Engine) Late() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, since := range e.inFlight {
-		if time.Since(since) > runLease {
+		if time.Since(since) > stepLease {
 			return true
 		}
 	}
 	return e.turn.Late()
+}
+
+// step says that the search for inst goes on.
+func (e *Engine) step(inst statedb.InstanceID) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, runs := e.inFlight[inst]; runs {
+		e.inFlight[inst] = time.Now()
+	}
 }
 
 // stop sets the draining flag, so nothing starts another goroutine, ends

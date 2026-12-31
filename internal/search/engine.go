@@ -63,7 +63,7 @@ type Engine struct {
 	// The drainer's state, under mu: the instances running since when, those whose
 	// run ended since the current poll's read, those waiting out a
 	// failure, and each manual job's cancel.
-	inFlight  map[statedb.InstanceID]time.Time
+	inFlight  map[statedb.InstanceID]time.Time // since the run's last step
 	leftSince map[statedb.InstanceID]bool
 	retries   map[statedb.InstanceID]*retry
 	jobs      map[status.JobID]context.CancelFunc

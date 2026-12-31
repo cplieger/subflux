@@ -23,3 +23,9 @@ type Evidence interface {
 type Aligner interface {
 	Align(ctx context.Context, inst statedb.InstanceID, payload []byte, tag language.Tag, d timing.Decision) (syncsched.Aligned, error)
 }
+
+// align has text timed, which is a step of inst's search.
+func (e *Engine) align(ctx context.Context, inst statedb.InstanceID, text []byte, tag language.Tag, d timing.Decision) (syncsched.Aligned, error) {
+	defer e.step(inst)
+	return e.deps.Aligner.Align(ctx, inst, text, tag, d)
+}

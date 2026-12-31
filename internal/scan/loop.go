@@ -160,6 +160,7 @@ func signal(c chan struct{}) {
 // ticks. Each tick or read starts after the previous one ended, so its
 // passes never overlap.
 func (l *loop) run(ctx context.Context) {
+	l.turned()
 	defer l.turn.Rest()
 	defer func() {
 		l.s.mu.Lock()
@@ -177,7 +178,7 @@ func (l *loop) run(ctx context.Context) {
 	l.storedStale = true
 	l.reconcileSource(ctx, errNoVerdict)
 	for {
-		l.turn.Next(turnLease)
+		l.turned()
 		_, sched := l.s.current()
 		now := time.Now()
 		select {
@@ -206,6 +207,9 @@ func (l *loop) run(ctx context.Context) {
 		l.reconcileSource(ctx, err)
 	}
 }
+
+// turned says that the loop goes on to the next title.
+func (l *loop) turned() { l.turn.Next(turnLease) }
 
 // wait sleeps d or until a signal wakes the loop, applying it; false once
 // ctx ends.

@@ -130,7 +130,7 @@ func (e *Engine) timeAnew(ctx context.Context, r *run, rec *statedb.FileRecord, 
 	if plan.Skip == timing.SameRelease { // a source names the new release later than its file is there
 		measured = timing.Plan(rank.Facts{}, variant, e.timing)
 	}
-	a, err := e.deps.Aligner.Align(ctx, r.inst.ID, text, rec.Tag, measured)
+	a, err := e.align(ctx, r.inst.ID, text, rec.Tag, measured)
 	switch {
 	case errors.Is(err, syncsched.ErrDifferentCut):
 		a.Outcome.Method = timing.MethodReference

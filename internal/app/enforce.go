@@ -120,7 +120,7 @@ type enforcer struct {
 }
 
 // enforceLease is how long putting the settings in force may take.
-const enforceLease = 30 * time.Minute
+var enforceLease = 30 * time.Minute
 
 // poke wakes run.
 func (e *enforcer) poke() {

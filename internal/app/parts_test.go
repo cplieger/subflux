@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +13,12 @@ import (
 	"time"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/subflux/internal/accounts"
+	"github.com/cplieger/subflux/internal/backup"
+	"github.com/cplieger/subflux/internal/media"
+	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/obs"
 )
 
@@ -58,4 +66,73 @@ func TestPartsNamed(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// TestHungSettingsNamed: when putting saved settings in force does not end, the ops port
+// says so, and it is well again once that has ended.
+func TestHungSettingsNamed(t *testing.T) {
+	hold := make(chan struct{})
+	fake := sourcetest.NewFake(&sourcetest.Library{}, mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}})
+	kind := sourcetest.FakeKind("fake", fake)
+	kind.New = func(_ mediasource.Config, d mediasource.Deps) (mediasource.Adapter, error) {
+		if d.Logger != nil {
+			<-hold
+		}
+		return fake, nil
+	}
+	shorten(t, &sourceKinds, []mediasource.AdapterKind{kind})
+	shorten(t, &enforceLease, 100*time.Millisecond)
+	shorten(t, &partsTick, 20*time.Millisecond)
+	e, _ := newEnforcer(t)
+	serving := health.NewStatus()
+	serving.Set(true)
+	cfg := &Config{HTTPSAddr: "127.0.0.1:0", PlainAddr: "127.0.0.1:0", OpsAddr: "127.0.0.1:0"}
+	certs := testCerts(t, t.TempDir(), &accounts.Reach{})
+	ctx, cancel := context.WithCancel(t.Context())
+	ports, watched, err := openPorts(ctx, cfg, certs, obs.New(), &process{health: serving}, e, &backup.Runner{})
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	ended := make(chan error, 3)
+	for _, run := range []func(context.Context) error{e.run, watched.run, func(ctx context.Context) error { return httpserver.RunWithOps(ctx, ports.ops) }} {
+		go func() { ended <- run(ctx) }()
+	}
+	defer func() {
+		cancel()
+		for range 3 {
+			if err := <-ended; err != nil && !errors.Is(err, context.Canceled) {
+				t.Error(err)
+			}
+		}
+		if err := errors.Join(ports.https.Close(), ports.plain.Close()); err != nil {
+			t.Error(err)
+		}
+	}()
+	want := func(code int, says string) {
+		t.Helper()
+		var last string
+		if !eventually(func() bool {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+ports.ops.Addr().String()+"/healthz", http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := (&http.Transport{DisableKeepAlives: true}).RoundTrip(req)
+			if err != nil {
+				last = err.Error()
+				return false
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			last = resp.Status + " " + string(body)
+			return resp.StatusCode == code && strings.Contains(string(body), says)
+		}) {
+			t.Errorf("/healthz = %s, want %d with %q", last, code, says)
+		}
+	}
+	want(http.StatusOK, "")
+	addSource(t, e.stores.library, "films", "fake", "http://films")
+	want(http.StatusServiceUnavailable, "putting the settings in force")
+	close(hold)
+	want(http.StatusOK, "")
 }

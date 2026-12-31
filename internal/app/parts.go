@@ -18,7 +18,7 @@ type part struct {
 
 // partsTick is how often the parts are looked at. One that is late three times in a row
 // has stopped.
-const partsTick = time.Minute
+var partsTick = time.Minute
 
 // parts says which part of subflux has stopped while the others go on.
 type parts struct {
@@ -52,20 +52,25 @@ func (p *parts) checks() []health.Check {
 	return out
 }
 
+// run looks at each part by itself: one that does not even answer makes no other late,
+// and is not waited for at the end.
 func (p *parts) run(ctx context.Context) error {
-	ended := make(chan error, 1)
-	go func() { ended <- p.loops.Run(ctx) }()
+	for i := range p.of {
+		go p.watch(ctx, i)
+	}
+	return p.loops.Run(ctx)
+}
+
+func (p *parts) watch(ctx context.Context, i int) {
 	tick := time.NewTicker(partsTick)
 	defer tick.Stop()
 	for {
-		for i := range p.of {
-			if !p.of[i].late() {
-				p.beats[i].Beat()
-			}
+		if !p.of[i].late() {
+			p.beats[i].Beat()
 		}
 		select {
 		case <-ctx.Done():
-			return <-ended
+			return
 		case <-tick.C:
 		}
 	}
