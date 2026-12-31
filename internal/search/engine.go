@@ -76,7 +76,9 @@ type Engine struct {
 	handles   handleStore
 	kept      keptPayloads
 	next      func(ctx context.Context, limit int) ([]statedb.Work, error)
-	policy    language.Policy
+	// paused lets only those searches run that a person waits for.
+	paused bool
+	policy language.Policy
 	// providers are the enabled ones, by priority then id.
 	providers []bound
 	cfg       Config
@@ -138,6 +140,9 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 	e.providers = enabled
 	return e, nil
 }
+
+// Pause keeps e from every search that no person has started. It comes before Drain.
+func (e *Engine) Pause() { e.paused = true }
 
 // exceptionInterval is the least spacing of an Exception entry's Automatic
 // calls, whatever scan_delay says.

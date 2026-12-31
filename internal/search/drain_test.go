@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -787,6 +788,27 @@ func TestDrainClosesUnderOneDeadline(t *testing.T) {
 				t.Errorf("logs %v, want the overrun to name the hanging provider p", r.logs.Records())
 			}
 		})
+	})
+}
+
+// TestPause: a paused engine starts nothing by itself, and what a person asks for all the
+// same.
+func TestPause(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p, inst := r.deliverable()
+		e := r.engine()
+		e.Pause()
+		defer r.drain(e)()
+		r.enqueue(statedb.Item, inst)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if p.calls() != 0 || len(r.due()) != 1 {
+			t.Fatalf("%d calls and %d due, want none and the video still in line", p.calls(), len(r.due()))
+		}
+		if got := r.settled(r.searchNow(e, inst).ID); got.Outcome != status.Succeeded || len(r.subtitles(inst)) != 1 {
+			t.Errorf("a person's search: %+v with %q, want its delivery", got, r.subtitles(inst))
+		}
 	})
 }
 

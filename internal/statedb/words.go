@@ -33,6 +33,8 @@ var words = []struct {
 	{sqlitestore.ErrNetworkFolder, errtext.Say("the database lies on a network share, where it cannot work: move its folder to a local disk")},
 	{sqlitestore.ErrLogAlone, errtext.Say("the database's file is missing, and its newest saves are still beside it")},
 	{sqlitestore.ErrMissing, errtext.Say("the database's file is missing")},
+	{sqlitestore.ErrLost, errtext.Say("the databases are gone, though subflux ran here before")},
+	{sqlitestore.ErrGone, errtext.Say("the data folder is not in its place, so nothing can be saved")},
 	{sqlitestore.ErrExists, errtext.Say("there is a database already")},
 	{sqlitestore.ErrCopied, errtext.Say("the database was copied or moved while subflux ran: use a backup")},
 	{sqlitestore.ErrLogMissing, errtext.Say("the newest saves are missing beside the database")},

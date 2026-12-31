@@ -49,6 +49,9 @@ type Store struct {
 	there func(ctx context.Context, path string) bool
 	// version is subflux's.
 	version string
+	// made says that this start has made the store, lost that it is one in the place of
+	// another that is gone.
+	made, lost bool
 	// reads are the reads under way; mu guards them and what they have seen.
 	reads map[*Read]bool
 	// rules are in force once the first Rules has answered.
@@ -66,13 +69,15 @@ type Store struct {
 // keys of the sources and media servers. Settings are the tables of the
 // settings, which lie beside them. Accounts are those of the people who sign
 // in, in a file of their own; without any there is no such file. Kept says that a
-// store was there before, so none is made when it is missing now.
+// store was there before, so none is made when it is missing now. Signs are files
+// that only a store that was there leaves behind, beside its backups.
 type Config struct {
 	Answer       func(*status.Job) any
 	Keys         *sealed.Sealer
 	Dir, Version string
 	Settings     []sqlitestore.Part
 	Accounts     []sqlitestore.Part
+	Signs        []string
 	Kept         bool
 }
 
@@ -81,14 +86,18 @@ func (c Config) set() sqlitestore.Config {
 	if len(c.Accounts) > 0 {
 		files = append(files, sqlitestore.File{Name: accountsFile, Parts: c.Accounts})
 	}
-	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: files}
+	return sqlitestore.Config{Dir: c.Dir, Version: c.Version, Files: files, Signs: c.Signs}
 }
 
 // Open opens the store, and makes it where nothing of one is there or was.
 func Open(ctx context.Context, c Config) (*Store, error) {
 	set, err := sqlitestore.Open(ctx, c.set())
-	if errors.Is(err, sqlitestore.ErrMissing) && !c.Kept {
+	made, lost := errors.Is(err, sqlitestore.ErrMissing) && !c.Kept, false
+	if made {
 		set, err = sqlitestore.Create(ctx, c.set())
+		if lost = errors.Is(err, sqlitestore.ErrLost); lost { // the first setup offers the backups
+			set, err = sqlitestore.CreateAnew(ctx, c.set())
+		}
 	}
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", said(err))
@@ -97,7 +106,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
 	}
-	s := &Store{set: set, config: c, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s := &Store{set: set, config: c, made: made, lost: lost, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
 }
@@ -106,6 +115,13 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 func (s *Store) Answers() httpwire.IdempotencyStore {
 	return storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.db.DB, nil })
 }
+
+// Fresh reports whether this start has made the store, and nothing says that there was
+// one before.
+func (s *Store) Fresh() bool { return s.made && !s.lost }
+
+// Lost reports whether this start has made the store in the place of one that is gone.
+func (s *Store) Lost() bool { return s.lost }
 
 // DB is the library's database, for the settings beside the library.
 func (s *Store) DB() *sqlitestore.DB { return s.db.DB }

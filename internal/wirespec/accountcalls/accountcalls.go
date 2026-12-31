@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
@@ -71,7 +72,7 @@ func settingsRows() (rows, copies *httpwire.Adapter, _ error) {
 		return nil, nil, err
 	}
 	backups, err := statedb.Config{
-		Dir: "/data/sqlite-live", Keys: seal, Settings: []sqlitestore.Part{sections.All.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), signIn.All.Part()},
+		Dir: "/data/sqlite-live", Keys: seal, Settings: []sqlitestore.Part{sections.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), signIn.All.Part()},
 	}.Backups("/data/backups", func() *statedb.Store { return nil })
 	if err != nil {
 		return nil, nil, err
@@ -82,11 +83,14 @@ func settingsRows() (rows, copies *httpwire.Adapter, _ error) {
 		return nil, nil, err
 	}
 	closed := func() (*sqlitestore.DB, error) { return nil, errors.New("these calls are described and not served") }
-	rows, err = settingscalls.New(&settingscalls.Config{
+	of, err := settingscalls.New(&settingscalls.Config{
 		Settings: sections, SignIn: signIn, Library: closed, Accounts: closed, Who: nobody, Backups: calls,
 		Sources: none, MediaServers: none,
 	})
-	return rows, calls.Adapter(), err
+	if err != nil {
+		return nil, nil, err
+	}
+	return of.Adapter, calls.Adapter(), nil
 }
 
 func none(context.Context, *sqlitestore.Tx, []map[string]any) error { return nil }

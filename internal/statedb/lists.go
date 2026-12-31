@@ -206,7 +206,7 @@ func (Standing) Values() []string { return enumtext.Values(standingNames) }
 type RootOrder uint8
 
 // The other orders: by how many subtitles a title lacks, and by the day a series was
-// first shown, a film by its year.
+// first shown or a film came out, by its year where nobody knows the day.
 const (
 	ByMissing RootOrder = iota + 1
 	ByFirstShown
@@ -229,8 +229,6 @@ type RootCounts struct{ Series, Movies, Missing, Substitute, Locked, Subtitles i
 const (
 	oneRoot  = "titles t where t.name is not null and t.id = (select o.id from titles o where o.name = t.name order by o.source, o.id limit 1)"
 	standing = " and exists (select 1 from missing m where m.name = t.name and m.rules = ? and m."
-	// firstShown is a day or a year, which both compare as text.
-	firstShown = "coalesce((select min(e.aired) from entries e where e.title = t.id and e.aired <> '' and e.season <> 0), printf('%04d', t.year))"
 )
 
 // list is the query f makes of the titles under the rules of generation.
@@ -269,7 +267,7 @@ func (s *Store) Roots(ctx context.Context, f RootFilter, from From, limit int) (
 		}
 		l.order = append([]string{fmt.Sprintf(sign+"coalesce((select sum(m.lacking) from missing m where m.name = t.name and m.rules = %d), 0)", generation)}, l.order...)
 	case ByFirstShown:
-		l.order = append([]string{firstShown}, l.order...)
+		l.order = append([]string{"t.shown"}, l.order...)
 	}
 	return pageOf(ctx, s, l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]RootRow, error) {
 		out := make([]RootRow, 0, len(places))

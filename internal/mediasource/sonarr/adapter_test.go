@@ -114,8 +114,8 @@ func TestRootCarriesYear(t *testing.T) {
 			id  int
 		}{{v5Dir, firefly}, {v4Dir, fireflyV4}} {
 			a, _ := adapter(t, arrtest.Load(t, c.dir), "")
-			if got := walkItems(t, a).root(t, c.id).Year; got != 2002 {
-				t.Errorf("%s: Firefly's Year = %d, want the recorded 2002", c.dir, got)
+			if r := walkItems(t, a).root(t, c.id); r.Year != 2002 || r.FirstShown != "2002-09-20" {
+				t.Errorf("%s: Firefly is of %d, first shown on %q; want the recorded 2002 and 2002-09-20", c.dir, r.Year, r.FirstShown)
 			}
 		}
 		for name, edit := range map[string]func(map[string]any){

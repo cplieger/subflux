@@ -85,18 +85,23 @@ func TestOrderZeroForMovies(t *testing.T) {
 func TestRootCarriesYear(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		got, _, err := walkItems(t, first(adapter(t, arrtest.Load(t, dir), "")))
-		if err != nil || got[totoro].root.Year != 1988 {
-			t.Errorf("Totoro Year = %d %v, want the recorded 1988", got[totoro].root.Year, err)
+		if r := got[totoro].root; err != nil || r.Year != 1988 || r.FirstShown != "1988-04-16" {
+			t.Errorf("Totoro is of %d, first shown on %q (%v); want the recorded 1988 and its day in cinemas", r.Year, r.FirstShown, err)
 		}
 		for name, edit := range map[string]func(map[string]any){
 			"year 0":      func(m map[string]any) { m["year"] = 0 },
 			"year absent": func(m map[string]any) { delete(m, "year") },
+			"no day": func(m map[string]any) {
+				for _, k := range []string{"year", "inCinemas", "digitalRelease", "physicalRelease"} {
+					delete(m, k)
+				}
+			},
 		} {
 			srv := arrtest.Load(t, dir)
 			rewrite(t, srv, "/api/v3/movie/"+itoa(totoro), "movie-"+itoa(totoro)+".json", edit)
 			r, _, ok, err := first(adapter(t, srv, "")).Root(t.Context(), ref(totoro))
-			if err != nil || !ok || r.Year != 0 {
-				t.Errorf("%s: Root = Year %d, %v, %v; want 0", name, r.Year, ok, err)
+			if err != nil || !ok || r.Year != 0 || (r.FirstShown == "") != (name == "no day") {
+				t.Errorf("%s: Root = Year %d, day %q, %v, %v; want 0", name, r.Year, r.FirstShown, ok, err)
 			}
 		}
 	})

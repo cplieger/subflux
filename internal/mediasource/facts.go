@@ -53,6 +53,9 @@ type Root struct {
 	Order    Order
 	Native   NativeRef
 	External media.ExternalIDs
+	// FirstShown is the day the series was first shown, or the movie first came out
+	// anywhere, "2002-12-20", and "" when the source does not know it.
+	FirstShown string
 	// Year is the series' or movie's year, 0 when the source gives none.
 	Year int
 	// Scheme is the external id scheme the source identifies this root by,

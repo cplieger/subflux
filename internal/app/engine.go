@@ -36,6 +36,9 @@ func (g *engines) apply(ctx context.Context, v *settings.Values) error {
 	if err != nil {
 		return err
 	}
+	if v.Paused {
+		e.Pause()
+	}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	ended := make(chan struct{})
 	go func() {
@@ -85,6 +88,6 @@ func (g *engines) report(sites []provider.Config) {
 }
 
 func sameSearch(a, b *settings.Values) bool {
-	return a.Languages.Digest() == b.Languages.Digest() && a.Timing == b.Timing && a.Search.Equal(&b.Search) &&
+	return a.Paused == b.Paused && a.Languages.Digest() == b.Languages.Digest() && a.Timing == b.Timing && a.Search.Equal(&b.Search) &&
 		slices.EqualFunc(a.Sites, b.Sites, func(x, y provider.Config) bool { return x.Equal(&y) })
 }

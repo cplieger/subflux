@@ -68,6 +68,14 @@ This replaces everything people have saved since that backup, and subflux starts
 
 A call that answers `backup_not_agreed` names in `reason` what you have to agree to first, such as a backup of another subflux in the same folder. Send it again with that word: `{"run": "<run>", "agreed": ["other_store"]}`.
 
+### Say that the settings are right
+
+After a restore, subflux deletes no old backup until you have looked at the settings. The number of backups to keep does not come back with a restore: it is the one of today, or 7 where the databases were gone. `offered` in `person "$url/settings/backups"` has the one of the backup. Set yours first. Then take the `tag` of `person "$url/settings/sections"` and say that the settings are right:
+
+```bash
+person -X POST -H 'If-Match: "<tag>"' "$url/settings/confirm"
+```
+
 The databases of today stay for 30 days. `person "$url/backups/replaced"` lists them, and `backups/back` returns to one. Everybody stays signed in, and nobody gets a password or a right back that was taken away since.
 
 ### Bring one back while subflux is stopped
@@ -78,6 +86,7 @@ Use these commands when a database does not open, or when nobody can sign in:
 2. List the backups with `docker compose run --rm subflux store backups`.
 3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too. If the file of today is damaged, the command says so and names what to add, such as `--without-today=accounts`.
 4. Start the container with `docker compose start subflux`. It reads each media source again with a full scan.
+5. [Say that the settings are right](#say-that-the-settings-are-right). Until then no old backup is deleted.
 
 Everything saved since that backup is then no longer in the database. A stored key stays where its address is still the same, and the others are asked for again: `api "$url/sources"` and `api "$url/settings/sections"` from [Set up subflux with commands](setup.md) say which. A backup of the accounts never brings back a person, a right or a password that you have changed since. On a new installation, or in place of a damaged file, it brings the names back with nobody allowed in, and `admin setup-token` prints the code for the first account. The replaced database stays for 30 days, and `store back` returns to it. `docker compose run --rm subflux store help` lists all commands, which also check the database, make a backup and start over with an empty one.
 
@@ -100,6 +109,7 @@ While a database cannot be opened, nobody can sign in and nothing is searched. T
 - `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version.
 - `the disk has no room for a copy of the database`: an update needs free space of about the size of the database. Make room and start again.
 - `the database is damaged` or `the database's file is missing`: bring a [backup](#backups) back, or start over as below.
+- `the data folder is not in its place, so nothing can be saved`: the folder was deleted or its disk went away while subflux ran. Bring the disk back, and everything saved before is there again. If somebody has deleted the folder, bring a [backup](#backups) back. Nothing after that moment counted as saved.
 
 ### Start over with an empty library
 

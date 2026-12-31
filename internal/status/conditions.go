@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // ConditionCode names one kind of condition; its values are Codes' names.
@@ -32,6 +33,7 @@ const (
 	CodeMediaServer    ConditionCode = "media_server"
 	CodeMediaRoot      ConditionCode = "media_root"
 	CodeMediaFolder    ConditionCode = "media_folder"
+	CodeUnconfirmed    ConditionCode = settingsapi.CondUnconfirmed
 
 	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
 	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
@@ -98,8 +100,8 @@ const (
 	StateRefreshFailed = "refresh_failed"
 )
 
-// Codes is subflux's closed list of condition codes: its own, then every code
-// httpserver.ConditionCodes declares.
+// Codes is subflux's closed list of condition codes: its own, then those of the
+// libraries.
 var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeConfig), Level: health.LevelWarning,
@@ -219,7 +221,7 @@ var Codes = slices.Concat(health.Codes{
 		},
 		Meaning: "A folder with videos lets subflux save no subtitle, though the rest of its share does. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
 	},
-}, httpserver.ConditionCodes())
+}, settingsapi.ConditionCodes(), httpserver.ConditionCodes())
 
 type condKey struct {
 	code ConditionCode

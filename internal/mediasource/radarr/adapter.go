@@ -163,6 +163,8 @@ func (a *Adapter) movie(m *arrradarr.Movie) (mediasource.Root, mediasource.Item)
 		Link:      m.WebURL(a.link),
 		External:  ids,
 		Year:      max(m.Year, 0),
+
+		FirstShown: arr.FirstDay(m.InCinemas, m.DigitalRelease, m.PhysicalRelease),
 	}
 	switch {
 	case ids.TMDB != 0:

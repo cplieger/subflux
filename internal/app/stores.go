@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/buildinfo"
@@ -47,13 +48,13 @@ func hasDatabases(paths *Paths) bool {
 // when some were there before.
 func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, before bool) (_ *stores, rerr error) {
 	s := &stores{}
-	defer func() {
-		if rerr != nil {
-			rerr = errors.Join(rerr, s.close())
-		}
-	}()
 	var err error
 	var made bool
+	defer func() {
+		if rerr != nil {
+			rerr = errors.Join(rerr, dropUnusedKey(paths, made), s.close())
+		}
+	}()
 	found := hasDatabases(paths)
 	if s.keys, made, err = openKeys(ctx, paths.Keys); err != nil {
 		return nil, err
@@ -63,12 +64,18 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	c.Kept = before
+	if !made {
+		c.Signs = []string{paths.Keys}
+	}
 	if s.backups, err = c.Backups(paths.Backups, func() *statedb.Store { return s.library }); err != nil {
 		return nil, err
 	}
 	s.backups.CarryOut(ctx)
 	if s.library, err = statedb.Open(ctx, c); err != nil {
 		return nil, err
+	}
+	if s.library.Lost() {
+		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so it begins empty; bring a backup back in the first setup, or stop subflux and use `subflux store restore`", "folder", paths.Store)
 	}
 	if made && found {
 		slog.Warn("store.key.lost", "detail", "the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
@@ -90,8 +97,17 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 	}
 	return statedb.Config{
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
-		Settings: []sqlitestore.Part{s.settings.All.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
+		Settings: []sqlitestore.Part{s.settings.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
 	}, nil
+}
+
+// dropUnusedKey removes the key file when this process has made it and no database came
+// of it. Alone in the folder it would say that subflux ran here before.
+func dropUnusedKey(paths *Paths, made bool) error {
+	if !made || hasDatabases(paths) {
+		return nil
+	}
+	return os.Remove(paths.Keys)
 }
 
 // keysWait bounds the wait for the key file, which a running subflux holds until
