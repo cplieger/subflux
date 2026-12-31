@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/subflux/internal/accounts"
 )
 
 // damaged runs the subflux of b, which has ended, with some bytes written over its
@@ -43,6 +44,25 @@ func damaged(t *testing.T, b *booted) (hurt *booted, ops string, whole []byte) {
 		t.Fatalf("Run = %v before its ports were open", err)
 	}
 	return hurt, ops, whole
+}
+
+// TestSignInFollowed: what somebody saves before subflux listens for saves is put in
+// force too.
+func TestSignInFollowed(t *testing.T) {
+	all := openAll(t, testPaths(t, t.TempDir()))
+	t.Cleanup(func() { _ = all.close() })
+	ctx, cancel := context.WithCancel(t.Context())
+	applied, done := make(chan struct{}, 10), make(chan error, 1)
+	go func() {
+		done <- all.followSignIn(ctx, func(context.Context) error { applied <- struct{}{}; return nil })
+	}()
+	<-applied
+	all.reach(t, accounts.Reach{Names: []string{"nas.lan"}, TrustedProxies: []string{}})
+	<-applied
+	cancel()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
 }
 
 // TestLibraryPutRight: subflux starts again by itself once somebody has put the damaged
@@ -115,9 +135,10 @@ func TestDamagedLibrary(t *testing.T) {
 			t.Errorf("GET /api/status = %d %v, want 200 with the condition of the store", code, doc)
 		}
 	}
-	for method, path := range map[string]string{http.MethodGet: "/api/library/roots", http.MethodPost: "/api/sources", http.MethodPut: "/api/settings/general"} {
+	for _, call := range []string{"GET /api/library/roots", "POST /api/sources", "PUT /api/settings/general", "POST /api/backups/settings", "GET /api/status/other"} {
+		method, path, _ := strings.Cut(call, " ")
 		if code, doc := sendAPI(t, hurt, method, path, "", "{}"); code != http.StatusServiceUnavailable || doc["code"] != "store_damaged" {
-			t.Errorf("%s %s = %d %v, want 503 store_damaged", method, path, code, doc)
+			t.Errorf("%s = %d %v, want 503 store_damaged", call, code, doc)
 		}
 	}
 	plain := func(url string) (int, string) {
@@ -140,6 +161,8 @@ func TestDamagedLibrary(t *testing.T) {
 	}{
 		{"https://" + hurt.addr + "/", "the database is damaged", http.StatusServiceUnavailable},
 		{"https://" + hurt.addr + "/library", "bring a backup back", http.StatusServiceUnavailable},
+		{"https://" + hurt.addr + "/api/version", "", http.StatusOK},
+		{"https://" + hurt.addr + "/api/openapi.json", "backups.restore", http.StatusOK},
 		{"http://" + opsAt + "/healthz", "a database does not open", http.StatusServiceUnavailable},
 		{"http://" + opsAt + "/readyz", "", http.StatusOK},
 		{"http://" + opsAt + "/metrics", `subflux_condition{code="store",id=""} 1`, http.StatusOK},
