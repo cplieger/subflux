@@ -277,6 +277,9 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 	if live, ok := s.configured[Subject(spec.Subject)]; ok && !slices.Contains(live, id) {
 		return
 	}
+	if s.keyFileAwayLocked() && lacksKey(code, facts) {
+		return
+	}
 	if exists && maps.EqualFunc(cur.Facts, facts, func(a, b json.RawMessage) bool { return bytes.Equal(a, b) }) {
 		return
 	}
@@ -286,6 +289,23 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 	}
 	s.conds[k] = health.Condition{Code: string(code), ID: id, Level: spec.Level, Since: since, Facts: maps.Clone(facts)}
 	s.bump()
+}
+
+func (s *Store) keyFileAwayLocked() bool {
+	_, missing := s.conds[condKey{code: CodeKeyFileMissing}]
+	_, foreign := s.conds[condKey{code: CodeKeyFileForeign}]
+	return missing || foreign
+}
+
+// lacksKey reports whether a condition asks for a key to be given again, which nobody has
+// to while only the key file is away.
+func lacksKey(code ConditionCode, facts health.Facts) bool {
+	why, _ := facts.Text(map[ConditionCode]string{CodeSource: FactCause, CodeProvider: FactReason, CodeMediaServer: FactState}[code])
+	switch string(why) {
+	case CauseKeyAgain, ReasonIncomplete, StateSetupFailed:
+		return true
+	}
+	return false
 }
 
 // Configure sets subject's configured ids, clears every condition of that

@@ -92,7 +92,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `restart_pending` | a saved log format waits for a restart | none |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
 | `store` | a database does not open, or a write to the library or to the accounts failed | `SubfluxStoreWriteFailing` |
-| `key_file_missing` | the key file is gone while something is sealed with its key, so no stored password or key opens. The `path` fact says where the file has to be, and [When the key file is gone](database-maintenance.md#when-the-key-file-is-gone) what to do | `SubfluxKeyFileMissing` |
+| `key_file_missing` | the key file is gone while something is sealed with its key, so no stored password or key opens. No source, site or media server asks for its key again meanwhile. The `path` fact says where the file has to be, and [When the key file is gone](database-maintenance.md#when-the-key-file-is-gone) what to do | `SubfluxKeyFileMissing` |
 | `key_file_foreign` | the key file belongs to another subflux, such as after a mix-up of two folders | `SubfluxKeyFileMissing` |
 | `login_service_silent` | the single sign-on provider has not said for three days whether people are still there. The `signed_out_at` fact says when the first of the `people_count` people are signed out | `SubfluxLoginServiceSilent` |
 | `login_service_not_asked` | the provider does not let subflux ask whether people are still there, so they sign in through it again once a week. [Single sign-on](hardening.md#single-sign-on) says what to set there | none |

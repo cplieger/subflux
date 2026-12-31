@@ -343,7 +343,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	parts := append(localCommands(&cfg.Paths, p, accts, certs, st), []lifecycle.Part{
+	parts := append(append(localCommands(&cfg.Paths, p, accts, certs, st), p.stores.keyWatch(cfg.Paths.Keys, p.restart)...), []lifecycle.Part{
 		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "watch over the parts", Run: watched.run},
 		{Name: "settings", Run: enforcer.run},
@@ -361,7 +361,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{Name: "store health", Run: func(ctx context.Context) error {
 			return storeHealth(ctx, store.WriteHealth, p.stores.accounts.State, st)
 		}},
-		{Name: "sign-in health", Run: func(ctx context.Context) error { return signInHealth(ctx, accts.Account(), st) }},
+		{Name: "sign-in health", Run: func(ctx context.Context) error { return signInHealth(ctx, accts.Conditions, st) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},

@@ -12,11 +12,13 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/oidc"
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/access/webauthn"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -294,6 +296,15 @@ func (s *Service) SetUp(ctx context.Context) bool {
 	}
 	s.setUp.Store(true)
 	return true
+}
+
+// Conditions are what an admin has to know about the login service, none while single
+// sign-on is off. An error says that nobody can tell now.
+func (s *Service) Conditions(ctx context.Context) ([]health.Condition, error) {
+	if !s.values.Load().SSO.Enabled {
+		return nil, nil
+	}
+	return accesswire.Conditions(ctx, s.account)
 }
 
 // Account is access's service, for its guard, its routes and its commands.

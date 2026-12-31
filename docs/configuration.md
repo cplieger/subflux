@@ -286,7 +286,7 @@ How people sign in and how subflux is reached are three sections of their own: `
 | `single_sign_on`: `provider_name` | empty | The provider's name as people know it, such as `Authelia`, at most 64 characters |
 | `single_sign_on`: `allowed_groups[]` | `[]` | Only people whose `groups` claim holds one of these can sign in. Empty lets in everybody who is linked to an account |
 | `single_sign_on`: `auto_provision` | `false` | Make an account at a person's first sign-in. It needs `allowed_groups` |
-| `single_sign_on`: `ask_hourly` | `true` | Ask the provider once an hour whether somebody who uses subflux is still let in, as [Single sign-on](hardening.md#single-sign-on) describes |
+| `single_sign_on`: `ask_hourly` | `true` | Ask the provider once an hour whether somebody who uses subflux is still let in, as [Single sign-on](hardening.md#single-sign-on) describes. Without it an API key goes on after its person is switched off there |
 
 ## Environment variables
 

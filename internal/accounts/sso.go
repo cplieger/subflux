@@ -103,6 +103,9 @@ func (s *Service) keep(ctx context.Context) {
 // an owner chooses otherwise.
 func (s *Service) use(ctx context.Context) error {
 	v := s.values.Load()
+	if v.SSO.Enabled && v.secret.IsZero() && s.deps.Keys.KeyIDs().Current != "" {
+		return errtext.New("its client secret has to be given again")
+	}
 	if !v.singleSignOn() {
 		return nil
 	}

@@ -60,6 +60,8 @@ type liveSources struct {
 	refresh *mediarefresh.Refresher
 	writer  *mediawrite.Writer
 	set     atomic.Pointer[mediasource.Set]
+	// keyless says that a source that is on is not in the Set, since its key does not open.
+	keyless atomic.Bool
 	// mu orders publish and rescope, so a rescope never hands the
 	// refresher a Set a publish replaced.
 	mu sync.Mutex
@@ -112,8 +114,8 @@ func (l *liveSources) reachable(ctx context.Context) ([]string, []media.SourceID
 	return l.load().MediaRoots(ctx)
 }
 
-// MediaRoots is the live Set's media roots; none and incomplete before
-// the first Set, whose sources are not known yet. A read the Set's
+// MediaRoots is the live Set's media roots, incomplete while a source has no key that
+// opens; none and incomplete before the first Set, whose sources are not known yet. A read the Set's
 // replacement overtook is read again from the replacement: closing the
 // replaced Set cuts its folder fills, so its answer may lack a root.
 func (l *liveSources) MediaRoots(ctx context.Context) ([]string, bool) {
@@ -124,7 +126,7 @@ func (l *liveSources) MediaRoots(ctx context.Context) ([]string, bool) {
 		}
 		roots, unknown := set.MediaRoots(ctx)
 		if l.load() == set || ctx.Err() != nil {
-			return roots, len(unknown) == 0
+			return roots, len(unknown) == 0 && !l.keyless.Load()
 		}
 	}
 }
@@ -161,6 +163,10 @@ func usable(rows []statedb.SourceRow) []statedb.SourceRow {
 	return slices.DeleteFunc(slices.Clone(rows), func(r statedb.SourceRow) bool { return !r.Enabled || unusable(&r) != "" })
 }
 
+func keyless(rows []statedb.SourceRow) bool {
+	return slices.ContainsFunc(rows, func(r statedb.SourceRow) bool { return r.Enabled && r.Key != settings.Usable })
+}
+
 // unusable is why a source that is on cannot be read, "" when it can.
 func unusable(r *statedb.SourceRow) health.Text {
 	switch {
@@ -192,6 +198,7 @@ type mediaSources struct {
 // Scanner over it.
 func newMediaSources(d *mediaSources, first *stored) (*mediaSources, error) {
 	d.rows, d.token, d.schedule = usable(first.sources), first.library.TMDBToken, first.library.Schedule
+	d.live.keyless.Store(keyless(first.sources))
 	orders := d.catalogues(d.token)
 	d.orders.Store(&orders)
 	set, err := d.build(d.rows)
@@ -273,6 +280,7 @@ func (m *mediaSources) apply(ctx context.Context, next *stored) error {
 	rows := usable(next.sources)
 	e, recatalogued := editsOf(m.rows, rows), !m.token.Equal(next.library.TMDBToken)
 	m.report(next.sources)
+	m.live.keyless.Store(keyless(next.sources))
 	for i := range rows {
 		if c := &rows[i]; !slices.ContainsFunc(m.rows, func(o statedb.SourceRow) bool { return o.ID == c.ID && o.Tag == c.Tag }) {
 			sendAgain(ctx, m.deps.Keys, mediasource.KeyKind, string(c.ID), c.APIKey)

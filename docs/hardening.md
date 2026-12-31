@@ -132,8 +132,8 @@ unset secret
 - Somebody who is linked to the provider can sign in either way, by the provider or as before.
 - With `allowed_groups`, only people whose `groups` claim holds one of the names can sign in. subflux then also asks the provider for the `groups` scope, so the provider has to know it. The names must match exactly.
 - With `auto_provision`, a person in one of those groups gets an account at their first sign-in, which may only look. Without it, somebody signs in this way once their account is linked.
-- With `ask_hourly`, subflux asks the provider about everybody who uses it, once an hour. Somebody you switch off there or take out of `allowed_groups` is signed out within that hour. If they come in by the provider alone, their API keys rest too. Disable their account in subflux to end everything at once.
-- A provider that cannot be asked, `ask_hourly` set to `false` or an empty `allowed_groups` means that people sign in through the provider again once a week. Until then somebody you switch off there stays signed in.
+- With `ask_hourly`, subflux asks the provider about everybody who uses it, once an hour. Somebody you switch off there or take out of `allowed_groups` is signed out within that hour, or two with Authelia. If they come in by the provider alone, their API keys rest too. An owner is never signed out this way. Disable an account in subflux to end everything at once.
+- A provider that cannot be asked, `ask_hourly` set to `false` or an empty `allowed_groups` means that people sign in through the provider again once a week. Until then somebody you switch off there stays signed in. With `ask_hourly` set to `false` their API keys go on working too, also those that rested, so disable their account in subflux.
 - subflux asks the provider in the background. When it does not answer, everything else goes on, and single sign-on works within 30 seconds once the provider is back.
 
 **Allow subflux to ask.** Some providers need a setting for it:

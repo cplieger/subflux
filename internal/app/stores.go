@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
@@ -38,6 +39,8 @@ type stores struct {
 	// locked is why nothing sealed opens, CodeKeyFileMissing or CodeKeyFileForeign.
 	// Then keys holds no key, so nothing is sealed under another one either.
 	locked status.ConditionCode
+	// keyFile is what lay at the key file's path then, nil for nothing.
+	keyFile fs.FileInfo
 }
 
 // hasDatabases reports whether a database, or what goes with one, is in the folder of
@@ -91,11 +94,12 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 // one where nothing is.
 func (s *stores) checkKey(ctx context.Context, path string) error {
 	keys := s.keys.Sealer()
+	s.keyFile, _ = os.Stat(path)
 	k, err := s.library.CheckKey(ctx, keys)
 	switch there := keys.KeyIDs().Current != ""; {
 	case there && k.Foreign:
 		s.locked = status.CodeKeyFileForeign
-		slog.Error("store.key.foreign", "detail", "the key file belongs to another subflux, so no stored password or key opens and subflux goes on without them; put its own key file back and start it again", "file", path)
+		slog.Error("store.key.foreign", "detail", "the key file belongs to another subflux, so no stored password or key opens and subflux goes on without them; put its own key file back, and it starts again by itself", "file", path)
 		return s.keys.Close() // so that nothing is sealed with it
 	case there:
 		return nil
@@ -103,10 +107,10 @@ func (s *stores) checkKey(ctx context.Context, path string) error {
 		if err := s.keys.Create(ctx); err != nil {
 			return errtext.Errorf("could not make the key file: %w", err)
 		}
-		return nil
+		return s.library.NewKey(ctx, keys) // before anything is sealed with it
 	default:
 		s.locked = status.CodeKeyFileMissing
-		slog.Error("store.key.missing", "detail", "the key file is gone, so no stored password or key opens and subflux goes on without them; put the file back and start subflux again, or give it up with `subflux admin new-key`", "file", path)
+		slog.Error("store.key.missing", "detail", "the key file is gone, so no stored password or key opens and subflux goes on without them; put the file back, and subflux starts again by itself, or give it up with `subflux admin new-key`", "file", path)
 		return nil
 	}
 }
@@ -150,7 +154,28 @@ func (s *stores) newKey(ctx context.Context, path string) (sealedValues int, rer
 	} else if err != nil {
 		return 0, errtext.Errorf("could not make the key file: %w", err)
 	}
-	return k.Sealed, s.library.NewKey(ctx, keys.Sealer())
+	if err := s.library.NewKey(ctx, keys.Sealer()); err != nil { // the next start would take the file for a stranger's
+		return 0, errors.Join(err, os.Remove(path))
+	}
+	return k.Sealed, nil
+}
+
+// keyWatch starts subflux again, through again, once another file lies at path than the
+// one that locks it.
+func (s *stores) keyWatch(path string, again func()) []lifecycle.Part {
+	if s.locked == "" {
+		return nil
+	}
+	return []lifecycle.Part{{Name: "key file", Run: func(ctx context.Context) error {
+		return putRight(ctx, func() bool {
+			now, _ := os.Stat(path)
+			was := s.keyFile
+			if was == nil || now == nil {
+				return now != nil
+			}
+			return !os.SameFile(was, now) || was.Size() != now.Size() || !was.ModTime().Equal(now.ModTime())
+		}, again)
+	}}}
 }
 
 // sayLocked raises why nothing sealed opens, if so. path is where the key file has to be.

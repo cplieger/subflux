@@ -579,6 +579,13 @@ func TestAskHourly(t *testing.T) {
 			t.Errorf("asking %v: people are sent to %s, %v", ask, at, err)
 		}
 	}
+	if all, err := r.Conditions(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("a login service that answers: %v, %v", all, err)
+	}
+	r.Apply(&Values{SSO: SingleSignOn{Enabled: true}, Reach: Reach{Address: home}})
+	if err := r.use(t.Context()); err == nil {
+		t.Error("nobody is told that the client secret does not open")
+	}
 	if v := r.deps.Settings.SingleSignOn.Default(); !v.AskHourly {
 		t.Error("it is off at first")
 	}

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/cplieger/access/accesswire"
-	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -44,8 +43,8 @@ func storeHealth(ctx context.Context, read func() statedb.WriteHealth, accounts 
 }
 
 // signInHealth says on each tick until ctx ends what an admin has to know about the login
-// service of accts. While nobody can tell, all of it stays as it was.
-func signInHealth(ctx context.Context, accts *account.Service, st *status.Store) error {
+// service, from read. While nobody can tell, all of it stays as it was.
+func signInHealth(ctx context.Context, read func(context.Context) ([]health.Condition, error), st *status.Store) error {
 	t := time.NewTicker(storeHealthTick)
 	defer t.Stop()
 	for {
@@ -54,7 +53,7 @@ func signInHealth(ctx context.Context, accts *account.Service, st *status.Store)
 			return nil
 		case <-t.C:
 		}
-		active, err := accesswire.Conditions(ctx, accts)
+		active, err := read(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.Warn("auth.conditions.unread", "detail", "could not read whether the login service answers", "error", errtext.Line(err), "", errtext.Detail(err))

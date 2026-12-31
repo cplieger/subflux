@@ -35,8 +35,8 @@ tests:
               summary: subflux does not have its key file
               description: >
                 No stored password or API key opens, so sources, media servers and
-                subtitle sites rest. Put the key file back and start subflux again.
-                The status names its path.
+                subtitle sites rest. Put the key file back, and subflux starts again
+                by itself. The status names its path.
           - exp_labels: {severity: critical, job: subflux, instance: b, code: key_file_foreign}
             exp_annotations: *keyfile
       - eval_time: 14m
