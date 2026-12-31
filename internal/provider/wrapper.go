@@ -160,9 +160,7 @@ func (w *wrapped) bound(cands []Candidate, q *Query) []Candidate {
 		}
 		out = append(out, c)
 	}
-	if overMax > 0 {
-		q.HadMore()
-	}
+	q.HadMore(overMax > 0)
 	if overMax+badToken+overCovers+cut > 0 {
 		slog.Warn("provider.answer.cut", "provider", w.id,
 			"dropped_over_max", overMax, "dropped_ref", badToken, "dropped_covers", overCovers, "names_cut", cut)

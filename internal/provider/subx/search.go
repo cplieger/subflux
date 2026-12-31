@@ -72,7 +72,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	v.Set("episode", strconv.Itoa(e))
 	ep, err := a.search(ctx, v, &q)
 	if err != nil {
-		q.HadMore()
+		q.HadMore(true)
 		return candidates(onEpisode(season, s, e, true), &q), err
 	}
 	return candidates(append(onEpisode(ep, s, e, false), packs(season, s)...), &q), nil
@@ -113,9 +113,7 @@ func (a *adapter) search(ctx context.Context, v url.Values, q *provider.Query) (
 	if err := json.Unmarshal(b, &r); err != nil {
 		return nil, provider.Fail(provider.Permanent, errtext.Say("could not decode the SubX answer: %w", err))
 	}
-	if r.Total > len(r.Items) {
-		q.HadMore()
-	}
+	q.HadMore(r.Total > len(r.Items))
 	return r.Items, nil
 }
 

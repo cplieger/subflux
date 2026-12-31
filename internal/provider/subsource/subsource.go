@@ -324,9 +324,7 @@ func (a *adapter) subtitles(ctx context.Context, movieID int, wire string, q *pr
 	if !r.Success {
 		return nil, refusal(r.Error)
 	}
-	if r.Pages.Count > 1 {
-		q.HadMore()
-	}
+	q.HadMore(r.Pages.Count > 1)
 	return r.Data, nil
 }
 

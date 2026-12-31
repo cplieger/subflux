@@ -119,9 +119,9 @@ type Query struct {
 	More *bool
 }
 
-// HadMore says that the site has more than the answer holds.
-func (q *Query) HadMore() {
-	if q.More != nil {
+// HadMore says whether the site has more than the answer holds. One yes of a search stands.
+func (q *Query) HadMore(more bool) {
+	if more && q.More != nil {
 		*q.More = true
 	}
 }

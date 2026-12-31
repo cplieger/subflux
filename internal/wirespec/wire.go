@@ -576,7 +576,7 @@ type ProviderAnswerDoc struct {
 	Cause    string        `json:"cause,omitempty"`
 	Count    Count         `json:"count,omitempty"`
 	Answer   search.Answer `json:"answer"`
-	More     bool          `json:"more,omitempty"` // the site has more than the count: subflux reads so many results of one site and no more
+	More     bool          `json:"more,omitempty"` // the site has more than the count, or its answer was as long as it can be: subflux reads so many results of one site and no more
 }
 
 // CreditDoc is a provider's credit line and where it links to.

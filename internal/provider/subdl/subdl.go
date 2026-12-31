@@ -110,9 +110,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 			continue
 		}
 		if got := candidates(r.Subtitles, q.Kind == media.Episode, r.matched(s), q.Titles); len(got) > 0 {
-			if r.Pages > 1 {
-				q.HadMore()
-			}
+			q.HadMore(r.Pages > 1)
 			return got, nil
 		}
 	}
