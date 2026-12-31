@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/textfold"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -551,11 +552,7 @@ func (r *reporting) replan(ctx context.Context, from, to string) error {
 
 // search is what a person may call t.
 func (t *titleRow) search() string {
-	names := append(make([]string, 0, 1+len(t.Facts.Titles)), titlenorm.Normalize(t.Title))
-	for _, other := range t.Facts.Titles {
-		names = append(names, titlenorm.Normalize(other))
-	}
-	return strings.Join(names, "\n")
+	return textfold.Fold(strings.Join(append([]string{t.Title}, t.Facts.Titles...), "\n"))
 }
 
 // write stores t's rows and drops what it no longer lists.
