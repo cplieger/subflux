@@ -110,6 +110,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 			continue
 		}
 		if got := candidates(r.Subtitles, q.Kind == media.Episode, r.matched(s), q.Titles); len(got) > 0 {
+			q.HadMore(r.Pages > 1)
 			return got, nil
 		}
 	}
@@ -258,6 +259,7 @@ type answer struct {
 		Year int    `json:"year"`
 	} `json:"results"`
 	Subtitles []item `json:"subtitles"`
+	Pages     int    `json:"totalPages"`
 	Status    bool   `json:"status"`
 }
 

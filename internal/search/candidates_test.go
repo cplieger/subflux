@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -265,6 +266,25 @@ func TestCandidatesAtMostMax(t *testing.T) {
 		inst := r.seed(show, nil, ep1)[0]
 		if got := r.candidates(r.engine(), inst, "en"); len(got.Candidates) != search.MaxCandidates || got.Total != search.MaxCandidates+10 {
 			t.Errorf("%d candidates of %d, want %d of %d", len(got.Candidates), got.Total, search.MaxCandidates, search.MaxCandidates+10)
+		}
+	})
+}
+
+// TestCandidatesMore: the list of the sites says which of them has more than was read.
+func TestCandidatesMore(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		var many []provider.Candidate
+		for i := range provider.MaxAnswer + 1 {
+			many = append(many, cand(1, "en", withRef(strconv.Itoa(i))))
+		}
+		r.provider("many", "en").answer(nil, many...)
+		r.provider("one", "en").answer(nil, cand(1, "en"))
+		inst := r.seed(show, nil, ep1)[0]
+		for _, p := range r.candidates(r.engine(), inst, "en").Providers {
+			if p.More != (p.Provider == "many") {
+				t.Errorf("%s: more = %v with %d read", p.Provider, p.More, p.Count)
+			}
 		}
 	})
 }

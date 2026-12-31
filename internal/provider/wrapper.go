@@ -84,7 +84,7 @@ func (w *wrapped) Search(ctx context.Context, q Query) ([]Candidate, error) {
 	ctx, sent := counting(ctx)
 	var cands []Candidate
 	err := w.guard(func() (err error) { cands, err = w.inner.Search(ctx, q); return err })
-	return w.bound(cands), w.fail(ctx, err, sent)
+	return w.bound(cands, &q), w.fail(ctx, err, sent)
 }
 
 func (w *wrapped) Fetch(ctx context.Context, ref Ref) ([]byte, error) {
@@ -132,9 +132,9 @@ func (w *wrapped) redact(s errtext.Said) errtext.Said {
 	return errtext.Redact(s, maxMsg, redactMark, w.secrets...)
 }
 
-// bound drops the malformed candidates, then keeps the first MaxAnswer, and
-// logs one line counting what it dropped or cut.
-func (w *wrapped) bound(cands []Candidate) []Candidate {
+// bound drops the malformed candidates of the answer to q, then keeps the first
+// MaxAnswer, and logs one line counting what it dropped or cut.
+func (w *wrapped) bound(cands []Candidate, q *Query) []Candidate {
 	var overMax, badToken, overCovers, cut int
 	out := make([]Candidate, 0, min(len(cands), MaxAnswer))
 	for i := range cands {
@@ -160,6 +160,7 @@ func (w *wrapped) bound(cands []Candidate) []Candidate {
 		}
 		out = append(out, c)
 	}
+	q.HadMore(overMax > 0)
 	if overMax+badToken+overCovers+cut > 0 {
 		slog.Warn("provider.answer.cut", "provider", w.id,
 			"dropped_over_max", overMax, "dropped_ref", badToken, "dropped_covers", overCovers, "names_cut", cut)

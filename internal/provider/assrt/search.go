@@ -83,6 +83,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	if err := a.call(ctx, "/sub/search", v.Encode(), &r); err != nil {
 		return nil, err
 	}
+	q.HadMore(len(r.Sub.Subs) == maxHits) // Assrt states no total
 	return candidates(r.Sub.Subs, q.Langs, q.Titles), nil
 }
 

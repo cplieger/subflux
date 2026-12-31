@@ -81,7 +81,12 @@ func movie(t *testing.T, langs ...string) provider.Query {
 func TestSearchRecorded(t *testing.T) {
 	rec := &recorded{}
 	ctx := providertest.Serve(t, t.Context(), rec, host)
-	got, err := providertest.Build(t, subsource.NewEntry(), values).Search(ctx, movie(t, "en", "fr"))
+	more, q := false, movie(t, "en", "fr")
+	q.More = &more
+	got, err := providertest.Build(t, subsource.NewEntry(), values).Search(ctx, q)
+	if !more {
+		t.Error("the English list has two pages, and nothing says so")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

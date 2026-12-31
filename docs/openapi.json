@@ -5121,6 +5121,9 @@
           "credit": {
             "$ref": "#/components/schemas/CreditDoc"
           },
+          "more": {
+            "type": "boolean"
+          },
           "provider": {
             "type": "string"
           },

@@ -24,6 +24,7 @@ const maxItems = 200
 
 type answer struct {
 	Items []item `json:"items"`
+	Total int    `json:"total"`
 }
 
 // item is one search result; Season and Episode are nil when SubX knows
@@ -49,7 +50,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	}
 	if q.Kind != media.Episode {
 		v.Set("video_type", "movie")
-		items, err := a.search(ctx, v)
+		items, err := a.search(ctx, v, &q)
 		if err != nil {
 			return nil, err
 		}
@@ -61,7 +62,7 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 	}
 	v.Set("video_type", "episode")
 	v.Set("season", strconv.Itoa(s))
-	season, err := a.search(ctx, v)
+	season, err := a.search(ctx, v, &provider.Query{}) // the episode is asked for alone when this is cut
 	if err != nil {
 		return nil, err
 	}
@@ -69,8 +70,9 @@ func (a *adapter) Search(ctx context.Context, q provider.Query) ([]provider.Cand
 		return candidates(onEpisode(season, s, e, true), &q), nil
 	}
 	v.Set("episode", strconv.Itoa(e))
-	ep, err := a.search(ctx, v)
+	ep, err := a.search(ctx, v, &q)
 	if err != nil {
+		q.HadMore(true)
 		return candidates(onEpisode(season, s, e, true), &q), err
 	}
 	return candidates(append(onEpisode(ep, s, e, false), packs(season, s)...), &q), nil
@@ -96,8 +98,8 @@ func params(q *provider.Query) (url.Values, bool) {
 
 func imdbText(id uint64) string { return fmt.Sprintf("tt%07d", id) }
 
-// search sends one search and decodes its items.
-func (a *adapter) search(ctx context.Context, v url.Values) ([]item, error) {
+// search sends one search of q and decodes its items.
+func (a *adapter) search(ctx context.Context, v url.Values, q *provider.Query) ([]item, error) {
 	resp, err := a.get(ctx, apiURL+"/search?"+v.Encode())
 	if err != nil {
 		return nil, err
@@ -111,6 +113,7 @@ func (a *adapter) search(ctx context.Context, v url.Values) ([]item, error) {
 	if err := json.Unmarshal(b, &r); err != nil {
 		return nil, provider.Fail(provider.Permanent, errtext.Say("could not decode the SubX answer: %w", err))
 	}
+	q.HadMore(r.Total > len(r.Items))
 	return r.Items, nil
 }
 

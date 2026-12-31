@@ -52,7 +52,7 @@ const testIMDb = 1375666
 // Test searches one fixed IMDb id for one item, which a refused key
 // answers with 401.
 func (a *adapter) Test(ctx context.Context) error {
-	_, err := a.search(ctx, url.Values{"imdb_id": {imdbText(testIMDb)}, "video_type": {"movie"}, "limit": {"1"}})
+	_, err := a.search(ctx, url.Values{"imdb_id": {imdbText(testIMDb)}, "video_type": {"movie"}, "limit": {"1"}}, &provider.Query{})
 	return err
 }
 
