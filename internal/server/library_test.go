@@ -72,7 +72,7 @@ func TestFindTitles(t *testing.T) {
 	r.report(sonarr, series("8", "Why", 2), episode(1, "/tv/2.mkv"))
 	r.report(radarr, mediasource.Root{Native: mediasource.NativeRef{ID: "1", Kind: media.Movie}, Title: "Film", External: media.ExternalIDs{TMDB: 603}, Scheme: media.TMDB}, mediasource.Item{Native: "1", Variant: "f", VideoPath: "/m/film.mkv", Title: "Film"})
 	for query, want := range map[string][]string{
-		"q=expose": {"Exposé"}, "kind=movie": {"Film"}, "status=missing&target=en&kind=episode": {"Exposé", "Why"}, "status=locked": nil, "sort=missing": {"Exposé", "Film", "Why"}, "q=y&kind=movie": nil,
+		"q=EXPO": {"Exposé"}, "q=expose+xyz": nil, "sort=-title": {"Why", "Film", "Exposé"}, "sort=-missing": {"Exposé", "Film", "Why"}, "kind=movie": {"Film"}, "status=missing&target=en&kind=episode": {"Exposé", "Why"}, "status=locked": nil, "sort=missing": {"Exposé", "Film", "Why"}, "q=y&kind=movie": nil,
 	} {
 		var got []string
 		for _, d := range get[wirespec.RootPage](r, "library.roots", "/api/library/roots?"+query).Items {
@@ -83,8 +83,11 @@ func TestFindTitles(t *testing.T) {
 		}
 	}
 	got := get[wirespec.RootPage](r, "library.roots", "/api/library/roots?kind=movie&counts=true&limit=1")
-	if want := (wirespec.RootCountsDoc{Series: 2, Movies: 1, Missing: 1}); got.Counts == nil || *got.Counts != want {
-		t.Errorf("the counts: %+v, want %+v", got.Counts, want)
+	var want httpwire.Counted
+	want.Count("kind", map[string]int64{"episode": 2, "movie": 1})
+	want.Count("status", map[string]int64{"missing": 1, "substitute": 0, "locked": 0})
+	if !reflect.DeepEqual(got.Counts, want.Counts) {
+		t.Errorf("the counts: %+v, want %+v", got.Counts, want.Counts)
 	}
 	if status, e := r.call("library.roots", http.MethodGet, "/api/library/roots?sort=size", "", nil); status != http.StatusBadRequest || e.Code != "bad_query" {
 		t.Errorf("an order nobody knows: %d %s, want 400 bad_query", status, e.Code)

@@ -145,6 +145,19 @@ func (s *stores) ResetReach(ctx context.Context) error {
 	return nil
 }
 
+// timeZone is the one of the settings, and the container's while they cannot be read.
+func (s *stores) timeZone(ctx context.Context) *time.Location {
+	var zone *time.Location
+	err := s.library.DB().Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		zone, err = s.settings.TimeZone(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return time.Local //nolint:gosmopolitan // as before the setting
+	}
+	return zone
+}
+
 // closeTimeout bounds the end of a database whose reads do not.
 const closeTimeout = 5 * time.Second
 
