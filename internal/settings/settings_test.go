@@ -221,14 +221,14 @@ func TestRefusals(t *testing.T) {
 // taken out.
 func TestTimeZone(t *testing.T) {
 	r := newRig(t)
-	for _, tc := range []struct{ save, want string }{{"", "Local"}, {"Europe/Paris", "Europe/Paris"}, {"", "Local"}} {
-		if refused := save(r, r.General, `{"time_zone":"`+tc.save+`"}`, nil); refused != "" {
+	for _, name := range []string{"", "Asia/Tokyo", ""} {
+		if refused := save(r, r.General, `{"time_zone":"`+name+`"}`, nil); refused != "" {
 			t.Fatal(refused)
 		}
 		err := r.db.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 			zone, err := r.TimeZone(ctx, tx)
-			if err == nil && zone.String() != tc.want {
-				t.Errorf("with %q saved it is %v, want %s", tc.save, zone, tc.want)
+			if err == nil && (name == "") != (zone == time.Local) || name != "" && zone.String() != name {
+				t.Errorf("with %q saved it is %v", name, zone)
 			}
 			return err
 		})

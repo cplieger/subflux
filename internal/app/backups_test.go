@@ -38,12 +38,19 @@ func TestBackupCalls(t *testing.T) {
 	if _, state := askAPI(t, b, "/api/backups/state", key); state["time_zone"] != "Europe/Paris" {
 		t.Errorf("the hour of the backups is one in %v, want the zone just saved", state["time_zone"])
 	}
+	saveSection(t, b, "/api/settings/backups", key, `{"hour":3,"nightly":8,"by_hand":7,"by_key":3}`)
+	_, kept := askAPI(t, b, "/api/settings/backups", key)
+	fewer := `{"value":{"hour":3,"nightly":1,"by_hand":7,"by_key":3}}`
+	if code, doc := sendAPI(t, b, http.MethodPut, "/api/settings/backups", key, fewer, "If-Match", `"`+kept["tag"].(string)+`"`); code != http.StatusForbidden || doc["code"] != "person_required" {
+		t.Errorf("a key that keeps fewer backups = %d %v, want 403 person_required", code, doc["code"])
+	}
 	code, made := sendAPI(t, b, http.MethodPost, "/api/backups/make", key, "")
 	attempt, _ := made["attempt"].(string)
 	if code != http.StatusAccepted || attempt == "" {
 		t.Fatalf("a backup by a key = %d %v", code, made)
 	}
 	b.jar = jar // a key may not ask this often
+	saveSection(t, b, "/api/settings/backups", "", `{"hour":3,"nightly":7,"by_hand":7,"by_key":3}`)
 	if !eventually(func() bool {
 		_, made = askAPI(t, b, "/api/backups/attempts/"+attempt, "")
 		return made["ended"] != nil

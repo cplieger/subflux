@@ -64,6 +64,8 @@ func (everyone) Admit(r *http.Request, _ string, _ httpwire.Access, _ bool) http
 
 func (everyone) Codes(httpwire.Access) []errcode.Code { return nil }
 
+func (everyone) Person(context.Context, string) error { return nil }
+
 // unhurried lets every key call as often as it likes.
 type unhurried struct{}
 
