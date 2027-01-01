@@ -173,11 +173,7 @@ func (l *loop) run(ctx context.Context) {
 	if l.started.IsZero() {
 		l.started = time.Now()
 		l.firstWhole = l.started.Add(l.firstDelay)
-		last, err := l.s.store.ReadWhole(ctx, l.src)
-		if err != nil && ctx.Err() == nil {
-			l.s.log.Warn("scan.cursor.unread", "detail", "the time of the last full scan is not known, so its alert counts from now", "source_id", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
-		}
-		l.s.metrics.begun(l.src, l.started, last)
+		l.seedMetrics(ctx)
 	}
 	l.storedStale = true
 	l.reconcileSource(ctx, errNoVerdict)
@@ -210,6 +206,15 @@ func (l *loop) run(ctx context.Context) {
 		}
 		l.reconcileSource(ctx, err)
 	}
+}
+
+// seedMetrics has the series of the source go on where they were before a restart.
+func (l *loop) seedMetrics(ctx context.Context) {
+	last, err := l.s.store.ReadWhole(ctx, l.src)
+	if err != nil && ctx.Err() == nil {
+		l.s.log.Warn("scan.cursor.unread", "detail", "the time of the last full scan is not known, so its alert counts from now", "source_id", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
+	}
+	l.s.metrics.begun(l.src, l.started, last)
 }
 
 // turned says that the loop goes on to the next title.
