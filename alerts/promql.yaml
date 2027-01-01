@@ -128,7 +128,7 @@ groups:
             failed and none has succeeded since. The /data volume may be
             full, read-only or failing. The log names the error.
       - alert: SubfluxKeyFileMissing
-        expr: subflux_condition{code=~"key_file_missing|key_file_foreign|key_file_unusable"} == 1
+        expr: subflux_condition{code=~"key_file_missing|key_file_foreign|key_file_unusable|key_file_older"} == 1
         for: 5m
         labels:
           severity: critical

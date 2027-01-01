@@ -23,6 +23,8 @@ tests:
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="c",code="key_file_unusable"}'
         values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="d",code="key_file_older"}'
+        values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="trusted_proxies_unverifiable"}'
         values: '1x30'
     alert_rule_test:
@@ -42,6 +44,8 @@ tests:
           - exp_labels: {severity: critical, job: subflux, instance: b, code: key_file_foreign}
             exp_annotations: *keyfile
           - exp_labels: {severity: critical, job: subflux, instance: c, code: key_file_unusable}
+            exp_annotations: *keyfile
+          - exp_labels: {severity: critical, job: subflux, instance: d, code: key_file_older}
             exp_annotations: *keyfile
       - eval_time: 14m
         alertname: SubfluxLoginServiceSilent

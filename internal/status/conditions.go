@@ -39,6 +39,7 @@ const (
 	CodeKeyFileForeign ConditionCode = "key_file_foreign"
 
 	CodeKeyFileUnusable ConditionCode = "key_file_unusable"
+	CodeKeyFileOlder    ConditionCode = "key_file_older"
 
 	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
 	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
@@ -76,6 +77,7 @@ const (
 	FactRetryAt          = "retry_at"
 	FactFolder           = "folder"
 	FactPath             = "path"
+	FactLaterKeyAt       = "later_key_at"
 	FactState            = "state"
 
 	ReasonIncomplete = "login_incomplete"
@@ -246,7 +248,7 @@ var Codes = slices.Concat(health.Codes{
 		},
 		Meaning: "A folder with videos lets subflux save no subtitle, though the rest of its share does. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
 	},
-}, health.Codes{health.KeyFileMissing(), health.KeyFileForeign(), health.KeyFileUnusable()}, settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
+}, health.Codes{health.KeyFileMissing(), health.KeyFileForeign(), health.KeyFileUnusable(), health.KeyFileOlder()}, settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
 
 type condKey struct {
 	code ConditionCode
@@ -294,7 +296,7 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 }
 
 func (s *Store) keyFileAwayLocked() bool {
-	return slices.ContainsFunc([]ConditionCode{CodeKeyFileMissing, CodeKeyFileForeign, CodeKeyFileUnusable}, func(c ConditionCode) bool {
+	return slices.ContainsFunc([]ConditionCode{CodeKeyFileMissing, CodeKeyFileForeign, CodeKeyFileUnusable, CodeKeyFileOlder}, func(c ConditionCode) bool {
 		_, stands := s.conds[condKey{code: c}]
 		return stands
 	})

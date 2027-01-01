@@ -36,11 +36,10 @@ type stores struct {
 	settings *settings.Sections
 	signIn   *accounts.Settings
 	backups  *statedb.Backups
-	// locked is why nothing sealed opens: CodeKeyFileMissing, CodeKeyFileForeign or, with
-	// its reason, CodeKeyFileUnusable. Then keys holds no key, so nothing is sealed under
-	// another one either.
-	locked   status.ConditionCode
-	unusable string
+	// locked is why nothing sealed opens, one of the codes of the key file with its facts.
+	// Then keys holds no key, so nothing is sealed under another one either.
+	locked status.ConditionCode
+	facts  health.Facts
 	// keyFile is what lay at the key file's path then, nil for nothing.
 	keyFile fs.FileInfo
 }
@@ -68,9 +67,11 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if s.keys, err = openKeys(ctx, paths.Keys); errors.Is(err, errRunning) {
 		return nil, err
 	} else if err != nil {
-		s.keys, s.locked, s.unusable = &sealed.KeyFile{}, status.CodeKeyFileUnusable, sealed.UnusableReason(err)
+		reason := sealed.UnusableReason(err)
+		s.keys, s.locked = &sealed.KeyFile{}, status.CodeKeyFileUnusable
+		s.facts.SetText(status.FactReason, health.Text(reason))
 		slog.Error("store.key.unusable", "detail", "the key file is there and cannot be used, so no stored password or key opens and subflux goes on without them; once it is put right, subflux starts again by itself",
-			"file", paths.Keys, "reason", s.unusable, "error", errtext.Line(err), "", errtext.Detail(err))
+			"file", paths.Keys, "reason", reason, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	c, err := s.config(paths, sites)
 	if err != nil {
@@ -110,7 +111,8 @@ func (s *stores) checkKey(ctx context.Context, path string) error {
 		slog.Error("store.key.foreign", "detail", "the key file belongs to another subflux, so no stored password or key opens and subflux goes on without them; put its own key file back, and it starts again by itself", "file", path)
 		return s.keys.Close() // so that nothing is sealed with it
 	case there && !k.Newer.IsZero():
-		s.locked = status.CodeKeyFileMissing
+		s.locked = status.CodeKeyFileOlder
+		s.facts.SetInstant(status.FactLaterKeyAt, k.Newer)
 		slog.Error("store.key.older", "detail", "the key file is an older one and a later one is missing, so what was sealed since then does not open and subflux goes on without its stored passwords and keys; put the later file back, and it starts again by itself", "file", path, "later_key_at", k.Newer)
 		return s.keys.Close()
 	case there:
@@ -177,7 +179,7 @@ func (s *stores) keyWatch(path string, again func()) []lifecycle.Part {
 	}
 	return []lifecycle.Part{{Name: "key file", Run: func(ctx context.Context) error {
 		return putRight(ctx, func() bool {
-			if s.unusable != "" {
+			if s.locked == status.CodeKeyFileUnusable {
 				keys, err := openKeys(ctx, path)
 				return err == nil && keys.Close() == nil
 			}
@@ -196,12 +198,8 @@ func (s *stores) sayLocked(st *status.Store, path string) {
 	if s.locked == "" {
 		return
 	}
-	var facts health.Facts
-	facts.SetText(status.FactPath, health.Text(path))
-	if s.unusable != "" {
-		facts.SetText(status.FactReason, health.Text(s.unusable))
-	}
-	st.Report(s.locked, "", true, facts)
+	s.facts.SetText(status.FactPath, health.Text(path))
+	st.Report(s.locked, "", true, s.facts)
 }
 
 // config describes the databases under s's key.

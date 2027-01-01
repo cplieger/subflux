@@ -179,8 +179,11 @@ func TestOlderKeyFile(t *testing.T) {
 	}
 	s = openAll(t, paths)
 	defer func() { _ = s.close() }()
-	if s.locked != status.CodeKeyFileMissing || s.keys.Sealer().KeyIDs().Current != "" {
-		t.Errorf("with the key from before: locked by %q, holding the key %q; want the later one missing", s.locked, s.keys.Sealer().KeyIDs().Current)
+	if s.locked != status.CodeKeyFileOlder || s.keys.Sealer().KeyIDs().Current != "" {
+		t.Errorf("with the key from before: locked by %q, holding the key %q; want it told apart", s.locked, s.keys.Sealer().KeyIDs().Current)
+	}
+	if later, _ := s.facts.Instant(status.FactLaterKeyAt); time.Since(later) > time.Hour {
+		t.Errorf("the later key is from %v, want today", later)
 	}
 }
 
