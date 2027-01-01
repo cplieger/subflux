@@ -44,7 +44,7 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 		return nil, err
 	}
 	defer func() { rerr = stopOnError(rerr, func() error { return errors.Join(certs.Close(), proxies.close()) }) }()
-	m, err := newMetrics(conditionRead(st), certs.RootExpiry)
+	m, err := newMetrics(p.failures, conditionRead(st), certs.RootExpiry)
 	if err != nil {
 		return nil, err
 	}

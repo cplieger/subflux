@@ -744,3 +744,33 @@ tests:
       - eval_time: 40m
         alertname: SubfluxHTTP5xx
         exp_alerts: []
+
+  # An ERROR line without a rule of its own rings at once and is over 15
+  # minutes later. One that has a rule rings nobody here.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_errors_logged_total{job="subflux",instance="a",event="other"}'
+        values: '0x60'
+      - series: 'subflux_errors_logged_total{job="subflux",instance="a",event="store.library.lost"}'
+        values: '_x30 1x30'
+      - series: 'subflux_errors_logged_total{job="subflux",instance="a",event="condition.state.began"}'
+        values: '0x30 1x30'
+      - series: 'process_start_time_seconds{job="subflux",instance="a"}'
+        values: '-7200x60'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: SubfluxErrorLogged
+        exp_alerts: []
+      - eval_time: 32m
+        alertname: SubfluxErrorLogged
+        exp_alerts:
+          - exp_labels: {severity: warning, job: subflux, instance: a, event: store.library.lost}
+            exp_annotations:
+              summary: subflux has logged an error
+              description: >
+                subflux wrote a line at ERROR in the last 15 minutes, and no other
+                rule covers it. The event label is its name: look for it in the
+                subflux log, which says what happened.
+      - eval_time: 50m
+        alertname: SubfluxErrorLogged
+        exp_alerts: []

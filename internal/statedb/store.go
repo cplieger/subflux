@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
@@ -83,8 +84,11 @@ type Config struct {
 	Dir, Version string
 	Settings     []sqlitestore.Part
 	Accounts     []sqlitestore.Part
-	Signs        []string
-	Kept         bool
+	// Chosen and SignIn are what people set in the library's and in the accounts' file,
+	// which a restore on the command line shows at its end.
+	Chosen, SignIn *settings.Settings
+	Signs          []string
+	Kept           bool
 }
 
 func (c Config) set() sqlitestore.Config {

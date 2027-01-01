@@ -116,6 +116,22 @@ groups:
             No full scan of this media source has completed in over two full
             scan intervals. The source may be failing every scan, or a scan
             may be stuck. The subflux log names the error.
+      # Every line logged at ERROR rings, but for those that have a rule here of
+      # their own. The list of names is the same in each of its three parts.
+      - alert: SubfluxErrorLogged
+        expr: |-
+          increase(subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="write.folder.refused"}[15m]) > 0
+          or (subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="write.folder.refused"} unless subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="write.folder.refused"} offset 15m) > 0 and on (job, instance) subflux_errors_logged_total{event="other"} offset 15m
+          or subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="write.folder.refused"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux has logged an error"
+          description: >
+            subflux wrote a line at ERROR in the last 15 minutes, and no other
+            rule covers it. The event label is its name: look for it in the
+            subflux log, which says what happened.
       - alert: SubfluxStoreWriteFailing
         expr: max without (id) (subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
         for: 3m

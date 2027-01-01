@@ -14,6 +14,7 @@ These are the series of subflux itself.
 | `subflux_http_request_duration_seconds` | web server | how long each request took, in buckets up to 30 seconds |
 | `subflux_panics_total` | web server | request handlers that crashed and were answered with a 500 |
 | `subflux_condition{code,id}` | status | one series for each condition code and each subject it can be about, 1 while that condition is active and 0 otherwise; a code with no subject has no `id` label, and a removed subject's series goes away |
+| `subflux_errors_logged_total{event}` | log | lines that subflux logged at ERROR since it started, by their name |
 | `subflux_build_info{version}` | build | always 1, labelled with the running version |
 | `subflux_tls_root_expiry_seconds` | web server | the seconds until the local TLS root in `/data/tls` expires, negative once it has; the root is created valid for ten years |
 | `subflux_scans_total{source}` | scan | full scans of the media source that completed since subflux started |
@@ -82,6 +83,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxMediaUnwritable` | a folder has taken no subtitle file for 5m, or its disk is full | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
+| `SubfluxErrorLogged` | subflux logged a line at ERROR in the last 15m that no other rule here covers. Its `event` is the name of the line | warning |
 | `SubfluxStoreWriteFailing` | for 3m, a database has not opened, is damaged or has gone, or nothing could be saved in it for 5m | critical |
 | `SubfluxKeyFileMissing` | for 5m, the key file is gone, belongs to another subflux, is an older copy or cannot be used, so no stored password or key opens | critical |
 | `SubfluxLoginServiceSilent` | for 15m, the single sign-on provider has not said for three days whether people are still there | warning |

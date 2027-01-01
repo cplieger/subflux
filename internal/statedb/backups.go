@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -19,10 +20,14 @@ import (
 // backups describes the backups of the store of c. dir is the app's own folder for
 // them, which also says where a person has sent them.
 func (c Config) backups(dir string, open func() *sqlitestore.Set) backup.Config {
-	return backup.Config{
+	of := backup.Config{
 		Store: c.set(), Open: open, App: file, Dir: dir,
 		KeyID: func() string { return c.Keys.KeyIDs().Current },
 	}
+	if c.Chosen != nil && c.SignIn != nil {
+		of.Settings = map[string]*settings.Settings{file: c.Chosen, accountsFile: c.SignIn}
+	}
+	return of
 }
 
 // Backups are the store's backups.

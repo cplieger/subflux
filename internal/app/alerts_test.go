@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -34,7 +35,7 @@ func TestAlertRules(t *testing.T) {
 	alertrules.CheckPromQL(t, filepath.Join("..", "..", "alerts"), alertrules.PromQL{
 		Build: func(tb testing.TB, read alertrules.ConditionRead) *measure.Registry {
 			tb.Helper()
-			m, err := newMetrics(read, time.Now)
+			m, err := newMetrics(&obs.Failures{}, read, time.Now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +76,29 @@ func TestAlertRules(t *testing.T) {
 			"host_setting_refused":                     "never raised: a save and a start check every name",
 			"trusted_proxies_refused":                  "never raised: a save and a start check every entry",
 		},
+		QuietErrors: map[string]string{
+			"condition.state.began":         "the alert of its condition rings",
+			"condition.state.changed":       "the alert of its condition rings",
+			"condition.state.stands":        "the alert of its condition rings",
+			"store.file.open_failed":        "SubfluxStoreWriteFailing rings",
+			"store.key.missing":             "SubfluxKeyFileMissing rings",
+			"store.key.foreign":             "SubfluxKeyFileMissing rings",
+			"store.key.unusable":            "SubfluxKeyFileMissing rings",
+			"store.key.older":               "SubfluxKeyFileMissing rings",
+			"write.folder.refused":          "SubfluxMediaUnwritable rings",
+			"provider.state.changed":        "SubfluxProviderUnusable rings",
+			"backup.run.failed":             "the next try is most often good, and SubfluxBackupStale rings once none is",
+			"admin.socket.unavailable":      "SubfluxAdminSocketFailed rings",
+			"admin.command.failed":          "whoever typed the command reads it there",
+			"backup.failed":                 "the next try is most often good, and SubfluxBackupStale rings once none is",
+			"backup.remove_failed":          "nothing is lost, and the status shows it",
+			"sqlitestore.damage.found":      "SubfluxStoreWriteFailing rings",
+			"sqlitestore.file.not_in_place": "SubfluxStoreWriteFailing rings",
+			"callgate.credential.disabled":  "SubfluxSourceUnreachable or SubfluxMediaServerUnusable rings",
+			"access.admin.failed":           "whoever typed the command reads it there",
+		},
 		Released: map[string]string{
+			"SubfluxErrorLogged":                "",
 			"SubfluxTargetDown":                 "",
 			"SubfluxTargetAbsent":               "",
 			"SubfluxHTTP5xx":                    "",
