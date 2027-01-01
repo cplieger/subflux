@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -403,7 +404,7 @@ func openPorts(ctx context.Context, cfg *Config, certs *httpserver.Certs, m *obs
 	if err != nil {
 		return boundPorts{}, nil, err
 	}
-	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, e.hosts.ops.Load, servingCheck(p.health), append(watched.checks(), p.stores.unlocked()...)...))
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, e.hosts.ops.Load, servingCheck(p.health), slices.Concat(watched.checks(), p.stores.unlocked(), writable(e.alerts))...))
 	return ports, watched, err
 }
 
