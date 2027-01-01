@@ -54,6 +54,18 @@ Everything in the table of [condition codes](#condition-codes) is in the log too
 
 The saved log format is JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. A saved log level takes effect at once.
 
+### With Loki
+
+If Loki collects the logs of your containers, give the lines of subflux the label `service_name` with the value `subflux`. With Grafana Alloy, this rule in `discovery.relabel` does that, and leaves every other container as it is:
+
+```alloy
+rule {
+  source_labels = ["__meta_docker_container_label_org_opencontainers_image_title"]
+  regex         = "(subflux)"
+  target_label  = "service_name"
+}
+```
+
 ### The lines of subflux
 
 The shared libraries write further lines, such as `auth.sign_in.refused`, `condition.state.began` and `backup.remove_failed`.
