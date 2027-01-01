@@ -171,6 +171,7 @@ Version\: `1.0`
 - [Shapes](#shapes)
   - [Shape `AddedDoc`](#shape-addeddoc)
   - [Shape `Agreement`](#shape-agreement)
+  - [Shape `AttemptRefusal`](#shape-attemptrefusal)
   - [Shape `BackupAsked`](#shape-backupasked)
   - [Shape `BackupAttempt`](#shape-backupattempt)
   - [Shape `BackupBack`](#shape-backupback)
@@ -2500,7 +2501,7 @@ Errors of library.poster
 
 Refetch this root from its source
 
-Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source\_ambiguous lists them in its detail.
+Starts a scan job for this root. What its videos lack is searched after that, as for a download the source has just told of. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source\_ambiguous lists them in its detail.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -6036,7 +6037,7 @@ Errors of sources.save
 
 Scan a source
 
-Starts a full scan job of one source.
+Starts a full scan job of one source. Its videos are then looked at one after the other, and what they lack is searched.
 
 Access\: an API key with scope `settings`
 
@@ -6315,6 +6316,10 @@ Members of AddedDoc
 ### Shape `Agreement`
 
 Type\: one of `"unknown"`, `"same"`, `"differs"`
+
+### Shape `AttemptRefusal`
+
+Type\: one of `"different_cut"`, `"format_unsupported"`, `"different_episode"`, `"episode_count"`, `"order_undetermined"`, `"file_undetermined"`, `"identity_unconfirmed"`, `"reference_unread"`, `"fetch_gone"`, `"fetch_failed"`, `"write_failed"`
 
 ### Shape `BackupAsked`
 
@@ -7335,7 +7340,7 @@ Members of HistoryDoc
 | `instance` | string | no | |
 | `items` | array of string or null | yes | |
 | `provenance` | [`ProvenanceDoc`](#shape-provenancedoc) | yes | |
-| `refusal` | string | yes | |
+| `refusal` | [`AttemptRefusal`](#shape-attemptrefusal) | no | |
 | `run` | string | yes | |
 | `target` | string | yes | |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |

@@ -27,6 +27,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
+	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
@@ -289,12 +290,19 @@ func TestMediaServerHearsOfASubtitle(t *testing.T) {
 // login.
 func TestSearchFollowsSaves(t *testing.T) {
 	e, _ := newEnforcer(t)
+	queued, all := 0, e.engine.queueAll
+	e.engine.queueAll = func(ctx context.Context) error { queued++; return all(ctx) }
 	enforce(t, e)
 	first := e.engine.live.Load()
 	put(t, e.stores.library.DB(), e.stores.settings.Log, func(l *settings.Log) { l.Level = "warn" })
 	enforce(t, e)
 	if e.engine.live.Load() != first {
 		t.Error("another log level started another engine")
+	}
+	put(t, e.stores.library.DB(), e.stores.settings.Search, func(c *search.Config) { c.UpgradeWindowDays = 8 })
+	enforce(t, e)
+	if first = e.engine.live.Load(); queued != 0 {
+		t.Errorf("the library was queued %d times for settings that give no video more", queued)
 	}
 	i := slices.IndexFunc(e.stores.settings.Sites, func(s settings.Site) bool { return s.Entry.ID == "subdl" })
 	site := e.stores.settings.Sites[i].Section
@@ -308,6 +316,9 @@ func TestSearchFollowsSaves(t *testing.T) {
 	second := e.engine.live.Load()
 	if second == first {
 		t.Error("a site turned on started no other engine")
+	}
+	if queued != 1 {
+		t.Errorf("a site turned on queued the library %d times, want once", queued)
 	}
 	if got := reason(); got != status.ReasonIncomplete {
 		t.Errorf("a site without its key says %q, want %s", got, status.ReasonIncomplete)

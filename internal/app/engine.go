@@ -14,9 +14,11 @@ import (
 
 // engines runs one search engine at a time, the one of the settings in force.
 type engines struct {
-	deps  search.Deps
-	sites []provider.Entry
-	live  atomic.Pointer[search.Engine]
+	deps search.Deps
+	// queueAll has the whole library searched, each site asked as often as ever.
+	queueAll func(context.Context) error
+	sites    []provider.Entry
+	live     atomic.Pointer[search.Engine]
 	// end stops the live engine and waits for it.
 	end func()
 	now *settings.Values
@@ -30,7 +32,14 @@ func (g *engines) apply(ctx context.Context, v *settings.Values) error {
 	if g.now != nil && sameSearch(g.now, v) {
 		return nil
 	}
+	was := g.now
 	g.stop()
+	if was != nil && asksMore(was, v) {
+		if err := g.queueAll(ctx); err != nil {
+			g.now = was // so that the next try does it
+			return err
+		}
+	}
 	g.report(v.Sites)
 	e, err := search.New(g.deps, g.sites, v.Sites, v.Languages, v.Search, v.Timing)
 	if err != nil {
@@ -91,6 +100,14 @@ func (g *engines) report(sites []provider.Config) {
 		}
 	}
 	g.lacking = lacking
+}
+
+// asksMore reports whether v has a site that was off or set otherwise, or other languages,
+// so that videos which were through with the search can get something now.
+func asksMore(was, v *settings.Values) bool {
+	return was.Languages.Digest() != v.Languages.Digest() || slices.ContainsFunc(v.Sites, func(c provider.Config) bool {
+		return c.Enabled && !slices.ContainsFunc(was.Sites, func(o provider.Config) bool { return o.Equal(&c) })
+	})
 }
 
 func sameSearch(a, b *settings.Values) bool {

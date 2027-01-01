@@ -6,10 +6,11 @@ import (
 )
 
 // NewSection is the post_processing section: what Deliver does to a downloaded
-// subtitle before it writes it.
+// subtitle before it writes it. At first that is the encoding alone, and every other
+// change of its text is asked for.
 func NewSection() *settings.Section[timing.CleanOptions] {
 	return &settings.Section[timing.CleanOptions]{Name: "post_processing", Default: func() timing.CleanOptions {
-		return timing.CleanOptions{StripTags: true, NormalizeUTF8: true, NormalizeLineEndings: true, CleanWhitespace: true, RemoveEmpty: true}
+		return timing.CleanOptions{NormalizeUTF8: true}
 	}}
 }
 

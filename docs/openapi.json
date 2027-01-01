@@ -196,6 +196,22 @@
         ],
         "type": "string"
       },
+      "AttemptRefusal": {
+        "enum": [
+          "different_cut",
+          "format_unsupported",
+          "different_episode",
+          "episode_count",
+          "order_undetermined",
+          "file_undetermined",
+          "identity_unconfirmed",
+          "reference_unread",
+          "fetch_gone",
+          "fetch_failed",
+          "write_failed"
+        ],
+        "type": "string"
+      },
       "AuthenticationResponseJSON": {
         "additionalProperties": false,
         "properties": {
@@ -2977,7 +2993,7 @@
             "$ref": "#/components/schemas/ProvenanceDoc"
           },
           "refusal": {
-            "type": "string"
+            "$ref": "#/components/schemas/AttemptRefusal"
           },
           "run": {
             "type": "string"
@@ -2991,7 +3007,6 @@
         },
         "required": [
           "at",
-          "refusal",
           "target",
           "items",
           "provenance",
@@ -55793,7 +55808,7 @@
     },
     "/api/library/roots/{root}/rescan": {
       "post": {
-        "description": "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
+        "description": "Starts a scan job for this root. What its videos lack is searched after that, as for a download the source has just told of. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
         "operationId": "library.rescan",
         "parameters": [
           {
@@ -86315,7 +86330,7 @@
     },
     "/api/sources/{source}/scan": {
       "post": {
-        "description": "Starts a full scan job of one source.",
+        "description": "Starts a full scan job of one source. Its videos are then looked at one after the other, and what they lack is searched.",
         "operationId": "sources.scan",
         "parameters": [
           {
