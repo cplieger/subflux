@@ -1697,6 +1697,7 @@
           "key_file_unusable",
           "key_file_older",
           "data_reach_wide",
+          "store_lost",
           "store_end_unknown",
           "store_gone",
           "store_damaged",

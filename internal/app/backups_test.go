@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -9,8 +10,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -161,4 +164,128 @@ func TestRestoreShowsSettings(t *testing.T) {
 	}
 	shows(command("restore", filepath.Base(slices.Max(library))), "Europe/Paris", "Asia/Tokyo")
 	shows(command("back"), "Asia/Tokyo", "Europe/Paris")
+}
+
+// TestLossUntilChosen: empty databases in the place of lost ones count as that over a
+// restart, and no backup is made, until somebody brings one back or confirms the settings.
+func TestLossUntilChosen(t *testing.T) {
+	was := healthTick
+	healthTick = 20 * time.Millisecond
+	t.Cleanup(func() { healthTick = was })
+	for _, way := range []string{"a backup", "nothing"} {
+		t.Run(way, func(t *testing.T) {
+			signedIn := func(b *booted) {
+				t.Helper()
+				jar, err := cookiejar.New(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				b.jar = jar
+				owner(t, b)
+			}
+			stop := func(b *booted) {
+				t.Helper()
+				b.cancel()
+				if err := b.wait(t); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b := boot(t, nil, nil)
+			signedIn(b)
+			saveSection(t, b, "/api/settings/general", "", `{"time_zone":"Europe/Paris"}`)
+			stop(b)
+			if code := StoreCommand(t.Context(), &b.paths, []string{"backup"}, io.Discard, io.Discard); code != 0 {
+				t.Fatalf("store backup = %d", code)
+			}
+			good := copies(t, b.paths.Backups)
+			if err := os.RemoveAll(b.paths.Store); err != nil {
+				t.Fatal(err)
+			}
+			same := func(c *Config) { c.Paths = b.paths }
+			lost := func(b *booted) bool {
+				return hasCondition(b.Status, sqlitestore.CondLost, "subflux") && hasCondition(b.Status, sqlitestore.CondLost, "accounts")
+			}
+			stop(boot(t, nil, same))
+			again := boot(t, nil, same)
+			if !eventually(func() bool { return lost(again) }) {
+				t.Fatal("the next start takes the empty databases for the right ones, and nobody has said so")
+			}
+			signedIn(again)
+			saveSection(t, again, "/api/settings/backups", "", `{"hour":4,"nightly":7,"by_hand":7,"by_key":3}`)
+			if _, list := askAPI(t, again, "/api/settings/sections", ""); list["confirmed"] != false {
+				t.Errorf("a save counts as the yes to go on with nothing: %v", list["confirmed"])
+			}
+			code, made := sendAPI(t, again, http.MethodPost, "/api/backups/make", "", "")
+			if code != http.StatusAccepted {
+				t.Fatalf("a backup by hand = %d %v", code, made)
+			}
+			if at := "/api/backups/attempts/" + made["attempt"].(string); !eventually(func() bool { _, made = askAPI(t, again, at, ""); return made["ended"] != nil }) || made["failed"] == nil {
+				t.Errorf("a backup of the empty databases was made: %v", made)
+			}
+			if !lost(again) || !slices.Equal(copies(t, b.paths.Backups), good) {
+				t.Errorf("lost: %v, with the backups %v, want it to stand until somebody has chosen, with %v", lost(again), copies(t, b.paths.Backups), good)
+			}
+			if way == "nothing" {
+				_, list := askAPI(t, again, "/api/settings/sections", "")
+				if code, doc := sendAPI(t, again, http.MethodPost, "/api/settings/confirm", "", "", "If-Match", `"`+list["tag"].(string)+`"`); code != http.StatusNoContent {
+					t.Fatalf("confirm = %d %v", code, doc)
+				}
+				if !eventually(func() bool {
+					return !hasCondition(again.Status, sqlitestore.CondLost, "subflux") && !hasCondition(again.Status, sqlitestore.CondLost, "accounts")
+				}) {
+					t.Error("the databases still count as lost after somebody has confirmed the settings")
+				}
+				return
+			}
+			_, list := askAPI(t, again, "/api/backups/runs", "")
+			runs, _ := list["runs"].([]any)
+			if len(runs) != 1 {
+				t.Fatalf("the backups are %v, want the one from before", list)
+			}
+			run := runs[0].(map[string]any)
+			words := func(agreed ...string) string {
+				return fmt.Sprintf(`{"run":%q,"agreed":["%s"]}`, run["run"], strings.Join(agreed, `","`))
+			}
+			if code, doc := sendAPI(t, again, http.MethodPost, "/api/backups/restore", "", fmt.Sprintf(`{"run":%q}`, run["run"])); code != http.StatusConflict || doc["code"] != "backup_not_agreed" {
+				t.Errorf("without a yes to other_store = %d %v", code, doc)
+			}
+			if code, doc := sendAPI(t, again, http.MethodPost, "/api/backups/restore", "", words("other_store")); code != http.StatusAccepted {
+				t.Fatalf("bringing the backup back = %d %v, it asks %v", code, doc, run["asks"])
+			}
+			if err := again.wait(t); err != nil {
+				t.Fatal(err)
+			}
+			back := boot(t, nil, same)
+			signIn := `{"username":"somebody@home","password":"a long enough sentence for a test"}`
+			if back.jar = again.jar; back.Store.Lost() {
+				t.Error("the databases still count as lost after a backup was brought back")
+			}
+			if code, doc := sendAPI(t, back, http.MethodPost, "/api/auth/login/password", "", signIn); code != http.StatusOK {
+				t.Fatalf("signing in = %d %v", code, doc)
+			}
+			if code, general := askAPI(t, back, "/api/settings/general", ""); code != http.StatusOK || general["value"].(map[string]any)["time_zone"] != "Europe/Paris" {
+				t.Errorf("after the restore the settings are %d %v", code, general)
+			}
+		})
+	}
+}
+
+// TestBackupsOnAMount: with all of its own folder gone, backups in a folder below /backups
+// say that subflux ran here before, and those of another app do not.
+func TestBackupsOnAMount(t *testing.T) {
+	for name, lost := range map[string]bool{"subflux-20270101T030000Z.db": true, "notes-20270101T030000Z.db": false} {
+		paths := testPaths(t, t.TempDir())
+		at := filepath.Join(paths.Place, "nas", name)
+		if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte("SQLite format 3\x00"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		logs := &syncBuffer{}
+		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
+		if b.Store.Lost() != lost || strings.Contains(logs.String(), filepath.Dir(at)) != lost {
+			t.Errorf("beside %s the databases count as lost: %v, want %v, and the log names the folder", name, b.Store.Lost(), lost)
+		}
+	}
 }

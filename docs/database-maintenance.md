@@ -68,7 +68,7 @@ This replaces everything people have saved since that backup, and subflux starts
 
 3. Wait until subflux answers again. `change` in `person "$url/backups/state"` then has an `ended`. A `refused` beside it says why nothing was changed.
 
-`asks` beside a backup in the list has what you have to agree to first: `other_store` for a backup of another subflux in the same folder, or `today_unreadable:subflux` when the library of today cannot be read, so that what only it has is lost. Send the words along: `{"run": "<run>", "agreed": ["today_unreadable:subflux"]}`. Without them the call answers `backup_not_agreed`.
+`asks` beside a backup in the list has what you have to agree to first: `other_store` for a backup of another subflux in the same folder or of databases that are gone, or `today_unreadable:subflux` when the library of today cannot be read, so that what only it has is lost. Send the words along: `{"run": "<run>", "agreed": ["today_unreadable:subflux"]}`. Without them the call answers `backup_not_agreed`.
 
 ### Say that the settings are right
 
@@ -77,6 +77,8 @@ After a restore, subflux deletes no old backup until you have looked at the sett
 ```bash
 person -X POST -H 'If-Match: "<tag>"' "$url/settings/confirm"
 ```
+
+[When the databases are gone](#when-the-databases-are-gone), this also says that you go on without them.
 
 The databases of today stay for 30 days. `person "$url/backups/replaced"` lists them, and `backups/back` returns to one. Everybody stays signed in, and nobody gets a password or a right back that was taken away since.
 
@@ -147,6 +149,18 @@ You do not need this when somebody has forgotten a password: `docker exec subflu
   2. Run `docker exec subflux /subflux admin new-key`. It says how many stored values no longer open, and subflux starts again by itself.
   3. Give each source, media server and subtitle site its key again. Do the same for the TMDB token and the client secret of single sign-on if you use them.
   4. Let people with an authenticator app in with `docker exec subflux /subflux admin reset-second-factor <name>`, so that they set up a new one.
+
+## When the databases are gone
+
+If the folder of the databases is empty at a start, and the key file or a backup says that subflux ran here before, subflux makes empty databases and starts with its first setup. The condition `store_lost` says so, also after the next start, and the health check is red. Until you have chosen how to go on no backup is made, not even of what you set up anew, so choose before you set up the rest.
+
+1. Look first whether the right folder or disk is mounted at `/data`. If not, stop subflux, mount it and start again.
+2. Create the first account, as at [the first start](setup.md). Traefik's Docker provider sends nobody to a container whose health check is red, so open subflux by its own port for this.
+3. [Bring a backup back](#bring-one-back). Your own backups ask for `other_store` here, because the new databases do not know them. To go on with nothing instead, [say that the settings are right](#say-that-the-settings-are-right). Within a minute the condition ends, and backups are made again. The old ones stay until you delete them.
+
+A new subflux that shares a folder below `/backups` with another one says the same at its first start. Say there that the settings are right.
+
+subflux looks for backups in `/data/backups`, in `/backups` and in each folder mounted below it, and `left` in the log line `store.library.lost` names what it found. If all of `/data` is gone, [choose the folder](#send-them-to-another-folder) with your backups again before you bring one back. [When the key file is gone](#when-the-key-file-is-gone) says what you have to enter once more.
 
 ## When subflux stops by itself
 

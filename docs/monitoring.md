@@ -59,7 +59,7 @@ The saved log format is JSON, the default, or text, and takes effect at the next
 The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on the ops port. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs, and otherwise `503` with a fixed reason:
 
 - "subflux is starting or shutting down", or "a database does not open" when people cannot sign in either.
-- A [condition](#condition-codes), by its name and what it means, about a folder that you mounted for subflux. `media_root` and `media_folder`: a folder with videos is away, full or takes no subtitles. `store_gone`, `store_saves_failing` and `store_end_unknown`: a database cannot be saved, such as on a full disk. `backup_failed`, and `backup_folder_gone` once a backup could not be written there. subflux goes on meanwhile, and the answer is `200` again once the folder is back. A folder that nobody has mounted, such as in a wrong path mapping, is a setting and changes nothing here.
+- A [condition](#condition-codes), by its name and what it means, about a folder that you mounted for subflux. `media_root` and `media_folder`: a folder with videos is away, full or takes no subtitles. `store_gone`, `store_saves_failing` and `store_end_unknown`: a database cannot be saved, such as on a full disk. `store_lost`: the databases were gone at a start, and nobody has chosen yet how to go on. `backup_failed`, and `backup_folder_gone` once a backup could not be written there. subflux goes on meanwhile, and the answer is `200` again once the folder is back, or for `store_lost` once somebody has chosen. A folder that nobody has mounted, such as in a wrong path mapping, is a setting and changes nothing here.
 - A condition about its own data: `store` while the database of the library does not open, and `key_file_missing`, `key_file_foreign`, `key_file_unusable` or `key_file_older` while [the key file](database-maintenance.md#when-the-key-file-is-gone) is not in its place.
 - A part that has stopped while the others go on: reading a media source, the search for subtitles, a backup, or putting the settings in force.
 
@@ -84,7 +84,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxErrorLogged` | subflux logged a line at ERROR in the last 15m that no other rule here covers. Its `event` is the name of the line | warning |
-| `SubfluxStoreWriteFailing` | for 3m, a database has not opened, is damaged or has gone, or nothing could be saved in it for 5m | critical |
+| `SubfluxStoreWriteFailing` | for 3m, a database has not opened, is damaged, has gone or was lost, or nothing could be saved in it for 5m | critical |
 | `SubfluxKeyFileMissing` | for 5m, the key file is gone, belongs to another subflux, is an older copy or cannot be used, so no stored password or key opens | critical |
 | `SubfluxLoginServiceSilent` | for 15m, the single sign-on provider has not said for three days whether people are still there | warning |
 | `SubfluxBackupStale` | backups are on and none has succeeded for 50 hours, on an instance that has run for an hour, for 15m | warning |
@@ -116,6 +116,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `store` | a database does not open | `SubfluxStoreWriteFailing` |
 | `store_saves_failing` | for two minutes, the disk has refused every save in the database its `id` names, `subflux` for the library or `accounts` | `SubfluxStoreWriteFailing` |
 | `store_gone` | the file of the database, or its disk, went away while subflux ran. Nothing is saved until it is back | `SubfluxStoreWriteFailing` |
+| `store_lost` | the databases were gone at a start, and subflux has made empty ones. No backup is made until somebody has chosen. [When the databases are gone](database-maintenance.md#when-the-databases-are-gone) | `SubfluxStoreWriteFailing` |
 | `store_damaged` | the nightly look through the database has found damage. [Bring back a backup](database-maintenance.md#bring-one-back) | `SubfluxStoreWriteFailing` |
 | `store_end_unknown` | nobody knows whether the last save is on the disk. subflux ends, and its next start reads what is there | `SubfluxStoreWriteFailing` |
 | `store_disk_low` | the disk has less room than the database is large, or less than 256 MB, so an update or a backup may not fit | none |

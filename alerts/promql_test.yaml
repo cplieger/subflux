@@ -539,6 +539,10 @@ tests:
     input_series:
       - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
         values: '1x10'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_lost",id="subflux"}'
+        values: '1x10'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_lost",id="accounts"}'
+        values: '1x10'
       - series: 'subflux_condition{job="subflux",instance="a",code="store_end_unknown",id="accounts"}'
         values: '1x10'
       - series: 'subflux_condition{job="subflux",instance="a",code="store_gone",id="accounts"}'
@@ -553,6 +557,13 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, job: subflux, instance: a, code: store}
             exp_annotations: {summary: subflux cannot open or write its database, description: *store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store_lost}
+            exp_annotations:
+              summary: subflux has lost its databases
+              description: >
+                The databases in /data were gone at a start, so subflux runs with
+                empty ones and makes no backup. Bring a backup back, or confirm the
+                settings to go on without.
           - exp_labels: {severity: critical, job: subflux, instance: a, code: store_end_unknown}
             exp_annotations: {summary: subflux cannot open or write its database, description: *store}
           - exp_labels: {severity: critical, job: subflux, instance: a, code: store_gone}
@@ -751,7 +762,7 @@ tests:
     input_series:
       - series: 'subflux_errors_logged_total{job="subflux",instance="a",event="other"}'
         values: '0x60'
-      - series: 'subflux_errors_logged_total{job="subflux",instance="a",event="store.library.lost"}'
+      - series: 'subflux_errors_logged_total{job="subflux",instance="a",event="store.folder.unmounted"}'
         values: '_x30 1x30'
       - series: 'subflux_errors_logged_total{job="subflux",instance="a",event="condition.state.began"}'
         values: '0x30 1x30'
@@ -764,7 +775,7 @@ tests:
       - eval_time: 32m
         alertname: SubfluxErrorLogged
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, event: store.library.lost}
+          - exp_labels: {severity: warning, job: subflux, instance: a, event: store.folder.unmounted}
             exp_annotations:
               summary: subflux has logged an error
               description: >

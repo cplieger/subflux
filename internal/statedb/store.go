@@ -55,9 +55,7 @@ type Store struct {
 	there func(ctx context.Context, path string) bool
 	// version is subflux's.
 	version string
-	// made says that this start has made the store, lost that it is one in the place of
-	// another that is gone.
-	made, lost bool
+	made    bool // by this start
 	// broken is why the library cannot be read, and found its files then.
 	broken error
 	found  []fs.FileInfo
@@ -102,10 +100,10 @@ func (c Config) set() sqlitestore.Config {
 // Open opens the store, and makes it where nothing of one is there or was.
 func Open(ctx context.Context, c Config) (*Store, error) {
 	set, err := sqlitestore.Open(ctx, c.set())
-	made, lost := errors.Is(err, sqlitestore.ErrMissing) && !c.Kept, false
+	made := errors.Is(err, sqlitestore.ErrMissing) && !c.Kept
 	if made {
 		set, err = sqlitestore.Create(ctx, c.set())
-		if lost = errors.Is(err, sqlitestore.ErrLost); lost { // the first setup offers the backups
+		if errors.Is(err, sqlitestore.ErrLost) { // the first setup offers the backups
 			set, err = sqlitestore.CreateAnew(ctx, c.set())
 		}
 	}
@@ -122,7 +120,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 		}
 		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
 	}
-	s := &Store{set: set, config: c, made: made, lost: lost, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
+	s := &Store{set: set, config: c, made: made, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
 	return s, nil
 }
@@ -163,10 +161,20 @@ func (s *Store) Answers() httpwire.IdempotencyStore {
 
 // Fresh reports whether this start has made the store, and nothing says that there was
 // one before.
-func (s *Store) Fresh() bool { return s.made && !s.lost }
+func (s *Store) Fresh() bool { return s.made && !s.Lost() }
 
-// Lost reports whether this start has made the store in the place of one that is gone.
-func (s *Store) Lost() bool { return s.lost }
+// Lost reports whether the store is in the place of one that is gone, and nobody has
+// chosen yet between a backup and StartFresh. No backup is made meanwhile.
+func (s *Store) Lost() bool { return s.set.Lost() }
+
+// Left names the key file and the folders with backups that say so.
+func (s *Store) Left(ctx context.Context) ([]string, error) {
+	left, err := sqlitestore.Left(ctx, s.config.set())
+	return left, said(err)
+}
+
+// StartFresh is for a person who has chosen to go on without what is gone.
+func (s *Store) StartFresh(ctx context.Context) error { return said(s.set.StartFresh(ctx)) }
 
 // DB is the library's database, for the settings beside the library.
 func (s *Store) DB() *sqlitestore.DB { return s.db.DB }

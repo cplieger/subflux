@@ -120,9 +120,9 @@ groups:
       # their own. The list of names is the same in each of its three parts.
       - alert: SubfluxErrorLogged
         expr: |-
-          increase(subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="write.folder.refused"}[15m]) > 0
-          or (subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="write.folder.refused"} unless subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="write.folder.refused"} offset 15m) > 0 and on (job, instance) subflux_errors_logged_total{event="other"} offset 15m
-          or subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="write.folder.refused"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+          increase(subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"}[15m]) > 0
+          or (subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} unless subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} offset 15m) > 0 and on (job, instance) subflux_errors_logged_total{event="other"} offset 15m
+          or subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
         for: 0m
         labels:
           severity: warning
@@ -133,16 +133,19 @@ groups:
             rule covers it. The event label is its name: look for it in the
             subflux log, which says what happened.
       - alert: SubfluxStoreWriteFailing
-        expr: max without (id) (subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
+        expr: max without (id) (subflux_condition{code=~"store|store_lost|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
         for: 3m
         labels:
           severity: critical
         annotations:
-          summary: "subflux cannot open or write its database"
+          summary: '{{ if eq $labels.code "store_lost" }}subflux has lost its databases{{ else }}subflux cannot open or write its database{{ end }}'
           description: >
-            A database in /data does not open, is damaged or has gone, or nothing
+            {{ if eq $labels.code "store_lost" }}The databases in /data were gone
+            at a start, so subflux runs with empty ones and makes no backup. Bring
+            a backup back, or confirm the settings to go on without.{{ else }}A
+            database in /data does not open, is damaged or has gone, or nothing
             can be saved in it. The /data volume may be full, read-only or
-            failing. The status and the log name the file.
+            failing. The status and the log name the file.{{ end }}
       - alert: SubfluxKeyFileMissing
         expr: subflux_condition{code=~"key_file_missing|key_file_foreign|key_file_unusable|key_file_older"} == 1
         for: 5m

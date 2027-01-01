@@ -81,6 +81,7 @@ func TestAlertRules(t *testing.T) {
 			"condition.state.changed":       "the alert of its condition rings",
 			"condition.state.stands":        "the alert of its condition rings",
 			"store.file.open_failed":        "SubfluxStoreWriteFailing rings",
+			"store.library.lost":            "SubfluxStoreWriteFailing rings",
 			"store.key.missing":             "SubfluxKeyFileMissing rings",
 			"store.key.foreign":             "SubfluxKeyFileMissing rings",
 			"store.key.unusable":            "SubfluxKeyFileMissing rings",
