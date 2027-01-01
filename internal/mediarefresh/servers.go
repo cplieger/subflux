@@ -25,18 +25,27 @@ type MediaServers interface {
 
 var _ MediaServers = (*mediaserver.Set)(nil)
 
+// notices is the store's part: what the servers were not told yet outlives a restart.
+type notices interface {
+	OnWritten(do func(roots []media.RootKey, videos []string)) (stop func())
+	Untold(ctx context.Context) (videos map[string][]string, err error)
+	Told(ctx context.Context, server, path string) error
+}
+
 // Servers asks every media server to look again at each video whose subtitles
 // changed, which none notices by itself. Each server has a queue of its own: one that
 // is down holds up no other, and gets its videos once it answers.
 type Servers struct {
-	log  *slog.Logger
-	set  func() MediaServers
-	stop func() // ends the store's calls
-	wake chan struct{}
+	store notices
+	log   *slog.Logger
+	set   func() MediaServers
+	stop  func() // ends the store's calls
+	wake  chan struct{}
 	// queues are the videos each server still has to look at; a server is in it
 	// while it has a worker.
 	queues map[string][]video
-	news   []string // not in the queues yet
+	left   map[string][]string // what each was not told before this start
+	news   []string            // not in the queues yet
 	mu     sync.Mutex
 }
 
@@ -48,8 +57,8 @@ type video struct {
 
 // NewServers hears of every write from now until Run returns. set answers the
 // servers of now, nil while there are none to know. Run it once.
-func NewServers(store feed, log *slog.Logger, set func() MediaServers) *Servers {
-	s := &Servers{log: log, set: set, wake: make(chan struct{}, 1), queues: map[string][]video{}}
+func NewServers(store notices, log *slog.Logger, set func() MediaServers) *Servers {
+	s := &Servers{store: store, log: log, set: set, wake: make(chan struct{}, 1), queues: map[string][]video{}}
 	s.stop = store.OnWritten(func(_ []media.RootKey, videos []string) {
 		s.mu.Lock()
 		s.news = append(s.news, videos...)
@@ -62,6 +71,14 @@ func NewServers(store feed, log *slog.Logger, set func() MediaServers) *Servers 
 // Run asks until ctx ends, and returns nil.
 func (s *Servers) Run(ctx context.Context) error {
 	defer s.stop()
+	left, err := s.store.Untold(ctx)
+	if err != nil && ctx.Err() == nil {
+		s.log.Warn("refresh.videos.unread", "detail", "could not read at which videos the media servers still have to look; they hear of them after the next start", "error", errtext.Line(err), "", errtext.Detail(err))
+	}
+	if len(left) > 0 {
+		s.left = left // nobody else has s yet
+		signal(s.wake)
+	}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for {
@@ -80,21 +97,23 @@ func (s *Servers) Run(ctx context.Context) error {
 }
 
 // share queues the new videos for every server, and answers the servers that need
-// a worker for them.
+// a worker for them. Until somebody knows the servers, it has itself called again.
 func (s *Servers) share() (idle []string) {
 	set := s.set()
 	if set == nil {
+		signal(s.wake)
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, id := range set.Servers() {
 		q, busy := s.queues[id]
-		for _, path := range s.news {
+		for _, path := range slices.Concat(s.left[id], s.news) {
 			if !queued(q, path) {
 				q = append(q, video{path: path})
 			}
 		}
+		delete(s.left, id)
 		if len(q) > 0 {
 			s.queues[id] = q
 		}
@@ -136,6 +155,19 @@ func (s *Servers) again(id string, v video) (fresher bool) {
 	return s.queues[id][0].tries < v.tries
 }
 
+// done takes path off the list of the server id, unless it has changed again since.
+func (s *Servers) done(ctx context.Context, log *slog.Logger, id, path string) {
+	s.mu.Lock()
+	again := queued(s.queues[id], path) || slices.Contains(s.news, path)
+	s.mu.Unlock()
+	if again {
+		return
+	}
+	if err := s.store.Told(ctx, id, path); err != nil && ctx.Err() == nil {
+		log.Warn("refresh.video.unnoted", "detail", "could not note that the media server has looked at a video; it is asked again after the next start", "error", errtext.Line(err), "", errtext.Detail(err))
+	}
+}
+
 // serve asks id for each of its videos.
 func (s *Servers) serve(ctx context.Context, id string) {
 	log, wait := s.log.With("media_server_id", id), backoff{}
@@ -171,6 +203,7 @@ func (s *Servers) serve(ctx context.Context, id string) {
 			}
 			continue
 		}
+		s.done(ctx, log, id, v.path)
 		wait.reset()
 	}
 	if told == 0 && missing > 0 {
@@ -187,6 +220,7 @@ func (s *Servers) retry(ctx context.Context, log *slog.Logger, set MediaServers,
 	if v.tries == maxAttempts {
 		set.Skipped(id, err)
 		log.Warn("refresh.video.given_up", "detail", "the media server failed to look at a video again on every attempt; the video is skipped", "attempts", v.tries)
+		s.done(ctx, log, id, v.path)
 		wait.reset()
 		return true
 	}

@@ -495,7 +495,7 @@ func (s *Store) landed(ctx context.Context, tx *sqlitestore.Tx, path string) err
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Changed(ctx, changedVideos, append([]string{path}, names...)...); err != nil {
+	if err := changed(ctx, tx, inst, path, names); err != nil {
 		return err
 	}
 	return s.settle(ctx, tx, inst)

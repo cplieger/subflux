@@ -2,6 +2,7 @@ package statedb
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"slices"
@@ -165,8 +166,39 @@ func (s *Store) Announce(ctx context.Context, inst InstanceID) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.Changed(ctx, changedVideos, append([]string{path}, names...)...)
+		return changed(ctx, tx, inst, path, names)
+	})
+}
+
+// changed says that the subtitles of inst at path are others now: to OnWritten, and to
+// every media server that is on, until it is Told.
+func changed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, path string, names []string) error {
+	if err := exec(ctx, tx, "insert or ignore into untold select id, ? from media_servers where enabled = 1", inst); err != nil {
 		return err
+	}
+	_, err := tx.Changed(ctx, changedVideos, append([]string{path}, names...)...)
+	return err
+}
+
+// Untold are the videos at which each media server still has to look.
+func (s *Store) Untold(ctx context.Context) (videos map[string][]string, err error) {
+	videos = map[string][]string{}
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, e := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (struct{}, error) {
+			var server, path string
+			e := rs.Scan(&server, &path)
+			videos[server] = append(videos[server], path)
+			return struct{}{}, e
+		}, "select u.server, v.path from untold u join videos v on v.id = u.video order by u.server, u.video")
+		return e
+	})
+	return videos, err
+}
+
+// Told notes that server need not look at the video at path any more.
+func (s *Store) Told(ctx context.Context, server, path string) error {
+	return s.save(ctx, "note what a media server was told", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return exec(ctx, tx, "delete from untold where server = ? and video = (select id from videos where path = ?)", server, path)
 	})
 }
 
