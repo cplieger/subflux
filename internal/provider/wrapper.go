@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync/atomic"
+	"time"
 
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -78,6 +79,17 @@ func (w *testable) Test(ctx context.Context) error {
 func counting(ctx context.Context) (context.Context, *atomic.Int64) {
 	n := new(atomic.Int64)
 	return context.WithValue(ctx, sentKey{}, n), n
+}
+
+// Allowance is what the wrapped adapter's site still gives, if that is Rationed.
+func (w *wrapped) Allowance() (a Allowance) {
+	if r, ok := w.inner.(Rationed); ok {
+		a = r.Allowance()
+	}
+	if !a.Until.After(time.Now()) {
+		return Allowance{}
+	}
+	return a
 }
 
 func (w *wrapped) Search(ctx context.Context, q Query) ([]Candidate, error) {

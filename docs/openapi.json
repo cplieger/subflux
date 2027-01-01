@@ -7388,6 +7388,9 @@
           "credit_url": {
             "type": "string"
           },
+          "downloads": {
+            "$ref": "#/components/schemas/SiteDownloadsDoc"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -7421,6 +7424,33 @@
           "enabled",
           "complete",
           "has_options"
+        ],
+        "type": "object"
+      },
+      "SiteDownloadsDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "left": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "of": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "until": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "left",
+          "of"
         ],
         "type": "object"
       },
@@ -82518,7 +82548,7 @@
     },
     "/api/sites": {
       "get": {
-        "description": "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.",
+        "description": "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download: OpenSubtitles does. It is absent until the first download after a start or a save. A site that is on without its login is not searched.",
         "operationId": "sites.list",
         "parameters": [
           {

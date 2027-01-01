@@ -371,6 +371,7 @@ Version\: `1.0`
   - [Shape `SingleSignOnSettings`](#shape-singlesignonsettings)
   - [Shape `SingleSignOnSettingsInput`](#shape-singlesignonsettingsinput)
   - [Shape `SiteDoc`](#shape-sitedoc)
+  - [Shape `SiteDownloadsDoc`](#shape-sitedownloadsdoc)
   - [Shape `SiteLogin`](#shape-sitelogin)
   - [Shape `SiteSecrets`](#shape-sitesecrets)
   - [Shape `SiteSettings`](#shape-sitesettings)
@@ -5698,7 +5699,7 @@ Errors of sites.get
 
 Subtitle sites
 
-Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.
+Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download\: OpenSubtitles does. It is absent until the first download after a start or a save. A site that is on without its login is not searched.
 
 Access\: an API key with scope `view`
 
@@ -8702,12 +8703,25 @@ Members of SiteDoc
 | `condition` | [`Condition`](#shape-condition) or null | yes | |
 | `credit_text` | string | no | |
 | `credit_url` | string | no | |
+| `downloads` | [`SiteDownloadsDoc`](#shape-sitedownloadsdoc) | no | |
 | `enabled` | boolean | yes | |
 | `has_options` | boolean | yes | |
 | `id` | string | yes | `1` to `32` bytes |
 | `login` | [`SiteLogin`](#shape-sitelogin) | yes | |
 | `priority` | integer | yes | `0` to `9007199254740991` |
 | `summary` | string | yes | |
+
+### Shape `SiteDownloadsDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SiteDownloadsDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `left` | integer | yes | `0` to `9007199254740991` |
+| `of` | integer | yes | `0` to `9007199254740991` |
+| `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `SiteLogin`
 

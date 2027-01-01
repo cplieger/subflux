@@ -648,6 +648,36 @@ func TestFetchRecorded(t *testing.T) {
 	})
 }
 
+// TestAllowance: a download says what is left of the day, and that holds until the day ends.
+func TestAllowance(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		end := time.Now().Add(time.Hour).UTC()
+		rec := &recorded{}
+		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/v1/download" {
+				_, _ = fmt.Fprintf(w, `{"link":"https://%s/download/x","requests":17,"remaining":3,"reset_time_utc":%q}`, linkHost, end.Format(time.RFC3339Nano))
+				return
+			}
+			rec.ServeHTTP(w, r)
+		}), hosts...)
+		a := providertest.Build(t, opensubtitles.NewEntry(), values)
+		left := a.(provider.Rationed)
+		if got := left.Allowance(); got != (provider.Allowance{}) {
+			t.Errorf("before a download %+v, want nothing known", got)
+		}
+		if _, err := a.Fetch(ctx, provider.NewRef("12835077")); err != nil {
+			t.Fatal(err)
+		}
+		if got := left.Allowance(); got.Left != 3 || got.Of != 20 || !got.Until.Equal(end) {
+			t.Errorf("after one %+v, want 3 of 20 until %s", got, end)
+		}
+		time.Sleep(time.Hour)
+		if got := left.Allowance(); got != (provider.Allowance{}) {
+			t.Errorf("on the next day %+v, want nothing known", got)
+		}
+	})
+}
+
 // TestFetchRefused: a token that is no file id sends nothing, and a link on
 // an unlisted host is never fetched.
 func TestFetchRefused(t *testing.T) {

@@ -43,6 +43,7 @@ func (s *server) listSites(ctx context.Context, c httpwire.Call[none, wirespec.L
 		return l, err
 	}
 	snap, _ := s.Status.Snapshot()
+	active, working := s.Active()
 	docs := each(s.Sites, func(site *settings.Site) wirespec.SiteDoc {
 		e := &site.Entry
 		d := wirespec.SiteDoc{
@@ -52,6 +53,11 @@ func (s *server) listSites(ctx context.Context, c httpwire.Call[none, wirespec.L
 		if i := slices.IndexFunc(there.Sites, func(c provider.Config) bool { return c.ID == e.ID }); i >= 0 {
 			has := &there.Sites[i]
 			d.Enabled, d.Priority, d.Complete = has.Enabled, wirespec.Count(has.Priority), e.Complete(&has.Account)
+		}
+		if working {
+			if a := active.Search.Allowance(e.ID); a.Of > 0 {
+				d.Downloads = &wirespec.SiteDownloadsDoc{Left: wirespec.Count(a.Left), Of: wirespec.Count(a.Of), Until: a.Until}
+			}
 		}
 		return d
 	})

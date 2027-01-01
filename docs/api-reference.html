@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="9e3a3ba6536f6e93">
+<meta name="document-digest" content="25e3519109710afa">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -656,6 +656,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSingleSignOnSettings">Shape <code>SingleSignOnSettings</code></a></li>
 <li><a href="#shapeSingleSignOnSettingsInput">Shape <code>SingleSignOnSettingsInput</code></a></li>
 <li><a href="#shapeSiteDoc">Shape <code>SiteDoc</code></a></li>
+<li><a href="#shapeSiteDownloadsDoc">Shape <code>SiteDownloadsDoc</code></a></li>
 <li><a href="#shapeSiteLogin">Shape <code>SiteLogin</code></a></li>
 <li><a href="#shapeSiteSecrets">Shape <code>SiteSecrets</code></a></li>
 <li><a href="#shapeSiteSettings">Shape <code>SiteSettings</code></a></li>
@@ -12191,7 +12192,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSitesList"><code>GET /api/sites</code> sites.list</h3>
 <p>Subtitle sites</p>
-<p>Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.</p>
+<p>Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download: OpenSubtitles does. It is absent until the first download after a start or a save. A site that is on without its login is not searched.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -16398,12 +16399,26 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>condition</code></td><td><a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>credit_text</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>credit_url</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>downloads</code></td><td><a href="#shapeSiteDownloadsDoc"><code>SiteDownloadsDoc</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>has_options</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>32</code> bytes</td></tr>
 <tr><td><code>login</code></td><td><a href="#shapeSiteLogin"><code>SiteLogin</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>priority</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>summary</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSiteDownloadsDoc">Shape <code>SiteDownloadsDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SiteDownloadsDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>left</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>of</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>until</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSiteLogin">Shape <code>SiteLogin</code></h3>

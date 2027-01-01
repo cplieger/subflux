@@ -105,6 +105,16 @@ func (b *bound) takes(target language.Tag) bool {
 	return len(b.config.Languages) == 0 || slices.Contains(b.config.Languages, target)
 }
 
+// Allowance is what the site id still gives today, the zero value while nobody knows.
+func (e *Engine) Allowance(id provider.ProviderID) provider.Allowance {
+	for i := range e.providers {
+		if r, ok := e.providers[i].adapter.(provider.Rationed); ok && e.providers[i].entry.ID == id {
+			return r.Allowance()
+		}
+	}
+	return provider.Allowance{}
+}
+
 // errRegistry is every New refusal: a fault in the provider registry, never a
 // user's value.
 var errRegistry = errtext.New("the provider registry has a fault")
