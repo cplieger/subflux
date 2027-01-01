@@ -191,11 +191,14 @@ describe("events: which topology connect() picks", () => {
   it("over plain HTTP, where the browser has no crypto.randomUUID, the tab attaches too", async () => {
     const { getRandomValues } = crypto;
     vi.stubGlobal("crypto", { getRandomValues: getRandomValues.bind(crypto) });
-    await attach();
-
-    expect(events._stateForTest().mode).toBe("worker");
-    expect(host().received[0]).toMatchObject({ type: "attach" });
-    const ids = [crypto.randomUUID(), crypto.randomUUID()];
+    const ids: string[] = [];
+    for (let page = 0; page < 2; page++) {
+      await attach();
+      expect(events._stateForTest().mode).toBe("worker");
+      const hi = host().received[0];
+      ids.push(hi?.type === "attach" ? hi.tabId : "");
+      events._resetEventsForTest();
+    }
     expect(new Set(ids).size).toBe(2);
     for (const id of ids) {
       expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

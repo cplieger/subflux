@@ -47,7 +47,10 @@ let probeInFlight: Promise<Availability> | null = null;
 export function probeAvailability(): Promise<Availability> {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- runtime feature detection
   if (!window.PublicKeyCredential) {
-    return Promise.resolve(unavailable("browser_unsupported"));
+    // A browser that can do passkeys hides them from a page over plain HTTP.
+    return Promise.resolve(
+      unavailable(window.isSecureContext ? "browser_unsupported" : "insecure_scheme"),
+    );
   }
   probeInFlight ??= probe().finally(() => {
     probeInFlight = null;
