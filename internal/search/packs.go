@@ -521,11 +521,12 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 	}
 	named := *c
 	named.Release = m.name
-	if got, _ := identify(s, &named); got == identityContradicted || !t.manual && got != identityOK {
+	n := s.numbers[t.item] // a foreign one is picked by hand, and no name or cover numbers it
+	if got, _ := identify(s, &named); got == identityContradicted && !n.Foreign() || !t.manual && got != identityOK {
 		return noMember
 	}
 	if readsCovers(c) {
-		if s.sharesScheme(c.Covers) && !holds(c.Covers, s.numbers[t.item]) {
+		if !n.Foreign() && s.sharesScheme(c.Covers) && !holds(c.Covers, n) {
 			return noMember
 		}
 		return episodematch.Choice{Member: 0}

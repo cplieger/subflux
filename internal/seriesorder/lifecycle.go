@@ -256,7 +256,7 @@ func (s *Service) choose(l *listing, cands []mediasource.SeriesEvidence, fetched
 	s.prune(id, readings)
 	joined, unplaced := l.joined(&cands[chosen])
 	if unplaced > 0 {
-		s.log.Warn("order.episodes.unplaced", "detail", "some episodes have no key-order place in the episode list and stay unidentified",
+		s.log.Warn("order.episodes.unplaced", "detail", "some episodes have no place in the ordinary order of the episode list, and each is kept by its own id, or stays unidentified without one",
 			"source_id", l.q.Source, "series_id", l.q.ID, "episodes", unplaced)
 	}
 	return joined, ev, nil

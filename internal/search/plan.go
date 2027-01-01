@@ -654,9 +654,13 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 		episodeTitle = first.Title
 	}
 	r.planSubject()
+	asked := first.Numbering
+	if asked.Foreign() {
+		asked = first.SeriesNumbering // as a release can have it
+	}
 	r.query = provider.Query{
-		Kind: kind, Year: r.root.Year, External: ext, Numbering: first.Numbering, Absolute: first.Absolute,
-		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle, Identifying: r.root.Scheme,
+		Kind: kind, Year: r.root.Year, External: ext, Numbering: asked, Absolute: first.Absolute,
+		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle, Identifying: r.root.Scheme, Foreign: first.Numbering.Foreign(),
 	}
 }
 

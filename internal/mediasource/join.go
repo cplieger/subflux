@@ -33,8 +33,8 @@ type Listed struct {
 	ID uint64
 }
 
-// Joined is a listed episode's place in the key order; OK false leaves it
-// unidentified.
+// Joined is a listed episode's place in the key order, OK false when that
+// lacks it.
 type Joined struct {
 	Season, Episode, Absolute int
 	OK                        bool

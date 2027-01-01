@@ -3333,6 +3333,16 @@
             "type": "string"
           },
           "numbering": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NumberingDoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_numbering": {
             "$ref": "#/components/schemas/NumberingDoc"
           },
           "title": {
@@ -4792,6 +4802,26 @@
         ],
         "type": "object"
       },
+      "OrderDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "default"
+        ],
+        "type": "object"
+      },
       "OutcomeDoc": {
         "additionalProperties": true,
         "properties": {
@@ -5734,6 +5764,9 @@
           },
           "link": {
             "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderDoc"
           },
           "original_lang": {
             "type": "string"

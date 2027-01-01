@@ -149,7 +149,11 @@ func TestOutcomesPerScheme(t *testing.T) {
 					return out, &mediasource.RootEvidence{}, nil
 				}}
 				items, root := outcomeOf(t, scheme, alt, j)
-				wantKeys(t, items, keyed(scheme, 2, 5, 30), unkeyed(mediasource.ReasonNotInCatalogue))
+				own, ok := media.ByID(scheme, 902)
+				if !ok {
+					t.Fatal("no key for an episode's own id")
+				}
+				wantKeys(t, items, keyed(scheme, 2, 5, 30), mediasource.Item{Numbering: own})
 				wantRead(t, &root)
 				q := j.seen()
 				if len(q) != 1 || q[0].ID != 500 || q[0].Order != alt || q[0].Episodes[0].ID != 901 || q[0].Episodes[1].ID != 902 {
