@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="8b4eb52ce0e24e95">
+<meta name="document-digest" content="fd2b38392ba3a4b4">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -525,6 +525,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeLogActorView">Shape <code>LogActorView</code></a></li>
 <li><a href="#shapeLogClassView">Shape <code>LogClassView</code></a></li>
 <li><a href="#shapeLogEntryView">Shape <code>LogEntryView</code></a></li>
+<li><a href="#shapeLogFormat">Shape <code>LogFormat</code></a></li>
+<li><a href="#shapeLogLevel">Shape <code>LogLevel</code></a></li>
 <li><a href="#shapeLogOrder">Shape <code>LogOrder</code></a></li>
 <li><a href="#shapeLogSettings">Shape <code>LogSettings</code></a></li>
 <li><a href="#shapeLogSettingsInput">Shape <code>LogSettingsInput</code></a></li>
@@ -14777,6 +14779,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>username</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeLogFormat">Shape <code>LogFormat</code></h3>
+<p>Type: one of <code>&#34;json&#34;</code>, <code>&#34;text&#34;</code></p>
+<h3 id="shapeLogLevel">Shape <code>LogLevel</code></h3>
+<p>Type: one of <code>&#34;debug&#34;</code>, <code>&#34;info&#34;</code>, <code>&#34;warn&#34;</code>, <code>&#34;error&#34;</code></p>
 <h3 id="shapeLogOrder">Shape <code>LogOrder</code></h3>
 <p>Type: one of <code>&#34;-seq&#34;</code>, <code>&#34;seq&#34;</code></p>
 <h3 id="shapeLogSettings">Shape <code>LogSettings</code></h3>
@@ -14787,8 +14793,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>format</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>level</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>format</code></td><td><a href="#shapeLogFormat"><code>LogFormat</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLogLevel"><code>LogLevel</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeLogSettingsInput">Shape <code>LogSettingsInput</code></h3>
@@ -14799,8 +14805,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>format</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>level</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>format</code></td><td><a href="#shapeLogFormat"><code>LogFormat</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLogLevel"><code>LogLevel</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeLoginRequest">Shape <code>LoginRequest</code></h3>
@@ -15829,8 +15835,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>change_interval_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>whole_interval_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>change_interval_ms</code></td><td>integer</td><td>yes</td><td><code>10000</code> to <code>3600000</code></td></tr>
+<tr><td><code>whole_interval_ms</code></td><td>integer</td><td>yes</td><td><code>3600000</code> to <code>2592000000</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeScanSettingsInput">Shape <code>ScanSettingsInput</code></h3>
@@ -15841,8 +15847,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>change_interval_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>whole_interval_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>change_interval_ms</code></td><td>integer</td><td>yes</td><td><code>10000</code> to <code>3600000</code></td></tr>
+<tr><td><code>whole_interval_ms</code></td><td>integer</td><td>yes</td><td><code>3600000</code> to <code>2592000000</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSearchSettings">Shape <code>SearchSettings</code></h3>
@@ -15853,11 +15859,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>longest_wait_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>longest_wait_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
 <tr><td><code>min_fit</code></td><td><a href="#shapeFit"><code>Fit</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>min_fit_by_target</code></td><td>map of string to <a href="#shapeFit"><code>Fit</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>scan_delay_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>upgrade_window_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>scan_delay_ms</code></td><td>integer</td><td>yes</td><td><code>5000</code> to <code>600000</code></td></tr>
+<tr><td><code>upgrade_window_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>365</code></td></tr>
 <tr><td><code>upgrades</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -15869,11 +15875,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>longest_wait_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>longest_wait_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
 <tr><td><code>min_fit</code></td><td><a href="#shapeFit"><code>Fit</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>min_fit_by_target</code></td><td>map of string to <a href="#shapeFit"><code>Fit</code></a> or null</td><td>yes</td><td></td></tr>
-<tr><td><code>scan_delay_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>upgrade_window_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>scan_delay_ms</code></td><td>integer</td><td>yes</td><td><code>5000</code> to <code>600000</code></td></tr>
+<tr><td><code>upgrade_window_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>365</code></td></tr>
 <tr><td><code>upgrades</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -16166,8 +16172,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>check_breached_passwords</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>idle_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>trusted_idle_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>idle_ms</code></td><td>integer</td><td>yes</td><td><code>300000</code> to <code>86400000</code></td></tr>
+<tr><td><code>trusted_idle_ms</code></td><td>integer</td><td>yes</td><td><code>3600000</code> to <code>7776000000</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSignInSettingsInput">Shape <code>SignInSettingsInput</code></h3>
@@ -16179,8 +16185,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>check_breached_passwords</code></td><td>boolean</td><td>yes</td><td></td></tr>
-<tr><td><code>idle_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>trusted_idle_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>idle_ms</code></td><td>integer</td><td>yes</td><td><code>300000</code> to <code>86400000</code></td></tr>
+<tr><td><code>trusted_idle_ms</code></td><td>integer</td><td>yes</td><td><code>3600000</code> to <code>7776000000</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSignedInResponse">Shape <code>SignedInResponse</code></h3>
@@ -16289,7 +16295,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>languages</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>options</code></td><td><a href="#shapeOptions"><code>Options</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>priority</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>priority</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>100</code></td></tr>
 <tr><td><code>username</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -16304,7 +16310,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>enabled</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>languages</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>options</code></td><td><a href="#shapeOptionsInput"><code>OptionsInput</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>priority</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>priority</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>100</code></td></tr>
 <tr><td><code>username</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>

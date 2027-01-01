@@ -287,6 +287,8 @@ Version\: `1.0`
   - [Shape `List_UnidentifiedDoc`](#shape-list_unidentifieddoc)
   - [Shape `ListsWord`](#shape-listsword)
   - [Shape `LockRequest`](#shape-lockrequest)
+  - [Shape `LogFormat`](#shape-logformat)
+  - [Shape `LogLevel`](#shape-loglevel)
   - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LogSettings`](#shape-logsettings)
   - [Shape `LogSettingsInput`](#shape-logsettingsinput)
@@ -7712,6 +7714,14 @@ Members of LockRequest
 | --- | --- | --- | --- |
 | `locked` | boolean | yes | |
 
+### Shape `LogFormat`
+
+Type\: one of `"json"`, `"text"`
+
+### Shape `LogLevel`
+
+Type\: one of `"debug"`, `"info"`, `"warn"`, `"error"`
+
 ### Shape `LogOrder`
 
 Type\: one of `"-seq"`, `"seq"`
@@ -7724,8 +7734,8 @@ Members of LogSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `format` | string | yes | |
-| `level` | string | yes | |
+| `format` | [`LogFormat`](#shape-logformat) | yes | |
+| `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `LogSettingsInput`
 
@@ -7735,8 +7745,8 @@ Members of LogSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `format` | string | yes | |
-| `level` | string | yes | |
+| `format` | [`LogFormat`](#shape-logformat) | yes | |
+| `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `MatchedBy`
 
@@ -8293,8 +8303,8 @@ Members of ScanSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `change_interval_ms` | integer | yes | `0` to `9007199254740991` |
-| `whole_interval_ms` | integer | yes | `0` to `9007199254740991` |
+| `change_interval_ms` | integer | yes | `10000` to `3600000` |
+| `whole_interval_ms` | integer | yes | `3600000` to `2592000000` |
 
 ### Shape `ScanSettingsInput`
 
@@ -8304,8 +8314,8 @@ Members of ScanSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `change_interval_ms` | integer | yes | `0` to `9007199254740991` |
-| `whole_interval_ms` | integer | yes | `0` to `9007199254740991` |
+| `change_interval_ms` | integer | yes | `10000` to `3600000` |
+| `whole_interval_ms` | integer | yes | `3600000` to `2592000000` |
 
 ### Shape `SearchSettings`
 
@@ -8315,11 +8325,11 @@ Members of SearchSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `longest_wait_days` | integer | yes | `0` to `9007199254740991` |
+| `longest_wait_days` | integer | yes | `1` to `365` |
 | `min_fit` | [`Fit`](#shape-fit) | yes | |
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
-| `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
-| `upgrade_window_days` | integer | yes | `0` to `9007199254740991` |
+| `scan_delay_ms` | integer | yes | `5000` to `600000` |
+| `upgrade_window_days` | integer | yes | `0` to `365` |
 | `upgrades` | boolean | yes | |
 
 ### Shape `SearchSettingsInput`
@@ -8330,11 +8340,11 @@ Members of SearchSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `longest_wait_days` | integer | yes | `0` to `9007199254740991` |
+| `longest_wait_days` | integer | yes | `1` to `365` |
 | `min_fit` | [`Fit`](#shape-fit) | yes | |
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
-| `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
-| `upgrade_window_days` | integer | yes | `0` to `9007199254740991` |
+| `scan_delay_ms` | integer | yes | `5000` to `600000` |
+| `upgrade_window_days` | integer | yes | `0` to `365` |
 | `upgrades` | boolean | yes | |
 
 ### Shape `SecretState`
@@ -8518,8 +8528,8 @@ Members of SignInSettings
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `check_breached_passwords` | boolean | yes | |
-| `idle_ms` | integer | yes | `0` to `9007199254740991` |
-| `trusted_idle_ms` | integer | yes | `0` to `9007199254740991` |
+| `idle_ms` | integer | yes | `300000` to `86400000` |
+| `trusted_idle_ms` | integer | yes | `3600000` to `7776000000` |
 
 ### Shape `SignInSettingsInput`
 
@@ -8530,8 +8540,8 @@ Members of SignInSettingsInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `check_breached_passwords` | boolean | yes | |
-| `idle_ms` | integer | yes | `0` to `9007199254740991` |
-| `trusted_idle_ms` | integer | yes | `0` to `9007199254740991` |
+| `idle_ms` | integer | yes | `300000` to `86400000` |
+| `trusted_idle_ms` | integer | yes | `3600000` to `7776000000` |
 
 ### Shape `SingleSignOnSettings`
 
@@ -8610,7 +8620,7 @@ Members of SiteSettings
 | `enabled` | boolean | yes | |
 | `languages` | array of string or null | yes | |
 | `options` | [`Options`](#shape-options) | yes | |
-| `priority` | integer | yes | `0` to `9007199254740991` |
+| `priority` | integer | yes | `0` to `100` |
 | `username` | string | yes | |
 
 ### Shape `SiteSettingsInput`
@@ -8624,7 +8634,7 @@ Members of SiteSettingsInput
 | `enabled` | boolean | yes | |
 | `languages` | array of string or null | yes | |
 | `options` | [`OptionsInput`](#shape-optionsinput) | yes | |
-| `priority` | integer | yes | `0` to `9007199254740991` |
+| `priority` | integer | yes | `0` to `100` |
 | `username` | string | yes | |
 
 ### Shape `SourceAddRequest`

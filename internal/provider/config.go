@@ -14,7 +14,6 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/language"
-	"github.com/cplieger/subflux/internal/number"
 )
 
 // Login is what a person needs at a provider.
@@ -79,8 +78,8 @@ type Site struct {
 	Languages []language.Tag `json:"languages"`
 	// Priority breaks a tie between equally ranked subtitles of two sites,
 	// the lower one first.
-	Priority number.Count `json:"priority"`
-	Enabled  bool         `json:"enabled"`
+	Priority Priority `json:"priority"`
+	Enabled  bool     `json:"enabled"`
 }
 
 // Section is a provider's section in the store.
@@ -90,13 +89,11 @@ const (
 	sectionPrefix  = "site_"
 	fieldEnabled   = "enabled"
 	fieldOptions   = "options"
-	fieldPriority  = "priority"
 	fieldUsername  = "username"
 	fieldLanguages = "languages"
 	secretPassword = "password"
 	secretKey      = "api_key"
 
-	maxPriority = 100
 	maxUsername = 255
 	// maxLanguages is how many the languages section can name.
 	maxLanguages = 32
@@ -128,10 +125,13 @@ func (e *Entry) NewSection() *Section {
 	return s
 }
 
+// Priority is a site's place among equals, the lower the more trusted.
+type Priority int
+
+// Range is what the API's document and a save hold it to.
+func (Priority) Range() (lo, hi int64) { return 0, 100 }
+
 func checkSite(f settings.Findings, v *Site, login Login, options bool) {
-	if v.Priority < 0 || v.Priority > maxPriority {
-		f.RefuseRange(fieldPriority, errcode.Range{Min: new(int64(0)), Max: new(int64(maxPriority)), Of: errcode.RangeValue}, fieldPriority)
-	}
 	switch {
 	case v.Username == "" && login.user() && v.Enabled:
 		f.Refuse(fieldUsername, errcode.FieldRequired, fieldUsername, fieldEnabled)

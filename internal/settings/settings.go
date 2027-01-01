@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/slogx"
@@ -30,35 +29,40 @@ import (
 
 // Log is how the process logs.
 type Log struct {
-	// Level is "debug", "info", "warn" or "error".
-	Level string `json:"level"`
-	// Format is "json" or "text", from the next start on.
-	Format string `json:"format"`
+	Level LogLevel `json:"level"`
+	// Format counts from the next start on.
+	Format LogFormat `json:"format"`
 }
 
-var logLevels = map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}
+// LogLevel is the least serious line that is written.
+type LogLevel string
+
+const logInfo LogLevel = "info"
+
+// Values are those an operator can choose.
+func (LogLevel) Values() []string { return []string{"debug", string(logInfo), "warn", "error"} }
+
+// LogFormat is the form of a line.
+type LogFormat string
+
+// Values are those an operator can choose.
+func (LogFormat) Values() []string { return []string{"json", "text"} }
+
+var logLevels = map[LogLevel]slog.Level{"debug": slog.LevelDebug, logInfo: slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}
 
 // SlogLevel is l's level for the handler.
 func (l Log) SlogLevel() slog.Level { return logLevels[l.Level] }
 
 // SlogFormat is l's format for the handler.
 func (l Log) SlogFormat() slogx.Format {
-	f, _ := slogx.ParseFormat(l.Format, slogx.JSON)
+	f, _ := slogx.ParseFormat(string(l.Format), slogx.JSON)
 	return f
 }
 
 func newLogSection() *settings.Section[Log] {
 	return &settings.Section[Log]{
 		Name: "log", Local: true,
-		Default: func() Log { return Log{Level: "info", Format: "json"} },
-		Check: func(f settings.Findings, l Log) {
-			if _, ok := logLevels[l.Level]; !ok {
-				f.Refuse("level", errcode.FieldEnum, "level")
-			}
-			if l.Format != "json" && l.Format != "text" {
-				f.Refuse("format", errcode.FieldEnum, "format")
-			}
-		},
+		Default: func() Log { return Log{Level: logInfo, Format: "json"} },
 	}
 }
 

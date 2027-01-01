@@ -3,9 +3,7 @@ package mediasource
 import (
 	"time"
 
-	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore/settings"
-	"github.com/cplieger/subflux/internal/number"
 )
 
 // Schedule is the scan section: how often scan checks each source for
@@ -16,31 +14,31 @@ type Schedule struct{ Change, Whole time.Duration }
 
 // ScheduleSettings is Schedule as it is saved.
 type ScheduleSettings struct {
-	ChangeMs number.Ms `json:"change_interval_ms"`
-	WholeMs  number.Ms `json:"whole_interval_ms"`
+	ChangeMs ChangeInterval `json:"change_interval_ms"`
+	WholeMs  WholeInterval  `json:"whole_interval_ms"`
 }
+
+// ChangeInterval is from 10 seconds to an hour, in milliseconds.
+type ChangeInterval int64
+
+// Range is what the API's document and a save hold it to.
+func (ChangeInterval) Range() (lo, hi int64) { return 10_000, 3_600_000 }
+
+// WholeInterval is from an hour to 30 days, in milliseconds.
+type WholeInterval int64
+
+// Range is ChangeInterval's.
+func (WholeInterval) Range() (lo, hi int64) { return 3_600_000, 2_592_000_000 }
 
 // Schedule is s for the scanner.
 func (s ScheduleSettings) Schedule() Schedule {
-	return Schedule{Change: s.ChangeMs.Duration(), Whole: s.WholeMs.Duration()}
+	return Schedule{Change: time.Duration(s.ChangeMs) * time.Millisecond, Whole: time.Duration(s.WholeMs) * time.Millisecond}
 }
 
 // NewScheduleSection is the scan section.
 func NewScheduleSection() *settings.Section[ScheduleSettings] {
 	return &settings.Section[ScheduleSettings]{
-		Name: "scan",
-		Default: func() ScheduleSettings {
-			return ScheduleSettings{ChangeMs: number.Of(30 * time.Second), WholeMs: number.Of(24 * time.Hour)}
-		},
-		Check: func(f settings.Findings, s ScheduleSettings) {
-			between(f, "change_interval_ms", s.ChangeMs, 10*time.Second, time.Hour)
-			between(f, "whole_interval_ms", s.WholeMs, time.Hour, 30*24*time.Hour)
-		},
-	}
-}
-
-func between(f settings.Findings, path string, ms number.Ms, low, high time.Duration) {
-	if ms < number.Of(low) || ms > number.Of(high) {
-		f.RefuseRange(path, errcode.Range{Min: new(low.Milliseconds()), Max: new(high.Milliseconds()), Of: errcode.RangeValue}, path)
+		Name:    "scan",
+		Default: func() ScheduleSettings { return ScheduleSettings{ChangeMs: 30_000, WholeMs: 86_400_000} },
 	}
 }

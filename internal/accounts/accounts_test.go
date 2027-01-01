@@ -24,10 +24,10 @@ import (
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/slogx/capture"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/clientaddr"
-	"github.com/cplieger/subflux/internal/number"
 )
 
 const (
@@ -223,8 +223,33 @@ func TestSetupFromElsewhereNeedsTheCode(t *testing.T) {
 	}
 }
 
+// TestSignInTimes: a session lasts 5 minutes to a day, and on a trusted device an hour to 90
+// days.
+func TestSignInTimes(t *testing.T) {
+	const minute, day = 60_000, 86_400_000
+	for _, c := range []struct {
+		idle    IdleTime
+		trusted TrustedTime
+		refused string
+	}{
+		{5 * minute, 60 * minute, ""},
+		{day, 90 * day, ""},
+		{5*minute - 1, 60 * minute, "idle_ms"},
+		{day + 1, 60 * minute, "idle_ms"},
+		{5 * minute, 60*minute - 1, "trusted_idle_ms"},
+		{5 * minute, 90*day + 1, "trusted_idle_ms"},
+	} {
+		refused, err := httpwire.FieldsRefused(SignIn{IdleMs: c.idle, TrustedIdleMs: c.trusted})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.refused == "" && len(refused) != 0 || c.refused != "" && (len(refused) != 1 || refused[0].Path != c.refused) {
+			t.Errorf("%d and %d ms are refused at %v, want %q", c.idle, c.trusted, refused, c.refused)
+		}
+	}
+}
+
 func TestChecks(t *testing.T) {
-	r := newRig(t)
 	on := SingleSignOn{Enabled: true, Issuer: "https://login.example.com", ClientID: "subflux", ProviderName: "Authelia"}
 	sso := func(change func(*SingleSignOn)) SingleSignOn {
 		v := on
@@ -235,13 +260,6 @@ func TestChecks(t *testing.T) {
 		check func(settings.Findings)
 		want  found
 	}{
-		"times as they start": {func(f settings.Findings) { checkSignIn(f, r.values.Load().SignIn) }, nil},
-		"a session of 4 minutes": {func(f settings.Findings) {
-			checkSignIn(f, SignIn{IdleMs: number.Of(4 * time.Minute), TrustedIdleMs: number.Of(time.Hour)})
-		}, found{"idle_ms", "range"}},
-		"a trusted device for 91 days": {func(f settings.Findings) {
-			checkSignIn(f, SignIn{IdleMs: number.Of(5 * time.Minute), TrustedIdleMs: number.Of(91 * 24 * time.Hour)})
-		}, found{"trusted_idle_ms", "range"}},
 		"off and empty": {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{}) }, nil},
 		"on and whole":  {func(f settings.Findings) { checkSingleSignOn(f, on) }, nil},
 		"on and empty":  {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{Enabled: true}) }, found{"issuer", "required", "client_id", "required", "provider_name", "required"}},
