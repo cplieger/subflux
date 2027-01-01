@@ -174,9 +174,12 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant, 
 	case !slices.Equal(r.inst.Items, c.items):
 		return status.Failed, causeInstanceUnknown
 	}
-	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: !keepLooking}
+	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: !keepLooking, timing: e.timing}
 	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}
 	end, err := e.try(ctx, t, j)
+	if err == nil && end == staged {
+		end, err = e.deliverSpare(ctx, t)
+	}
 	switch {
 	case err == nil && end == delivered:
 		return status.Succeeded, ""
