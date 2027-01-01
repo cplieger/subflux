@@ -252,7 +252,7 @@ func libraryRows() []httpwire.Endpoint {
 			Params: reflect.TypeFor[RootParams](), Query: reflect.TypeFor[RescanQuery](),
 			Codes:   slices.Concat([]errcode.Code{rootUnknown, "source_ambiguous", notConfigured}, scanSourceCodes),
 			Owners:  slices.Concat(storeOwners(), scanOwners()),
-			Summary: "Refetch this root from its source", Description: "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
+			Summary: "Refetch this root from its source", Description: "Starts a scan job for this root. What its videos lack is searched after that, as for a download the source has just told of. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
 		}),
 		{
 			Name: "instances.labels", Method: http.MethodGet, Path: "/instances/{instance}/labels", Access: Right(access.RightView),
@@ -425,7 +425,7 @@ func configRows() []httpwire.Endpoint {
 		jobStart(&httpwire.Endpoint{
 			Name: "sources.scan", Path: "/sources/{source}/scan", Access: Right(access.RightSettings),
 			Params: reflect.TypeFor[SourceParams](), Codes: slices.Concat([]errcode.Code{notConfigured}, scanSourceCodes), Owners: scanOwners(),
-			Summary: "Scan a source", Description: "Starts a full scan job of one source.",
+			Summary: "Scan a source", Description: "Starts a full scan job of one source. Its videos are then looked at one after the other, and what they lack is searched.",
 		}),
 		{
 			Name: "media_servers.list", Method: http.MethodGet, Path: "/media-servers", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus}, List: true,

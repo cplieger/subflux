@@ -112,7 +112,7 @@ func TestStartValues(t *testing.T) {
 	if v.Timing != (timing.Config{Sync: true}) {
 		t.Errorf("timing %+v", v.Timing)
 	}
-	if v.PostProcessing != (timing.CleanOptions{StripTags: true, NormalizeUTF8: true, NormalizeLineEndings: true, CleanWhitespace: true, RemoveEmpty: true}) {
+	if v.PostProcessing != (timing.CleanOptions{NormalizeUTF8: true}) {
 		t.Errorf("post_processing %+v", v.PostProcessing)
 	}
 	if !slices.Equal(v.Embedded.IgnoreCodecs, []string{"pgs", "vobsub"}) {

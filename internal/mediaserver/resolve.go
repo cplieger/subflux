@@ -158,7 +158,9 @@ func (r *resolution) uncertain() bool {
 }
 
 // lookup answers the local video path's target. An ambiguous unit's answer
-// comes before the server's uncertainty, since it is the more specific.
+// comes before the server's uncertainty, since it is the more specific. An uncertain
+// answer has the target of a video in a pair, which the unknown folder can still prove
+// wrong.
 func (r *resolution) lookup(local string) lookup {
 	if r.mapper != nil {
 		mapped, err := r.mapper.Map(local)
@@ -177,7 +179,7 @@ func (r *resolution) lookup(local string) lookup {
 	switch {
 	case amb >= 0:
 		return lookup{kind: lookupAmbiguous, amb: r.ambiguous[amb]}
-	case r.uncertain():
+	case unit == "" && r.uncertain():
 		return lookup{kind: lookupUncertain}
 	case unit == "":
 		return lookup{kind: lookupNotHeld}
@@ -189,7 +191,11 @@ func (r *resolution) lookup(local string) lookup {
 	if !path.valid() {
 		return lookup{kind: lookupRefused}
 	}
-	return r.held(path)
+	l := r.held(path)
+	if r.uncertain() {
+		l.kind = lookupUncertain
+	}
+	return l
 }
 
 // deepest answers the deepest paired unit containing local with its folder,

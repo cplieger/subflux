@@ -598,16 +598,16 @@ func TestRigSaveAppliesToNextDelivery(t *testing.T) {
 		}
 		return string(b)
 	}
-	if got := read(m.deliver(t, inst, "<i>Hello</i>")); strings.Contains(got, "<i>") || !strings.Contains(got, "Hello") {
-		t.Errorf("under the default section the delivery reads %q, want its tags stripped", got)
+	if got := read(m.deliver(t, inst, "<i>Hello</i>")); !strings.Contains(got, "<i>Hello</i>") {
+		t.Errorf("under the default section the delivery reads %q, want its tags kept", got)
 	}
-	put(t, m.Rig, m.Settings.PostProcessing, func(o *timing.CleanOptions) { o.StripTags = false })
+	put(t, m.Rig, m.Settings.PostProcessing, func(o *timing.CleanOptions) { o.StripTags = true })
 	var got string
 	if !eventually(func() bool {
 		got = read(m.deliver(t, inst, "<i>Hello again</i>"))
-		return strings.Contains(got, "<i>Hello again</i>")
+		return strings.Contains(got, "Hello again") && !strings.Contains(got, "<i>")
 	}) {
-		t.Errorf("after a save that keeps the tags a delivery reads %q", got)
+		t.Errorf("after a save that strips the tags a delivery reads %q", got)
 	}
 }
 

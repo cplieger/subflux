@@ -379,7 +379,8 @@ func (c *call) uncertain(res *resolution, op string) *ServerError {
 
 // target is local's server view under res: ErrNotHeld for a video no
 // library folder holds, else the mapping's refusal, ambiguity, uncertainty
-// or undecided roots as op's error.
+// or undecided roots as op's error. Beside an uncertainty the target is the likely one,
+// if there is one.
 func (c *call) target(res *resolution, op, local string) (Target, error) {
 	lk := res.lookup(local)
 	switch lk.kind {
@@ -394,7 +395,7 @@ func (c *call) target(res *resolution, op, local string) (Target, error) {
 		}
 		return Target{}, &ServerError{Server: c.id, Op: op, Cause: CauseAmbiguous, Answered: true, Folders: res.numbers(lk.amb.folders), Local: local}
 	case lookupUncertain:
-		return Target{}, c.uncertain(res, op)
+		return lk.target, c.uncertain(res, op)
 	case lookupRootsUnknown:
 		e := &ServerError{Server: c.id, Op: op, Cause: CauseRootsUnknown}
 		if res.unreadable != "" {
@@ -425,14 +426,19 @@ func (s *Set) Refresh(ctx context.Context, server, videoPath string) error {
 		return err
 	}
 	t, err := c.target(res, "refresh", videoPath)
-	if err != nil {
+	if err != nil && t.Path == "" {
 		if !errors.Is(err, ErrNotHeld) && !IsAmbiguous(err) && !httpclient.IsTransient(err) && c.reportable() {
 			s.applyFailure(c.seq, server, err)
 		}
 		return err
 	}
+	// A library folder nobody can place holds no video back that lies in a placed one.
+	// That it may be the right one after all is said when the server has nothing there.
+	uncertain := err
 	err = c.fail("refresh", c.guard(func() error { return denied(c.srv.adapter.Refresh(c.run, t)) }))
 	switch {
+	case uncertain != nil && errors.Is(err, ErrNotHeld):
+		return uncertain
 	case !c.reportable() || errors.Is(err, ErrNotHeld) || httpclient.IsTransient(err):
 	case err == nil:
 		s.applyFailure(c.seq, server, nil)

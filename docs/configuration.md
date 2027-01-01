@@ -151,6 +151,8 @@ A Plex or Jellyfin does not notice a new subtitle by itself. Once you add it her
 
 `media-servers` works as `sources` does, with `test`, the `POST` to add one, `save` and `DELETE`. The fields are `id`, `type` with `plex` or `jellyfin`, `url`, `api_key`, `enabled` and `path_mappings[]`. For Plex, `api_key` is the [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/). In a mapping, `from` is the path in the media server and `to` the one in subflux. The `url` can be the address that your browser shows on the page of the server itself.
 
+subflux matches the folders of the server with its own by their names. A folder of the server that it cannot match, such as one for home videos, raises the condition `media_server` with the state `unusable`, because a video of yours could lie in it. subflux still tells the server about the subtitles in every folder that does match. To end the condition, write a mapping for every folder that holds your videos: once there is one mapping, subflux matches no folder of this server by its name any more.
+
 ## Subtitle sites
 
 Every site is off until you switch it on with `save sites/<name>`. `api "$url/sites"` lists them all with how they are doing.
@@ -220,16 +222,16 @@ Send the same text to `sites/<name>/test` with `api --json @-` to try a site wit
 
 ## Clean-up of subtitles
 
-`settings/post_processing` says what subflux changes in the text of each file it saves.
+`settings/post_processing` says what subflux changes in the text of each file it saves. At first it only converts the encoding and escaped letters, and everything else stays as the site sent it.
 
 | Field | Default | Description |
 | --- | --- | --- |
 | `strip_hi` | `false` | Remove hearing-impaired notes such as `[music]`, and speaker labels such as `JOHN:` |
-| `strip_tags` | `true` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag stays as text |
+| `strip_tags` | `false` | Remove `<i>`, `<b>`, `<u>`, `<s>` and `<font>` tags. Any other tag stays as text |
 | `normalize_utf8` | `true` | Convert the text to UTF-8, and in an SRT file escaped letters such as `N&atilde;o` to `Não`. Text in an encoding subflux cannot name stays as it arrived |
-| `normalize_line_endings` | `true` | Use the line endings of the SRT standard |
-| `clean_whitespace` | `true` | Trim lines and remove empty ones |
-| `remove_empty` | `true` | Drop entries that have no text left |
+| `normalize_line_endings` | `false` | Use the line endings of the SRT standard |
+| `clean_whitespace` | `false` | Trim lines and remove empty ones |
+| `remove_empty` | `false` | Drop entries that have no text left |
 
 ## Subtitles inside a video
 

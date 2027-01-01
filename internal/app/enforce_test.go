@@ -27,6 +27,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
+	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
@@ -289,12 +290,19 @@ func TestMediaServerHearsOfASubtitle(t *testing.T) {
 // login.
 func TestSearchFollowsSaves(t *testing.T) {
 	e, _ := newEnforcer(t)
+	queued, all := 0, e.engine.queueAll
+	e.engine.queueAll = func(ctx context.Context) error { queued++; return all(ctx) }
 	enforce(t, e)
 	first := e.engine.live.Load()
 	put(t, e.stores.library.DB(), e.stores.settings.Log, func(l *settings.Log) { l.Level = "warn" })
 	enforce(t, e)
 	if e.engine.live.Load() != first {
 		t.Error("another log level started another engine")
+	}
+	put(t, e.stores.library.DB(), e.stores.settings.Search, func(c *search.Config) { c.UpgradeWindowDays = 8 })
+	enforce(t, e)
+	if first = e.engine.live.Load(); queued != 0 {
+		t.Errorf("the library was queued %d times for settings that give no video more", queued)
 	}
 	i := slices.IndexFunc(e.stores.settings.Sites, func(s settings.Site) bool { return s.Entry.ID == "subdl" })
 	site := e.stores.settings.Sites[i].Section
@@ -308,6 +316,9 @@ func TestSearchFollowsSaves(t *testing.T) {
 	second := e.engine.live.Load()
 	if second == first {
 		t.Error("a site turned on started no other engine")
+	}
+	if queued != 0 {
+		t.Errorf("a site nobody can ask yet queued the library %d times", queued)
 	}
 	if got := reason(); got != status.ReasonIncomplete {
 		t.Errorf("a site without its key says %q, want %s", got, status.ReasonIncomplete)
@@ -332,7 +343,25 @@ func TestSearchFollowsSaves(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	full := errors.New("the disk is full")
+	e.engine.queueAll = func(context.Context) error { return full }
+	if err := e.enforce(t.Context()); !errors.Is(err, full) {
+		t.Errorf("with the line out of reach = %v, want the error, and another try", err)
+	}
+	e.engine.queueAll = func(ctx context.Context) error { queued++; return all(ctx) }
 	enforce(t, e)
+	enforce(t, e)
+	if e.engine.live.Load() == second || queued != 1 {
+		t.Errorf("a site that got its key queued the library %d times, want once, with an engine of its own", queued)
+	}
+	en, _ := language.Parse("en")
+	put(t, e.stores.library.DB(), e.stores.settings.Languages, func(l *language.Settings) {
+		l.Default = []language.Wanted{{Tag: en, Variants: []language.Variant{language.Standard}}}
+	})
+	enforce(t, e)
+	if queued != 2 {
+		t.Errorf("a new language queued the library %d times, want once more", queued-1)
+	}
 	if got := reason(); got != "" {
 		t.Errorf("with its key it still says %q", got)
 	}

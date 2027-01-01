@@ -14,9 +14,13 @@ import (
 
 // engines runs one search engine at a time, the one of the settings in force.
 type engines struct {
-	deps  search.Deps
-	sites []provider.Entry
-	live  atomic.Pointer[search.Engine]
+	deps search.Deps
+	// queueAll has the whole library searched, each site asked as often as ever, and due is
+	// that the settings in force need it.
+	queueAll func(context.Context) error
+	due      bool
+	sites    []provider.Entry
+	live     atomic.Pointer[search.Engine]
 	// end stops the live engine and waits for it.
 	end func()
 	now *settings.Values
@@ -30,7 +34,14 @@ func (g *engines) apply(ctx context.Context, v *settings.Values) error {
 	if g.now != nil && sameSearch(g.now, v) {
 		return nil
 	}
+	g.due = g.due || g.now != nil && g.asksMore(g.now, v)
 	g.stop()
+	if g.due {
+		if err := g.queueAll(ctx); err != nil {
+			return err
+		}
+		g.due = false
+	}
 	g.report(v.Sites)
 	e, err := search.New(g.deps, g.sites, v.Sites, v.Languages, v.Search, v.Timing)
 	if err != nil {
@@ -75,7 +86,7 @@ func (g *engines) report(sites []provider.Config) {
 			continue
 		}
 		on = append(on, string(c.ID))
-		if j := slices.IndexFunc(g.sites, func(e provider.Entry) bool { return e.ID == c.ID }); !g.sites[j].Complete(&c.Account) {
+		if !g.complete(c) {
 			lacking = append(lacking, string(c.ID))
 		}
 	}
@@ -91,6 +102,20 @@ func (g *engines) report(sites []provider.Config) {
 		}
 	}
 	g.lacking = lacking
+}
+
+// asksMore reports whether v can use a site that was off or set otherwise, or wants other
+// languages, so that videos which were through with the search can get something now.
+func (g *engines) asksMore(was, v *settings.Values) bool {
+	return was.Languages.Digest() != v.Languages.Digest() || slices.ContainsFunc(v.Sites, func(c provider.Config) bool {
+		return c.Enabled && g.complete(&c) && !slices.ContainsFunc(was.Sites, func(o provider.Config) bool { return o.Equal(&c) })
+	})
+}
+
+// complete reports whether c has the login its site asks for.
+func (g *engines) complete(c *provider.Config) bool {
+	j := slices.IndexFunc(g.sites, func(e provider.Entry) bool { return e.ID == c.ID })
+	return g.sites[j].Complete(&c.Account)
 }
 
 func sameSearch(a, b *settings.Values) bool {

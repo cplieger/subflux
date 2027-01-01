@@ -26,7 +26,7 @@ subflux then compares the result's release name with the video's and grades how 
 
 `search.min_fit` sets the lowest class downloaded automatically, `other` by default, and `search.min_fit_by_target` sets it per language. Results are ranked by language first: the exact language before a close variety, a human-made subtitle before a machine translation, the closest variety, and a subtitle made for the variant before one that only serves it. Fit comes next. `releases.compare` grades two names you give it in the same way. Equal results go by frame rate, streaming service and cut, then a single episode before a season pack, then the site's `priority` and name.
 
-The best result is downloaded, timed, cleaned up and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for the same video for 30 days. When it had to check a result against the video and could not read the video, it can try that result again after 60 hours, at most 3 times in 30 days.
+The best result is downloaded, timed and saved next to the video. subflux tries at most 3 results for one language and variant in a search. A result it already tried is not tried again for the same video for 30 days. When it had to check a result against the video and could not read the video, it can try that result again after 60 hours, at most 3 times in 30 days.
 
 A failed download is tried again at the next search when the cause can pass: a timeout, a server error, a host name that did not resolve, a redirect loop or a redirect to a host name that is not valid. A download the site answered as gone, or redirected to plain HTTP or to a local or private address, counts as tried.
 
@@ -122,7 +122,7 @@ A new release can take the place of a video under the same file name. The next s
 
 ## Clean-up
 
-Every saved file has HTML tags and extra whitespace removed and gets standard line endings. A file is converted to UTF-8 from the encoding subflux detects, with the subtitle's language as a hint, and a byte order mark is dropped. A file in an encoding subflux cannot name keeps its bytes unchanged. Hearing-impaired annotations are removed only when `post_processing.strip_hi` is on. The `post_processing` section in [Configuration](configuration.md) turns each step on or off.
+subflux leaves the text of a subtitle as the site sent it. Only its encoding changes at first, and in an SRT file escaped letters such as `caf&eacute;`: a file is converted to UTF-8 from the encoding subflux detects, with the subtitle's language as a hint, and a byte order mark is dropped. A file in an encoding subflux cannot name keeps its bytes unchanged. Removing HTML tags, extra whitespace, empty entries or hearing-impaired annotations, and standard line endings, are steps you switch on one by one in the [`post_processing` section](configuration.md#clean-up-of-subtitles).
 
 When subflux saves or removes a series' or movie's subtitle files, it asks its source to rescan it. The source then shows the current files. When the source cannot be reached, subflux sends the rescan once it answers again.
 

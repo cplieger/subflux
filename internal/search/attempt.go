@@ -51,6 +51,14 @@ const (
 	RefusalWriteFailed = "write_failed"
 )
 
+// Refusals are the words an attempt row can say, none for one that was delivered.
+func Refusals() []string {
+	return []string{
+		RefusalDifferentCut, RefusalFormatUnsupported, RefusalDifferentEpisode, RefusalEpisodeCount, RefusalOrderUndetermined, RefusalFileUndetermined,
+		RefusalIdentityUnconfirmed, RefusalReferenceUnread, RefusalFetchGone, RefusalFetchFailed, RefusalWriteFailed,
+	}
+}
+
 // storedRefusal is s when it is a WhyNot's word, as every refusal NoteRefusal is
 // given is, else "": a stored row can be edited, and the reason reaches a job's
 // cause.
