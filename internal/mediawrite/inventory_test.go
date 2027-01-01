@@ -732,6 +732,14 @@ func TestListFollowsOnlyACertainRename(t *testing.T) {
 			rename(t, s.dir, s.rec.Name, "E01.en.old.srt")
 			writeFile(t, filepath.Join(s.dir, s.rec.Name), srtOf("another edition"))
 		}},
+		{name: "another name gone, and the old name holding other bytes", records: []string{"E01.en.2.srt", "E01.en.srt"}, unclear: []string{"E01.en.old.srt"}, change: func(t *testing.T, s *setup) {
+			landRecord(t, s.store, s.inst, s.key, filepath.Join(s.dir, "E01.en.2.srt"), srtOf("ours"))
+			if err := os.Remove(filepath.Join(s.dir, "E01.en.2.srt")); err != nil {
+				t.Fatal(err)
+			}
+			rename(t, s.dir, s.rec.Name, "E01.en.old.srt")
+			writeFile(t, filepath.Join(s.dir, s.rec.Name), srtOf("another edition"))
+		}},
 		{name: "an unreadable holder", records: []string{"E01.en.srt"}, change: func(t *testing.T, s *setup) {
 			rename(t, s.dir, s.rec.Name, "E01.zh.srt")
 		}, inject: func(f *mediawrite.Faults) {
@@ -777,7 +785,7 @@ func TestListFollowsOnlyACertainRename(t *testing.T) {
 				}
 			}
 			for _, f := range inv.Files {
-				if f.Managed != (f.Name == tc.moved) || slices.Contains(tc.records, f.Name) && f.Name != tc.moved {
+				if f.Managed != (f.Name == tc.moved) {
 					t.Errorf("%s listed managed %v, want only %q listed managed", f.Name, f.Managed, tc.moved)
 				}
 			}

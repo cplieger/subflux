@@ -147,7 +147,7 @@ func TestHungSettingsNamed(t *testing.T) {
 	want(http.StatusOK, "")
 
 	e.alerts.Report(status.CodeMediaFolder, "", true, nil)
-	want(http.StatusServiceUnavailable, `"reasons":["media_folder"]`)
+	want(http.StatusServiceUnavailable, `"reasons":["media_folder: `)
 	e.alerts.Report(status.CodeMediaFolder, "", false, nil)
 	want(http.StatusOK, "")
 }

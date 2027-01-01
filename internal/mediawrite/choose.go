@@ -40,5 +40,8 @@ func (w *Writer) Choose(ctx context.Context, ref FileRef, expect Expectation, to
 	if i < 0 {
 		return errtext.Errorf("%w: the chosen file is not the subtitle", ErrExpectation)
 	}
+	if sum, _, err := w.hashFile(t.l.dir, to); err != nil || sum != t.rec.Identity.SHA256 { // holders may go by an earlier read
+		return errtext.Errorf("%w: the chosen file has changed", ErrExpectation)
+	}
 	return w.refused(ref.inst, w.store.MoveRecord(ctx, t.b.video, ref.inst, t.name, to, h.entries[i].at))
 }

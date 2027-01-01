@@ -171,7 +171,7 @@ func TestHealthOfFolders(t *testing.T) {
 				said.Record(active)
 				rec := httptest.NewRecorder()
 				healthz.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-				if got := rec.Code == http.StatusServiceUnavailable; got != red || red && !strings.Contains(rec.Body.String(), `["`+string(c.code)+`"]`) {
+				if got := rec.Code == http.StatusServiceUnavailable; got != red || red && !strings.Contains(rec.Body.String(), `["`+string(c.code)+`: `) {
 					t.Errorf("%s: %d %s, want red: %v", when, rec.Code, rec.Body, red)
 				}
 			}

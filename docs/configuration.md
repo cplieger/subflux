@@ -147,7 +147,7 @@ With no mappings, a root folder you add in the app is used within about 5 minute
 
 ## Media servers
 
-A Plex or Jellyfin does not notice a new subtitle by itself. Once you add it here, subflux asks it to look again at each video it saves a subtitle for. While it is away, its videos wait, also through a restart of subflux. There can be 8.
+Plex does not notice a new subtitle by itself, and Jellyfin only when it reads its library again, every 12 hours unless you changed that. Once you add it here, subflux asks it to look again at each video it saves a subtitle for. While it is away, its videos wait, also through a restart of subflux. There can be 8.
 
 `media-servers` works as `sources` does, with `test`, the `POST` to add one, `save` and `DELETE`. The fields are `id`, `type` with `plex` or `jellyfin`, `url`, `api_key`, `enabled` and `path_mappings[]`. For Plex, `api_key` is the [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/). In a mapping, `from` is the path in the media server and `to` the one in subflux. The `url` can be the address that your browser shows on the page of the server itself.
 

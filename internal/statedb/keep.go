@@ -173,32 +173,39 @@ func (s *Store) Announce(ctx context.Context, inst InstanceID) error {
 // changed says that the subtitles of inst at path are others now: to OnWritten, and to
 // every media server that is on, until it is Told.
 func changed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, path string, names []string) error {
-	if err := exec(ctx, tx, "insert or ignore into untold select id, ? from media_servers where enabled = 1", inst); err != nil {
-		return err
+	for _, q := range []string{
+		"delete from untold where video = ? and server in (select id from media_servers where enabled = 1)",
+		"insert into untold (server, video) select id, ? from media_servers where enabled = 1",
+	} {
+		if err := exec(ctx, tx, q, inst); err != nil {
+			return err
+		}
 	}
 	_, err := tx.Changed(ctx, changedVideos, append([]string{path}, names...)...)
 	return err
 }
 
-// Untold are the videos at which each media server still has to look.
-func (s *Store) Untold(ctx context.Context) (videos map[string][]string, err error) {
-	videos = map[string][]string{}
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, e := sqlitestore.All(ctx, tx, func(rs *sql.Rows) (struct{}, error) {
-			var server, path string
-			e := rs.Scan(&server, &path)
-			videos[server] = append(videos[server], path)
-			return struct{}{}, e
-		}, "select u.server, v.path from untold u join videos v on v.id = u.video order by u.server, u.video")
-		return e
-	})
-	return videos, err
+// Notice is a video whose subtitles changed, for one media server. Another change has
+// another ID, and a renamed video its new Path.
+type Notice struct {
+	Path string
+	ID   int64
 }
 
-// Told notes that server need not look at the video at path any more.
-func (s *Store) Told(ctx context.Context, server, path string) error {
+// Untold is the first notice for server after the one of that number.
+func (s *Store) Untold(ctx context.Context, server string, after int64) (n Notice, found bool, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		n, found, rerr = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (n Notice, err error) { return n, rs.Scan(&n.ID, &n.Path) },
+			"select u.id, v.path from untold u join videos v on v.id = u.video where u.server = ? and u.id > ? order by u.id limit 1", server, after)
+		return rerr
+	})
+	return n, found, err
+}
+
+// Told ends a notice.
+func (s *Store) Told(ctx context.Context, id int64) error {
 	return s.save(ctx, "note what a media server was told", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "delete from untold where server = ? and video = (select id from videos where path = ?)", server, path)
+		return exec(ctx, tx, "delete from untold where id = ?", id)
 	})
 }
 

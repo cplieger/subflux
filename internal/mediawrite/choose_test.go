@@ -2,6 +2,7 @@ package mediawrite_test
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,10 +57,7 @@ func TestChoose(t *testing.T) {
 			if c.prepare != nil {
 				c.prepare(t, dir)
 			}
-			before, err := os.ReadDir(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
+			before := contents(t, dir)
 			u := inv.Unclear[0]
 			older := u.Expect
 			older.Generation++
@@ -77,8 +75,8 @@ func TestChoose(t *testing.T) {
 					t.Errorf("the text before the timing of %s: %v, %v, want it kept", r, found, err)
 				}
 			}
-			if after, err := os.ReadDir(dir); err != nil || len(after) != len(before) {
-				t.Errorf("%d files before and %d after (%v), want none touched", len(before), len(after), err)
+			if after := contents(t, dir); !maps.Equal(after, before) {
+				t.Errorf("the files were %q and are %q, want none touched", before, after)
 			}
 			if c.want != nil {
 				return
@@ -94,4 +92,18 @@ func TestChoose(t *testing.T) {
 			}
 		})
 	}
+}
+
+// contents are the files of dir by their names.
+func contents(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[string]string, len(entries))
+	for _, e := range entries {
+		out[e.Name()] = readFile(t, filepath.Join(dir, e.Name()))
+	}
+	return out
 }

@@ -63,6 +63,7 @@ func newWork(p *process, st *status.Store, h *accounts.Hasher, deps mediasource.
 		}
 		return nil
 	})
+	w.servers.other = w.told.Look
 	w.engine = &engines{sites: p.providers.Entries, queueAll: p.stores.library.EnqueueAll, deps: search.Deps{
 		Store: store, Funnel: w.funnel, Writer: w.live.writer, Prober: prober, Aligner: w.aligner, Evidence: tvdb, Status: st, Logger: log,
 	}}

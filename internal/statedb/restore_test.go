@@ -2,14 +2,17 @@ package statedb
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/cplieger/go/callgate"
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -41,6 +44,10 @@ func TestRestore(t *testing.T) {
 	l.report("sonarr", series("x", 1), ep("1", 1, a), ep("2", 2, b))
 	l.must(l.BeginDeliver(ctx, a, l.delivery(a, "a.en.srt", 1, key(t, "tvdb-1", 1))))
 	l.exec("insert into locks values('tvdb-1', 1, 2, 'en', 1, 0, '')")
+	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := l.AddMediaServer(ctx, tx, &mediaserver.Config{ID: "plex", Type: "plex", URL: "http://plex", APIKey: masked.NewSecret("token"), Enabled: true})
+		return err
+	})
 	backup := filepath.Join(dir, "b.db")
 	l.must(l.db.Backup(ctx, backup))
 
@@ -87,6 +94,11 @@ func TestRestore(t *testing.T) {
 	}
 	if kept, err := l.Disables(ctx, "server/source/sonarr"); len(kept) != 1 || err != nil {
 		t.Errorf("the source is asked with the refused key again: %v, %v", kept, err)
+	}
+	first, _, err := l.Untold(ctx, "plex", 0)
+	second, _, serr := l.Untold(ctx, "plex", first.ID)
+	if err := errors.Join(err, serr); err != nil || first.Path != a || second.Path != b {
+		t.Errorf("plex still has to look at %q and %q (%v), want both videos whose files changed since the backup", first.Path, second.Path, err)
 	}
 	if got := l.texts("select name from originals"); !slices.Equal(got, []string{"a.en.srt", "b.en.srt", "b.fr.srt"}) {
 		t.Errorf("texts kept %q", got)

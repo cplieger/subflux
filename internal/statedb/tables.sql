@@ -106,10 +106,12 @@ create index entries_place on entries(title, season, episode);
 -- The videos whose subtitles have changed and at which a media server has not looked since:
 -- in no backup.
 create table untold(
+  id     integer primary key autoincrement, -- new with every change, so what is told meanwhile is not taken for it
   server text not null references media_servers(id) on delete cascade,
   video  integer not null references videos(id) on delete cascade,
-  primary key(server, video)
-) strict, without rowid;
+  unique(server, video)
+) strict;
+create index untold_next on untold(server, id);
 create index untold_video on untold(video);
 
 -- Seen on a disk or asked of a catalogue again: may be emptied, in no backup.

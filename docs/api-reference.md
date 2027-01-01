@@ -686,7 +686,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -733,7 +733,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -809,7 +809,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -889,7 +889,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -969,7 +969,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -1013,7 +1013,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -1093,7 +1093,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `backupapi`
 
@@ -3225,7 +3225,7 @@ Access\: an API key with scope `connections`
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `secret_retarget`.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
@@ -3276,7 +3276,7 @@ Access\: an API key with scope `connections`
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `secret_retarget`.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
@@ -3465,7 +3465,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_fewer_backups`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `keep_fewer_backups`.
 
 Adapter\: `settingsapi`
 
@@ -3524,7 +3524,7 @@ Access\: a signed-in session with scope `users`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -3621,7 +3621,7 @@ Access\: a signed-in session with scope `users`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_fewer_backups`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `keep_fewer_backups`.
 
 Adapter\: `settingsapi`
 
@@ -5125,7 +5125,7 @@ Access\: a signed-in session with scope `users`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5168,7 +5168,7 @@ Access\: a signed-in session with scope `users`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5211,7 +5211,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5267,7 +5267,7 @@ Access\: a signed-in session with scope `users`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5303,7 +5303,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5356,7 +5356,7 @@ Access\: a signed-in session with scope `owner`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5405,7 +5405,7 @@ Access\: a signed-in session with scope `users`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5441,7 +5441,7 @@ Access\: a signed-in session with scope `users`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5477,7 +5477,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5530,7 +5530,7 @@ Access\: a signed-in session with scope `owner`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5579,7 +5579,7 @@ Access\: a signed-in session with scope `users`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `users`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5615,7 +5615,7 @@ Access\: a signed-in session with scope `owner`, after a recent full sign-in, a 
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -5668,7 +5668,7 @@ Access\: a signed-in session with scope `owner`, a person's own session and neve
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `owner`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it.
 
 Adapter\: `settingsapi`
 
@@ -6139,7 +6139,7 @@ Access\: an API key with scope `connections`
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `secret_retarget`.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
@@ -6235,7 +6235,7 @@ Access\: an API key with scope `connections`
 
 Credentials\: `session` (cookie `__Host-subflux_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions\: `secret_retarget`.
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 

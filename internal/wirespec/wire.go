@@ -492,7 +492,8 @@ type CopyDoc struct {
 }
 
 // UnclearDoc is a subtitle that subflux wrote and somebody has renamed and copied since:
-// each of CouldBe, which files holds too, has its text. File is how subflux knew it.
+// each of CouldBe, which are in files or unparsed too, has its text. File is how subflux
+// knew it.
 type UnclearDoc struct {
 	CouldBe []string `json:"could_be"`
 	File    FileDoc  `json:"file"`
