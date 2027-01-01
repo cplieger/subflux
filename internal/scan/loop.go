@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/turn"
 )
 
 // loop is one source's state, held by its goroutine alone except q, which
@@ -26,6 +27,8 @@ type loop struct {
 	// and tick backoffs (Reload of a rekeyed edit); probed says the
 	// source's snapshot changed.
 	poke, rearm, rekey, probed chan struct{}
+	// turn is late once a read has hung.
+	turn turn.Loop
 	// watchProbed is probed's twin for the stream, which waits on it.
 	watchProbed chan struct{}
 	// cancel stops the loop and done is closed once it has returned; Run
@@ -157,6 +160,8 @@ func signal(c chan struct{}) {
 // ticks. Each tick or read starts after the previous one ended, so its
 // passes never overlap.
 func (l *loop) run(ctx context.Context) {
+	l.turned()
+	defer l.turn.Rest()
 	defer func() {
 		l.s.mu.Lock()
 		held := l.held
@@ -173,6 +178,7 @@ func (l *loop) run(ctx context.Context) {
 	l.storedStale = true
 	l.reconcileSource(ctx, errNoVerdict)
 	for {
+		l.turned()
 		_, sched := l.s.current()
 		now := time.Now()
 		select {
@@ -202,11 +208,15 @@ func (l *loop) run(ctx context.Context) {
 	}
 }
 
+// turned says that the loop goes on to the next title.
+func (l *loop) turned() { l.turn.Next(turnLease) }
+
 // wait sleeps d or until a signal wakes the loop, applying it; false once
 // ctx ends.
 func (l *loop) wait(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()
+	l.turn.Next(d + turnLease)
 	select {
 	case <-ctx.Done():
 		return false

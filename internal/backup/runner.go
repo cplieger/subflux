@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/turn"
 )
 
 const (
@@ -51,7 +52,14 @@ type Runner struct {
 	// zone and settings are those ask was worked out by.
 	zone     string
 	settings backupapi.Settings
+	turn     turn.Loop
 }
+
+// makeLease is how long a backup may take.
+const makeLease = 6 * time.Hour
+
+// Late reports whether a backup hangs.
+func (r *Runner) Late() bool { return r.turn.Late() }
 
 // New builds a Runner over d.
 func New(d Deps) *Runner {
@@ -67,7 +75,9 @@ func New(d Deps) *Runner {
 func (r *Runner) Run(ctx context.Context) error {
 	t := time.NewTicker(tick)
 	defer t.Stop()
+	defer r.turn.Rest()
 	for {
+		r.turn.Next(makeLease)
 		r.check(ctx)
 		select {
 		case <-ctx.Done():

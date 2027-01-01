@@ -89,16 +89,16 @@ func clientIP(r *http.Request) string {
 	return a.IP().String()
 }
 
-// opsConfig is the ops listener on addr: GET /healthz, GET
-// /readyz and GET /metrics, both over checks. It admits hosts, read per request
+// opsConfig is the ops listener on addr: GET /readyz over ready alone, GET /healthz
+// over it and alive, and GET /metrics. It admits hosts, read per request
 // so a save applies to the next scrape, and its requests stay out of
 // http_requests_total, which counts the product ports' alone.
-func opsConfig(addr string, m *obs.Metrics, hosts func() *httpserver.HostPolicy, checks ...health.Check) httpserver.OpsConfig {
+func opsConfig(addr string, m *obs.Metrics, hosts func() *httpserver.HostPolicy, ready health.Check, alive ...health.Check) httpserver.OpsConfig {
 	return httpserver.OpsConfig{
 		HostPolicy: hosts,
 		Metrics:    m.Handler(),
-		Healthz:    health.CheckHandler(checks...),
-		Readyz:     health.CheckHandler(checks...),
+		Healthz:    health.CheckHandler(append([]health.Check{ready}, alive...)...),
+		Readyz:     health.CheckHandler(ready),
 		Errors:     wirecodes.Refuse(),
 		Setting:    OpsAddrSetting,
 		Addr:       addr,
@@ -147,9 +147,9 @@ func servingCheck(verdict *health.Status) health.Check {
 }
 
 // healthProbeTimeout is the health subcommand's budget, below the image's
-// HEALTHCHECK --timeout of 5 s, so the probe writes its reason before Docker
+// HEALTHCHECK --timeout of 6 s, so the probe writes its reason before Docker
 // stops it.
-const healthProbeTimeout = 4 * time.Second
+const healthProbeTimeout = probe.Budget
 
 // The ops listener's setting and its address when that setting is blank.
 const (

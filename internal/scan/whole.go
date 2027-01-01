@@ -133,6 +133,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 	}
 	read := l.s.store.BeginRead(l.src, statedb.Scope{Number: set.Number(l.src), Kinds: w.served})
 	observe := func(r mediasource.Root, items []mediasource.Item) error {
+		l.turned()
 		if rerr := report(ctx, read, &r, items); rerr != nil {
 			return rerr
 		}
@@ -147,7 +148,7 @@ func (l *loop) walk(ctx context.Context, set sources, probe mediasource.Probe, p
 		pj.progress(w.roots, 0)
 		return nil
 	}
-	err := set.Items(ctx, l.src, w.served, observe, w.reports())
+	err := set.Items(ctx, l.src, w.served, observe, w.reports(l.turned))
 	if err == nil {
 		err = l.confirm(ctx, set, caps, read, &w, observe)
 	}
@@ -203,7 +204,7 @@ func (l *loop) confirm(ctx context.Context, set sources, caps *mediasource.Capab
 	if len(unseen) == 0 {
 		return nil
 	}
-	return set.Confirm(ctx, l.src, unseen, len(w.unread), observe, w.reports().Root)
+	return set.Confirm(ctx, l.src, unseen, len(w.unread), observe, w.reports(l.turned).Root)
 }
 
 // shrunkFor is how long a source has to list a fraction of what it did before
@@ -263,10 +264,12 @@ func report(ctx context.Context, read Read, r *mediasource.Root, items []mediaso
 	}
 }
 
-// reports collects the walk's unread roots and its first unfinished kind.
-func (w *walked) reports() mediasource.Unread {
+// reports collects the walk's unread roots and its first unfinished kind, and calls
+// turned at each root.
+func (w *walked) reports(turned func()) mediasource.Unread {
 	return mediasource.Unread{
 		Root: func(ref mediasource.NativeRef, se *mediasource.SourceError) error {
+			turned()
 			w.unread = append(w.unread, unreadRoot{err: se, ref: ref})
 			return nil
 		},

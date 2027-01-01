@@ -173,7 +173,7 @@ var (
 // alignOne aligns data into out with the plan out's facts and the pair's
 // variant give; cut spells an ErrDifferentCut.
 func (e *Engine) alignOne(ctx context.Context, t *trial, j *judged, data []byte, out *aligned, cut string) error {
-	a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Plan(out.facts, t.want.variant, e.timing))
+	a, err := e.align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Plan(out.facts, t.want.variant, e.timing))
 	out.Aligned, out.failed = a, errors.Is(err, syncsched.ErrSyncFailed)
 	if t.manual && errors.Is(err, syncsched.ErrDifferentCut) {
 		return nil // what a person picks is saved, and its verdict says so
@@ -350,7 +350,7 @@ func (e *Engine) measure(ctx context.Context, t *trial, j *judged, from pack, me
 			r.damaged = err
 			continue
 		}
-		a, err := e.deps.Aligner.Align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
+		a, err := e.align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Decision{Action: timing.ActionReference})
 		if errors.Is(err, syncsched.ErrSyncFailed) && a.Outcome.Method == timing.MethodNone {
 			r.failures++
 		}

@@ -169,6 +169,7 @@ func (e *Engine) attempt(ctx context.Context, t *trial, p *pick) (string, error)
 		if t.r.fetched[j.key] {
 			continue
 		}
+		e.step(t.r.inst.ID)
 		o, err := e.try(ctx, t, j)
 		switch {
 		case errors.Is(err, mediawrite.ErrNameContended), errors.Is(err, mediawrite.ErrOutsideRoot):

@@ -34,6 +34,11 @@ const (
 	// connection test's one: a closed cache's fetch ends with its request's
 	// cancellation.
 	closeTimeout = 5 * time.Second
+	// pollLease is how long the drainer may take for a turn, and stepLease how long one
+	// step of a video's search may, its wait for the one timing at a time included. The
+	// steps have no such bound together: a video can miss many languages.
+	pollLease = 10 * time.Minute
+	stepLease = 6 * time.Hour
 )
 
 var errDrainTwice = errtext.New("the work queue's drainer started twice")
@@ -55,7 +60,9 @@ func (e *Engine) Drain(ctx context.Context) error {
 	wake := time.NewTimer(time.Hour)
 	defer wake.Stop()
 	var polls backoff
+	defer e.turn.Rest()
 	for {
+		e.turn.Next(pollEvery + pollLease)
 		if after, ok := e.poll(ctx, &polls); ok {
 			wake.Reset(after)
 		} else {
@@ -70,6 +77,27 @@ func (e *Engine) Drain(ctx context.Context) error {
 		case <-tick.C:
 		case <-wake.C:
 		}
+	}
+}
+
+// Late reports whether the search by itself hangs: its queue, or the search for a video.
+func (e *Engine) Late() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, since := range e.inFlight {
+		if time.Since(since) > stepLease {
+			return true
+		}
+	}
+	return e.turn.Late()
+}
+
+// step says that the search for inst goes on.
+func (e *Engine) step(inst statedb.InstanceID) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, runs := e.inFlight[inst]; runs {
+		e.inFlight[inst] = time.Now()
 	}
 }
 
@@ -149,11 +177,11 @@ func (e *Engine) awaited(inst statedb.InstanceID) bool {
 func (e *Engine) start(ctx context.Context, w statedb.Work, now time.Time) {
 	e.mu.Lock()
 	r := e.retries[w.Inst]
-	if e.inFlight[w.Inst] || e.leftSince[w.Inst] || r != nil && r.until.After(now) {
+	if _, runs := e.inFlight[w.Inst]; runs || e.leftSince[w.Inst] || r != nil && r.until.After(now) {
 		e.mu.Unlock()
 		return
 	}
-	e.inFlight[w.Inst] = true
+	e.inFlight[w.Inst] = now
 	e.mu.Unlock()
 	run := func() {
 		e.runRow(ctx, w)
