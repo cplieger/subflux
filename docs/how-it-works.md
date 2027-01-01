@@ -160,9 +160,9 @@ Saving settings restarts search with them. A search in progress stops and runs a
 subflux saves subtitles next to the media, so it needs to write there. It finds out in two ways:
 
 - **A whole media root.** Every 5 minutes subflux looks whether it can be read. At its start and after a failed save it also writes and deletes a small hidden file in it. A root that refuses counts as unavailable, as the next section says.
-- **One folder of it.** When a folder refuses a subtitle while the rest of its root takes files, or its disk is full, subflux remembers that folder. It writes a small hidden file into it every 5 minutes until that works, and nothing else ends the refusal but a subtitle that was saved there.
+- **One folder of it.** When a folder refuses a subtitle while the rest of its root takes files, or its disk is full, subflux remembers that folder. It writes a small hidden file into it every 5 minutes until that works, on a full disk one as large as the refused subtitle. Nothing else ends the refusal but a subtitle that was saved there.
 
-While a folder refuses, subflux searches nothing by itself for the videos in it, so no download is wasted. You can still search by hand. `status.get` shows the condition `media_folder`, which names the folder and says how many more there are. The log has one ERROR line for each folder, and the `SubfluxMediaUnwritable` alert rule fires after 5 minutes. Once the folder takes files again, the condition ends and its videos are searched.
+While a folder refuses, subflux searches nothing by itself for the videos in it, so no download is wasted. You can still search by hand. `status.get` shows the condition `media_folder`, which names the folder, says why, and how many more there are. The log has one ERROR line for each folder, and the `SubfluxMediaUnwritable` alert rule fires after 5 minutes. Once the folder takes files again, the condition ends and its videos are searched.
 
 subflux never changes file or folder permissions. New subtitle files get the permissions your share's umask and ACLs give them.
 
@@ -175,14 +175,14 @@ The condition `media_root` says in its `reason` what subflux has found:
 | Reason | What it means |
 | --- | --- |
 | `not_mounted` | subflux has no such folder. Mount it, or correct the path mapping of its source |
-| `missing` | the share is mounted, and the folder is not in it |
+| `missing` | the share is mounted, and the folder is not in it, although a source lists videos there |
 | `empty` | the folder is empty, although a source lists videos in it, so the share is likely not mounted |
 | `full` | its disk has no room |
 | `denied` | subflux may not read it or write to it |
 | `silent` | it gave no answer for 10 seconds, such as a share that hangs |
 | `failed` | something else, which the log line names |
 
-A folder that is empty and in which no source lists a video is a new library. subflux waits for its first video and shows nothing.
+A folder that is empty or missing and in which no source lists a video is a new library, or one that Sonarr still names and nobody uses. subflux waits for its first video and shows nothing.
 
 Give each mounted share its own media root, as its own root folder in the source's app or its own `sources[].path_mappings` entry, so an unmounted one shows up as an empty root.
 

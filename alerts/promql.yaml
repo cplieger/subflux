@@ -81,9 +81,9 @@ groups:
         annotations:
           summary: "subflux cannot save subtitles in a media folder"
           description: >
-            A folder with videos has refused a subtitle for 5m, though the rest
-            of its share takes files. Make it writable for the container user.
-            status.get and the subflux log say which one it is.
+            A folder with videos has taken no subtitle for 5m. Its disk is full, or
+            the container user may not write there. status.get and the subflux log
+            say which folder it is and why.
       # subflux_source_reachable is 0 after a probe or scan of the source
       # failed to reach it, was refused or got an answer that is not its API,
       # so the source's other problems (an id conflict, a lost capability,

@@ -61,6 +61,8 @@ type Deps struct {
 	Alerts Alerts
 	Policy func() language.Policy
 	Logger *slog.Logger
+	// StateDir is subflux's own folder, a mount that holds no videos.
+	StateDir string
 }
 
 // Writer serializes every write to the files beside each video and keeps
@@ -74,6 +76,7 @@ type Writer struct {
 	policy     func() language.Policy
 	log        *slog.Logger
 	store      *statedb.Store
+	stateDir   string
 	hashes     *hashCache
 	unwritable *unwritableDirs
 	cfg        atomic.Pointer[Config]
@@ -104,6 +107,7 @@ func New(d Deps) *Writer {
 	}
 	w := &Writer{
 		store:      d.Store,
+		stateDir:   d.StateDir,
 		roots:      d.Roots,
 		alerts:     d.Alerts,
 		log:        log,

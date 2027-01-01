@@ -20,7 +20,7 @@ import (
 var (
 	errRelativeRoot = errtext.New("not an absolute path")
 	errEmptyRoot    = errtext.New("the directory is empty; the share may not be mounted")
-	errNothingYet   = errtext.New("the directory is empty, and no source lists a video in it")
+	errNothingYet   = errtext.New("the directory is empty or missing, and no source lists a video in it")
 	errNotDir       = errtext.New("not a directory")
 	errNotMounted   = errtext.New("no such folder is mounted; mount it, or correct the path mapping of its source")
 	errOverdue      = errtext.Errorf("no answer within %s; the mount may be hung", rootProbeTimeout)
@@ -89,6 +89,9 @@ func (w *Writer) startProbeLocked(ctx context.Context, rs *rootState, write bool
 func (w *Writer) probeRoot(ctx context.Context, rs *rootState, cur *rootHandle, write bool, log *slog.Logger) probeResult {
 	path := rs.path
 	info, err := w.isFolder(path)
+	if isErrno(err, syscall.ENOENT, syscall.ENOTDIR) && !w.expected(ctx, path) {
+		err = errNothingYet
+	}
 	if err != nil {
 		return probeResult{err: err}
 	}
@@ -134,7 +137,8 @@ func (w *Writer) isFolder(path string) (fs.FileInfo, error) {
 }
 
 // mounted reports whether path, which is not there, lies below a folder that somebody has
-// mounted: its nearest folder that is there is on another device than the container's own.
+// mounted for videos: its nearest folder that is there is on another device than the
+// container's own, and is not subflux's.
 func (w *Writer) mounted(path string) bool {
 	own, err := w.fs.Stat("/")
 	if err != nil {
@@ -143,7 +147,7 @@ func (w *Writer) mounted(path string) bool {
 	for path != "/" {
 		path = filepath.Dir(path)
 		if info, err := w.fs.Stat(path); err == nil {
-			return device(info) != device(own)
+			return device(info) != device(own) && path != w.stateDir
 		}
 	}
 	return false
@@ -157,7 +161,8 @@ func device(info fs.FileInfo) uint64 {
 }
 
 // expected reports whether a source lists videos below the root path, so that an empty one
-// is a share that is away. A new library has none yet.
+// or missing one is a share that is away. A new library has none yet, and a folder that a
+// source still names may be long gone.
 func (w *Writer) expected(ctx context.Context, path string) bool {
 	known, err := w.store.VideosBelow(ctx, path)
 	return known || err != nil

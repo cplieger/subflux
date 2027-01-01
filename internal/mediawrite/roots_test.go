@@ -27,7 +27,7 @@ func TestMissingRootDoesNotShiftOthers(t *testing.T) {
 	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
 	writeFile(t, filepath.Join(b, "Show", "S01E01.mkv"), "video in b")
 	store := openStore(t)
-	inst := seed(t, store, filepath.Join(b, "Show", "S01E01.mkv"))[0]
+	inst := seed(t, store, filepath.Join(b, "Show", "S01E01.mkv"), filepath.Join(a, "Show", "S01E02.mkv"))[0]
 	alerts := &fakeAlerts{}
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a, b), Alerts: alerts}, nil)
 	run(t, w)
@@ -426,8 +426,9 @@ func TestLongRootPathsDistinctAlerts(t *testing.T) {
 		prefix = filepath.Join(prefix, strings.Repeat("p", 100))
 	}
 	a, b := filepath.Join(prefix, "a"), filepath.Join(prefix, "b")
-	alerts := &fakeAlerts{}
-	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: rootsOf(a, b), Alerts: alerts}, nil)
+	alerts, store := &fakeAlerts{}, openStore(t)
+	seed(t, store, filepath.Join(a, "E01.mkv"), filepath.Join(b, "E02.mkv"))
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a, b), Alerts: alerts}, nil)
 	run(t, w)
 	if mediawrite.RootID(a) == mediawrite.RootID(b) {
 		t.Fatal("the two roots share an id")
