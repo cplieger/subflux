@@ -337,7 +337,7 @@ func TestAPI(t *testing.T) {
 	}
 	set, manage := apiKey(t, b, access.RightSettings), apiKey(t, b, access.RightConnections)
 	saveSection(t, b, "/api/settings/languages", set, `{"default":[{"tag":"en","variants":["standard"],"hi_counts":false}],"tagged":[],"rules":[],"close_varieties":false}`)
-	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"min_fit":"other"}}`); status != http.StatusOK || !strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"longest_wait_days":90,"min_fit":"other"}}`); status != http.StatusOK || !strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
 		t.Errorf("a least fit for a language nobody wants = %d %v, want it refused at the language", status, doc)
 	}
 	if status, _ := askAPI(t, b, "/api/settings/languages", manage); status != http.StatusForbidden {
@@ -377,7 +377,7 @@ func TestAPI(t *testing.T) {
 	if status, doc := sendAPI(t, b, http.MethodPost, title+"/set-languages", set, `{"languages":[{"tag":"fr","variants":["standard"],"hi_counts":true}]}`); status != http.StatusOK {
 		t.Fatalf("languages for one title = %d %v", status, doc)
 	}
-	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"min_fit":"other"}}`); status != http.StatusOK || strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
+	if status, doc := sendAPI(t, b, http.MethodPost, "/api/settings/search/check", set, `{"value":{"min_fit_by_target":{"fr":"exact"},"scan_delay_ms":5000,"upgrade_window_days":7,"longest_wait_days":90,"min_fit":"other"}}`); status != http.StatusOK || strings.Contains(fmt.Sprint(doc["fields"]), "target_unconfigured") {
 		t.Errorf("a least fit for the language of one title = %d %v, want it taken", status, doc)
 	}
 	if !eventually(func() bool { return ready()["languages"] == "missing" }) {

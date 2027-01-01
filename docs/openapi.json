@@ -6355,6 +6355,11 @@
       "SearchSettings": {
         "additionalProperties": true,
         "properties": {
+          "longest_wait_days": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "min_fit": {
             "$ref": "#/components/schemas/Fit"
           },
@@ -6382,6 +6387,7 @@
           "min_fit_by_target",
           "scan_delay_ms",
           "upgrade_window_days",
+          "longest_wait_days",
           "min_fit"
         ],
         "type": "object"
@@ -6389,6 +6395,11 @@
       "SearchSettingsInput": {
         "additionalProperties": false,
         "properties": {
+          "longest_wait_days": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "min_fit": {
             "$ref": "#/components/schemas/Fit"
           },
@@ -6416,6 +6427,7 @@
           "min_fit_by_target",
           "scan_delay_ms",
           "upgrade_window_days",
+          "longest_wait_days",
           "min_fit"
         ],
         "type": "object"

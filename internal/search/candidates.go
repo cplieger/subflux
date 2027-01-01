@@ -161,7 +161,7 @@ func (e *Engine) manualRun(ctx context.Context, inst statedb.InstanceID, target 
 	if !found || len(in.Items) == 0 {
 		return nil, nil, ErrInstanceUnknown
 	}
-	r := &run{now: time.Now(), inst: in, cause: statedb.Item, fetched: map[[32]byte]bool{}}
+	r := e.newRun(&in, statedb.Item)
 	if rerr := r.readItems(ctx, e); rerr != nil {
 		return nil, nil, rerr
 	}

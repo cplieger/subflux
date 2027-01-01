@@ -67,7 +67,10 @@ func (s *server) waits(ctx context.Context, k media.Key) ([]wirespec.WaitDoc, er
 	season, _ := k.Place()
 	rows, err := s.Store.NoResults(ctx, k.Root(), uint16(season)) //nolint:gosec // G115: a key holds no larger one
 	now := time.Now()
-	rows = slices.DeleteFunc(rows, func(n statedb.NoResult) bool { return n.Key != k || !n.Next.After(now) })
+	active, ok := s.Active()
+	rows = slices.DeleteFunc(rows, func(n statedb.NoResult) bool {
+		return n.Key != k || !n.Next.After(now) || ok && n.Next.After(now.Add(active.Search.LongestWait())) // booked under a longer wait
+	})
 	return each(rows, func(n *statedb.NoResult) wirespec.WaitDoc {
 		return wirespec.WaitDoc{NextAt: n.Next, Site: wirespec.SiteID(n.Provider), Target: n.Tag, Times: wirespec.Count(n.Count)}
 	}), err

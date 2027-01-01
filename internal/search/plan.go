@@ -57,6 +57,12 @@ type run struct {
 	mixed bool
 	// unanswered: a provider asked gave no complete answer.
 	unanswered bool
+	// longest is the longest wait after empty answers.
+	longest time.Duration
+}
+
+func (e *Engine) newRun(inst *statedb.Instance, cause statedb.WorkCause) *run {
+	return &run{now: time.Now(), inst: *inst, cause: cause, longest: e.LongestWait(), fetched: map[[32]byte]bool{}}
 }
 
 // runItem is one item of the instance.
@@ -158,7 +164,7 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 	if !found || len(inst.Items) == 0 {
 		return nil, errInstanceGone
 	}
-	r := &run{now: time.Now(), inst: inst, cause: w.Cause, fetched: map[[32]byte]bool{}}
+	r := e.newRun(&inst, w.Cause)
 	if rerr := r.readItems(ctx, e); rerr != nil {
 		return nil, rerr
 	}
