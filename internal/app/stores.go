@@ -36,9 +36,11 @@ type stores struct {
 	settings *settings.Sections
 	signIn   *accounts.Settings
 	backups  *statedb.Backups
-	// locked is why nothing sealed opens, CodeKeyFileMissing or CodeKeyFileForeign.
-	// Then keys holds no key, so nothing is sealed under another one either.
-	locked status.ConditionCode
+	// locked is why nothing sealed opens: CodeKeyFileMissing, CodeKeyFileForeign or, with
+	// its reason, CodeKeyFileUnusable. Then keys holds no key, so nothing is sealed under
+	// another one either.
+	locked   status.ConditionCode
+	unusable string
 	// keyFile is what lay at the key file's path then, nil for nothing.
 	keyFile fs.FileInfo
 }
@@ -63,8 +65,12 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 			rerr = errors.Join(rerr, s.close())
 		}
 	}()
-	if s.keys, err = openKeys(ctx, paths.Keys); err != nil {
+	if s.keys, err = openKeys(ctx, paths.Keys); errors.Is(err, errRunning) {
 		return nil, err
+	} else if err != nil {
+		s.keys, s.locked, s.unusable = &sealed.KeyFile{}, status.CodeKeyFileUnusable, sealed.UnusableReason(err)
+		slog.Error("store.key.unusable", "detail", "the key file is there and cannot be used, so no stored password or key opens and subflux goes on without them; once it is put right, subflux starts again by itself",
+			"file", paths.Keys, "reason", s.unusable, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	c, err := s.config(paths, sites)
 	if err != nil {
@@ -93,8 +99,10 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 // checkKey holds the key file at path against what the databases have sealed, and makes
 // one where nothing is.
 func (s *stores) checkKey(ctx context.Context, path string) error {
+	if s.keyFile, _ = os.Stat(path); s.locked != "" {
+		return nil
+	}
 	keys := s.keys.Sealer()
-	s.keyFile, _ = os.Stat(path)
 	k, err := s.library.CheckKey(ctx, keys)
 	switch there := keys.KeyIDs().Current != ""; {
 	case there && k.Foreign:
@@ -162,13 +170,17 @@ func (s *stores) newKey(ctx context.Context, path string) (sealedValues int, rer
 }
 
 // keyWatch starts subflux again, through again, once another file lies at path than the
-// one that locks it.
+// one that locks it, or the one that could not be used can be.
 func (s *stores) keyWatch(path string, again func()) []lifecycle.Part {
 	if s.locked == "" {
 		return nil
 	}
 	return []lifecycle.Part{{Name: "key file", Run: func(ctx context.Context) error {
 		return putRight(ctx, func() bool {
+			if s.unusable != "" {
+				keys, err := openKeys(ctx, path)
+				return err == nil && keys.Close() == nil
+			}
 			now, _ := os.Stat(path)
 			was := s.keyFile
 			if was == nil || now == nil {
@@ -186,6 +198,9 @@ func (s *stores) sayLocked(st *status.Store, path string) {
 	}
 	var facts health.Facts
 	facts.SetText(status.FactPath, health.Text(path))
+	if s.unusable != "" {
+		facts.SetText(status.FactReason, health.Text(s.unusable))
+	}
 	st.Report(s.locked, "", true, facts)
 }
 

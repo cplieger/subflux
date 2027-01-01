@@ -16,7 +16,6 @@ import (
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore/settings"
-	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -121,7 +120,18 @@ func TestKeyFileAway(t *testing.T) {
 	}
 	b.cancel()
 	byItself(b)
+
+	must(os.WriteFile(paths.Keys, []byte("rubbish"), 0o600))
+	b = locked(status.CodeKeyFileUnusable, "store.key.unusable")
+	facts, _ := conditionFacts(b.Status, status.CodeKeyFileUnusable)
+	if why, _ := facts.Text(status.FactReason); why != "damaged" {
+		t.Errorf("the file cannot be used because %q, want damaged", why)
+	}
+	if now, err := os.ReadFile(paths.Keys); string(now) != "rubbish" {
+		t.Errorf("the damaged file holds %q, %v; want it left alone", now, err)
+	}
 	must(os.Remove(paths.Keys))
+	byItself(b)
 
 	b = locked(status.CodeKeyFileMissing, "store.key.missing")
 	if _, err := os.Lstat(paths.Keys); err == nil {
@@ -171,22 +181,6 @@ func TestOlderKeyFile(t *testing.T) {
 	defer func() { _ = s.close() }()
 	if s.locked != status.CodeKeyFileMissing || s.keys.Sealer().KeyIDs().Current != "" {
 		t.Errorf("with the key from before: locked by %q, holding the key %q; want the later one missing", s.locked, s.keys.Sealer().KeyIDs().Current)
-	}
-}
-
-// TestDamagedKeyFile: a key file that cannot be read is said to be damaged, and stays as it
-// is.
-func TestDamagedKeyFile(t *testing.T) {
-	paths := testPaths(t, t.TempDir())
-	if err := errors.Join(openAll(t, paths).close(), os.WriteFile(paths.Keys, []byte("rubbish"), 0o600)); err != nil {
-		t.Fatal(err)
-	}
-	_, err := openStores(t.Context(), &paths, nil, false)
-	if err == nil || !strings.Contains(errtext.Line(err), "it is damaged") {
-		t.Errorf("openStores = %v, want it to say what is wrong", err)
-	}
-	if now, err := os.ReadFile(paths.Keys); string(now) != "rubbish" {
-		t.Errorf("the file holds %q, %v", now, err)
 	}
 }
 

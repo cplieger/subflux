@@ -40,6 +40,10 @@ func newParts(of ...part) (*parts, error) {
 	if err != nil {
 		return nil, errtext.Errorf("could not watch subflux's parts: %w", err)
 	}
+	// A part that has not begun yet has not hung.
+	for _, b := range beats {
+		b.Beat()
+	}
 	return &parts{loops: loops, of: of, beats: beats}, nil
 }
 

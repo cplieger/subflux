@@ -1664,6 +1664,7 @@
           "media_folder",
           "key_file_missing",
           "key_file_foreign",
+          "key_file_unusable",
           "settings_unconfirmed",
           "tls_root_expiring",
           "tls_reissue_failed",
