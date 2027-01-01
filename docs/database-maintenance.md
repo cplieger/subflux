@@ -152,13 +152,15 @@ You do not need this when somebody has forgotten a password: `docker exec subflu
 
 ## When the databases are gone
 
-If the folder of the databases is empty at a start, and the key file or a backup in `/data` says that subflux ran here before, subflux makes empty databases and starts with its first setup. The condition `store_lost` says so, also after the next start, and the health check is red. Until you have chosen how to go on no backup is made, not even of what you set up anew, so choose before you set up the rest.
+If the folder of the databases is empty at a start, and the key file or a backup says that subflux ran here before, subflux makes empty databases and starts with its first setup. The condition `store_lost` says so, also after the next start, and the health check is red. Until you have chosen how to go on no backup is made, not even of what you set up anew, so choose before you set up the rest.
 
 1. Look first whether the right folder or disk is mounted at `/data`. If not, stop subflux, mount it and start again.
 2. Create the first account, as at [the first start](setup.md). Traefik's Docker provider sends nobody to a container whose health check is red, so open subflux by its own port for this.
 3. [Bring a backup back](#bring-one-back). Your own backups ask for `other_store` here, because the new databases do not know them. To go on with nothing instead, [say that the settings are right](#say-that-the-settings-are-right). Within a minute the condition ends, and backups are made again. The old ones stay until you delete them.
 
-If all of `/data` is gone, the key file with it, nothing there says that subflux ran before, and it starts as a new one. When you had sent your backups to [another folder](#send-them-to-another-folder), mount it again, choose it, and bring a backup back in the same way. [When the key file is gone](#when-the-key-file-is-gone) says what you have to enter once more.
+A new subflux that shares a folder below `/backups` with another one says the same at its first start. Say there that the settings are right.
+
+subflux looks for backups in `/data/backups`, in `/backups` and in each folder mounted below it, and `left` in the log line `store.library.lost` names what it found. If all of `/data` is gone, [choose the folder](#send-them-to-another-folder) with your backups again before you bring one back. [When the key file is gone](#when-the-key-file-is-gone) says what you have to enter once more.
 
 ## When subflux stops by itself
 

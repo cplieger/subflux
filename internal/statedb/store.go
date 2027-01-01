@@ -167,6 +167,12 @@ func (s *Store) Fresh() bool { return s.made && !s.Lost() }
 // chosen yet between a backup and StartFresh. No backup is made meanwhile.
 func (s *Store) Lost() bool { return s.set.Lost() }
 
+// Left names the key file and the folders with backups that say so.
+func (s *Store) Left(ctx context.Context) ([]string, error) {
+	left, err := sqlitestore.Left(ctx, s.config.set())
+	return left, said(err)
+}
+
 // StartFresh is for a person who has chosen to go on without what is gone.
 func (s *Store) StartFresh(ctx context.Context) error { return said(s.set.StartFresh(ctx)) }
 

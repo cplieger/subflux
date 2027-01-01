@@ -212,14 +212,16 @@ func TestLossUntilChosen(t *testing.T) {
 			}
 			signedIn(again)
 			saveSection(t, again, "/api/settings/backups", "", `{"hour":4,"nightly":7,"by_hand":7,"by_key":3}`)
-			if code, doc := sendAPI(t, again, http.MethodPost, "/api/backups/make", "", ""); code == http.StatusAccepted {
-				id := doc["attempt"].(string)
-				eventually(func() bool { _, doc = askAPI(t, again, "/api/backups/attempts/"+id, ""); return doc["ended"] != nil })
-				if doc["failed"] == nil {
-					t.Errorf("a backup of the empty databases was made: %v", doc)
-				}
+			if _, list := askAPI(t, again, "/api/settings/sections", ""); list["confirmed"] != false {
+				t.Errorf("a save counts as the yes to go on with nothing: %v", list["confirmed"])
 			}
-			time.Sleep(5 * healthTick)
+			code, made := sendAPI(t, again, http.MethodPost, "/api/backups/make", "", "")
+			if code != http.StatusAccepted {
+				t.Fatalf("a backup by hand = %d %v", code, made)
+			}
+			if at := "/api/backups/attempts/" + made["attempt"].(string); !eventually(func() bool { _, made = askAPI(t, again, at, ""); return made["ended"] != nil }) || made["failed"] == nil {
+				t.Errorf("a backup of the empty databases was made: %v", made)
+			}
 			if !lost(again) || !slices.Equal(copies(t, b.paths.Backups), good) {
 				t.Errorf("lost: %v, with the backups %v, want it to stand until somebody has chosen, with %v", lost(again), copies(t, b.paths.Backups), good)
 			}
@@ -265,5 +267,25 @@ func TestLossUntilChosen(t *testing.T) {
 				t.Errorf("after the restore the settings are %d %v", code, general)
 			}
 		})
+	}
+}
+
+// TestBackupsOnAMount: with all of its own folder gone, backups in a folder below /backups
+// say that subflux ran here before, and those of another app do not.
+func TestBackupsOnAMount(t *testing.T) {
+	for name, lost := range map[string]bool{"subflux-20270101T030000Z.db": true, "notes-20270101T030000Z.db": false} {
+		paths := testPaths(t, t.TempDir())
+		at := filepath.Join(paths.Place, "nas", name)
+		if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte("SQLite format 3\x00"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		logs := &syncBuffer{}
+		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
+		if b.Store.Lost() != lost || strings.Contains(logs.String(), filepath.Dir(at)) != lost {
+			t.Errorf("beside %s the databases count as lost: %v, want %v, and the log names the folder", name, b.Store.Lost(), lost)
+		}
 	}
 }
