@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -81,16 +82,25 @@ func (e *Engine) automatic(ctx context.Context, c *held, v language.Variant) err
 	if c.why != None {
 		return ErrNotAutomatic
 	}
-	for _, k := range c.items {
-		rows, err := e.deps.Store.Coverage(ctx, c.inst, k)
+	locked, err := e.locked(ctx, c.inst, c.items, pair{target: c.target, variant: v})
+	if err == nil && locked {
+		err = ErrNotAutomatic
+	}
+	return err
+}
+
+// locked reports whether a person has locked p for one of items, which inst holds.
+func (e *Engine) locked(ctx context.Context, inst statedb.InstanceID, items []media.Key, p pair) (bool, error) {
+	for _, k := range items {
+		rows, err := e.deps.Store.Coverage(ctx, inst, k)
 		if err != nil {
-			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(k.String()), err)
+			return false, errtext.Errorf("could not read %s's coverage: %w", errtext.Own(k.String()), err)
 		}
-		if slices.ContainsFunc(rows, func(r statedb.CoverageRow) bool { return r.Locked && r.Target == c.target && r.Variant == v }) {
-			return ErrNotAutomatic
+		if slices.ContainsFunc(rows, func(r statedb.CoverageRow) bool { return r.Locked && r.Target == p.target && r.Variant == p.variant }) {
+			return true, nil
 		}
 	}
-	return nil
+	return false, nil
 }
 
 // queue runs job id as a drainer-owned goroutine of the Item group, under
@@ -211,6 +221,12 @@ func (r *run) readDownload(ctx context.Context, e *Engine, replaces bool) error 
 	if err := r.readSeries(ctx, e); err != nil || !replaces {
 		return err
 	}
+	video, err := e.deps.Writer.OpenVideo(ctx, r.inst.ID)
+	if err != nil {
+		return err
+	}
+	r.opened(video)
+	_ = video.Close()
 	inv, err := e.inventory(ctx, r.inst.ID)
 	if err != nil {
 		return err

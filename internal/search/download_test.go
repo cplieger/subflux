@@ -449,6 +449,42 @@ func TestDownloadForNowRefused(t *testing.T) {
 	}
 }
 
+// TestLockSetDuringASearch: a lock set while a better subtitle is fetched still holds, for a
+// scan and for a pick for now.
+func TestLockSetDuringASearch(t *testing.T) {
+	t.Parallel()
+	for name, fetch := range map[string]func(r *rig, inst statedb.InstanceID){
+		"a scan": func(r *rig, inst statedb.InstanceID) { _ = r.run(inst, statedb.Scan) },
+		"a pick for now": func(r *rig, inst statedb.InstanceID) {
+			e := r.engine()
+			j, err := e.DownloadForNow(r.t.Context(), owner, handleOf(r.t, r.candidates(e, inst, "en")), language.Standard)
+			if err != nil {
+				r.t.Fatal(err)
+			}
+			r.settled(j.ID)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				p := r.provider("p", "en").answer(nil, cand(1, "en", sameRelease, withRef("a"))).serve("a", nil, srtBytes)
+				inst := r.seedHeld(textTrack, verified(rank.Other), time.Now().Add(-day))
+				p.onFetch = func(ctx context.Context) error {
+					return r.db.SetLock(ctx, inst, mustTag("en"), language.Standard, true)
+				}
+				r.script(alignedAs(t, timing.Verified))
+				fetch(r, inst)
+				if got := p.fetches(); len(got) != 1 {
+					t.Fatalf("fetched %q, want the better one", got)
+				}
+				if rec := r.record(inst); rec.Provenance.Fit != rank.Other {
+					t.Errorf("the locked file was replaced by one of fit %v", rec.Provenance.Fit)
+				}
+			})
+		})
+	}
+}
+
 func TestManualDownloadDrainRecordsFailed(t *testing.T) {
 	t.Parallel()
 	for _, failing := range []bool{false, true} {
