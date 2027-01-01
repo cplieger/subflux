@@ -156,3 +156,38 @@ func TestBesideAForeignEpisode(t *testing.T) {
 		})
 	}
 }
+
+// TestUploadForAForeignEpisode: a person's own file for the half that only the DVD order has
+// is taken out of its archive by the name of that half.
+func TestUploadForAForeignEpisode(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		insts, key := r.discs("b")
+		r.script(alignedAs(t, timing.Verified))
+		if j := r.uploaded(r.engine(), insts[0], uploadOf(key, "a.zip", zipOf(t, "Embers.S01E01.Prologue.srt"))); j.Outcome != status.Succeeded {
+			t.Errorf("job %+v, want it saved", j)
+		}
+	})
+}
+
+// TestForeignEpisodesAreNoSeason: what a site lacks for three episodes kept by their ids says
+// nothing of a fourth, which can be of any season.
+func TestForeignEpisodesAreNoSeason(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		for i := range 4 {
+			it := episode(i + 1)
+			it.SeriesNumbering.Season = i + 1
+			n, ok := media.ByID(media.TVDB, uint64(900_001+i))
+			if !ok {
+				t.Fatal("no key for the episode's own id")
+			}
+			it.Numbering = n
+			r.pick(r.seed(show, nil, it)[0], statedb.Scan)
+			if got := p.calls(); got != i+1 {
+				t.Errorf("after episode %d the site was asked %d times, want once for each", i+1, got)
+			}
+		}
+	})
+}

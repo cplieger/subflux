@@ -118,8 +118,9 @@ func (s *series) choose(in *Input) Choice {
 	}
 	compat := s.compatible(p.names, p.ident)
 	season := item.SeriesNumbering.Season
-	kept := p.counted(s, compat, in.Series.Items, season)
-	if slices.Contains(kept, s.own) && seasonItems(in.Series.Items, season, true) != seasonItems(in.Series.Items, season, false) {
+	shared, extra := in.Series.seasonItems(season)
+	kept := p.counted(s, compat, season, shared, extra)
+	if extra > 0 && slices.Contains(kept, s.own) {
 		s.partial = true // the aired season may be as long, with other episodes at these numbers
 	}
 	switch {
@@ -145,11 +146,15 @@ func (s *series) choose(in *Input) Choice {
 }
 
 // counted keeps the orders under which the pack's count equals the root's
-// items in season.
-func (p *pack) counted(s *series, orders []int, items []mediasource.Item, season int) []int {
+// items in season: shared, and for the series' own order extra more.
+func (p *pack) counted(s *series, orders []int, season, shared, extra int) []int {
 	var kept []int
 	for _, o := range orders {
-		if s.count(o, p.names, p.ident, season) == seasonItems(items, season, o == s.own) {
+		want := shared
+		if o == s.own {
+			want += extra
+		}
+		if s.count(o, p.names, p.ident, season) == want {
 			kept = append(kept, o)
 		}
 	}

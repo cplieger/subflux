@@ -318,14 +318,18 @@ func (t *packCount) claim(p place) {
 	}
 }
 
-// seasonItems counts the root's items the series' own order places in season, those that
-// only this order has for own alone.
-func seasonItems(items []mediasource.Item, season int, own bool) int {
-	n := 0
-	for i := range items {
-		if items[i].SeriesNumbering.Season == season && (own || !items[i].Numbering.Foreign()) {
-			n++
+// seasonItems counts the root's items the series' own order places in season: those every
+// order has, and extra, those only its own has. An item another source lists in an order of
+// its own is none of a series in the aired order.
+func (s *Series) seasonItems(season int) (shared, extra int) {
+	for i := range s.Items {
+		switch {
+		case s.Items[i].SeriesNumbering.Season != season:
+		case !s.Items[i].Numbering.Foreign():
+			shared++
+		case !s.Order.KeyOrder:
+			extra++
 		}
 	}
-	return n
+	return shared, extra
 }
