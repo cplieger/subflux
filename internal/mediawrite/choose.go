@@ -2,6 +2,9 @@ package mediawrite
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"maps"
 	"slices"
 
 	"github.com/cplieger/subflux/internal/errtext"
@@ -9,8 +12,9 @@ import (
 )
 
 // Choose ends what Inventory.Unclear lists: the record of ref goes to the file to, one of
-// its CouldBe, or with to "" to none of them, and every file is the user's then. Anything
-// else than what the caller saw is ErrExpectation.
+// its CouldBe, or with to "" to none of them. Every file is the user's then, so no other
+// record of the same text may take one either. Anything else than what the caller saw is
+// ErrExpectation.
 func (w *Writer) Choose(ctx context.Context, ref FileRef, expect Expectation, to string) (err error) {
 	defer func() { err = told(err) }()
 	t, err := w.acquire(ctx, ref)
@@ -29,11 +33,7 @@ func (w *Writer) Choose(ctx context.Context, ref FileRef, expect Expectation, to
 	}
 	ctx = context.WithoutCancel(ctx)
 	if to == "" {
-		err := w.store.BeginDelete(ctx, t.b.video, ref.inst, t.name, t.rec.Identity.SHA256)
-		if err == nil {
-			err = w.fs.End(ctx, statedb.Delete, ref.inst, t.name, true)
-		}
-		return w.refused(ref.inst, err)
+		return w.refused(ref.inst, w.disown(ctx, t.l, t.rec.Identity.SHA256))
 	}
 	h := t.l.holders(w, t.rec)
 	i := slices.IndexFunc(h.entries, func(e holder) bool { return e.name == to })
@@ -44,4 +44,27 @@ func (w *Writer) Choose(ctx context.Context, ref FileRef, expect Expectation, to
 		return errtext.Errorf("%w: the chosen file has changed", ErrExpectation)
 	}
 	return w.refused(ref.inst, w.store.MoveRecord(ctx, t.b.video, ref.inst, t.name, to, h.entries[i].at))
+}
+
+// disown ends each record of l with the text of sum whose own name does not hold it.
+func (w *Writer) disown(ctx context.Context, l *listing, sum [32]byte) error {
+	for _, name := range slices.Sorted(maps.Keys(l.records)) {
+		if l.records[name].Identity.SHA256 != sum {
+			continue
+		}
+		at, _, err := w.hashFile(l.dir, name)
+		switch {
+		case err == nil && at == sum:
+			continue
+		case err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errTooLarge):
+			return errtext.Errorf("could not read a subtitle of the same text: %w", err)
+		}
+		if err := w.store.BeginDelete(ctx, l.b.video, l.inst, name, sum); err != nil {
+			return err
+		}
+		if err := w.fs.End(ctx, statedb.Delete, l.inst, name, true); err != nil {
+			return err
+		}
+	}
+	return nil
 }

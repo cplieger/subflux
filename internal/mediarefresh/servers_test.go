@@ -383,6 +383,11 @@ func TestNoticesOutliveARestart(t *testing.T) {
 // TestChangeWhileAServerLooks: a subtitle that changes while the server looks at its video is
 // told too, also when subflux ends before it can.
 func TestChangeWhileAServerLooks(t *testing.T) {
+	t.Run("subflux goes on", func(t *testing.T) { changeWhileAServerLooks(t, false) })
+	t.Run("subflux ends", func(t *testing.T) { changeWhileAServerLooks(t, true) })
+}
+
+func changeWhileAServerLooks(t *testing.T, ends bool) {
 	synctest.Test(t, func(t *testing.T) {
 		looking, goOn := make(chan struct{}), make(chan struct{})
 		plex := &library{}
@@ -397,11 +402,11 @@ func TestChangeWhileAServerLooks(t *testing.T) {
 		rec := s.deliver(s.ep(srcA, 100, 1))
 		<-looking
 		s.retime(rec)
-		ended := make(chan struct{})
 		go func() { time.Sleep(time.Millisecond); close(goOn) }()
-		go func() { s.halt(); close(ended) }()
-		<-ended
-		s.start()
+		if ends {
+			s.halt()
+			s.start()
+		}
 		after(settle)
 		if got := plex.got(); !slices.Equal(got, []string{firstVideo, firstVideo}) {
 			t.Errorf("plex was asked for %q, want the video once more after its retiming", got)
