@@ -104,7 +104,7 @@ END
 
 With an authenticator app on their account, somebody who signs in with a password also needs the code that the app shows. Passkeys, single sign-on and API keys go on without one. Everybody adds the app to their own account.
 
-Until the web page returns, prepare the shell and sign in as [Give subflux its address](#give-subflux-its-address) shows. Then ask for a new secret:
+Until the web page returns, prepare the shell and sign in as [Give subflux its address](#give-subflux-its-address) shows, with your own name and password. Then ask for a new secret:
 
 ```bash
 person -X POST "$url/auth/totp/begin"

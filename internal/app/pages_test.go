@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"net/http/cookiejar"
@@ -143,11 +144,15 @@ func TestLiveLineEndsWithTheSignIn(t *testing.T) {
 	owner(t, b)
 	key := apiKey(t, b, access.RightView)
 	lines := map[string]*bufio.Scanner{"the person": listen(t, b, ""), "the key": listen(t, b, key)}
+	before := map[string]any{}
 	for who, line := range lines {
-		for begun := line.Text(); line.Text() == begun || line.Text() == ""; { // the next words after the first
-			if changeOne(b); !line.Scan() {
-				t.Fatalf("the line of %s has ended by itself: %v", who, line.Err())
-			}
+		before[who] = statusAt(t, line)
+	}
+	b.Status.Report(status.CodeAdminSocket, "", true, nil)
+	for who, line := range lines {
+		line.Scan() // past what was read before
+		for statusAt(t, line) == before[who] {
+			line.Scan()
 		}
 	}
 	onServer(t, b, "temporary-password", "somebody@home") // ends the sign-ins and the keys
@@ -166,7 +171,18 @@ func TestLiveLineEndsWithTheSignIn(t *testing.T) {
 	}
 }
 
-// changeOne changes something that the status lists.
-func changeOne(b *booted) {
-	b.Status.Report(status.CodeAdminSocket, "", !hasCondition(b.Status, status.CodeAdminSocket), nil)
+// statusAt reads line on until it names a version of the status, and answers that.
+func statusAt(t *testing.T, line *bufio.Scanner) any {
+	t.Helper()
+	for more := true; more; more = line.Scan() {
+		data, _ := strings.CutPrefix(line.Text(), "data:")
+		var doc struct {
+			At map[string]any `json:"at"`
+		}
+		if json.Unmarshal([]byte(data), &doc) == nil && doc.At[wirespec.ListStatus] != nil {
+			return doc.At[wirespec.ListStatus]
+		}
+	}
+	t.Fatalf("the line has ended by itself: %v", line.Err())
+	return nil
 }
