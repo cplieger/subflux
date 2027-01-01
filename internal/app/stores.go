@@ -40,6 +40,8 @@ type stores struct {
 	// Then keys holds no key, so nothing is sealed under another one either.
 	locked status.ConditionCode
 	facts  health.Facts
+	// unusable is why the key file that is there cannot be used.
+	unusable error
 	// keyFile is what lay at the key file's path then, nil for nothing.
 	keyFile fs.FileInfo
 }
@@ -67,11 +69,8 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if s.keys, err = openKeys(ctx, paths.Keys); errors.Is(err, errRunning) {
 		return nil, err
 	} else if err != nil {
-		reason := sealed.UnusableReason(err)
-		s.keys, s.locked = &sealed.KeyFile{}, status.CodeKeyFileUnusable
-		s.facts.SetText(status.FactReason, health.Text(reason))
-		slog.Error("store.key.unusable", "detail", "the key file is there and cannot be used, so no stored password or key opens and subflux goes on without them; once it is put right, subflux starts again by itself",
-			"file", paths.Keys, "reason", reason, "error", errtext.Line(err), "", errtext.Detail(err))
+		s.keys, s.locked, s.unusable = &sealed.KeyFile{}, status.CodeKeyFileUnusable, err
+		s.facts.SetText(status.FactReason, health.Text(sealed.UnusableReason(err)))
 	}
 	c, err := s.config(paths, sites)
 	if err != nil {
@@ -101,6 +100,8 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 // one where nothing is.
 func (s *stores) checkKey(ctx context.Context, path string) error {
 	if s.keyFile, _ = os.Stat(path); s.locked != "" {
+		slog.Error("store.key.unusable", "detail", "the key file is there and cannot be used, so no stored password or key opens and subflux goes on without them; once it is put right, subflux starts again by itself",
+			"file", path, "reason", sealed.UnusableReason(s.unusable), "error", errtext.Line(s.unusable), "", errtext.Detail(s.unusable))
 		return nil
 	}
 	keys := s.keys.Sealer()
@@ -116,6 +117,9 @@ func (s *stores) checkKey(ctx context.Context, path string) error {
 		slog.Error("store.key.older", "detail", "the key file is an older one and a later one is missing, so what was sealed since then does not open and subflux goes on without its stored passwords and keys; put the later file back, and it starts again by itself", "file", path, "later_key_at", k.Newer)
 		return s.keys.Close()
 	case there:
+		if err != nil {
+			slog.Warn("store.key.unchecked", "detail", "could not check whether the key file is the right one, so subflux goes on with it", "file", path, "error", errtext.Line(err), "", errtext.Detail(err))
+		}
 		return nil
 	case err == nil && k.Sealed == 0:
 		if err = s.keys.Create(ctx); err != nil {

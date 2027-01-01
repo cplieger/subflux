@@ -12,6 +12,9 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
+// Files are the names of the two databases, as what is wrong with one names it.
+func Files() []string { return []string{file, accountsFile} }
+
 // State is how the library's database is.
 func (s *Store) State(ctx context.Context) (sqlitestore.State, error) {
 	st, err := s.db.State(ctx)

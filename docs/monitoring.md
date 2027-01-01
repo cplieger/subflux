@@ -20,7 +20,7 @@ These are the series of subflux itself.
 | `subflux_scan_last_complete_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, or when its scan loop started before one has; a removed source's series goes away |
 | `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
 | `subflux_scan_whole_interval_seconds` | scan | the time between two full scans of a media source, as saved |
-| `subflux_backup_enabled` | backup | 1 while the nightly backups are on, else 0 |
+| `subflux_backup_enabled` | backup | 1 while the nightly backups are on in the settings, also before anybody has set subflux up, else 0 |
 | `subflux_backup_last_success_timestamp_seconds{file}` | backup | when the newest good backup of each database was made; 0 before any |
 | `subflux_backup_failures_total{file}` | backup | backups that failed since subflux started, those you asked for too |
 | `subflux_backup_deadline_timestamp_seconds` | backup | by when the next nightly backup has to have ended; 0 while there are none |
@@ -49,7 +49,7 @@ subflux writes structured logs to the container log, with UTC timestamps. The me
 
 When your container has a memory limit, subflux keeps to it. The line `memlimit.limit.near` says that it needs more memory than that. It comes at most once for each start.
 
-Everything in the table of [condition codes](#condition-codes) is in the log too: `condition.state.began` when it begins, at ERROR for a problem and WARN for a warning, `condition.state.changed`, and `condition.state.ended`. Each line has the `code`, the `id` and what it means in `detail`.
+Everything in the table of [condition codes](#condition-codes) is in the log too: `condition.state.began` when it begins, at ERROR for a problem and WARN for a warning, `condition.state.changed`, and `condition.state.ended`. Each line has the `code`, the `id` and what it means in `detail`. While a database does not open, the log says so as `store.file.open_failed` instead.
 
 The saved log format is JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. A saved log level takes effect at once.
 

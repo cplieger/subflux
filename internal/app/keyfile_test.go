@@ -187,6 +187,28 @@ func TestOlderKeyFile(t *testing.T) {
 	}
 }
 
+// TestKeyOfAnEmptyLibrary: a key file that is lost while nothing is sealed is made anew, and
+// what is sealed then opens after the next start.
+func TestKeyOfAnEmptyLibrary(t *testing.T) {
+	paths := testPaths(t, t.TempDir())
+	if err := errors.Join(openAll(t, paths).close(), openAll(t, paths).close(), os.Remove(paths.Keys)); err != nil {
+		t.Fatal(err)
+	}
+	s := openAll(t, paths)
+	if s.locked != "" {
+		t.Errorf("with nothing sealed and no key file: locked by %q, want a new one", s.locked)
+	}
+	addSource(t, s.library, "tv", "sonarr", "http://sonarr.invalid")
+	if err := s.close(); err != nil {
+		t.Fatal(err)
+	}
+	s = openAll(t, paths)
+	defer func() { _ = s.close() }()
+	if s.locked != "" {
+		t.Errorf("under the new key: locked by %q", s.locked)
+	}
+}
+
 // TestFoldersOfASourceWithoutItsKey: while the key of a source does not open, nobody knows
 // all media folders, so no write that waits for one is given up.
 func TestFoldersOfASourceWithoutItsKey(t *testing.T) {

@@ -52,9 +52,7 @@ func TestReachHealth(t *testing.T) {
 			}
 		}
 		backups = c.backups
-		if err := look(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		look(t.Context())
 		var got []string
 		active, _ := st.Conditions()
 		for _, a := range active {

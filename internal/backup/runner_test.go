@@ -273,6 +273,9 @@ func TestNothingToKeepYet(t *testing.T) {
 		if n := r.copies(r.dir); n != 0 {
 			t.Errorf("%d backups of nothing", n)
 		}
+		if due := r.figure("backup_deadline_timestamp_seconds"); due != 0 {
+			t.Errorf("a backup is due by %v, which an alert would miss", due)
+		}
 		r.unused.Store(false)
 		after(time.Minute)
 		r.want("the minute somebody came", "", ok)

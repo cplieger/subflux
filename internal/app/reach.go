@@ -6,24 +6,33 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/status"
 )
 
+const (
+	reachKey       = "key"
+	reachDatabases = "databases"
+	reachBackups   = "backup_folder"
+)
+
+var reachIDs = []string{reachKey, reachDatabases, reachBackups}
+
 // reachHealth says which of the key file, the databases and the backups everybody on the
 // machine can read. A group or a single user is somebody's choice, and where nobody can
 // tell, as on many shares, nothing is said.
-func reachHealth(st *status.Store, paths *Paths, backups func() *filesafe.Reach) func(context.Context) error {
-	return func(context.Context) error {
+func reachHealth(st *status.Store, paths *Paths, backups func() *filesafe.Reach) func(context.Context) {
+	return func(context.Context) {
 		key, keyErr := keyReach(paths.Keys)
 		store, storeErr := filesafe.CheckDataDir(paths.Store)
 		for _, at := range []struct {
 			id, kind string
 			reach    *filesafe.Reach
 			err      error
-		}{{"key", "data", key, keyErr}, {"databases", "directory", store, storeErr}, {"backup_folder", "folder", backups(), nil}} {
+		}{{reachKey, "data", key, keyErr}, {reachDatabases, "directory", store, storeErr}, {reachBackups, "folder", backups(), nil}} {
 			if at.err != nil {
 				continue // the condition of the file itself says what is wrong
 			}
@@ -32,7 +41,6 @@ func reachHealth(st *status.Store, paths *Paths, backups func() *filesafe.Reach)
 			facts.SetText("grant", grant(at.reach))
 			st.Report(status.CodeDataReachWide, at.id, everybody(at.reach), facts)
 		}
-		return nil
 	}
 }
 
@@ -42,7 +50,7 @@ func keyReach(path string) (*filesafe.Reach, error) {
 	if err != nil || !everybody(dir) {
 		return nil, err
 	}
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // a pipe in its place would hold this up
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	} else if err != nil {

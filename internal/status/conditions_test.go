@@ -245,7 +245,6 @@ func TestTake(t *testing.T) {
 	if n, _ := active(s)[condKey{sqlitestore.CondDiskLow, "subflux"}].Facts.Number("disk_free_bytes"); n != 5 {
 		t.Errorf("the reading is %v, want the newest", n)
 	}
-	moved("nobody can ask", false, 2, func() { s.Take(codes, nil, sqlitestore.CondDiskLow) })
 	moved("it ends", true, 1, func() { s.Take(codes, nil) })
 }
 

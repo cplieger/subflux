@@ -299,6 +299,9 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return nil, err
 	}
 	p.stores.sayLocked(st, cfg.Paths.Keys)
+	st.Configure(status.SubjectStoreFile, statedb.Files())
+	st.Configure(status.SubjectSection, append(p.stores.settings.All.Names(), p.stores.signIn.All.Names()...))
+	st.Configure(status.SubjectPath, reachIDs)
 	accts, err := newAccounts(ctx, p, proxies.live)
 	if err != nil {
 		return nil, err
@@ -359,7 +362,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			return untilStopped(ctx, store.Stopped(), p.stores.accounts.Stopped())
 		}},
 		{Name: "what is wrong", Run: func(ctx context.Context) error {
-			return watchHealth(ctx, storeHealth(st, store.State, p.stores.accounts.State), signInHealth(st, accts.Conditions), reachHealth(st, &cfg.Paths, p.stores.backups.Reach))
+			return watchHealth(ctx, storeHealth(st, store.State, p.stores.accounts.State), signInHealth(st, accts.Conditions))
+		}},
+		{Name: "who can read", Run: func(ctx context.Context) error { // apart, since a share that is away can hold it up
+			return watchHealth(ctx, reachHealth(st, &cfg.Paths, p.stores.backups.Reach))
 		}},
 		{Name: "condition log", Run: func(ctx context.Context) error { return logConditions(ctx, st) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {

@@ -59,6 +59,10 @@ const (
 	SubjectSource      Subject = "source"
 	SubjectMediaServer Subject = "media_server"
 	SubjectMediaRoot   Subject = "media_root"
+	// The libraries' own.
+	SubjectStoreFile Subject = "store_file"
+	SubjectSection   Subject = "settings_section"
+	SubjectPath      Subject = "path"
 )
 
 // Fact names and closed text values the reporters set.
@@ -281,13 +285,13 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 }
 
 // Take puts active, all that a library says of its codes, in the place of what it said
-// before. What it could not ask now, unasked, stays as it was.
-func (s *Store) Take(codes health.Codes, active []health.Condition, unasked ...string) {
+// before.
+func (s *Store) Take(codes health.Codes, active []health.Condition) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	changed := false
 	for k := range s.conds {
-		if name := string(k.code); slices.Contains(codes.Names(), name) && !slices.Contains(unasked, name) &&
+		if name := string(k.code); slices.Contains(codes.Names(), name) &&
 			!slices.ContainsFunc(active, func(c health.Condition) bool { return c.Code == name && c.ID == k.id }) {
 			delete(s.conds, k)
 			changed = true

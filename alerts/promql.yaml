@@ -117,7 +117,7 @@ groups:
             scan intervals. The source may be failing every scan, or a scan
             may be stuck. The subflux log names the error.
       - alert: SubfluxStoreWriteFailing
-        expr: max by (job, instance, code) (subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
+        expr: max without (id) (subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
         for: 3m
         labels:
           severity: critical
@@ -171,7 +171,7 @@ groups:
       # The backup codes are left to SubfluxBackupStale above, and restart_pending, a restart
       # request, pages nobody.
       - alert: SubfluxSettingRefused
-        expr: max by (job, instance, code) (subflux_condition{code="settings_invalid"}) == 1
+        expr: max without (id) (subflux_condition{code="settings_invalid"}) == 1
         for: 15m
         labels:
           severity: warning

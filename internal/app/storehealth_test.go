@@ -17,58 +17,68 @@ import (
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-// TestStoreHealth: what either database says is in the status on the next tick, and goes
-// with the next that no longer says so. What a database cannot tell stays as it was.
+// TestStoreHealth: what either database says is in the status, and goes with the next look
+// that no longer says so. What one cannot tell stays as it said before.
 func TestStoreHealth(t *testing.T) {
+	st, err := status.New(t.Context(), statustest.NewMemPersister())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := conditionMetrics(t, st)
+	since := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	is := func(code, file string) sqlitestore.State {
+		return sqlitestore.State{Conditions: []health.Condition{{Code: code, ID: file, Level: health.LevelProblem, Since: since}}}
+	}
+	var library, accounts sqlitestore.State
+	var unread error
+	look := storeHealth(st,
+		func(context.Context) (sqlitestore.State, error) { return library, unread },
+		func(context.Context) (sqlitestore.State, error) { return accounts, nil })
+	says := func(what string, want ...string) {
+		t.Helper()
+		look(t.Context())
+		active, _ := st.Conditions()
+		var got []string
+		for _, c := range active {
+			got = append(got, c.Code+" "+c.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", what, got, want)
+		}
+	}
+	says("all is well")
+	library = is(sqlitestore.CondFailing, "subflux")
+	says("the library takes no save", "store_saves_failing subflux")
+	if got, want := conditionLines(m), `subflux_condition{code="store_saves_failing",id="subflux"} 1`; !slices.Contains(got, want) {
+		t.Errorf("%q lacks %s", got, want)
+	}
+	if active, _ := st.Conditions(); !active[0].Since.Equal(since) {
+		t.Errorf("since %v, want what the library says, %v", active[0].Since, since)
+	}
+	accounts = is(sqlitestore.CondFailing, "accounts")
+	says("nor do the accounts", "store_saves_failing accounts", "store_saves_failing subflux")
+	library, accounts = is(sqlitestore.CondGone, "subflux"), sqlitestore.State{}
+	library.Unasked, unread = []string{sqlitestore.CondFailing}, errors.New("the folder is gone")
+	says("the library has gone and cannot be asked, and the accounts are well", "store_gone subflux", "store_saves_failing subflux")
+	library, unread = sqlitestore.State{}, nil
+	says("all is well again")
+}
+
+// TestLooksAgain: each look comes on each tick, and none once subflux ends.
+func TestLooksAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		st, err := status.New(t.Context(), statustest.NewMemPersister())
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := conditionMetrics(t, st)
-		since := time.Now().UTC().Truncate(time.Second)
-		is := func(code, file string) sqlitestore.State {
-			return sqlitestore.State{Conditions: []health.Condition{{Code: code, ID: file, Level: health.LevelProblem, Since: since}}}
-		}
-		var library, accounts sqlitestore.State
-		var unread error
 		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
+		first, second := 0, 0
 		go func() {
-			_ = watchHealth(ctx, storeHealth(st,
-				func(context.Context) (sqlitestore.State, error) { return library, unread },
-				func(context.Context) (sqlitestore.State, error) { return accounts, nil }))
+			_ = watchHealth(ctx, func(context.Context) { first++ }, func(context.Context) { second++ })
 		}()
-		tick := func(what string, want ...string) {
-			t.Helper()
-			time.Sleep(healthTick)
-			synctest.Wait()
-			active, _ := st.Conditions()
-			var got []string
-			for _, c := range active {
-				got = append(got, c.Code+" "+c.ID)
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("%s: %q, want %q", what, got, want)
-			}
-		}
+		time.Sleep(3*healthTick + time.Second)
+		cancel()
+		time.Sleep(healthTick)
 		synctest.Wait()
-		tick("all is well")
-		library = is(sqlitestore.CondFailing, "subflux")
-		tick("the library takes no save", "store_saves_failing subflux")
-		if got, want := conditionLines(m), `subflux_condition{code="store_saves_failing",id="subflux"} 1`; !slices.Contains(got, want) {
-			t.Errorf("%q lacks %s", got, want)
+		if first != 3 || second != 3 {
+			t.Errorf("%d and %d looks in three ticks", first, second)
 		}
-		if active, _ := st.Conditions(); !active[0].Since.Equal(since) {
-			t.Errorf("since %v, want what the library says, %v", active[0].Since, since)
-		}
-		accounts = is(sqlitestore.CondFailing, "accounts")
-		tick("nor do the accounts", "store_saves_failing accounts", "store_saves_failing subflux")
-		library, accounts = is(sqlitestore.CondGone, "subflux"), sqlitestore.State{}
-		library.Unasked, unread = []string{sqlitestore.CondFailing}, errors.New("the folder is gone")
-		tick("the folder has gone, and nobody can ask", "store_gone subflux", "store_saves_failing accounts", "store_saves_failing subflux")
-		library, unread = sqlitestore.State{}, nil
-		tick("all is well again")
 	})
 }
 
@@ -88,9 +98,7 @@ func TestSignInHealth(t *testing.T) {
 		want  int
 	}{{"it is silent", said, nil, 1}, {"nobody can tell", nil, errors.New("unread"), 1}, {"it answers", nil, nil, 0}} {
 		said, unread = c.said, c.fails
-		if err := look(t.Context()); !errors.Is(err, c.fails) {
-			t.Errorf("%s: %v", c.what, err)
-		}
+		look(t.Context())
 		if active, _ := st.Conditions(); len(active) != c.want {
 			t.Errorf("%s: %+v, want %d", c.what, active, c.want)
 		}

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -16,8 +15,8 @@ import (
 // healthTick is how often what the libraries know is asked.
 const healthTick = 30 * time.Second
 
-// watchHealth calls each on each tick until ctx ends. One that fails has said nothing new.
-func watchHealth(ctx context.Context, each ...func(context.Context) error) error {
+// watchHealth calls each on each tick until ctx ends.
+func watchHealth(ctx context.Context, each ...func(context.Context)) error {
 	t := time.NewTicker(healthTick)
 	defer t.Stop()
 	for {
@@ -27,37 +26,39 @@ func watchHealth(ctx context.Context, each ...func(context.Context) error) error
 		case <-t.C:
 		}
 		for _, look := range each {
-			if err := look(ctx); err != nil && ctx.Err() == nil {
-				slog.Warn("status.condition.unread", "detail", "could not read whether something is wrong, so the status keeps what it said before", "error", errtext.Line(err), "", errtext.Detail(err))
-			}
+			look(ctx)
 		}
 	}
 }
 
-// storeHealth says what is wrong with the two databases, as each of read tells. One that
-// cannot tell everything says what it knows, and the rest stays as it was.
-func storeHealth(st *status.Store, read ...func(context.Context) (sqlitestore.State, error)) func(context.Context) error {
-	return func(ctx context.Context) error {
-		var all []health.Condition
-		var unasked []string
-		var errs error
-		for _, state := range read {
+// storeHealth says what is wrong with the databases, as each of read tells. What one cannot
+// tell now stays as it said before.
+func storeHealth(st *status.Store, read ...func(context.Context) (sqlitestore.State, error)) func(context.Context) {
+	known := make([]health.LastKnown, len(read))
+	return func(ctx context.Context) {
+		all := make([]health.Condition, 0, len(read))
+		for i, state := range read {
 			s, err := state(ctx)
-			all, unasked, errs = append(all, s.Conditions...), append(unasked, s.Unasked...), errors.Join(errs, err)
+			if err != nil && ctx.Err() == nil {
+				slog.Warn("store.state.unread", "detail", "could not read how a database is", "error", errtext.Line(err), "", errtext.Detail(err))
+			}
+			all = append(all, known[i].Fill(s.Conditions, s.Unasked...)...)
 		}
-		st.Take(sqlitestore.ConditionCodes(), all, unasked...)
-		return errs
+		st.Take(sqlitestore.ConditionCodes(), all)
 	}
 }
 
-// signInHealth says what an admin has to know about the login service, from read.
-func signInHealth(st *status.Store, read func(context.Context) ([]health.Condition, error)) func(context.Context) error {
-	return func(ctx context.Context) error {
+// signInHealth says what an admin has to know about the login service, from read. While
+// nobody can tell, all of it stays as it was.
+func signInHealth(st *status.Store, read func(context.Context) ([]health.Condition, error)) func(context.Context) {
+	return func(ctx context.Context) {
 		active, err := read(ctx)
-		if err == nil {
+		switch {
+		case err == nil:
 			st.Take(accesswire.ConditionCodes(), active)
+		case ctx.Err() == nil:
+			slog.Warn("auth.conditions.unread", "detail", "could not read whether the login service answers", "error", errtext.Line(err), "", errtext.Detail(err))
 		}
-		return err
 	}
 }
 
