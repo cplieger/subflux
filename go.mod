@@ -7,7 +7,7 @@ require (
 	github.com/cplieger/access/accessdb v1.0.0-dev.4
 	github.com/cplieger/access/accesswire v1.0.0-dev.9
 	github.com/cplieger/animap/mapread v0.7.0-dev.3
-	github.com/cplieger/arrapi/v4 v4.0.0-dev.103
+	github.com/cplieger/arrapi/v4 v4.0.0-dev.104
 	github.com/cplieger/go/apptest v1.0.0-dev.33
 	github.com/cplieger/go/callgate v1.0.0-dev.86
 	github.com/cplieger/go/core v1.0.0-dev.23
