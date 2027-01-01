@@ -24,14 +24,15 @@ type metrics struct {
 }
 
 func newMetrics() *metrics {
+	bySource := []string{"source"}
 	return &metrics{
 		lastSuccess: measure.NewLabeledGauge("scan_last_success_timestamp_seconds",
-			"End of the source's latest complete whole pass, 0 before one, in Unix seconds.", measure.UnitSeconds, []string{"source"}),
+			"End of the source's latest complete whole pass, 0 before one, in Unix seconds.", measure.UnitSeconds, bySource),
 		deadline: measure.NewLabeledGauge("scan_deadline_timestamp_seconds",
-			"By when the source's next whole pass has to have completed, two intervals after the last one or its loop's start, in Unix seconds.", measure.UnitSeconds, []string{"source"}),
+			"By when the source's next whole pass has to have completed, two intervals after the last one or its loop's start, in Unix seconds.", measure.UnitSeconds, bySource),
 		reachable: measure.NewLabeledGauge("source_reachable",
-			"1 when the source's latest tick reached its API, 0 when it failed to.", measure.UnitCount, []string{"source"}),
-		scans: measure.NewLabeledCounter("scans_total", "Whole passes of the source that completed.", measure.UnitCount, []string{"source"}),
+			"1 when the source's latest tick reached its API, 0 when it failed to.", measure.UnitCount, bySource),
+		scans: measure.NewLabeledCounter("scans_total", "Whole passes of the source that completed.", measure.UnitCount, bySource),
 		from:  map[media.SourceID]time.Time{},
 	}
 }
