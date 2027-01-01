@@ -151,6 +151,29 @@ func TestKeyFileAway(t *testing.T) {
 	}
 }
 
+// TestOlderKeyFile: a key file from before the one in use is told apart, and nothing is
+// sealed with it.
+func TestOlderKeyFile(t *testing.T) {
+	paths, older := testPaths(t, t.TempDir()), filepath.Join(t.TempDir(), "key")
+	s := openAll(t, paths)
+	addSource(t, s.library, "tv", "sonarr", "http://sonarr.invalid")
+	if err := errors.Join(s.close(), os.Rename(paths.Keys, older)); err != nil {
+		t.Fatal(err)
+	}
+	s = openAll(t, paths)
+	if _, err := s.newKey(t.Context(), paths.Keys); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(s.close(), openAll(t, paths).close(), os.Rename(older, paths.Keys)); err != nil {
+		t.Fatal(err)
+	}
+	s = openAll(t, paths)
+	defer func() { _ = s.close() }()
+	if s.locked != status.CodeKeyFileMissing || s.keys.Sealer().KeyIDs().Current != "" {
+		t.Errorf("with the key from before: locked by %q, holding the key %q; want the later one missing", s.locked, s.keys.Sealer().KeyIDs().Current)
+	}
+}
+
 // TestDamagedKeyFile: a key file that cannot be read is said to be damaged, and stays as it
 // is.
 func TestDamagedKeyFile(t *testing.T) {

@@ -101,6 +101,10 @@ func (s *stores) checkKey(ctx context.Context, path string) error {
 		s.locked = status.CodeKeyFileForeign
 		slog.Error("store.key.foreign", "detail", "the key file belongs to another subflux, so no stored password or key opens and subflux goes on without them; put its own key file back, and it starts again by itself", "file", path)
 		return s.keys.Close() // so that nothing is sealed with it
+	case there && !k.Newer.IsZero():
+		s.locked = status.CodeKeyFileMissing
+		slog.Error("store.key.older", "detail", "the key file is an older one and a later one is missing, so what was sealed since then does not open and subflux goes on without its stored passwords and keys; put the later file back, and it starts again by itself", "file", path, "later_key_at", k.Newer)
+		return s.keys.Close()
 	case there:
 		return nil
 	case err == nil && k.Sealed == 0:
