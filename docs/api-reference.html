@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="fd2b38392ba3a4b4">
+<meta name="document-digest" content="6dbd87eb8252d06f">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -549,6 +549,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeOIDCStartResponse">Shape <code>OIDCStartResponse</code></a></li>
 <li><a href="#shapeOptions">Shape <code>Options</code></a></li>
 <li><a href="#shapeOptionsInput">Shape <code>OptionsInput</code></a></li>
+<li><a href="#shapeOrderDoc">Shape <code>OrderDoc</code></a></li>
 <li><a href="#shapeOutcomeDoc">Shape <code>OutcomeDoc</code></a></li>
 <li><a href="#shapeOwnerRequest">Shape <code>OwnerRequest</code></a></li>
 <li><a href="#shapePasskeyRegisteredResponse">Shape <code>PasskeyRegisteredResponse</code></a></li>
@@ -14365,7 +14366,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>has_history</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>instance</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>numbering</code></td><td><a href="#shapeNumberingDoc"><code>NumberingDoc</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>numbering</code></td><td><a href="#shapeNumberingDoc"><code>NumberingDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>source_numbering</code></td><td><a href="#shapeNumberingDoc"><code>NumberingDoc</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -14997,6 +14999,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>use_hash</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeOrderDoc">Shape <code>OrderDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of OrderDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>default</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>label</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeOutcomeDoc">Shape <code>OutcomeDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -15546,6 +15561,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>key</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>kind</code></td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>link</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>order</code></td><td><a href="#shapeOrderDoc"><code>OrderDoc</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>original_lang</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>own_languages</code></td><td>array of <a href="#shapeWanted"><code>Wanted</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>

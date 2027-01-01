@@ -314,6 +314,16 @@ type RootDoc struct {
 	// TagLabels are the labels of its tags in every source that lists it, in lower
 	// case.
 	TagLabels []string `json:"tag_labels"`
+	// Order is the one its source lists a series' episodes in; absent for a movie.
+	Order *OrderDoc `json:"order,omitempty"`
+}
+
+// OrderDoc is an order of episodes. ID and Label are the source's own, empty when it names
+// none. Default is the order that every key goes by.
+type OrderDoc struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Default bool   `json:"default"`
 }
 
 // TitleLanguagesRequest is what one title wants in place of the rules.
@@ -350,15 +360,17 @@ type CoverageDoc struct {
 
 // ItemRowDoc is one episode or movie in a list.
 type ItemRowDoc struct {
-	Title      string             `json:"title"`
-	Coverage   []CoverageDoc      `json:"coverage"`
-	Key        media.Key          `json:"key"`
-	Numbering  NumberingDoc       `json:"numbering"`
-	AirDate    string             `json:"air_date,omitempty"` // as the source lists it, YYYY-MM-DD
-	Absolute   Count              `json:"absolute,omitempty"`
-	Instance   statedb.InstanceID `json:"instance,omitempty"` // 0: no video
-	Excluded   bool               `json:"excluded"`
-	HasHistory bool               `json:"has_history"`
+	Title     string        `json:"title"`
+	Coverage  []CoverageDoc `json:"coverage"`
+	Key       media.Key     `json:"key"`
+	Numbering *NumberingDoc `json:"numbering"` // null: only another order has the episode
+	// SourceNumbering is how the source shows it, absent when that is the same.
+	SourceNumbering *NumberingDoc      `json:"source_numbering,omitempty"`
+	AirDate         string             `json:"air_date,omitempty"` // as the source lists it, YYYY-MM-DD
+	Absolute        Count              `json:"absolute,omitempty"`
+	Instance        statedb.InstanceID `json:"instance,omitempty"` // 0: no video
+	Excluded        bool               `json:"excluded"`
+	HasHistory      bool               `json:"has_history"`
 }
 
 // FileRefDoc names one file beside one instance's video.

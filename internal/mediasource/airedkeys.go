@@ -59,17 +59,23 @@ func (a *answer) key(ctx context.Context, orders map[media.Scheme]OrderCatalogue
 		return nil
 	}
 	for k, j := range joined {
-		it := &items[listed[k]]
-		it.Absolute = 0
-		if j.OK {
-			it.Numbering = media.Numbering{Scheme: r.Scheme, Season: j.Season, Episode: j.Episode}
-			it.Absolute = j.Absolute
-			it.Unidentified = ReasonNone
-		} else {
-			it.Unidentified = ReasonNotInCatalogue
-		}
+		placeByJoin(r, &items[listed[k]], j)
 	}
 	return nil
+}
+
+// placeByJoin gives an item of a root in another order its place in the key order, or, when
+// that lacks it, its number in its own.
+func placeByJoin(r *Root, it *Item, j Joined) {
+	it.Absolute = 0
+	if j.OK {
+		it.Numbering, it.Absolute, it.Unidentified = media.Numbering{Scheme: r.Scheme, Season: j.Season, Episode: j.Episode}, j.Absolute, ReasonNone
+		return
+	}
+	it.Unidentified = ReasonNotInCatalogue
+	if n, ok := it.SeriesNumbering.InOrder(r.Order.Catalogue); ok {
+		it.Numbering, it.Unidentified = n, ReasonNone
+	}
 }
 
 // unavailable is the cause a root whose join answered err is preserved

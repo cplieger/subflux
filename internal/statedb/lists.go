@@ -400,8 +400,8 @@ func (s *Store) Items(ctx context.Context, root media.RootKey, from From, limit 
 func (s *Store) SeasonItems(ctx context.Context, root media.RootKey, season *int, from From, limit int) (Page[ItemRow], error) {
 	l := list{from: itemsFrom, args: []any{root.String()}, order: []string{"e.season", "e.episode", "coalesce(e.video, 0)"}}
 	if season != nil {
-		l.from += " and e.season = ?"
-		l.args = append(l.args, *season)
+		l.from += " and " + inSeason
+		l.args = append(l.args, *season, media.OrderStep, *season)
 	}
 	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]ItemRow, error) {
 		first, err := cells[[3]int64](places[0])
@@ -417,12 +417,15 @@ func (s *Store) SeasonItems(ctx context.Context, root media.RootKey, season *int
 	})
 }
 
+// inSeason holds an entry of another order to the season its source shows.
+const inSeason = "(e.season = ? or e.season >= ? and e.own_season = ?)"
+
 // Lacking are the videos of root, of season alone when that is not nil, in which a
 // subtitle is missing that no person has locked.
 func (s *Store) Lacking(ctx context.Context, root media.RootKey, season *int) (out []InstanceID, err error) {
 	where, args := "", []any(nil)
 	if season != nil {
-		where, args = "and e.season = ?", []any{*season}
+		where, args = "and "+inSeason, []any{*season, media.OrderStep, *season}
 	}
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		rows, e := s.itemRows(ctx, tx, root.String(), where, -1, args...)

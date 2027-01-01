@@ -74,6 +74,8 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 	}
 	id, byNumber = s.places(c)
 	switch {
+	case id == identityContradicted && s.foreign():
+		return identityUnconfirmed, false // sites number by the order that lacks it
 	case id != identityContradicted && unchecked(s, c, fit):
 		return identityUnconfirmed, false
 	case id == identityOK && s.partOnly(c):
@@ -155,6 +157,11 @@ func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 		return identityPartial, false
 	}
 	return identityOK, byNumber
+}
+
+// foreign reports whether one of s's items is in no list but that of another order.
+func (s *subject) foreign() bool {
+	return slices.ContainsFunc(s.numbers, media.Numbering.Foreign)
 }
 
 // readsCovers reports whether c's Covers place the file, so they are read

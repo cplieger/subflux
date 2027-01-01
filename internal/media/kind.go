@@ -42,7 +42,7 @@ func ValidExternalID(id uint64) bool { return id >= 1 && id <= jsonx.MaxSafeInte
 
 // Numbering is an episode's season and episode and the Scheme whose id keys
 // it; each number passes ValidEpisodeNumber. A key's numbering is its root
-// scheme's key order. A movie's is zero.
+// scheme's key order, or InOrder's for an episode that order lacks. A movie's is zero.
 type Numbering struct {
 	Scheme          Scheme
 	Season, Episode int

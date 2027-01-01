@@ -80,8 +80,8 @@ func TestSetKeysByRootScheme(t *testing.T) {
 	}
 }
 
-// TestSetJoinReasons: a TVDB episode the join cannot place is
-// not_in_catalogue, and a placeholder title reaches the join as missing.
+// TestSetJoinReasons: a TVDB episode the join cannot place keeps the number of
+// its order, and a placeholder title reaches the join as missing.
 func TestSetJoinReasons(t *testing.T) {
 	var l sourcetest.Library
 	placed := listedEpisode("1", 1, 1, "2002-12-20", "TBA")
@@ -95,8 +95,8 @@ func TestSetJoinReasons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := items["ff"]; got[0].Unidentified != mediasource.ReasonNone || got[0].Title != "TBA" || got[1].Unidentified != mediasource.ReasonNotInCatalogue {
-		t.Errorf("yielded %+v, want the first placed with its title kept and the second not_in_catalogue", got)
+	if got := items["ff"]; got[0].Unidentified != mediasource.ReasonNone || got[0].Title != "TBA" || !got[1].Numbering.Foreign() {
+		t.Errorf("yielded %+v, want the first placed with its title kept and the second numbered by its order", got)
 	}
 	if q := j.seen()[0]; q.Episodes[0].Title != "" || q.Episodes[1].Title != "Lost" {
 		t.Errorf("the join was asked titles %q and %q, want none and Lost", q.Episodes[0].Title, q.Episodes[1].Title)

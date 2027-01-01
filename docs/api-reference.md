@@ -303,6 +303,7 @@ Version\: `1.0`
   - [Shape `NumberingScheme`](#shape-numberingscheme)
   - [Shape `Options`](#shape-options)
   - [Shape `OptionsInput`](#shape-optionsinput)
+  - [Shape `OrderDoc`](#shape-orderdoc)
   - [Shape `OutcomeDoc`](#shape-outcomedoc)
   - [Shape `PathMappingDoc`](#shape-pathmappingdoc)
   - [Shape `PathMappingDocInput`](#shape-pathmappingdocinput)
@@ -7417,7 +7418,8 @@ Members of ItemRowDoc
 | `has_history` | boolean | yes | |
 | `instance` | string | no | |
 | `key` | string | yes | |
-| `numbering` | [`NumberingDoc`](#shape-numberingdoc) | yes | |
+| `numbering` | [`NumberingDoc`](#shape-numberingdoc) or null | yes | |
+| `source_numbering` | [`NumberingDoc`](#shape-numberingdoc) | no | |
 | `title` | string | yes | |
 
 ### Shape `JobDoc`
@@ -7833,6 +7835,18 @@ Members of OptionsInput
 | `include_machine_translated` | boolean | yes | |
 | `use_hash` | boolean | yes | |
 
+### Shape `OrderDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of OrderDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `default` | boolean | yes | |
+| `id` | string | yes | |
+| `label` | string | yes | |
+
 ### Shape `OutcomeDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8044,6 +8058,7 @@ Members of RootDoc
 | `key` | string | yes | |
 | `kind` | [`MediaKind`](#shape-mediakind) | yes | |
 | `link` | string | no | |
+| `order` | [`OrderDoc`](#shape-orderdoc) | no | |
 | `original_lang` | string | no | |
 | `own_languages` | array of [`Wanted`](#shape-wanted) or null | yes | |
 | `source` | string | yes | |

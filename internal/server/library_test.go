@@ -41,6 +41,7 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 	want := wirespec.RootDoc{
 		Key: key.Root(), Kind: media.Episode, Source: sonarr, Title: "Ex", Year: 2020, Link: "https://sonarr.example/series/7", AltTitles: []string{"X"},
 		External: wirespec.ExternalIDsDoc{TVDB: 1}, TagLabels: []string{}, Counts: []wirespec.CoverageCountDoc{{Target: english(t), TargetName: "English", Variant: language.Standard, Items: 1, Missing: 1, Unknown: 1}},
+		Order: &wirespec.OrderDoc{},
 	}
 	roots := get[wirespec.RootPage](r, "library.roots", "/api/library/roots")
 	if roots.Total != 2 || len(roots.Items) != 2 || roots.Items[1].Title != "Film" || !reflect.DeepEqual(roots.Items[0], want) {
@@ -51,8 +52,8 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 	}
 
 	items := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", "/api/library/roots/tvdb-1/items")
-	numbered := func(e wirespec.Count) wirespec.NumberingDoc {
-		return wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: e}
+	numbered := func(e wirespec.Count) *wirespec.NumberingDoc {
+		return &wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: e}
 	}
 	missing := wirespec.CoverageDoc{Target: english(t), TargetName: "English", Variant: language.Standard, Coverage: statedb.Missing}
 	refused := missing
@@ -63,6 +64,32 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 	}
 	if items.Total != 2 || !reflect.DeepEqual(items.Items, wantItems) {
 		t.Errorf("the episodes: %+v, want\n%+v", items, wantItems)
+	}
+}
+
+// TestOtherOrder: a series says which order its source shows it in, an episode how the source
+// numbers it, and one that only this order has is found under its season there.
+func TestOtherOrder(t *testing.T) {
+	r := newRig(t)
+	show := series("7", "Ex", 1)
+	show.Order = mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"}
+	moved, extra := episode(2, "/tv/b.mkv"), episode(9, "/tv/c.mkv")
+	moved.SeriesNumbering.Episode = 1
+	extra.Numbering, _ = extra.SeriesNumbering.InOrder("dvd")
+	r.report(sonarr, show, moved, extra)
+	if got := get[wirespec.RootDoc](r, "library.root.get", "/api/library/roots/tvdb-1").Order; got == nil || *got != (wirespec.OrderDoc{ID: "dvd", Label: "DVD Order"}) {
+		t.Errorf("the order is %+v, want the DVD order", got)
+	}
+	numbered := func(e wirespec.Count) *wirespec.NumberingDoc {
+		return &wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: e}
+	}
+	items := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", "/api/library/roots/tvdb-1/items?season=1").Items
+	if len(items) != 2 || !reflect.DeepEqual(items[0].Numbering, numbered(2)) || !reflect.DeepEqual(items[0].SourceNumbering, numbered(1)) ||
+		items[1].Numbering != nil || !reflect.DeepEqual(items[1].SourceNumbering, numbered(9)) {
+		t.Errorf("season 1 is %+v, want the moved episode with both numbers and the other with its own", items)
+	}
+	if got := get[wirespec.LackingDoc](r, "library.lacking", "/api/library/roots/tvdb-1/lacking?season=1"); got.Videos != 2 {
+		t.Errorf("%d videos of season 1 lack a subtitle, want both", got.Videos)
 	}
 }
 

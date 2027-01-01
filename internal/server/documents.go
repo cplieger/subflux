@@ -17,8 +17,16 @@ func rootDoc(r *statedb.RootRow) wirespec.RootDoc {
 	return wirespec.RootDoc{
 		Key: r.Key, Kind: r.Root.Native.Kind, Source: r.Source, Title: r.Root.Title, Year: wirespec.Count(r.Root.Year), Link: r.Root.Link,
 		AltTitles: r.Root.AltTitles, External: externalDoc(r.Root.External), Counts: each(r.Counts, countDoc), HasHistory: r.HasHistory,
-		OwnLanguages: r.Own, OriginalLang: r.Original, Excluded: r.Excluded, TagLabels: append([]string{}, r.Labels...),
+		OwnLanguages: r.Own, OriginalLang: r.Original, Excluded: r.Excluded, TagLabels: append([]string{}, r.Labels...), Order: orderDoc(&r.Root),
 	}
+}
+
+// orderDoc is the order r's source lists a series in, nil for a movie.
+func orderDoc(r *mediasource.Root) *wirespec.OrderDoc {
+	if r.Native.Kind != media.Episode {
+		return nil
+	}
+	return &wirespec.OrderDoc{ID: r.Order.ID, Label: r.Order.Label, Default: r.Order.KeyOrder}
 }
 
 func countDoc(c *statedb.CoverageCount) wirespec.CoverageCountDoc {
@@ -37,10 +45,18 @@ func numberingDoc(n media.Numbering) wirespec.NumberingDoc {
 }
 
 func itemRowDoc(r *statedb.ItemRow) wirespec.ItemRowDoc {
-	return wirespec.ItemRowDoc{
-		Key: r.Key, Title: r.Item.Title, Numbering: numberingDoc(r.Item.Numbering), Absolute: wirespec.Count(r.Item.Absolute), AirDate: r.Item.AirDate,
+	n, own := r.Item.Numbering, r.Item.SeriesNumbering
+	d := wirespec.ItemRowDoc{
+		Key: r.Key, Title: r.Item.Title, Absolute: wirespec.Count(r.Item.Absolute), AirDate: r.Item.AirDate,
 		Instance: r.Inst, Excluded: r.Item.Excluded, Coverage: each(r.Coverage, coverageDoc), HasHistory: r.HasHistory,
 	}
+	if !n.Foreign() {
+		d.Numbering = new(numberingDoc(n))
+	}
+	if own != n {
+		d.SourceNumbering = new(numberingDoc(own))
+	}
+	return d
 }
 
 func coverageDoc(c *statedb.CoverageRow) wirespec.CoverageDoc {
