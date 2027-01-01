@@ -136,7 +136,7 @@ func caller(ctx context.Context) status.Caller {
 	if !ok {
 		return status.Caller{}
 	}
-	return status.Caller{Owner: status.OwnerOf(p.User.ID, false), Admin: p.May(access.RightUsers)}
+	return status.Caller{Owner: status.OwnerOf(p.User.ID, false), Admin: p.May(access.RightUsers), Heads: p.May(access.RightOwner)}
 }
 
 // who is the name of whoever sent the request ctx belongs to.

@@ -139,12 +139,33 @@ func (s *server) saveSource(ctx context.Context, c httpwire.Call[wirespec.Source
 	if wrong := cfg.Check(s.SourceKinds); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
 	}
+	if cfg.APIKey.IsZero() {
+		was, _, gerr := s.Store.Source(ctx, cfg.ID)
+		if gerr != nil {
+			return doc, connectionRefusal(gerr, errSourceUnknown())
+		}
+		if merr := s.mayMove(ctx, was.URL, cfg.URL); merr != nil {
+			return doc, merr
+		}
+	}
 	err = s.change(ctx, "save a source", errSourceUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 		r, only, serr := s.Store.SaveSource(ctx, tx, seenBy(ctx, c.IfMatch), cfg)
 		doc = sourceSettings(&r, only)
 		return serr
 	})
 	return doc, err
+}
+
+// mayMove lets a stored key go from one address to another for an owner who has just signed in.
+// Everybody else gives the key again, or a program could send it to an address of its own.
+func (s *server) mayMove(ctx context.Context, from, to string) error {
+	switch {
+	case from == to:
+		return nil
+	case !s.Caller(ctx).Heads:
+		return connectionRefusal(errcode.FieldErrors{{Path: "api_key", Code: errcode.FieldRequired}}, nil)
+	}
+	return httpwire.RequirePerson(ctx, wirespec.Retarget)
 }
 
 func (s *server) deleteSource(ctx context.Context, c httpwire.Call[wirespec.SourceParams, none, none, none]) (none, error) {
@@ -162,6 +183,9 @@ func (s *server) testSource(ctx context.Context, c httpwire.Call[none, none, wir
 		}
 		if cfg.APIKey = r.APIKey; cfg.APIKey.IsZero() {
 			return unusableKey(), nil
+		}
+		if merr := s.mayMove(ctx, r.URL, cfg.URL); merr != nil {
+			return doc, merr
 		}
 	}
 	if cfg.ID == "" {
@@ -273,6 +297,15 @@ func (s *server) saveServer(ctx context.Context, c httpwire.Call[wirespec.Server
 	if wrong := cfg.Check(s.ServerKinds); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
 	}
+	if cfg.APIKey.IsZero() {
+		was, gerr := s.Store.MediaServer(ctx, cfg.ID)
+		if gerr != nil {
+			return doc, connectionRefusal(gerr, errServerUnknown())
+		}
+		if merr := s.mayMove(ctx, was.URL, cfg.URL); merr != nil {
+			return doc, merr
+		}
+	}
 	err = s.change(ctx, "save a media server", errServerUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 		r, serr := s.Store.SaveMediaServer(ctx, tx, seenBy(ctx, c.IfMatch), cfg)
 		doc = serverSettings(&r)
@@ -296,6 +329,9 @@ func (s *server) testServer(ctx context.Context, c httpwire.Call[none, none, wir
 		}
 		if cfg.APIKey = r.APIKey; cfg.APIKey.IsZero() {
 			return unusableKey(), nil
+		}
+		if merr := s.mayMove(ctx, r.URL, cfg.URL); merr != nil {
+			return doc, merr
 		}
 	}
 	unnamed := cfg.ID == ""

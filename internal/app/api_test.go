@@ -299,6 +299,32 @@ func TestSecurityCalls(t *testing.T) {
 	}
 }
 
+// TestOwnerMovesASource: an owner who has just signed in gives a source another address and
+// keeps its key, and a program with the right to connect does not.
+func TestOwnerMovesASource(t *testing.T) {
+	b := sourcesBoot(t, nil)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.jar = jar
+	owner(t, b)
+	program := apiKey(t, b, access.RightConnections)
+	const at = `"type":"sonarr","path_mappings":[],"enabled":false,"url":"http://`
+	_, added := sendAPI(t, b, http.MethodPost, "/api/sources", "", `{"id":"tv","api_key":"a-key",`+at+`one.invalid"}`)
+	move := func(key string) (int, map[string]any) {
+		return sendAPI(t, b, http.MethodPut, "/api/sources/tv", key, `{`+at+`two.invalid"}`, "If-Match", fmt.Sprintf("%q", added["tag"]))
+	}
+	b.jar = nil
+	if status, doc := move(program); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "api_key") {
+		t.Errorf("a program = %d %v, want the key asked for", status, doc)
+	}
+	b.jar = jar
+	if status, doc := move(""); status != http.StatusOK || doc["api_key"] != "usable" || doc["url"] != "http://two.invalid" {
+		t.Errorf("the owner = %d %v, want the new address and the key kept", status, doc)
+	}
+}
+
 // TestAPI: a program with a key sees what its rights show, from a new install to
 // one that reads its library.
 func TestAPI(t *testing.T) {

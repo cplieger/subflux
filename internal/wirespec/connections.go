@@ -286,6 +286,11 @@ type MetadataSaveRequest = settingsapi.Save[tmdbcatalogue.Metadata, TokenSecret]
 // SiteSaveRequest is a site as it is to be.
 type SiteSaveRequest = settingsapi.Save[provider.Site, SiteSecrets]
 
+// Retarget is the action of a call that sends a stored key to another address.
+const Retarget = "secret_retarget"
+
+var retarget = []string{Retarget}
+
 const (
 	siteUnknown     errcode.Code = "site_unknown"
 	sourceUnknown   errcode.Code = "source_unknown"
@@ -350,9 +355,9 @@ func connectionRows() []httpwire.Endpoint {
 			Summary: "Add a source", Description: "Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. One that does not answer is stored all the same, so try it with sources.test first. The name you give it as id stays, and there can be 16 sources.",
 		},
 		{
-			Name: "sources.save", Method: http.MethodPut, Path: sourcePath, IfMatch: true, Access: Right(access.RightConnections),
+			Name: "sources.save", Method: http.MethodPut, Path: sourcePath, IfMatch: true, Access: Right(access.RightConnections), PersonActions: retarget,
 			Params: source, Request: reflect.TypeFor[SourceSaveRequest](), Response: reflect.TypeFor[SourceSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, sourceUnknown, statedb.FieldAddressFirst}, Owners: secretOwners(),
-			Summary: "Change a source", Description: "Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
+			Summary: "Change a source", Description: "Saves the source whole; without an api_key the stored one stays. With another url the api_key is asked for again, but of an owner who has just signed in. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
 		},
 		{
 			Name: "sources.delete", Method: http.MethodDelete, Path: sourcePath, IfMatch: true, Gone: sourceUnknown, Access: Right(access.RightConnections),
@@ -360,9 +365,9 @@ func connectionRows() []httpwire.Endpoint {
 			Summary: "Remove a source", Description: "Forgets the source and takes the titles only it has out of the library; only_here in sources.get counts them. Every subtitle file stays where it is. What people marked or chose for those titles is kept, and counts again when a source has them again.",
 		},
 		{
-			Name: "sources.test", Method: http.MethodPost, Path: "/sources/test", Access: Right(access.RightConnections),
+			Name: "sources.test", Method: http.MethodPost, Path: "/sources/test", Access: Right(access.RightConnections), PersonActions: retarget,
 			Request: reflect.TypeFor[SourceTestRequest](), Response: reflect.TypeFor[TestDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, sourceUnknown}, Owners: connectionOwners(),
-			Summary: "Try a source", Description: "Asks the source you describe who it is and says whether subflux can work with it. Saves nothing. To try a stored source with changes, send its id and leave out api_key: the stored key is used. It is a POST because a key does not belong into an address.",
+			Summary: "Try a source", Description: "Asks the source you describe who it is and says whether subflux can work with it. Saves nothing. To try a stored source with changes, send its id and leave out api_key: the stored key is used. With another url that is for an owner who has just signed in; everybody else sends the api_key. It is a POST because a key does not belong into an address.",
 		},
 		{
 			Name: "media_servers.get", Method: http.MethodGet, Path: serverPath, Access: Right(access.RightConnections), Changes: []string{ListSetup},
@@ -375,9 +380,9 @@ func connectionRows() []httpwire.Endpoint {
 			Summary: "Add a media server", Description: "Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. One that does not answer is stored all the same, so try it with media_servers.test first. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.",
 		},
 		{
-			Name: "media_servers.save", Method: http.MethodPut, Path: serverPath, IfMatch: true, Access: Right(access.RightConnections),
+			Name: "media_servers.save", Method: http.MethodPut, Path: serverPath, IfMatch: true, Access: Right(access.RightConnections), PersonActions: retarget,
 			Params: server, Request: reflect.TypeFor[ServerSaveRequest](), Response: reflect.TypeFor[ServerSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, serverUnknown}, Owners: secretOwners(),
-			Summary: "Change a media server", Description: "Saves the media server whole; without an api_key the stored one stays, also under another address. The type cannot change.",
+			Summary: "Change a media server", Description: "Saves the media server whole; without an api_key the stored one stays. With another url the api_key is asked for again, but of an owner who has just signed in. The type cannot change.",
 		},
 		{
 			Name: "media_servers.delete", Method: http.MethodDelete, Path: serverPath, IfMatch: true, Gone: serverUnknown, Access: Right(access.RightConnections),
@@ -385,9 +390,9 @@ func connectionRows() []httpwire.Endpoint {
 			Summary: "Remove a media server", Description: "Forgets the media server. Nothing changes in its library.",
 		},
 		{
-			Name: "media_servers.test", Method: http.MethodPost, Path: "/media-servers/test", Access: Right(access.RightConnections),
+			Name: "media_servers.test", Method: http.MethodPost, Path: "/media-servers/test", Access: Right(access.RightConnections), PersonActions: retarget,
 			Request: reflect.TypeFor[ServerTestRequest](), Response: reflect.TypeFor[TestDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, serverUnknown}, Owners: connectionOwners(),
-			Summary: "Try a media server", Description: "Reads the library folders of the media server you describe and says whether subflux finds its own media folders among them. Saves nothing. To try a stored one with changes, send its id and leave out api_key: the stored key is used.",
+			Summary: "Try a media server", Description: "Reads the library folders of the media server you describe and says whether subflux finds its own media folders among them. Saves nothing. To try a stored one with changes, send its id and leave out api_key: the stored key is used. With another url that is for an owner who has just signed in; everybody else sends the api_key.",
 		},
 	}
 }

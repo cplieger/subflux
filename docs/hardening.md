@@ -173,7 +173,7 @@ Two more are for programs that manage people or API keys. Give them to an API ke
 - `users` creates, changes and removes people and their invitations. An API key with it reaches no owner and nobody who has `users` themselves, gives nobody that right, and gives no right that it lacks.
 - `api_keys` makes, renames and ends API keys of the person it belongs to. None of them can do more or lasts longer than the API key that made it.
 
-**Give `connections` only to somebody you would trust with Sonarr itself.** A stored key goes along when the address of its entry changes, so whoever may change an address can have the key sent to a server of their own.
+**An API key never sends a stored key to another address.** Whoever changes the address of a source or a media server with an API key has to give its key in the same call. So has a person with `connections` who is no owner. An owner who has signed in within the last 10 minutes need not.
 
 A person's API keys end when their password changes, when they get a temporary password, and when their account is disabled.
 

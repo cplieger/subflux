@@ -28,6 +28,9 @@ func wantField(t *testing.T, what string, got int, fields []string, want string)
 	}
 }
 
+// asOwner are the headers of an owner who has just signed in, where the rig's caller is one.
+var asOwner = []string{"X-Session", "1", "Account-Expect", `"` + ownersHint + `"`}
+
 func (r *rig) refusedAt(row, method, target, body string, header ...string) (status int, fields []string) {
 	r.t.Helper()
 	status, e := r.call(row, method, target, body, nil, header...)
@@ -70,7 +73,7 @@ func TestSourceFromFirstToLast(t *testing.T) {
 	if status, e := r.call("sources.save", http.MethodPut, "/api/sources/tv", `{`+tv+`}`, nil, "If-Match", `"`+added.Tag+`"`); status != http.StatusPreconditionFailed || e.Code != "stale_version" {
 		t.Errorf("save under the old tag = %d %s", status, e.Code)
 	}
-	both := `{"type":"sonarr","url":"http://elsewhere:8989","path_mappings":[],"enabled":true}`
+	both := `{"api_key":"secret-one","type":"sonarr","url":"http://elsewhere:8989","path_mappings":[],"enabled":true}`
 	at, fields := r.refusedAt("sources.save", http.MethodPut, "/api/sources/tv", both, "If-Match", `"`+got.Tag+`"`)
 	wantField(t, "another address with other paths", at, fields, "path_mappings address_first")
 
@@ -125,9 +128,10 @@ func TestTriedAddressInTheLog(t *testing.T) {
 
 func TestSourceTest(t *testing.T) {
 	r := newRig(t)
+	r.caller.Heads = true
 	try := func(body string) (doc wirespec.TestDoc) {
 		t.Helper()
-		if status, e := r.call("sources.test", http.MethodPost, "/api/sources/test", body, &doc); status != http.StatusOK {
+		if status, e := r.call("sources.test", http.MethodPost, "/api/sources/test", body, &doc, asOwner...); status != http.StatusOK {
 			t.Fatalf("test = %d %s %+v", status, e.Code, e.Fields)
 		}
 		return doc
@@ -214,6 +218,7 @@ func TestMediaServerTest(t *testing.T) {
 // sent again, and one at another address says nothing about it.
 func TestTestedKeyIsSentAgain(t *testing.T) {
 	r := newRig(t)
+	r.caller.Heads = true
 	row, _, err := r.db.Source(t.Context(), sonarr)
 	if err != nil {
 		t.Fatal(err)
@@ -237,7 +242,7 @@ func TestTestedKeyIsSentAgain(t *testing.T) {
 	}{{"http://elsewhere", true}, {row.URL, false}} {
 		var doc wirespec.TestDoc
 		body := `{"id":"sonarr",` + strings.Replace(tv, "http://sonarr:8989", c.address, 1) + `}`
-		if status, e := r.call("sources.test", http.MethodPost, "/api/sources/test", body, &doc); status != http.StatusOK || !doc.OK {
+		if status, e := r.call("sources.test", http.MethodPost, "/api/sources/test", body, &doc, asOwner...); status != http.StatusOK || !doc.OK {
 			t.Fatalf("test at %s = %d %s %+v", c.address, status, e.Code, doc)
 		}
 		if waits() != c.want {
@@ -277,6 +282,39 @@ func TestTestedServerIsAsked(t *testing.T) {
 	for end := time.Now().Add(5 * time.Second); wrong(); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the condition stands 5 s after a test that passed")
+		}
+	}
+}
+
+// TestStoredKeyStaysAtItsAddress: a program cannot send a stored key to another address, by a
+// save or by a test. With the key in the call it can.
+func TestStoredKeyStaysAtItsAddress(t *testing.T) {
+	r := newRig(t)
+	var source, media wirespec.AddedDoc
+	if status, e := r.call("sources.create", http.MethodPost, "/api/sources", `{"id":"tv","api_key":"secret-one",`+tv+`}`, &source, "Idempotency-Key", key(1)); status != http.StatusCreated {
+		t.Fatalf("add a source = %d %s", status, e.Code)
+	}
+	if status, e := r.call("media_servers.create", http.MethodPost, "/api/media-servers", `{"id":"home","api_key":"secret-two",`+films+`}`, &media, "Idempotency-Key", key(2)); status != http.StatusCreated {
+		t.Fatalf("add a media server = %d %s", status, e.Code)
+	}
+	moved := func(settings string) string {
+		at := strings.Index(settings, `"url":"`) + len(`"url":"`)
+		return settings[:at] + "http://elsewhere.test:1" + settings[at+strings.Index(settings[at:], `"`):]
+	}
+	for _, c := range []struct{ row, method, target, with, settings, tag string }{
+		{"sources.test", http.MethodPost, "/api/sources/test", `"id":"tv",`, tv, ""},
+		{"sources.save", http.MethodPut, "/api/sources/tv", "", tv, source.Tag},
+		{"media_servers.test", http.MethodPost, "/api/media-servers/test", `"id":"home",`, films, ""},
+		{"media_servers.save", http.MethodPut, "/api/media-servers/home", "", films, media.Tag},
+	} {
+		var header []string
+		if c.tag != "" {
+			header = []string{"If-Match", `"` + c.tag + `"`}
+		}
+		at, fields := r.refusedAt(c.row, c.method, c.target, `{`+c.with+moved(c.settings)+`}`, header...)
+		wantField(t, c.row+" of the stored key at another address", at, fields, "api_key required")
+		if status, e := r.call(c.row, c.method, c.target, `{`+c.with+`"api_key":"secret-new",`+moved(c.settings)+`}`, nil, header...); status != http.StatusOK {
+			t.Errorf("%s with its key = %d %s %+v, want it taken", c.row, status, e.Code, e.Fields)
 		}
 	}
 }
