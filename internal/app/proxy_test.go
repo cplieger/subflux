@@ -123,7 +123,7 @@ func TestRunRefusesAProxySettingNamingTheKeyNotTheValue(t *testing.T) {
 			if err == nil || err.Error() != refusal {
 				t.Fatalf("Run = %v, want %q", err, refusal)
 			}
-			if !strings.Contains(logs.String(), `"msg":"outbound.proxy.refused","error":"`+refusal+`"`) {
+			if !strings.Contains(logs.String(), `"msg":"settings.value.refused","error":"`+refusal+`"`) {
 				t.Errorf("logs %q, want the refusal's ERROR holding %q", logs.String(), refusal)
 			}
 			for _, leak := range []string{"PROXYUSER", "PROXYSECRET", "proxy.example", ":46123", ":99999", "PROXYPATH", "PROXYQUERY", "PROXYFRAGMENT", "fe80"} {

@@ -27,7 +27,7 @@ Paste this first, in `bash` on the Docker host:
 
 ```bash
 cd /opt/appdata/subflux
-url=https://localhost:8374/api
+url=https://localhost:29310/api
 signin=$(mktemp -d)
 person() {
   curl -sS --cacert tls-public/bundle.pem -b "$signin/cookies" -c "$signin/cookies" \
@@ -73,11 +73,11 @@ END
 
 You have 10 minutes for the changes, and then you sign in again. `rm -r "$signin"` ends it on this side when you are done.
 
-- `address` is the one address people use, an `https` address with a host name and no path. It can have a port, such as `https://nas.lan:8374`.
+- `address` is the one address people use, an `https` address with a host name and no path. It can have a port, such as `https://nas.lan:29310`.
 - `names` are further host names, each with an optional port. List `subflux` when another container calls it by that name, Prometheus for example.
-- `trusted_proxies` is for a [reverse proxy](https.md#running-behind-a-reverse-proxy) that reaches port 8373.
+- `trusted_proxies` is for a [reverse proxy](https.md#running-behind-a-reverse-proxy) that reaches port 29312.
 
-Each name also goes into the certificate that port 8374 serves, so it needs letters, digits, hyphens and dots alone. A new certificate is made at once, with no restart.
+Each name also goes into the certificate that port 29310 serves, so it needs letters, digits, hyphens and dots alone. A new certificate is made at once, with no restart.
 
 A save that would drop the name you are using at that moment is refused with `name_in_use`. One that would stop trusting the proxy you came through is refused with `proxy_in_use`. An owner always has a password, and it works at the IP address too, so no save here can lock an owner out. If a wrong value keeps everybody out all the same, `docker exec subflux /subflux admin trusted-proxies none` empties that list, `admin allowed-hosts` does the same for the names, and the IP address always works.
 
@@ -233,12 +233,12 @@ A person's API keys end when their password changes, when they get a temporary p
 
 subflux is built for your own network. If you put it on the internet anyway:
 
-- **Let the internet reach the proxy and nothing else.** Forward no port of your router to 8373, 8374 or 8375. A gate at the proxy protects nothing when somebody can go around it.
+- **Let the internet reach the proxy and nothing else.** Forward no port of your router to 29312, 29310 or 29311. A gate at the proxy protects nothing when somebody can go around it.
 - **Put it behind a reverse proxy that serves HTTPS only,** set up as [Running behind a reverse proxy](https.md#running-behind-a-reverse-proxy) says. subflux sends `Strict-Transport-Security: max-age=31536000` on every answer over HTTPS. Add `includeSubDomains` at the proxy if you want it.
 - **Create the owner before you open it.**
 - **Prefer single sign-on with `allowed_groups`,** or a gate at the proxy such as Authelia or Authentik, so a sign-in passes your provider's own protections first.
 - **Use passkeys** for the accounts without single sign-on.
-- **Know what answers without a sign-in.** On port 8374 those are a page that only says what this build is, the sign-in calls, and the description of the API. On port 8375 they are `/healthz`, `/readyz` and `/metrics`, so never send that port through the proxy.
+- **Know what answers without a sign-in.** On port 29310 those are a page that only says what this build is, the sign-in calls, and the description of the API. On port 29311 they are `/healthz`, `/readyz` and `/metrics`, so never send that port through the proxy.
 
 subflux watches for exposure it can see. When a client with a public address reaches it over plain HTTP, or through a proxy that `trusted_proxies` does not list, it logs a warning at most once an hour. `api "$url/reach/exposure"` says why for 24 hours after the last such request. The function `api` is from [Prepare the shell](setup.md#1-prepare-the-shell).
 
@@ -254,7 +254,7 @@ subflux needs no Linux capability and writes only to `/data` and to your media f
       - no-new-privileges:true
 ```
 
-To keep port 8375 private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375`, or do not publish it.
+To keep port 29311 private, set `OPS_LISTEN_ADDR` to `127.0.0.1:29311`, or do not publish it.
 
 ## What the image contains
 

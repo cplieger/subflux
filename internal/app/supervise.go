@@ -42,7 +42,7 @@ func (s *supervision) run(ctx context.Context, drain func()) error {
 	for _, e := range each(err) {
 		switch e := e.(type) { //nolint:errorlint // each has taken the joins apart
 		case *lifecycle.EndedError:
-			slog.Error("app.component.stopped", "detail", "a component stopped; shutting down", "component", e.Part, "error", errtext.Line(e.Err), "", errtext.Detail(e.Err))
+			slog.Error("app.run.failed", "detail", "a part stopped, so subflux ends", "stage", e.Part, "error", errtext.Line(e.Err), "", errtext.Detail(e.Err))
 			if e.Err == nil {
 				errs = append(errs, errtext.Errorf("the %s component exited", errtext.Own(e.Part)))
 			} else {
@@ -51,7 +51,7 @@ func (s *supervision) run(ctx context.Context, drain func()) error {
 		case *lifecycle.LateError:
 			errs = append(errs, s.late(e))
 		default:
-			slog.Error("app.drain.failed", "detail", "something failed while subflux stopped", "error", errtext.Line(e), "", errtext.Detail(e))
+			slog.Error("app.stop.failed", "detail", "something failed while subflux stopped", "error", errtext.Line(e), "", errtext.Detail(e))
 			errs = append(errs, e)
 		}
 	}
@@ -68,7 +68,7 @@ func (s *supervision) late(e *lifecycle.LateError) error {
 		}
 	}
 	err := errtext.Errorf("the stop took too long for: %s", errtext.Own(names))
-	slog.Error("app.drain.failed", "detail", "the drain did not finish cleanly; leaving the store open", "error", errtext.Line(err))
+	slog.Error("app.stop.failed", "detail", "the stop took too long, so the databases stay open", "stage", strings.Join(e.Parts, ", "), "error", errtext.Line(err))
 	return err
 }
 

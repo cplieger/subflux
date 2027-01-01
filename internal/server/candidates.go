@@ -25,21 +25,21 @@ func (s *server) find(ctx context.Context, c httpwire.Call[wirespec.InstancePara
 		return list, err
 	}
 	return wirespec.CandidateList{
-		Until: time.Now().Add(search.HandleTTL).UTC(), Items: each(found.Candidates, candidateDoc), Providers: each(found.Providers, answerDoc), Total: wirespec.Count(found.Total),
+		Until: time.Now().Add(search.HandleTTL).UTC(), Items: each(found.Candidates, candidateDoc), Sites: each(found.Providers, answerDoc), Total: wirespec.Count(found.Total),
 	}, nil
 }
 
 func candidateDoc(c *search.Annotated) wirespec.CandidateDoc {
 	return wirespec.CandidateDoc{
-		Handle: c.Handle, Provider: string(c.Provider), Release: c.Release, Lang: c.Lang, LangName: language.EnglishName(c.Lang),
+		Handle: c.Handle, Site: string(c.Provider), Release: c.Release, Lang: c.Lang, LangName: language.EnglishName(c.Lang),
 		Covers:    each(c.Covers, func(n *media.Numbering) wirespec.NumberingDoc { return numberingDoc(*n) }),
 		Closeness: c.Grade.Closeness, Class: c.Grade.Class, Reason: c.Grade.Reason, Facts: wirespec.FactsDoc(c.Facts), Flags: wirespec.FlagsDoc(c.Flags),
 		MatchedBy: c.MatchedBy, Fit: c.Fit, Automatic: c.Automatic, WhyNot: c.WhyNot, MachineTranslated: c.MachineTranslated,
 	}
 }
 
-func answerDoc(a *search.ProviderAnswer) wirespec.ProviderAnswerDoc {
-	d := wirespec.ProviderAnswerDoc{Provider: string(a.Provider), Answer: a.Answer, Count: wirespec.Count(a.Count), More: a.More, Cause: a.Cause}
+func answerDoc(a *search.ProviderAnswer) wirespec.SiteAnswerDoc {
+	d := wirespec.SiteAnswerDoc{Site: string(a.Provider), Answer: a.Answer, Count: wirespec.Count(a.Count), More: a.More, Cause: a.Cause}
 	if !a.Until.IsZero() {
 		d.Until = &a.Until
 	}

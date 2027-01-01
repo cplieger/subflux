@@ -47,13 +47,13 @@ func TestResumeSite(t *testing.T) {
 	if status, e := r.call("sites.resume", http.MethodPost, "/api/sites/other/resume", "", nil); status != http.StatusNotFound || e.Code != "site_unknown" {
 		t.Errorf("one there is not = %d %s, want 404 site_unknown", status, e.Code)
 	}
-	if site, said := r.logs.AttrValue("provider.rest.ended", "provider"); said {
+	if site, said := r.logs.AttrValue("site.rest.ended", "site"); said {
 		t.Errorf("the log says that %q is asked again", site)
 	}
 	if status, e := r.call("sites.resume", http.MethodPost, "/api/sites/asite/resume", "", nil); status != http.StatusNoContent {
 		t.Errorf("resume = %d %s, want 204", status, e.Code)
 	}
-	if site, _ := r.logs.AttrValue("provider.rest.ended", "provider"); site != "asite" {
+	if site, _ := r.logs.AttrValue("site.rest.ended", "site"); site != "asite" {
 		t.Errorf("the log says that %q is asked again, want asite", site)
 	}
 }

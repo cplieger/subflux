@@ -256,10 +256,10 @@ func TestTitleSearchFiles(t *testing.T) {
 					t.Errorf("kept %q; want %q", got, tt.entry.want)
 				}
 				dropped := len(tt.entry.files) > 1 && tt.entry.want == nil
-				if n := rec.CountLevel(slog.LevelDebug, "provider.episode.unmatched"); n != boolInt(dropped) {
+				if n := rec.CountLevel(slog.LevelDebug, "site.episode.unmatched"); n != boolInt(dropped) {
 					t.Errorf("%d DEBUG lines for a dropped entry; want %d", n, boolInt(dropped))
 				}
-				if dropped && !rec.HasAttr("provider.episode.unmatched", "files", itoa(len(tt.entry.files))) {
+				if dropped && !rec.HasAttr("site.episode.unmatched", "files", itoa(len(tt.entry.files))) {
 					t.Errorf("DEBUG line names no file count: %q", rec.Messages())
 				}
 			})

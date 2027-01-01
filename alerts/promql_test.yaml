@@ -9,7 +9,7 @@ tests:
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="admin_socket"}'
         values: '1x30'
-      - series: 'subflux_condition{job="subflux",instance="a",code="provider_data",id="opensubtitles"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="site_data",id="opensubtitles"}'
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="media_server",id="plex"}'
         values: '1x30'
@@ -100,12 +100,12 @@ tests:
                 commands are unavailable. The subflux log names the error, and subflux
                 tries again only at its next start.
       - eval_time: 14m
-        alertname: SubfluxProviderDataStale
+        alertname: SubfluxSiteDataStale
         exp_alerts: []
       - eval_time: 15m
-        alertname: SubfluxProviderDataStale
+        alertname: SubfluxSiteDataStale
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, code: provider_data, id: opensubtitles}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: site_data, id: opensubtitles}
             exp_annotations:
               summary: subflux cannot refresh the data opensubtitles needs
               description: >
@@ -172,7 +172,7 @@ tests:
             exp_annotations:
               summary: subflux cannot renew its HTTPS certificate
               description: >
-                Re-issuing the certificate port 8374 serves has failed for 15m, and
+                Re-issuing the certificate port 29310 serves has failed for 15m, and
                 the previous certificate is still served until it expires. Check
                 that the TLS directory under /data is writable and has free space;
                 the subflux log names the error.
@@ -183,7 +183,7 @@ tests:
             exp_annotations:
               summary: subflux cannot renew its HTTPS certificate
               description: >
-                Re-issuing the certificate port 8374 serves has failed for 15m, and
+                Re-issuing the certificate port 29310 serves has failed for 15m, and
                 the previous certificate is still served until it expires. Check
                 that the TLS directory under /data is writable and has free space;
                 the subflux log names the error.
@@ -299,16 +299,16 @@ tests:
   # A provider pages only once it outlasts one cooldown.
   - interval: 1m
     input_series:
-      - series: 'subflux_condition{job="subflux",instance="a",code="provider",id="opensubtitles"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="site",id="opensubtitles"}'
         values: '1x70'
     alert_rule_test:
       - eval_time: 64m
-        alertname: SubfluxProviderUnusable
+        alertname: SubfluxSiteUnusable
         exp_alerts: []
       - eval_time: 65m
-        alertname: SubfluxProviderUnusable
+        alertname: SubfluxSiteUnusable
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, code: provider, id: opensubtitles}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: site, id: opensubtitles}
             exp_annotations:
               summary: subflux cannot use the subtitle site opensubtitles
               description: >
@@ -320,7 +320,7 @@ tests:
   # an unreachable source's problem page nobody beside their cause.
   - interval: 1m
     input_series:
-      - series: 'subflux_condition{job="subflux",instance="a",code="provider",id="opensubtitles"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="site",id="opensubtitles"}'
         values: '1x70'
       - series: 'subflux_condition{job="subflux",instance="a",code="media_root",id="/media/tv"}'
         values: '1x70'
@@ -375,9 +375,9 @@ tests:
                 can be saved in it. The /data volume may be full, read-only or
                 failing. The status and the log name the file.
       - eval_time: 65m
-        alertname: SubfluxProviderUnusable
+        alertname: SubfluxSiteUnusable
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, code: provider, id: opensubtitles}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: site, id: opensubtitles}
             exp_annotations:
               summary: subflux cannot use the subtitle site opensubtitles
               description: >
@@ -480,25 +480,19 @@ tests:
           - exp_labels: {severity: warning, job: subflux, instance: a, code: source, id: recovered}
             exp_annotations: {summary: subflux reports a problem with the media source recovered, description: *degraded}
 
-  # With whole_interval 24h, a source whose loop started at 0 and never
-  # completed (tv) and one whose last completion was at 0 (films) stay silent
-  # once the gap first passes two intervals, and fire 2h later. A source
-  # completing all along (anime) stays silent. Instance b's own 1h interval
-  # judges its source, which completes all along, so it stays silent too.
+  # Each source has a deadline of its own, two whole intervals after its last
+  # complete scan or its loop's start. One that passes it (tv and films, of 24h)
+  # fires 2h later; one that completes all along stays silent.
   - interval: 1m
     input_series:
-      - series: 'subflux_scan_whole_interval_seconds{job="subflux",instance="a"}'
-        values: '86400x3010'
-      - series: 'subflux_scan_last_complete_timestamp_seconds{job="subflux",instance="a",source="tv"}'
-        values: '0x3010'
-      - series: 'subflux_scan_last_complete_timestamp_seconds{job="subflux",instance="a",source="films"}'
-        values: '0x3010'
-      - series: 'subflux_scan_last_complete_timestamp_seconds{job="subflux",instance="a",source="anime"}'
-        values: '0+60x3010'
-      - series: 'subflux_scan_whole_interval_seconds{job="subflux",instance="b"}'
-        values: '3600x3010'
-      - series: 'subflux_scan_last_complete_timestamp_seconds{job="subflux",instance="b",source="tv"}'
-        values: '0+60x3010'
+      - series: 'subflux_scan_deadline_timestamp_seconds{job="subflux",instance="a",source="tv"}'
+        values: '172800x3010'
+      - series: 'subflux_scan_deadline_timestamp_seconds{job="subflux",instance="a",source="films"}'
+        values: '172800x3010'
+      - series: 'subflux_scan_deadline_timestamp_seconds{job="subflux",instance="a",source="anime"}'
+        values: '172800+60x3010'
+      - series: 'subflux_scan_deadline_timestamp_seconds{job="subflux",instance="b",source="tv"}'
+        values: '7200+60x3010'
     alert_rule_test:
       - eval_time: 48h1m
         alertname: SubfluxScanStalled
@@ -516,17 +510,13 @@ tests:
           - exp_labels: {severity: warning, job: subflux, instance: a, source: films}
             exp_annotations: {summary: subflux has not completed a full scan of films, description: *stalled}
 
-  # Instance b's 1h interval, not a's 24h, judges b's stale source.
+  # The deadline of a source with an interval of 1h passes while one of 24h stands.
   - interval: 1m
     input_series:
-      - series: 'subflux_scan_whole_interval_seconds{job="subflux",instance="a"}'
-        values: '86400x300'
-      - series: 'subflux_scan_last_complete_timestamp_seconds{job="subflux",instance="a",source="tv"}'
-        values: '0x300'
-      - series: 'subflux_scan_whole_interval_seconds{job="subflux",instance="b"}'
-        values: '3600x300'
-      - series: 'subflux_scan_last_complete_timestamp_seconds{job="subflux",instance="b",source="tv"}'
-        values: '0x300'
+      - series: 'subflux_scan_deadline_timestamp_seconds{job="subflux",instance="a",source="tv"}'
+        values: '172800x300'
+      - series: 'subflux_scan_deadline_timestamp_seconds{job="subflux",instance="b",source="tv"}'
+        values: '7200x300'
     alert_rule_test:
       - eval_time: 4h1m
         alertname: SubfluxScanStalled
@@ -610,8 +600,7 @@ tests:
                 subflux log names the error of each failed one; check that the
                 backup folder is there, is writable and has space.
 
-  # A target that answers no scrape pages after 15m; while its up series
-  # exists, the absent rule stays quiet.
+  # A target that answers no scrape pages after 5m, and no other one does.
   - interval: 1m
     input_series:
       - series: 'up{job="subflux",instance="a"}'
@@ -621,79 +610,60 @@ tests:
       - series: 'up{job="subflux2",instance="a"}'
         values: '0x30'
     alert_rule_test:
-      - eval_time: 14m
-        alertname: SubfluxTargetDown
+      - eval_time: 4m
+        alertname: SubfluxDown
         exp_alerts: []
-      - eval_time: 15m
-        alertname: SubfluxTargetDown
+      - eval_time: 5m
+        alertname: SubfluxDown
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux, instance: a}
-            exp_annotations:
-              summary: subflux is not being scraped successfully
+            exp_annotations: &down
+              summary: Prometheus gets no answer from subflux
               description: >
-                No successful scrape of subflux for 15m, so every rule in this group
-                is blind. The container may be down, the network wrong, or the name in
-                the scrape address not among those subflux answers for. Set the job
-                matcher to your scrape job name.
-      - eval_time: 30m
-        alertname: SubfluxTargetAbsent
-        exp_alerts: []
+                No scrape of subflux worked for 5m, or Prometheus has no such target.
+                The container is down, the network wrong, its name not one that subflux
+                answers for, or the target gone. Every other rule here is blind.
 
-  # A job with no up series at all pages after 15m; another job's series,
-  # even a down one, counts for neither rule.
+  # A job with no up series at all pages after 5m; another job's series, even
+  # a down one, counts for nothing.
   - interval: 1m
     input_series:
       - series: 'up{job="other",instance="a"}'
         values: '0x30'
     alert_rule_test:
-      - eval_time: 14m
-        alertname: SubfluxTargetAbsent
+      - eval_time: 4m
+        alertname: SubfluxDown
         exp_alerts: []
-      - eval_time: 15m
-        alertname: SubfluxTargetAbsent
+      - eval_time: 5m
+        alertname: SubfluxDown
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux}
-            exp_annotations:
-              summary: subflux has no scrape target at all
-              description: >
-                No up{job="subflux"} series exists, so subflux is no longer a
-                configured scrape target. Check for a dropped target, a removed scrape
-                config, or a deleted Kubernetes pod or ServiceMonitor. Every other rule
-                in this group is blind.
-      - eval_time: 30m
-        alertname: SubfluxTargetDown
-        exp_alerts: []
+            exp_annotations: *down
 
-  # A target that disappears pages 15m after its up series goes stale.
+  # A target that disappears pages 5m after its up series goes stale.
   - interval: 1m
     input_series:
       - series: 'up{job="subflux",instance="a"}'
         values: '1x5 stale'
     alert_rule_test:
-      - eval_time: 20m
-        alertname: SubfluxTargetAbsent
+      - eval_time: 10m
+        alertname: SubfluxDown
         exp_alerts: []
-      - eval_time: 21m
-        alertname: SubfluxTargetAbsent
+      - eval_time: 11m
+        alertname: SubfluxDown
         exp_alerts:
           - exp_labels: {severity: warning, job: subflux}
-            exp_annotations:
-              summary: subflux has no scrape target at all
-              description: >
-                No up{job="subflux"} series exists, so subflux is no longer a
-                configured scrape target. Check for a dropped target, a removed scrape
-                config, or a deleted Kubernetes pod or ServiceMonitor. Every other rule
-                in this group is blind.
+            exp_annotations: *down
 
   # More than 5 server errors in 10m, held for 10m, pages; client errors
   # never count.
   - interval: 1m
     input_series:
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="500"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="500"}'
         values: '0x14 3+0.3x30'
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="503"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="503"}'
         values: '0x14 3+0.3x30'
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="404"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="404"}'
         values: '0+50x45'
     alert_rule_test:
       - eval_time: 24m
@@ -712,9 +682,9 @@ tests:
   # still do not count.
   - interval: 1m
     input_series:
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="503"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="503"}'
         values: '0+0.45x60'
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="404"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="404"}'
         values: '0+50x60'
     alert_rule_test:
       - eval_time: 60m
@@ -726,13 +696,13 @@ tests:
   # two instances' errors together.
   - interval: 1m
     input_series:
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="500"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="500"}'
         values: '0+0.2505x40'
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="520"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="520"}'
         values: '0+0.2505x40'
-      - series: 'subflux_http_requests_total{job="subflux",instance="b",status="500"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="b",code="500"}'
         values: '0+0.3x40'
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="404"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="404"}'
         values: '0+50x40'
     alert_rule_test:
       - eval_time: 19m
@@ -749,7 +719,7 @@ tests:
                 log names each failed request.
   - interval: 1m
     input_series:
-      - series: 'subflux_http_requests_total{job="subflux",instance="a",status="503"}'
+      - series: 'subflux_http_requests_total{job="subflux",instance="a",code="503"}'
         values: '0+0.5x40'
     alert_rule_test:
       - eval_time: 40m

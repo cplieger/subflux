@@ -41,7 +41,7 @@ func TestHTTPDurationBuckets(t *testing.T) {
 	if !strings.Contains(body, `subflux_http_request_duration_seconds_bucket{le="2.5"} 0`) {
 		t.Errorf("the 2.5 s bucket is missing or holds the 3 s request:\n%s", body)
 	}
-	if !strings.Contains(body, `subflux_http_requests_total{method="GET",path="/api/health",status="200"} 1`) {
+	if !strings.Contains(body, `subflux_http_requests_total{code="200",method="GET",refusal="",route="/api/health"} 1`) {
 		t.Errorf("the request series is missing:\n%s", body)
 	}
 }

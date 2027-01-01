@@ -88,7 +88,7 @@ func TestReachesSaysWhatEnds(t *testing.T) {
 	const proxy = "192.0.2.9"
 	set := newProxySet(t.Context(), []string{proxy})
 	t.Cleanup(func() { _ = set.close() })
-	direct := tlsRequest(remotePeer, "nas.lan:8374", "/api/signin/reach")
+	direct := tlsRequest(remotePeer, "nas.lan:29310", "/api/signin/reach")
 	through := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "http://subflux.example/api/signin/reach", http.NoBody)
 	through.RemoteAddr = proxy + ":40000"
 	through.Header.Set("X-Forwarded-Proto", "https")

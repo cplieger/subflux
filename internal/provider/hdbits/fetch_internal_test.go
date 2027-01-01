@@ -46,7 +46,7 @@ func TestSharedDownloadPanic(t *testing.T) {
 			t.Errorf("shared %v, want both callers on one download", shared)
 		}
 	})
-	if v, ok := rec.AttrValue("provider.download.panicked", "panic_type"); !ok || v != "*errors.errorString" {
+	if v, ok := rec.AttrValue("site.download.panicked", "panic_type"); !ok || v != "*errors.errorString" {
 		t.Errorf("panic_type = %q, %v; want the logged panic's type", v, ok)
 	}
 	for _, r := range rec.Records() {

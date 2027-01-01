@@ -103,7 +103,7 @@ type Scanner struct {
 	bumped func(context.Context, media.SourceID)
 
 	set     sources
-	metrics metrics
+	metrics *metrics
 	loops   map[media.SourceID]*loop
 	// reloads hands Run a Reload while it runs; exited is closed once Run
 	// stops taking them.

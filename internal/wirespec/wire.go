@@ -420,7 +420,7 @@ type OutcomeDoc struct {
 // MatchedBy and Fit are absent for an upload, which nothing matched or graded,
 // and Timing when no timing ran.
 type ProvenanceDoc struct {
-	Provider          string         `json:"provider"`
+	Site              string         `json:"site"`
 	Release           string         `json:"release"`
 	Manual            bool           `json:"manual"`
 	Uploaded          bool           `json:"uploaded"`
@@ -529,11 +529,11 @@ type ItemDoc struct {
 
 // BarredDoc is a subtitle that no search takes again for the item.
 type BarredDoc struct {
-	Since    time.Time    `json:"since"`
-	Provider string       `json:"provider"`
-	Release  string       `json:"release"`
-	Target   language.Tag `json:"target"`
-	ID       Count        `json:"id"`
+	Since   time.Time    `json:"since"`
+	Site    string       `json:"site"`
+	Release string       `json:"release"`
+	Target  language.Tag `json:"target"`
+	ID      Count        `json:"id"`
 }
 
 // WaitDoc is a site that had nothing for the item in Target the last Times times it
@@ -582,7 +582,7 @@ type ProposalDoc struct {
 
 // CandidateDoc is one subtitle a manual search found.
 type CandidateDoc struct {
-	Provider          string             `json:"provider"`
+	Site              string             `json:"site"`
 	LangName          string             `json:"lang_name"`
 	Handle            search.Handle      `json:"handle"`
 	Reason            string             `json:"reason"`
@@ -600,17 +600,17 @@ type CandidateDoc struct {
 	MachineTranslated bool               `json:"machine_translated"`
 }
 
-// ProviderAnswerDoc is one enabled provider's outcome in a manual search:
+// SiteAnswerDoc is one enabled provider's outcome in a manual search:
 // count when answered, until when paused, cause when failed or
 // not_asked. Credit is what the provider's terms ask to be shown beside it.
-type ProviderAnswerDoc struct {
-	Until    *time.Time    `json:"until,omitempty"`
-	Credit   *CreditDoc    `json:"credit,omitempty"`
-	Provider string        `json:"provider"`
-	Cause    string        `json:"cause,omitempty"`
-	Count    Count         `json:"count,omitempty"`
-	Answer   search.Answer `json:"answer"`
-	More     bool          `json:"more,omitempty"` // the site has more than the count, or its answer was as long as it can be: subflux reads so many results of one site and no more
+type SiteAnswerDoc struct {
+	Until  *time.Time    `json:"until,omitempty"`
+	Credit *CreditDoc    `json:"credit,omitempty"`
+	Site   string        `json:"site"`
+	Cause  string        `json:"cause,omitempty"`
+	Count  Count         `json:"count,omitempty"`
+	Answer search.Answer `json:"answer"`
+	More   bool          `json:"more,omitempty"` // the site has more than the count, or its answer was as long as it can be: subflux reads so many results of one site and no more
 }
 
 // CreditDoc is a provider's credit line and where it links to.
@@ -638,8 +638,8 @@ type JobDoc struct {
 	Kind        status.Kind    `json:"kind"`
 }
 
-// ProviderDoc is one provider's health.
-type ProviderDoc struct {
+// SiteHealthDoc is one provider's health.
+type SiteHealthDoc struct {
 	Until  time.Time     `json:"until,omitzero"`
 	ID     string        `json:"id"`
 	Reason string        `json:"reason,omitempty"`
@@ -653,12 +653,12 @@ type Condition = httpwire.Condition[status.ConditionCode]
 // Boot. Jobs is a window of the newest 50, newest started first.
 type StatusDoc struct {
 	httpwire.Conditions[status.ConditionCode]
-	Jobs       []JobDoc      `json:"jobs"`
-	Providers  []ProviderDoc `json:"providers"`
-	Seq        Serial        `json:"seq"`
-	Unfinished Count         `json:"unfinished"` // every unfinished job, every owner
-	Boot       Hex16         `json:"boot"`
-	TimeZone   string        `json:"time_zone,omitempty"` // the zone subflux goes by, such as Europe/Paris
+	Jobs       []JobDoc        `json:"jobs"`
+	Sites      []SiteHealthDoc `json:"sites"`
+	Seq        Serial          `json:"seq"`
+	Unfinished Count           `json:"unfinished"` // every unfinished job, every owner
+	Boot       Hex16           `json:"boot"`
+	TimeZone   string          `json:"time_zone,omitempty"` // the zone subflux goes by, such as Europe/Paris
 }
 
 // HistoryDoc is one download attempt.
@@ -698,10 +698,10 @@ type UnidentifiedDoc struct {
 // CandidateList is a manual search's candidates and each enabled
 // provider's outcome. Until is when the handles end.
 type CandidateList struct {
-	Until     time.Time           `json:"until"`
-	Items     []CandidateDoc      `json:"items"`
-	Providers []ProviderAnswerDoc `json:"providers"`
-	Total     Count               `json:"total"` // of what was found; items are the best 50 of it
+	Until time.Time       `json:"until"`
+	Items []CandidateDoc  `json:"items"`
+	Sites []SiteAnswerDoc `json:"sites"`
+	Total Count           `json:"total"` // of what was found; items are the best 50 of it
 }
 
 // AttemptRefusal is why a try was not saved, "" for one that was, and for one that was

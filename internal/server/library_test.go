@@ -384,7 +384,7 @@ func TestHistoryOfATitleOrAnItem(t *testing.T) {
 		t.Errorf("an upload: %+v, want %+v", got, want)
 	}
 	if got, want := newest[1].Provenance, (wirespec.ProvenanceDoc{
-		Provider: "hdbits", Release: "Ex.S01E01", MatchedBy: rank.Hash, Fit: rank.Exact, Facts: wirespec.FactsDoc{Hash: true, Source: rank.Same},
+		Site: "hdbits", Release: "Ex.S01E01", MatchedBy: rank.Hash, Fit: rank.Exact, Facts: wirespec.FactsDoc{Hash: true, Source: rank.Same},
 		Timing: &wirespec.OutcomeDoc{Confidence: 0.9, OffsetMs: -120, Decision: &wirespec.DecisionDoc{Action: timing.ActionReference}, Method: timing.MethodReference, Verdict: timing.Verified},
 	}); !reflect.DeepEqual(got, want) {
 		t.Errorf("a graded download: %+v, want %+v", got, want)

@@ -66,7 +66,7 @@ func TestCandidateBounds(t *testing.T) {
 			}
 		}
 		line := logs.String()
-		for _, want := range []string{"dropped_over_max=9501", "dropped_ref=2", "dropped_covers=1", "names_cut=1", "provider=scripted"} {
+		for _, want := range []string{"dropped_over_max=9501", "dropped_ref=2", "dropped_covers=1", "names_cut=1", "site=scripted"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("log %q lacks %s", line, want)
 			}

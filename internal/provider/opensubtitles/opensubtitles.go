@@ -384,7 +384,7 @@ func (a *adapter) Allowance() provider.Allowance {
 // ration keeps what r says of the day, and warns once less than three tenths are left.
 func (a *adapter) ration(r *downloadAnswer) {
 	if r.Remaining*10 < (r.Requests+r.Remaining)*3 {
-		slog.Warn("provider.quota.low", "remaining", r.Remaining, "used", r.Requests)
+		slog.Warn("site.quota.low", "remaining", r.Remaining, "used", r.Requests)
 	}
 	if until, err := time.Parse(time.RFC3339, r.Reset); err == nil && r.Requests >= 0 && r.Remaining >= 0 {
 		a.left.Store(&provider.Allowance{Left: r.Remaining, Of: r.Requests + r.Remaining, Until: until})

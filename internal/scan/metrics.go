@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/measure/v3"
@@ -11,40 +12,62 @@ import (
 // metrics are a Scanner's series. Their names carry no subflux_ prefix:
 // obs's registry adds it.
 type metrics struct {
-	lastComplete  *measure.LabeledGauge
-	reachable     *measure.LabeledGauge
-	scans         *measure.LabeledCounter
-	wholeInterval *measure.Gauge
+	lastSuccess *measure.LabeledGauge
+	deadline    *measure.LabeledGauge
+	reachable   *measure.LabeledGauge
+	scans       *measure.LabeledCounter
+
+	mu    sync.Mutex
+	whole time.Duration
+	// from is the end of each source's latest complete whole pass, or its loop's start.
+	from map[media.SourceID]time.Time
 }
 
-func newMetrics() metrics {
-	return metrics{
-		lastComplete: measure.NewLabeledGauge("scan_last_complete_timestamp_seconds",
-			"End of the source's latest complete whole pass, or its loop's start before one.", measure.UnitSeconds, []string{"source"}),
+func newMetrics() *metrics {
+	return &metrics{
+		lastSuccess: measure.NewLabeledGauge("scan_last_success_timestamp_seconds",
+			"End of the source's latest complete whole pass, 0 before one, in Unix seconds.", measure.UnitSeconds, []string{"source"}),
+		deadline: measure.NewLabeledGauge("scan_deadline_timestamp_seconds",
+			"By when the source's next whole pass has to have completed, two intervals after the last one or its loop's start, in Unix seconds.", measure.UnitSeconds, []string{"source"}),
 		reachable: measure.NewLabeledGauge("source_reachable",
-			"1 when the source's latest tick reached its API, 0 when it failed to.", measure.UnitCount, []string{"id"}),
-		scans:         measure.NewLabeledCounter("scans_total", "Whole passes of the source that completed.", measure.UnitCount, []string{"source"}),
-		wholeInterval: measure.NewGauge("scan_whole_interval_seconds", "The scan section's whole_interval.", measure.UnitSeconds),
+			"1 when the source's latest tick reached its API, 0 when it failed to.", measure.UnitCount, []string{"source"}),
+		scans: measure.NewLabeledCounter("scans_total", "Whole passes of the source that completed.", measure.UnitCount, []string{"source"}),
+		from:  map[media.SourceID]time.Time{},
 	}
 }
 
-// Collectors declares scan_last_complete_timestamp_seconds{source}, the end
-// of each source's latest complete whole pass, seeded with its loop's start
-// and deleted when Reload removes the source, and
-// source_reachable{id}, which markReach sets, and scans_total{source}, and
-// scan_whole_interval_seconds; app registers them through obs.
+// Collectors are the series of the scans, for app to register through obs.
 func (s *Scanner) Collectors() []measure.Metric {
-	return []measure.Metric{s.metrics.lastComplete, s.metrics.reachable, s.metrics.scans, s.metrics.wholeInterval}
+	return []measure.Metric{s.metrics.lastSuccess, s.metrics.deadline, s.metrics.reachable, s.metrics.scans}
 }
 
-// mark sets src's latest complete pass, or its loop's start, to at, and counts scans more.
-func (m metrics) mark(src media.SourceID, at time.Time, scans int64) {
-	m.lastComplete.Set(float64(at.UnixMilli())/1e3, string(src))
-	m.scans.Add(scans, string(src))
+func unix(at time.Time) float64 { return float64(at.UnixMilli()) / 1e3 }
+
+// begun seeds the series of src, whose loop has started at at.
+func (m *metrics) begun(src media.SourceID, at time.Time) {
+	m.lastSuccess.Set(0, string(src))
+	m.scans.Add(0, string(src))
+	m.count(src, at)
+}
+
+// completed is for a whole pass of src that has ended well at at.
+func (m *metrics) completed(src media.SourceID, at time.Time) {
+	m.lastSuccess.Set(unix(at), string(src))
+	m.scans.Inc(string(src))
+	m.count(src, at)
+}
+
+// count has the deadline of src count from at. A pass that fails moves nothing, so that the
+// alert also rings for a source whose every pass fails.
+func (m *metrics) count(src media.SourceID, at time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.from[src] = at
+	m.deadline.Set(unix(at.Add(2*m.whole)), string(src))
 }
 
 // reach sets whether src's latest tick reached its API.
-func (m metrics) reach(src media.SourceID, reached bool) {
+func (m *metrics) reach(src media.SourceID, reached bool) {
 	v := 0.0
 	if reached {
 		v = 1
@@ -52,10 +75,22 @@ func (m metrics) reach(src media.SourceID, reached bool) {
 	m.reachable.Set(v, string(src))
 }
 
-func (m metrics) forget(src media.SourceID) {
-	m.lastComplete.Delete(string(src))
+func (m *metrics) forget(src media.SourceID) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.from, src)
+	m.lastSuccess.Delete(string(src))
+	m.deadline.Delete(string(src))
 	m.reachable.Delete(string(src))
 	m.scans.Delete(string(src))
 }
 
-func (m metrics) interval(sched mediasource.Schedule) { m.wholeInterval.Set(sched.Whole.Seconds()) }
+// interval moves each deadline to the intervals of sched.
+func (m *metrics) interval(sched mediasource.Schedule) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.whole = sched.Whole
+	for src, at := range m.from {
+		m.deadline.Set(unix(at.Add(2*m.whole)), string(src))
+	}
+}

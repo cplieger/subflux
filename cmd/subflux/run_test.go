@@ -30,7 +30,7 @@ func TestMainExitsOneOnRunError(t *testing.T) {
 	var got app.Config
 	swapRunApp(t, func(_ context.Context, cfg app.Config) error {
 		got = cfg
-		return errtext.New("listen tcp :8374: bind: address already in use\nforged line")
+		return errtext.New("listen tcp :29310: bind: address already in use\nforged line")
 	})
 	var stdout, stderr strings.Builder
 	if code := run(nil, &stdout, &stderr); code != 1 {
@@ -47,7 +47,7 @@ func TestMainExitsOneOnRunError(t *testing.T) {
 	if _ = run(nil, &stdout, &stderr); got.HTTPSAddr != ":9443" || got.PlainAddr != ":9080" {
 		t.Errorf("booted with the ports %q and %q, want the variables' own", got.HTTPSAddr, got.PlainAddr)
 	}
-	for value, want := range map[string]string{"": ":8375", " 127.0.0.1:9375\t": "127.0.0.1:9375"} {
+	for value, want := range map[string]string{"": ":29311", " 127.0.0.1:9375\t": "127.0.0.1:9375"} {
 		t.Setenv("OPS_LISTEN_ADDR", value)
 		_ = run(nil, &stdout, &stderr)
 		if got.OpsAddr != want {

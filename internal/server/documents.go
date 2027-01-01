@@ -95,7 +95,7 @@ func historyDoc(d *statedb.Download) wirespec.HistoryDoc {
 
 func provenanceDoc(p *statedb.Provenance) wirespec.ProvenanceDoc {
 	d := wirespec.ProvenanceDoc{
-		Provider: p.Provider, Release: p.Release, Manual: p.Manual, Uploaded: p.Uploaded, MachineTranslated: p.MachineTranslated,
+		Site: p.Provider, Release: p.Release, Manual: p.Manual, Uploaded: p.Uploaded, MachineTranslated: p.MachineTranslated,
 		MatchedBy: p.MatchedBy, Fit: p.Fit, Facts: wirespec.FactsDoc(p.Facts),
 	}
 	if p.Timing != (timing.Outcome{}) {

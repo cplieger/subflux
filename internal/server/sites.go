@@ -121,7 +121,7 @@ func (s *server) resumeSite(ctx context.Context, c httpwire.Call[wirespec.SitePa
 		return none{}, err
 	}
 	s.Funnel.Resume(site.Entry.ID)
-	s.log().Info("provider.rest.ended", "provider", site.Entry.ID, "account_id", s.Caller(ctx).Owner)
+	s.log().Info("site.rest.ended", "site", site.Entry.ID, "account_id", s.Caller(ctx).Owner)
 	return none{}, nil
 }
 

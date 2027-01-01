@@ -886,18 +886,18 @@ func TestCollectors(t *testing.T) {
 		reg.Handler()(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/metrics", nil))
 		body := rec.Body.String()
 		for _, want := range []string{
-			`subflux_provider_calls_total{op="search",provider="example",result="ok"} 1`,
-			`subflux_provider_calls_total{op="fetch",provider="example",result="rate_limited"} 1`,
-			`subflux_provider_calls_total{op="fetch",provider="example",result="backoff"} 1`,
-			`subflux_provider_call_duration_seconds_count{op="fetch",provider="example"} 1`,
-			`subflux_provider_health{health="degraded",provider="example"} 1`,
-			`subflux_provider_health{health="ok",provider="example"} 0`,
-			`subflux_provider_calls_total{op="test",provider="example",result="not_found"} 0`,
-			`subflux_provider_calls_total{op="search",provider="example",result="canceled"} 0`,
-			`subflux_provider_call_duration_seconds_count{op="test",provider="example"} 0`,
-			`subflux_subtitle_saves_total{by="person",provider="example",result="saved"} 1`,
-			`subflux_subtitle_saves_total{by="search",provider="example",result="failed"} 1`,
-			`subflux_subtitle_saves_total{by="search",provider="example",result="saved"} 0`,
+			`subflux_site_calls_total{op="search",result="ok",site="example"} 1`,
+			`subflux_site_calls_total{op="fetch",result="rate_limited",site="example"} 1`,
+			`subflux_site_calls_total{op="fetch",result="backoff",site="example"} 1`,
+			`subflux_site_call_duration_seconds_count{op="fetch",site="example"} 1`,
+			`subflux_site_health{health="degraded",site="example"} 1`,
+			`subflux_site_health{health="ok",site="example"} 0`,
+			`subflux_site_calls_total{op="test",result="not_found",site="example"} 0`,
+			`subflux_site_calls_total{op="search",result="canceled",site="example"} 0`,
+			`subflux_site_call_duration_seconds_count{op="test",site="example"} 0`,
+			`subflux_subtitle_saves_total{by="person",result="saved",site="example"} 1`,
+			`subflux_subtitle_saves_total{by="search",result="failed",site="example"} 1`,
+			`subflux_subtitle_saves_total{by="search",result="saved",site="example"} 0`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("exposition lacks %s", want)

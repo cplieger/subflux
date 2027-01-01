@@ -962,9 +962,6 @@
             "minimum": 0,
             "type": "integer"
           },
-          "provider": {
-            "type": "string"
-          },
           "release": {
             "type": "string"
           },
@@ -974,13 +971,16 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "site": {
+            "type": "string"
+          },
           "target": {
             "type": "string"
           }
         },
         "required": [
           "since",
-          "provider",
+          "site",
           "release",
           "target",
           "id"
@@ -1072,13 +1072,13 @@
           "matched_by": {
             "$ref": "#/components/schemas/MatchedBy"
           },
-          "provider": {
-            "type": "string"
-          },
           "reason": {
             "type": "string"
           },
           "release": {
+            "type": "string"
+          },
+          "site": {
             "type": "string"
           },
           "why_not": {
@@ -1086,7 +1086,7 @@
           }
         },
         "required": [
-          "provider",
+          "site",
           "lang_name",
           "handle",
           "reason",
@@ -1116,9 +1116,9 @@
               "null"
             ]
           },
-          "providers": {
+          "sites": {
             "items": {
-              "$ref": "#/components/schemas/ProviderAnswerDoc"
+              "$ref": "#/components/schemas/SiteAnswerDoc"
             },
             "type": [
               "array",
@@ -1140,7 +1140,7 @@
         "required": [
           "until",
           "items",
-          "providers",
+          "sites",
           "total"
         ],
         "type": "object"
@@ -1686,8 +1686,8 @@
           "admin_socket",
           "restart_pending",
           "pending_writes",
-          "provider",
-          "provider_data",
+          "site",
+          "site_data",
           "source",
           "series_order",
           "media_server",
@@ -5404,10 +5404,10 @@
           "matched_by": {
             "$ref": "#/components/schemas/MatchedBy"
           },
-          "provider": {
+          "release": {
             "type": "string"
           },
-          "release": {
+          "site": {
             "type": "string"
           },
           "timing": {
@@ -5418,7 +5418,7 @@
           }
         },
         "required": [
-          "provider",
+          "site",
           "release",
           "manual",
           "uploaded",
@@ -5436,67 +5436,6 @@
           "not_asked"
         ],
         "type": "string"
-      },
-      "ProviderAnswerDoc": {
-        "additionalProperties": true,
-        "properties": {
-          "answer": {
-            "$ref": "#/components/schemas/ProviderAnswer"
-          },
-          "cause": {
-            "type": "string"
-          },
-          "count": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "credit": {
-            "$ref": "#/components/schemas/CreditDoc"
-          },
-          "more": {
-            "type": "boolean"
-          },
-          "provider": {
-            "type": "string"
-          },
-          "until": {
-            "format": "date-time",
-            "maxLength": 35,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "provider",
-          "answer"
-        ],
-        "type": "object"
-      },
-      "ProviderDoc": {
-        "additionalProperties": true,
-        "properties": {
-          "health": {
-            "$ref": "#/components/schemas/ProviderHealth"
-          },
-          "id": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "until": {
-            "format": "date-time",
-            "maxLength": 35,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "health"
-        ],
-        "type": "object"
       },
       "ProviderHealth": {
         "enum": [
@@ -7407,6 +7346,42 @@
         ],
         "type": "object"
       },
+      "SiteAnswerDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/ProviderAnswer"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "credit": {
+            "$ref": "#/components/schemas/CreditDoc"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "site": {
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site",
+          "answer"
+        ],
+        "type": "object"
+      },
       "SiteDoc": {
         "additionalProperties": true,
         "properties": {
@@ -7492,6 +7467,31 @@
           "until",
           "left",
           "of"
+        ],
+        "type": "object"
+      },
+      "SiteHealthDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "health": {
+            "$ref": "#/components/schemas/ProviderHealth"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "health"
         ],
         "type": "object"
       },
@@ -8078,19 +8078,19 @@
               "null"
             ]
           },
-          "providers": {
+          "seq": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sites": {
             "items": {
-              "$ref": "#/components/schemas/ProviderDoc"
+              "$ref": "#/components/schemas/SiteHealthDoc"
             },
             "type": [
               "array",
               "null"
             ]
-          },
-          "seq": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
           },
           "time_zone": {
             "type": "string"
@@ -8104,7 +8104,7 @@
         "required": [
           "conditions",
           "jobs",
-          "providers",
+          "sites",
           "seq",
           "unfinished",
           "boot"
@@ -46377,7 +46377,7 @@
     },
     "/api/instances/{instance}/candidates": {
       "post": {
-        "description": "Asks the providers for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it spends provider quota.",
+        "description": "Asks the subtitle sites for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it counts against the daily limits of the sites.",
         "operationId": "instances.candidates",
         "parameters": [
           {
@@ -88101,7 +88101,7 @@
     },
     "/api/status": {
       "get": {
-        "description": "The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider's health, at the boot id and seq they were read at.",
+        "description": "The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each site's health, at the boot id and seq they were read at.",
         "operationId": "status.get",
         "responses": {
           "200": {
@@ -88313,7 +88313,7 @@
             ]
           }
         ],
-        "summary": "Jobs, conditions and providers",
+        "summary": "Jobs, conditions and sites",
         "tags": [
           "status"
         ],
@@ -88806,7 +88806,7 @@
       "name": "sources"
     },
     {
-      "description": "The published state: jobs, conditions and provider health.",
+      "description": "The published state: jobs, conditions and the health of the sites.",
       "name": "status"
     }
   ],
@@ -89505,7 +89505,7 @@
     },
     "proxy_in_use": {
       "no_effect": true,
-      "remediation": "Open port 8374 of subflux without the proxy, and save this there: you came through a proxy it would no longer trust.",
+      "remediation": "Open port 29310 of subflux without the proxy, and save this there: you came through a proxy it would no longer trust.",
       "status": 422
     },
     "rate_limited": {

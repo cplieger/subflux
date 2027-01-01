@@ -84,7 +84,7 @@ func metric(t *testing.T, r *Rig, line string) bool {
 
 func TestRequestRecordedByRoute(t *testing.T) {
 	r := Start(t, Options{})
-	const series = `subflux_http_requests_total{method="GET",path="/{$}",status="200"}`
+	const series = `subflux_http_requests_total{code="200",method="GET",refusal="",route="/{$}"}`
 	_, before := ops(t, r, "/metrics")
 	if code, _ := get(t, r, "/"); code != http.StatusOK {
 		t.Fatalf("/ = %d", code)
@@ -132,7 +132,7 @@ func TestBootOverRealStore(t *testing.T) {
 	const name = "somebody@home"
 	first := Start(t, Options{})
 	english(t, first)
-	if _, err := first.Accounts.Account().SetupWithPassword(t.Context(), account.Client{Host: "127.0.0.1:8374", Peer: netip.MustParseAddr("127.0.0.1"), Direct: true, Secure: true}, account.SetupPassword{Username: name, Password: access.NewSecret("a long enough sentence for a test")}); err != nil {
+	if _, err := first.Accounts.Account().SetupWithPassword(t.Context(), account.Client{Host: "127.0.0.1:29310", Peer: netip.MustParseAddr("127.0.0.1"), Direct: true, Secure: true}, account.SetupPassword{Username: name, Password: access.NewSecret("a long enough sentence for a test")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := first.Stop(); err != nil {

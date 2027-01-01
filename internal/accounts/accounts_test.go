@@ -157,10 +157,10 @@ func (r *rig) owner() *access.User {
 func (r *rig) signedIn() access.Principal {
 	r.t.Helper()
 	in, err := r.account.SetupWithPassword(r.t.Context(), account.Client{
-		Host: "127.0.0.1:8374", Peer: netip.MustParseAddr("127.0.0.1"), Direct: true, Secure: true,
+		Host: "127.0.0.1:29310", Peer: netip.MustParseAddr("127.0.0.1"), Direct: true, Secure: true,
 	}, account.SetupPassword{Username: "ada@example.com", Password: access.NewSecret(testPassword)})
 	r.must(err)
-	q := httptest.NewRequestWithContext(r.t.Context(), http.MethodPut, "https://127.0.0.1:8374/", http.NoBody)
+	q := httptest.NewRequestWithContext(r.t.Context(), http.MethodPut, "https://127.0.0.1:29310/", http.NoBody)
 	q.AddCookie(&http.Cookie{Name: SessionCookie(), Value: in.SignedIn.Token.Reveal()})
 	p, err := r.authn.Authenticate(q)
 	r.must(err)
@@ -693,7 +693,7 @@ func TestWhoTheLoginServiceLetsIn(t *testing.T) {
 // offers none.
 func TestPasskeysBelongToAName(t *testing.T) {
 	for address, want := range map[string]string{
-		home: "subflux.example.com", "https://nas.lan:8374": "nas.lan", "https://192.0.2.7": "", "https://[2001:db8::7]": "", "": "", "subflux.example.com": "",
+		home: "subflux.example.com", "https://nas.lan:29310": "nas.lan", "https://192.0.2.7": "", "https://[2001:db8::7]": "", "": "", "subflux.example.com": "",
 	} {
 		if got := relyingID(address); got != want {
 			t.Errorf("%q: passkeys of %q, want %q", address, got, want)

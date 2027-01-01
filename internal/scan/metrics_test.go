@@ -19,7 +19,7 @@ type scanSeries struct {
 	lastComplete map[media.SourceID]float64
 	reachable    map[media.SourceID]float64
 	scans        map[media.SourceID]float64
-	interval     float64
+	deadline     map[media.SourceID]float64
 	families     int
 }
 
@@ -35,17 +35,19 @@ func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := scanSeries{lastComplete: map[media.SourceID]float64{}, reachable: map[media.SourceID]float64{}, scans: map[media.SourceID]float64{}}
+		out := scanSeries{lastComplete: map[media.SourceID]float64{}, deadline: map[media.SourceID]float64{}, reachable: map[media.SourceID]float64{}, scans: map[media.SourceID]float64{}}
 		for _, f := range fams {
 			switch f.Name {
-			case "subflux_scan_last_complete_timestamp_seconds":
+			case "subflux_scan_last_success_timestamp_seconds":
 				out.families++
 				for _, s := range f.Samples {
 					out.lastComplete[media.SourceID(s.Labels[0].Value)] = s.Value
 				}
-			case "subflux_scan_whole_interval_seconds":
+			case "subflux_scan_deadline_timestamp_seconds":
 				out.families++
-				out.interval = f.Samples[0].Value
+				for _, s := range f.Samples {
+					out.deadline[media.SourceID(s.Labels[0].Value)] = s.Value
+				}
 			case "subflux_scans_total":
 				out.families++
 				for _, s := range f.Samples {
@@ -117,23 +119,29 @@ func TestLastCompleteMovesOnCompletePassOnly(t *testing.T) {
 	})
 }
 
-func TestLastCompleteSeededAtLoopStart(t *testing.T) {
+// due is the deadline that counts from at, with the intervals of daily.
+func due(at time.Time) float64 { return unix(at.Add(2 * daily.Whole)) }
+
+func TestDeadlineFromLoopStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, movieCaps, daily)
 		r.put(1, 1)
 		read := gatherer(t, r.scanner)
-		if got := read().lastComplete; len(got) != 0 {
+		if got := read().deadline; len(got) != 0 {
 			t.Errorf("before Run the series are %v, want none", got)
 		}
 		r.start(t)
 		got := read()
-		if want := unix(time.Now()); got.lastComplete[src] != want {
-			t.Errorf("before any pass the series reads %v, want the loop's start %v", got.lastComplete[src], want)
+		if last, there := got.lastComplete[src]; !there || last != 0 || got.deadline[src] != due(time.Now()) {
+			t.Errorf("before any pass the last one is %v and the deadline %v, want 0 and %v", last, got.deadline[src], due(time.Now()))
 		}
 		if n, there := got.scans[src]; !there || n != 0 {
 			t.Errorf("before any pass the count is there: %v, and %v; want 0", there, n)
 		}
 		advance(30 * time.Second)
+		if got := read(); got.deadline[src] != due(time.Now()) {
+			t.Errorf("after the boot pass the deadline reads %v, want %v", got.deadline[src], due(time.Now()))
+		}
 		advance(time.Hour)
 
 		b := newAdapter(r.lib, movieCaps)
@@ -141,8 +149,28 @@ func TestLastCompleteSeededAtLoopStart(t *testing.T) {
 		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad, other: b}), []media.SourceID{other}, nil, nil)
 		synctest.Wait()
 		walkStarted(t, started)
-		if got, want := read().lastComplete[other], unix(time.Now()); got != want {
-			t.Errorf("the added source's series reads %v before its first pass completes, want its loop's start %v", got, want)
+		if got := read().deadline[other]; got != due(time.Now()) {
+			t.Errorf("the added source's deadline reads %v before its first pass completes, want %v", got, due(time.Now()))
+		}
+	})
+}
+
+// TestDeadlineStandsWhileScansFail: a source whose every scan fails passes its deadline, so
+// the alert rings for it too.
+func TestDeadlineStandsWhileScansFail(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily)
+		r.put(1, 1)
+		read := gatherer(t, r.scanner)
+		r.start(t)
+		advance(30 * time.Second)
+		want := due(time.Now())
+		r.ad.setItems(func(context.Context, func(mediasource.Root, []mediasource.Item) error, mediasource.Unread) error {
+			return unreachable("connection reset")
+		})
+		advance(3 * daily.Whole)
+		if got := read().deadline[src]; got != want || got > unix(time.Now()) {
+			t.Errorf("after three days of failed scans the deadline is %v, want the passed %v", got, want)
 		}
 	})
 }
@@ -156,16 +184,18 @@ func TestRemovedSourceSeriesDeleted(t *testing.T) {
 		read := gatherer(t, r.scanner)
 		r.start(t)
 		advance(30 * time.Second)
-		booted := unix(time.Now())
+		booted := time.Now()
 		advance(time.Hour)
 
 		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil, nil)
-		got := read().lastComplete
-		if _, counted := read().scans[other]; counted || got[other] != 0 {
-			t.Errorf("the removed source still has a series: %v, and a count: %v", got, counted)
+		got := read()
+		_, counted := got.scans[other]
+		_, last := got.lastComplete[other]
+		if _, awaited := got.deadline[other]; counted || last || awaited {
+			t.Errorf("the removed source still has a count: %v, a last scan: %v, and a deadline: %v", counted, last, awaited)
 		}
-		if got[src] != booted {
-			t.Errorf("the kept source's series reads %v after the removal, want %v", got[src], booted)
+		if got.lastComplete[src] != unix(booted) || got.deadline[src] != due(booted) {
+			t.Errorf("the kept source's series read %v and %v after the removal, want %v and %v", got.lastComplete[src], got.deadline[src], unix(booted), due(booted))
 		}
 
 		advance(time.Hour)
@@ -174,27 +204,27 @@ func TestRemovedSourceSeriesDeleted(t *testing.T) {
 		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2}), []media.SourceID{src}, nil, nil)
 		synctest.Wait()
 		walkStarted(t, started)
-		if got, want := read().lastComplete[src], unix(time.Now()); got != want {
-			t.Errorf("the changed source's restarted loop's series reads %v, want its new start %v", got, want)
+		if got := read().deadline[src]; got != due(time.Now()) {
+			t.Errorf("the changed source's restarted loop's deadline reads %v, want %v", got, due(time.Now()))
 		}
 	})
 }
 
-func TestWholeIntervalFollowsSetSchedule(t *testing.T) {
-	r := newRig(t, movieCaps, daily)
-	read := gatherer(t, r.scanner)
-	if got := read().interval; got != daily.Whole.Seconds() {
-		t.Errorf("after New the interval reads %v, want %v", got, daily.Whole.Seconds())
-	}
-	twice := mediasource.Schedule{Change: time.Minute, Whole: 12 * time.Hour}
-	r.scanner.SetSchedule(twice)
-	if got := read().interval; got != twice.Whole.Seconds() {
-		t.Errorf("after SetSchedule the interval reads %v, want %v", got, twice.Whole.Seconds())
-	}
-	r.scanner.SetSchedule(mediasource.Schedule{Change: time.Minute})
-	if got := read().interval; got != twice.Whole.Seconds() {
-		t.Errorf("a refused schedule moved the interval to %v, want %v kept", got, twice.Whole.Seconds())
-	}
+func TestDeadlineFollowsSetSchedule(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, movieCaps, daily)
+		read := gatherer(t, r.scanner)
+		r.start(t)
+		begun := read().deadline[src] - 2*daily.Whole.Seconds()
+		r.scanner.SetSchedule(mediasource.Schedule{Change: time.Minute, Whole: 12 * time.Hour})
+		if got, want := read().deadline[src], begun+(24*time.Hour).Seconds(); got != want {
+			t.Errorf("after SetSchedule the deadline reads %v, want %v", got, want)
+		}
+		r.scanner.SetSchedule(mediasource.Schedule{Change: time.Minute})
+		if got, want := read().deadline[src], begun+(24*time.Hour).Seconds(); got != want {
+			t.Errorf("a refused schedule moved the deadline to %v, want %v kept", got, want)
+		}
+	})
 }
 
 func TestSourceReachableFollowsTickOutcomes(t *testing.T) {

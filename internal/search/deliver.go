@@ -34,7 +34,7 @@ func (e *Engine) deliver(ctx context.Context, t *trial, j *judged, row *statedb.
 	if err != nil {
 		return errtext.Errorf("could not deliver instance %d's %s subtitle: %w", row.Inst, errtext.Own(t.want.target.String()), err)
 	}
-	e.log.Info("search.subtitle.delivered", "instance_id", row.Inst, "target", t.want.target, "provider", row.Provenance.Provider,
+	e.log.Info("search.subtitle.delivered", "instance_id", row.Inst, "target", t.want.target, "site", row.Provenance.Provider,
 		"fit", j.fit, "verdict", a.Outcome.Verdict, "manual", t.manual)
 	return nil
 }

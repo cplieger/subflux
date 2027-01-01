@@ -4,13 +4,13 @@ This page lists what subflux reports about itself and the alert rules that ship 
 
 ## What you get
 
-subflux serves Prometheus metrics at `/metrics` on port 8375, its ops port, with no login, such as a scrape of `subflux:8375`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers every IP address, `localhost` and the names you saved for subflux. When your scraper uses a name, such as `subflux`, save it among them, else the scrape is refused with 403 `host_not_allowed`. The change takes effect at once, and the name is then also answered on ports 8373 and 8374. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish it.
+subflux serves Prometheus metrics at `/metrics` on port 29311, its ops port, with no login, such as a scrape of `subflux:29311`. `OPS_LISTEN_ADDR` moves the port. The ops port serves only `/metrics`, `/healthz` and `/readyz`. It answers every IP address, `localhost` and the names you saved for subflux. When your scraper uses a name, such as `subflux`, save it among them, else the scrape is refused with 403 `host_not_allowed`. The change takes effect at once, and the name is then also answered on ports 29312 and 29310. To keep the port private, set `OPS_LISTEN_ADDR` to `127.0.0.1:29311` or do not publish it.
 
 These are the series of subflux itself.
 
 | Metric | Owner | Meaning |
 | --- | --- | --- |
-| `subflux_http_requests_total{method,path,status}` | web server | requests answered on ports 8373 and 8374, labelled with the matched route; scrapes and health probes on port 8375 are not counted |
+| `subflux_http_requests_total{method,route,code,refusal}` | web server | requests answered on ports 29310 and 29312, by the matched route and the status code. `refusal` is the reason when one was refused before it reached a route, such as `host_not_allowed`; scrapes and health probes on port 29311 are not counted |
 | `subflux_http_request_duration_seconds` | web server | how long each request took, in buckets up to 30 seconds |
 | `subflux_panics_total` | web server | request handlers that crashed and were answered with a 500 |
 | `subflux_condition{code,id}` | status | one series for each condition code and each subject it can be about, 1 while that condition is active and 0 otherwise; a code with no subject has no `id` label, and a removed subject's series goes away |
@@ -18,9 +18,9 @@ These are the series of subflux itself.
 | `subflux_build_info{version}` | build | always 1, labelled with the running version |
 | `subflux_tls_root_expiry_seconds` | web server | the seconds until the local TLS root in `/data/tls` expires, negative once it has; the root is created valid for ten years |
 | `subflux_scans_total{source}` | scan | full scans of the media source that completed since subflux started |
-| `subflux_scan_last_complete_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, or when its scan loop started before one has; a removed source's series goes away |
-| `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
-| `subflux_scan_whole_interval_seconds` | scan | the time between two full scans of a media source, as saved |
+| `subflux_scan_last_success_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, 0 before one has; a removed source's series goes away |
+| `subflux_scan_deadline_timestamp_seconds{source}` | scan | by when the media source's next full scan has to have completed: two intervals after the last one, or after subflux began to read the source. A scan that fails does not move it |
+| `subflux_source_reachable{source}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
 | `subflux_backup_enabled` | backup | 1 while the nightly backups are on in the settings, also before anybody has set subflux up, else 0 |
 | `subflux_backup_last_success_timestamp_seconds{file}` | backup | when the newest good backup of each database was made; 0 before any |
 | `subflux_backup_failures_total{file}` | backup | backups that failed since subflux started, those you asked for too |
@@ -30,10 +30,10 @@ These are the series of subflux itself.
 | `subflux_store_log_bytes{file}` | database | the size of its log |
 | `subflux_store_disk_free_bytes` | database | the room left on the disk of the databases |
 | `subflux_store_saves_total{file,result}` | database | saves since subflux started: `saved`, `failed` when the disk refused one, or `refused` when subflux did |
-| `subflux_provider_calls_total{provider,op,result}` | subtitle sites | calls to each subtitle site: a `search`, a `fetch` of a subtitle or a `test`, by how it ended, such as `ok`, `auth` for refused credentials or `rate_limited` |
-| `subflux_provider_call_duration_seconds{provider,op}` | subtitle sites | how long such a call took |
-| `subflux_provider_health{provider,health}` | subtitle sites | 1 for the state a site is in, `ok`, `degraded` while it rests, or `disabled` after it has refused its credentials three times, and 0 for the others |
-| `subflux_subtitle_saves_total{provider,by,result}` | search | subtitles from each site that were `saved` beside a video, or `failed` to be, by a `search` or by a `person` |
+| `subflux_site_calls_total{site,op,result}` | subtitle sites | calls to each subtitle site: a `search`, a `fetch` of a subtitle or a `test`, by how it ended, such as `ok`, `auth` for refused credentials or `rate_limited` |
+| `subflux_site_call_duration_seconds{site,op}` | subtitle sites | how long such a call took |
+| `subflux_site_health{site,health}` | subtitle sites | 1 for the state a site is in, `ok`, `degraded` while it rests, or `disabled` after it has refused its credentials three times, and 0 for the others |
+| `subflux_subtitle_saves_total{site,by,result}` | search | subtitles from each site that were `saved` beside a video, or `failed` to be, by a `search` or by a `person` |
 | `subflux_sync_runs_total{origin,method,verdict}` | timing | timing checks, by what asked for them, what the subtitle was compared with, and what came out |
 | `subflux_sync_failures_total{stage}` | timing | timing checks that broke off, by where |
 | `subflux_sync_run_seconds{method}` | timing | how long a timing check took |
@@ -42,7 +42,7 @@ These are the series of subflux itself.
 
 The `go_*` and `process_*` series, such as `process_start_time_seconds`, describe the subflux process itself.
 
-The `id` label of `subflux_condition` names what a condition is about: a subtitle site, media source or media server by the name you gave it, or a media root by a short id, eight hex digits derived from its path. `subflux_source_reachable` carries the media source's name in its `id` label too. Anyone who can reach `/metrics` can read those names and ids.
+The `id` label of `subflux_condition` names what a condition is about: a subtitle site, media source or media server by the name you gave it, or a media root by a short id, eight hex digits derived from its path. Other series carry the name of a media source in `source` and that of a subtitle site in `site`. Anyone who can reach `/metrics` can read those names and ids.
 
 ## Logs
 
@@ -54,9 +54,45 @@ Everything in the table of [condition codes](#condition-codes) is in the log too
 
 The saved log format is JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. A saved log level takes effect at once.
 
+### The lines of subflux
+
+The shared libraries write further lines, such as `auth.sign_in.refused`, `condition.state.began` and `backup.remove_failed`.
+
+| Area | What it is about | Lines |
+| --- | --- | --- |
+| admin | commands typed on the server | `admin.command.done`, `admin.command.failed`, `admin.command.refused`, `admin.peer.refused`, `admin.socket.unavailable` |
+| anime_map | the anime list of AnimeTosho's numbers | `anime_map.file.indexed`, `anime_map.refresh.failed`, `anime_map.refresh.panicked` |
+| app | the start and the end of subflux | `app.run.failed`, `app.server.started`, `app.start.failed`, `app.stop.failed` |
+| auth | the sign-in, beside the lines of its library | `auth.conditions.unread`, `auth.passkeys.off`, `auth.provider.unavailable` |
+| backup | backups | `backup.check.failed`, `backup.job.unrecorded`, `backup.run.cancelled`, `backup.run.completed`, `backup.run.failed`, `backup.run.started` |
+| cache | answers kept for a while | `cache.fetch.panicked` |
+| condition | a condition that could not be told as it should | `condition.facts.unfit`, `condition.subject.unknown` |
+| connection | addresses and keys of other services | `connection.key.kept_back`, `connection.key.moved`, `connection.test.started` |
+| http | the web server | `http.client.public` |
+| job | jobs and their records | `job.answer.failed`, `job.kind.invalid`, `job.outcome.invalid`, `job.record.failed`, `job.record.unwritten`, `job.records.full`, `job.state.invalid`, `job.sweep.failed`, `job.sweep.finished`, `job.sweep.started` |
+| library | what somebody changes in the library | `library.languages.changed`, `library.lock.changed` |
+| live | open pages that hear of changes | `live.lists.timed_out` |
+| media_root | folders with videos | `media_root.folder.unavailable` |
+| media_server | Plex and Jellyfin | `media_server.adapter.panicked`, `media_server.close.timed_out`, `media_server.folders.refused` |
+| order | the order of episodes | `order.episodes.unplaced`, `order.series.mismatched`, `order.series.unknown`, `order.series.unread`, `order.titles.unanswered` |
+| outbound | the proxy for requests to the outside | `outbound.proxy.set` |
+| preview | the video preview | `preview.piece.failed` |
+| proxy | reverse proxies in front of subflux | `proxy.peer.untrusted`, `proxy.trusted.unapplied` |
+| refresh | telling media servers about new subtitles | `refresh.rescan.failed`, `refresh.rescan.given_up`, `refresh.rescan.unsure`, `refresh.targets.unread`, `refresh.video.failed`, `refresh.video.given_up`, `refresh.video.unnoted`, `refresh.videos.missing`, `refresh.videos.unread` |
+| scan | reading the media sources | `scan.batch.failed`, `scan.batch.unrecorded`, `scan.cursor.expired`, `scan.cursor.partial`, `scan.cursor.undeleted`, `scan.cursor.unread`, `scan.pass.cancelled`, `scan.pass.completed`, `scan.pass.failed`, `scan.pass.interrupted`, `scan.pass.started`, `scan.pass.unclosed`, `scan.pass.unrecorded`, `scan.schedule.refused` |
+| search | searches and what they save | `search.attempt.refused`, `search.attempt.unrecorded`, `search.delivery.refused`, `search.download.failed`, `search.download.unfinished`, `search.fetch.failed`, `search.probe.failed`, `search.queue.recovered`, `search.queue.unread`, `search.refit.done`, `search.refit.failed`, `search.run.deferred`, `search.run.failed`, `search.run.given_up`, `search.run.unqueued`, `search.subtitle.delivered`, `search.upload.refused`, `search.upload.unread`, `search.video.unhashed`, `search.video.unopened`, `search.work.corrupt`, `search.work.unacknowledged` |
+| settings | settings | `settings.apply.failed`, `settings.section.refused`, `settings.value.refused` |
+| site | subtitle sites | `site.adapter.panicked`, `site.answer.cut`, `site.close.timed_out`, `site.download.panicked`, `site.download.uncached`, `site.entry.panicked`, `site.episode.unmatched`, `site.list.panicked`, `site.quota.low`, `site.record.undeleted`, `site.record.unread`, `site.record.unwritten`, `site.rest.ended`, `site.search.cut`, `site.state.changed` |
+| source | Sonarr and Radarr | `source.adapter.panicked`, `source.answer.cut`, `source.conditions.unread`, `source.folders.dropped`, `source.folders.refused`, `source.folders.unread`, `source.history.ahead`, `source.instance.changed`, `source.movies.unidentified`, `source.scope.unconfirmed`, `source.series.unlisted`, `source.stream.failed`, `source.tags.unmatched`, `source.version.changed` |
+| store | the databases and the key file | `store.file.changed`, `store.file.open_failed`, `store.folder.unmounted`, `store.key.foreign`, `store.key.missing`, `store.key.older`, `store.key.unchecked`, `store.key.unusable`, `store.library.lost`, `store.loss.settled`, `store.loss.unsettled`, `store.state.unread`, `store.write.failed` |
+| subtitle | subtitle files that somebody changes | `subtitle.file.chosen`, `subtitle.file.corrected`, `subtitle.file.deleted`, `subtitle.file.gone`, `subtitle.file.renamed`, `subtitle.file.timed`, `subtitle.file.undeleted`, `subtitle.file.unread` |
+| sync | timing | `sync.job.ended`, `sync.job.resumed`, `sync.job.unrecorded`, `sync.job.waiting`, `sync.subtitle.failed`, `sync.subtitle.other_cut`, `sync.subtitle.panicked` |
+| tls | certificates | `tls.certificate.unopened`, `tls.certificate.unwritten` |
+| write | files beside a video | `write.file.refused`, `write.file.unlanded`, `write.folder.gone`, `write.folder.recovered`, `write.folder.refused`, `write.folder.unqueued`, `write.pending.uncounted`, `write.pending.unread`, `write.probe.unswept`, `write.publish.chosen`, `write.recovery.done`, `write.recovery.failed`, `write.recovery.pending`, `write.replaced.kept`, `write.replaced.unread`, `write.root.gone`, `write.stage.removed`, `write.video.outside` |
+
 ## Knowing the app is alive
 
-The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on the ops port. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs, and otherwise `503` with a fixed reason:
+The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxDown` fires when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on the ops port. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs, and otherwise `503` with a fixed reason:
 
 - "subflux is starting or shutting down", or "a database does not open" when people cannot sign in either.
 - A [condition](#condition-codes), by its name and what it means, about a folder that you mounted for subflux. `media_root` and `media_folder`: a folder with videos is away, full or takes no subtitles. `store_gone`, `store_saves_failing` and `store_end_unknown`: a database cannot be saved, such as on a full disk. `store_lost`: the databases were gone at a start, and nobody has chosen yet how to go on. `backup_failed`, and `backup_folder_gone` once a backup could not be written there. subflux goes on meanwhile, and the answer is `200` again once the folder is back, or for `store_lost` once somebody has chosen. A folder that nobody has mounted, such as in a wrong path mapping, is a setting and changes nothing here.
@@ -67,7 +103,7 @@ A source, a media server or a site that is away leaves it at `200`. When a part 
 
 Traefik's Docker provider sends nobody to a container that is unhealthy. While subflux is, open it by its own port to see what is wrong.
 
-`GET /readyz` on the same port, also without a login, answers `200` once people can sign in on ports 8373 and 8374, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins.
+`GET /readyz` on the same port, also without a login, answers `200` once people can sign in on ports 29312 and 29310, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins.
 
 ## Alerting
 
@@ -75,10 +111,9 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
-| `SubfluxTargetDown` | no successful scrape for 15m, so every other rule here is blind | warning |
-| `SubfluxTargetAbsent` | there is no `up` series at all, so subflux is no longer a configured target | warning |
+| `SubfluxDown` | no scrape has worked for 5m, or Prometheus has no such target, so every other rule here is blind | warning |
 | `SubfluxHTTP5xx` | more than 5 server errors in 10m on one instance | warning |
-| `SubfluxProviderUnusable` | a subtitle site's problem has stood for 65m, longer than one cooldown and the retry after it | warning |
+| `SubfluxSiteUnusable` | a subtitle site's problem has stood for 65m, longer than one cooldown and the retry after it | warning |
 | `SubfluxMediaUnavailable` | a media root could not be read or written for 5m | warning |
 | `SubfluxMediaUnwritable` | a folder has taken no subtitle file for 5m, or its disk is full | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
@@ -92,7 +127,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxAdminSocketFailed` | the admin socket could not be opened at start, for 15m | warning |
 | `SubfluxJobRecordsUnsaved` | finished jobs have waited 15m to be stored, while the database itself is writable | warning |
 | `SubfluxSubtitleWritesWaiting` | subtitle writes have waited 15m for their media folders, while no media root is unreadable | warning |
-| `SubfluxProviderDataStale` | data a subtitle site needs has failed to refresh for 15m | warning |
+| `SubfluxSiteDataStale` | data a subtitle site needs has failed to refresh for 15m | warning |
 | `SubfluxSourceDegraded` | a media source subflux reaches has reported a problem for 15m | warning |
 | `SubfluxSeriesOrderUnread` | the episode list of a series could not be read for 15m, so its new and renumbered episodes wait | warning |
 | `SubfluxMediaServerUnusable` | a media server could not be set up, reached or used for 15m | warning |
@@ -100,9 +135,9 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxTLSRootExpiring` | the local TLS root has been inside its last 90 days for 15m | warning |
 | `SubfluxTLSReissueFailing` | re-issuing the HTTPS certificate has failed for 15m, longer than one retry | warning |
 
-`SubfluxTargetDown` and `SubfluxTargetAbsent` are two rules because neither covers the other. `up == 0` catches a configured target that is failing and keeps its labels. `absent(up{job="subflux"})` catches a target that no longer exists, such as a dropped scrape target, a removed scrape config, or a deleted Kubernetes pod or ServiceMonitor. Keep the job matcher exact. A regex `absent()` asks whether any matching target is up, so one healthy replica hides every failed one, and its result carries no `job` label to route on.
+`SubfluxDown` asks two things, because neither covers the other. `up == 0` catches a configured target that is failing and keeps its labels. `absent(up{job="subflux"})` catches a target that no longer exists, such as a dropped scrape target, a removed scrape config, or a deleted Kubernetes pod or ServiceMonitor. Keep the job matcher exact. A regex `absent()` asks whether any matching target is up, so one healthy replica hides every failed one, and its result carries no `job` label to route on.
 
-The two target rules pin `job="subflux"`, because they read the synthetic `up` series and a bare `up == 0` would fire on every unrelated target in your Prometheus. Set that matcher to whatever your scrape config calls subflux. The rules that read subflux's own metrics carry no job matcher and fire for each instance on its own, with its `job` and `instance` labels.
+`SubfluxDown` pins `job="subflux"`, because it reads the synthetic `up` series and a bare `up == 0` would fire on every unrelated target in your Prometheus. Set that matcher to whatever your scrape config calls subflux. The rules that read subflux's own metrics carry no job matcher and fire for each instance on its own, with its `job` and `instance` labels.
 
 ### Condition codes
 
@@ -135,8 +170,8 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `backup_old_stay` | an old backup cannot be removed, so the folder grows | none |
 | `admin_socket` | the admin socket could not be opened, such as in a `/data` that is a folder of macOS or Windows | `SubfluxAdminSocketFailed` |
 | `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |
-| `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
-| `provider_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxProviderDataStale` |
+| `site` | a subtitle site rejected its credentials or cannot be reached | `SubfluxSiteUnusable` |
+| `site_data` | data a subtitle site needs, such as AnimeTosho's anime map, could not be refreshed | `SubfluxSiteDataStale` |
 | `source` | a media source cannot be reached or needs attention. When a catalogue refused its token in subflux's settings, the condition's `catalogue` fact names it, so you know which token to fix, and its `series` fact names a series that waits for it. | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxSourceDegraded` |
 | `series_order` | the episode list of a series in this media source cannot be read. subflux goes on with the episodes it knows, and the new and renumbered ones wait. The `series` fact names one such series, `other_count` says how many more there are, and `held` in `sources.list` names them. Refreshing the series in its source brings most of them back | `SubfluxSeriesOrderUnread` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |

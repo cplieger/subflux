@@ -53,14 +53,14 @@ services:
 
     ports:
       # The API over HTTPS. Keep the same number on both sides: the HTTP port's
-      # redirect names 8374.
-      - "8374:8374"
-      # Plain HTTP: redirects a browser to 8374, and serves a reverse proxy on this host
+      # redirect names 29310.
+      - "29310:29310"
+      # Plain HTTP: redirects a browser to 29310, and serves a reverse proxy on this host
       # that you have listed as trusted.
-      - "8373:8373"
+      - "29312:29312"
       # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
       # an IP address, and a name only once you have listed it (docs/hardening.md).
-      - "8375:8375"
+      - "29311:29311"
 
     volumes:
       - "/opt/appdata/subflux:/data"  # settings and saved state
@@ -77,7 +77,7 @@ services:
 
 If the container restarts in a loop, `docker logs subflux` says why. Mostly the settings folder belongs to another user than the one of step 1, or lies on a network share.
 
-Port 8374 serves HTTPS under a certificate that subflux makes itself, so a browser warns at `https://<host address>:8374`. [Security](docs/https.md#the-local-root-and-the-serving-certificate) shows how to check it before you type anything, and which file in `/data/tls` to back up.
+Port 29310 serves HTTPS under a certificate that subflux makes itself, so a browser warns at `https://<host address>:29310`. [Security](docs/https.md#the-local-root-and-the-serving-certificate) shows how to check it before you type anything, and which file in `/data/tls` to back up.
 
 When one root folder holds several shares that are mounted separately, such as `/media/tv` and `/media/anime`, give the source one path mapping for each. An unmounted share then pauses only its own folder. [Media folders](docs/configuration.md#media-folders) shows how.
 
@@ -89,7 +89,7 @@ subflux keeps its settings in its database and reads no settings file. You chang
 | --- | --- | --- |
 | `PUID`, `PGID` | The user and group the container runs as, read by `compose.yaml` | `1000` |
 | `DATA_DIR` | The folder inside the container for everything subflux keeps, as a whole path. Mount your folder at the same path | `/data` |
-| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container | `:8375` |
+| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:29311` to keep them inside the container | `:29311` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy subflux sends its outbound requests through, and the hosts that go direct, as [Configuration](docs/configuration.md#outbound-proxy) describes | _(unset: direct)_ |
 
 | Mount | Description |
@@ -99,9 +99,9 @@ subflux keeps its settings in its database and reads no settings file. You chang
 
 | Port | Description |
 | --- | --- |
-| `8374` | The API, over HTTPS |
-| `8373` | Plain HTTP: a redirect to port 8374, and a reverse proxy on the same host |
-| `8375` | `/healthz`, `/readyz` and `/metrics`, for an uptime prober and Prometheus |
+| `29310` | The API, over HTTPS |
+| `29312` | Plain HTTP: a redirect to port 29310, and a reverse proxy on the same host |
+| `29311` | `/healthz`, `/readyz` and `/metrics`, for an uptime prober and Prometheus |
 
 ## Security
 
@@ -109,7 +109,7 @@ Everybody signs in, and no setting turns that off. The first account needs a cod
 
 Keep subflux on your own network. If you want to reach it from outside, let the internet reach none of its ports and put a [reverse proxy](https://github.com/cplieger/docs/blob/main/docs/reverse-proxy.md) with HTTPS in front, as [Running behind a reverse proxy](docs/https.md#running-behind-a-reverse-proxy) says. subflux answers at every IP address of its host, and at a host name only once you have listed it.
 
-`/healthz`, `/readyz` and `/metrics` on port 8375 answer without a sign-in. To keep them private, set `OPS_LISTEN_ADDR` to `127.0.0.1:8375` or do not publish the port.
+`/healthz`, `/readyz` and `/metrics` on port 29311 answer without a sign-in. To keep them private, set `OPS_LISTEN_ADDR` to `127.0.0.1:29311` or do not publish the port.
 
 An API key can do only what you name when you make it. Give the right `connections` only to somebody you would trust with Sonarr itself, since it can send the stored keys to another address.
 
@@ -117,7 +117,7 @@ The image has no shell and runs as the user in `compose.yaml`. subflux checks ea
 
 ## Troubleshooting
 
-The healthcheck runs `subflux health`, which asks `/healthz` on the ops port, 8375 unless `OPS_LISTEN_ADDR` moves it, and passes while subflux serves. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable source keeps it healthy. Docker tells nobody about it. To hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on the ops port, as [Monitoring](docs/monitoring.md#knowing-the-app-is-alive) describes.
+The healthcheck runs `subflux health`, which asks `/healthz` on the ops port, 29311 unless `OPS_LISTEN_ADDR` moves it, and passes while subflux serves. Docker checks every 30 seconds after a 15-second start period and marks the container unhealthy after 3 failures in a row. A wrong API key or an unreachable source keeps it healthy. Docker tells nobody about it. To hear that subflux is down, load the alert rules below or point an uptime prober at `/healthz` on the ops port, as [Monitoring](docs/monitoring.md#knowing-the-app-is-alive) describes.
 
 - An alert says subtitles cannot be written in a folder. subflux pauses work there and retries every 5 minutes. Make the folder writable for the container user.
 - An alert says a media root is unavailable. The folder is missing, empty or cannot be opened. Mount it, or correct the root folder in Sonarr or Radarr or the `path_mappings` of the source.
@@ -129,7 +129,7 @@ The healthcheck runs `subflux health`, which asks `/healthz` on the ops port, 83
 
 ## Monitoring
 
-subflux serves Prometheus metrics at `/metrics` on port 8375 and writes JSON logs. Prometheus alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml). [Monitoring and alerts](docs/monitoring.md) lists the metrics and the rules and shows how to load them.
+subflux serves Prometheus metrics at `/metrics` on port 29311 and writes JSON logs. Prometheus alert rules ship in [`alerts/promql.yaml`](alerts/promql.yaml). [Monitoring and alerts](docs/monitoring.md) lists the metrics and the rules and shows how to load them.
 
 ## Documentation
 

@@ -77,7 +77,7 @@ func (s *server) waits(ctx context.Context, k media.Key) ([]wirespec.WaitDoc, er
 }
 
 func barredDoc(b *statedb.Barred) wirespec.BarredDoc {
-	return wirespec.BarredDoc{Since: b.Since, Provider: b.Provider, Release: b.Release, Target: b.Target, ID: wirespec.Count(b.ID)}
+	return wirespec.BarredDoc{Since: b.Since, Site: b.Provider, Release: b.Release, Target: b.Target, ID: wirespec.Count(b.ID)}
 }
 
 func (s *server) takeAgain(ctx context.Context, c httpwire.Call[wirespec.BarredParams, none, none, none]) (none, error) {

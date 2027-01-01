@@ -28,8 +28,8 @@ const (
 	CodeAdminSocket    ConditionCode = "admin_socket"
 	CodeRestartPending ConditionCode = "restart_pending"
 	CodePendingWrites  ConditionCode = "pending_writes"
-	CodeProvider       ConditionCode = "provider"
-	CodeProviderData   ConditionCode = "provider_data"
+	CodeProvider       ConditionCode = "site"
+	CodeProviderData   ConditionCode = "site_data"
 	CodeSource         ConditionCode = "source"
 	CodeSeriesOrder    ConditionCode = "series_order"
 	CodeMediaServer    ConditionCode = "media_server"
@@ -55,7 +55,7 @@ type Subject string
 
 // The subjects, each the Subject of its codes in Codes.
 const (
-	SubjectProvider    Subject = "provider"
+	SubjectProvider    Subject = "site"
 	SubjectSource      Subject = "source"
 	SubjectMediaServer Subject = "media_server"
 	SubjectMediaRoot   Subject = "media_root"

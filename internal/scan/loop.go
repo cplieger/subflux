@@ -173,7 +173,7 @@ func (l *loop) run(ctx context.Context) {
 	if l.started.IsZero() {
 		l.started = time.Now()
 		l.firstWhole = l.started.Add(l.firstDelay)
-		l.s.metrics.mark(l.src, l.started, 0)
+		l.s.metrics.begun(l.src, l.started)
 	}
 	l.storedStale = true
 	l.reconcileSource(ctx, errNoVerdict)

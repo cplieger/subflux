@@ -467,7 +467,7 @@ func TestWrongPasswordsOfOneClient(t *testing.T) {
 func TestAStrangerThroughThePublishedPort(t *testing.T) {
 	b := boot(t, nil, nil)
 	for peer, want := range map[string]bool{"127.0.0.1": false, "192.168.7.20": false, ownAddress(t): true, "203.0.113.9": true} {
-		st, err := b.Accounts.Account().State(t.Context(), account.Client{Host: "192.168.7.2:8374", Peer: netip.MustParseAddr(peer), Direct: true, Secure: true})
+		st, err := b.Accounts.Account().State(t.Context(), account.Client{Host: "192.168.7.2:29310", Peer: netip.MustParseAddr(peer), Direct: true, Secure: true})
 		if err != nil || st.SetupTokenRequired != want {
 			t.Errorf("from %s the code is asked for: %v, %v; want %v", peer, st.SetupTokenRequired, err, want)
 		}

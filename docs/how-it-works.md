@@ -144,7 +144,7 @@ Everything subflux does can be seen and done through its API, by a script or by 
 
 When a site rejects its credentials, such as a wrong password, passkey or API key, subflux stops calling it instead of retrying until the site locks the account. The first rejection pauses the site for 5 minutes and the second for 30 minutes. Each pause ends with one test request, and the third rejection disables the site.
 
-A disabled site raises an alert in `status.get` that stays until it is cleared, logs one ERROR line, sets `subflux_provider_health{provider,health="disabled"}` to 1 and fires the `SubfluxProviderUnusable` alert rule after 65 minutes. The disable survives a restart, and nothing turns the site back on by itself. Two things do:
+A disabled site raises an alert in `status.get` that stays until it is cleared, logs one ERROR line, sets `subflux_site_health{site,health="disabled"}` to 1 and fires the `SubfluxSiteUnusable` alert rule after 65 minutes. The disable survives a restart, and nothing turns the site back on by itself. Two things do:
 
 - Save the site with different credentials.
 - Test the site, as [Subtitle sites](configuration.md#subtitle-sites) shows. A pass with the stored credentials turns the site back on. Others have to be saved first.

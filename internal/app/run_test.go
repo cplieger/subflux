@@ -252,7 +252,7 @@ func TestRunReturnsBindError(t *testing.T) {
 	if err != nil && strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %q, want no address or port", err)
 	}
-	if !strings.Contains(logs.String(), "http.port.bind_failed") {
+	if !strings.Contains(logs.String(), "app.start.failed") {
 		t.Errorf("logs = %q, want the bind failure logged", logs.String())
 	}
 	if strings.Contains(logs.String(), port) {
@@ -503,9 +503,9 @@ func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	t.Run("default_product_port", func(t *testing.T) {
 		paths := testPaths(t, t.TempDir())
-		err := Run(t.Context(), Config{Paths: paths, LogOutput: io.Discard, OpsAddr: " :8374"})
-		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "one socket at port 8374") {
-			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR and port 8374", err)
+		err := Run(t.Context(), Config{Paths: paths, LogOutput: io.Discard, OpsAddr: " :29310"})
+		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "one socket at port 29310") {
+			t.Errorf("Run = %v, want the address check naming OPS_LISTEN_ADDR and port 29310", err)
 		}
 		if _, statErr := os.Stat(paths.Store); !os.IsNotExist(statErr) {
 			t.Errorf("the store exists after the refusal (%v); it is refused before any boot work", statErr)
@@ -524,9 +524,9 @@ func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 		}
 	})
 	t.Run("default_http_port", func(t *testing.T) {
-		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: ":8373"})
-		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and PLAIN_LISTEN_ADDR") || !strings.Contains(err.Error(), "one socket at port 8373") {
-			t.Errorf("Run = %v, want the address check naming both settings and port 8373", err)
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: ":29312"})
+		if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR and PLAIN_LISTEN_ADDR") || !strings.Contains(err.Error(), "one socket at port 29312") {
+			t.Errorf("Run = %v, want the address check naming both settings and port 29312", err)
 		}
 	})
 	t.Run("given_http_listener", func(t *testing.T) {
@@ -544,7 +544,7 @@ func TestRunRefusesOpsAddrOnTheProductPort(t *testing.T) {
 		}
 	})
 	t.Run("host_name", func(t *testing.T) {
-		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: "MARKER.invalid:8374"})
+		err := Run(t.Context(), Config{Paths: testPaths(t, t.TempDir()), LogOutput: io.Discard, OpsAddr: "MARKER.invalid:29310"})
 		if err == nil || !strings.Contains(err.Error(), "set its host as an IP literal") || strings.Contains(err.Error(), "MARKER") {
 			t.Errorf("Run = %v, want the IP literal hint and no ops value", err)
 		}
@@ -571,7 +571,7 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not port %s", err, port)
 	}
-	if !strings.Contains(logs.String(), "http.port.bind_failed") || strings.Contains(logs.String(), port) {
+	if !strings.Contains(logs.String(), "app.start.failed") || strings.Contains(logs.String(), port) {
 		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
 	}
 	for name, l := range map[string]net.Listener{"HTTPS": ln, "HTTP": plain} {
@@ -598,7 +598,7 @@ func TestRunReturnsHTTPPortBindError(t *testing.T) {
 	if !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), "could not bind the HTTP port") || strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %v, want the HTTP port's bind error holding EADDRINUSE and no port", err)
 	}
-	if !strings.Contains(logs.String(), "http.port.bind_failed") || strings.Contains(logs.String(), port) {
+	if !strings.Contains(logs.String(), "app.start.failed") || strings.Contains(logs.String(), port) {
 		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
 	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {

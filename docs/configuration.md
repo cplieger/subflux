@@ -280,7 +280,7 @@ How people sign in and how subflux is reached are three sections of their own: `
 | --- | --- | --- |
 | `reach`: `address` | empty | The one address people use, such as `https://subflux.example.com`. Passkeys and single sign-on work only there |
 | `reach`: `names[]` | `[]` | Further host names subflux answers for, such as `nas.lan`, at most 32. An IP address and `localhost` always work |
-| `reach`: `trusted_proxies[]` | `[]` | The address or network of each reverse proxy that reaches port 8373, at most 32 |
+| `reach`: `trusted_proxies[]` | `[]` | The address or network of each reverse proxy that reaches port 29312, at most 32 |
 | `sign_in`: `idle_ms` | `1800000` | Sign a browser out after this long without use, from 5 minutes to 24 hours |
 | `sign_in`: `trusted_idle_ms` | `604800000` | The same for a device its user has called trusted, from 1 hour to 90 days |
 | `sign_in`: `check_breached_passwords` | `false` | Refuse a new password that is in a known data breach. When the check cannot be reached, the password is accepted |
@@ -301,9 +301,9 @@ subflux reads these once at its start.
 | `DATA_DIR` | The folder inside the container for everything subflux keeps, as a whole path. Mount your folder at the same path | `/data` |
 | `KEY_PATH` | The file with the key that encrypts stored passwords and API keys, as a whole path. Set it to keep the key apart from the databases, in a folder of its own that only the container user can open | `/data/keys/subflux.key` |
 | `ADMIN_SOCKET` | The socket through which the commands below reach the running subflux, in a folder of its own that only the container user can open | `/data/admin/admin.sock` |
-| `LISTEN_ADDR` | The address the HTTPS port listens on. The HTTP port redirects to the same number, so publish it under that number | `:8374` |
-| `PLAIN_LISTEN_ADDR` | The address the HTTP port listens on | `:8373` |
-| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:8375` to keep them inside the container | `:8375` |
+| `LISTEN_ADDR` | The address the HTTPS port listens on. The HTTP port redirects to the same number, so publish it under that number | `:29310` |
+| `PLAIN_LISTEN_ADDR` | The address the HTTP port listens on | `:29312` |
+| `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:29311` to keep them inside the container | `:29311` |
 | `TZ` | The time zone for the hour of the nightly backup, such as `Europe/Paris`, while the setting [`time_zone`](#general) is empty | `UTC` |
 | `HTTPS_PROXY` | The proxy for `https` requests, such as `http://proxy.lan:3128`. It cannot read what goes through it | _(unset)_ |
 | `HTTP_PROXY` | The proxy for `http` requests. It can read them, with the API keys in them, so name your own servers in `NO_PROXY` | _(unset)_ |
@@ -335,7 +335,7 @@ These commands ask the running subflux. Run each with `docker exec subflux /subf
 | `admin allowed-hosts <name>,...` | Puts these host names in the place of the ones in `names`, for the day nobody can open subflux to change them there. `none` empties the list. The address stays |
 | `admin trusted-proxies <address>,...` | Does the same for the addresses and networks in `trusted_proxies` |
 | `admin store-status [--verify]` | Prints the counts and sizes of the library database, as [Looking at the database](database-maintenance.md#looking-at-the-database) describes |
-| `admin fingerprint` | Prints the fingerprints of the local root and of the certificate that port 8374 serves |
+| `admin fingerprint` | Prints the fingerprints of the local root and of the certificate that port 29310 serves |
 | `admin stage-root` | Makes a new local root beside the one in use, the first step of [Rotating the root](https.md#rotating-the-root) |
 | `admin activate-root <fingerprint>` | Puts that new root in use |
 

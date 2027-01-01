@@ -48,7 +48,7 @@ func TestReadingFacts(t *testing.T) {
 	}
 	want := []string{
 		"pending_writes/waiting_count", "pending_writes/removed_root_count",
-		"provider_data/refreshed_at", "source/other_count", "series_order/other_count", "media_folder/other_count",
+		"site_data/refreshed_at", "source/other_count", "series_order/other_count", "media_folder/other_count",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("reading facts = %v, want %v", got, want)

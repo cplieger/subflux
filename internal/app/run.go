@@ -167,8 +167,8 @@ const (
 
 // The process's address, budgets and read bound; tests shorten them.
 var (
-	httpsAddr = ":8374"
-	plainAddr = ":8373"
+	httpsAddr = ":29310"
+	plainAddr = ":29312"
 	// drainBudget is how long a stop may take in all, below compose's 10 s stop grace.
 	drainBudget = lifecycle.DefaultWithin
 	// httpGrace is how long it waits for requests, within the three quarters of
@@ -192,16 +192,16 @@ func Run(ctx context.Context, cfg Config) error {
 	lifecycle.Begin(slog.Default(), "subflux", buildinfo.Version())
 	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile})
 	if err := checkListenAddrs(&cfg); err != nil {
-		slog.Error("http.address.refused", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("settings.value.refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
 	}
 	if err := cfg.Paths.check(); err != nil {
-		slog.Error("app.path.refused", "error", errtext.Line(err))
+		slog.Error("settings.value.refused", "error", errtext.Line(err))
 		return err
 	}
 	proxy, err := outboundProxy()
 	if err != nil {
-		slog.Error("outbound.proxy.refused", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("settings.value.refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
 	}
 	ctx, restart := context.WithCancel(ctx)
@@ -217,7 +217,7 @@ func Run(ctx context.Context, cfg Config) error {
 		sv, err = serve(ctx, &cfg, p)
 	}
 	if err != nil {
-		slog.Error("app.start.failed", "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("app.start.failed", "stage", stageOf(err), "error", errtext.Line(err), "", errtext.Detail(err))
 		return errors.Join(err, p.stores.close())
 	}
 	p.health.Set(true)
@@ -489,7 +489,7 @@ func portNumber(s httpserver.ListenSetting) (int, error) {
 	_, port, _ := net.SplitHostPort(s.Addr)
 	n, err := strconv.Atoi(port)
 	if err != nil {
-		return 0, errtext.Errorf("%s must end in the number of a port, such as :8374", errtext.Own(s.Name))
+		return 0, errtext.Errorf("%s must end in the number of a port, such as :29310", errtext.Own(s.Name))
 	}
 	return n, nil
 }
@@ -534,8 +534,7 @@ func listenHTTPS(ctx context.Context, cfg *Config, certs *httpserver.Certs) (net
 	}
 	ln, err := httpserver.ListenTLS(ctx, cfg.https(), certs)
 	if err != nil {
-		slog.Error("http.port.bind_failed", "detail", "could not bind the HTTPS port", "setting", ListenSetting, "error", errtext.Line(err), "", errtext.Detail(err))
-		return nil, errtext.Errorf("could not bind the HTTPS port: %w", err)
+		return nil, &unboundError{errtext.Errorf("could not bind the HTTPS port (%s): %w", ListenSetting, err)}
 	}
 	return ln, nil
 }
@@ -547,8 +546,7 @@ func listenPlain(ctx context.Context, cfg *Config) (net.Listener, error) {
 	}
 	ln, err := httpserver.Listen(ctx, cfg.plain())
 	if err != nil {
-		slog.Error("http.port.bind_failed", "detail", "could not bind the HTTP port", "setting", PlainListenSetting, "error", errtext.Line(err), "", errtext.Detail(err))
-		return nil, errtext.Errorf("could not bind the HTTP port: %w", err)
+		return nil, &unboundError{errtext.Errorf("could not bind the HTTP port (%s): %w", PlainListenSetting, err)}
 	}
 	return ln, nil
 }
@@ -557,6 +555,19 @@ func listenPlain(ctx context.Context, cfg *Config) (net.Listener, error) {
 type boundPorts struct {
 	https, plain net.Listener
 	ops          *httpserver.Ops
+}
+
+// unboundError is for a port that could not be bound.
+type unboundError struct{ error }
+
+func (e *unboundError) Unwrap() error { return e.error }
+
+// stageOf names how far a start came that ended with err.
+func stageOf(err error) string {
+	if _, unbound := errors.AsType[*unboundError](err); unbound {
+		return "ports"
+	}
+	return "parts"
 }
 
 // bindListeners binds the HTTPS port, the HTTP port, then the ops listener
@@ -572,8 +583,7 @@ func bindListeners(ctx context.Context, cfg *Config, certs *httpserver.Certs, oc
 	}
 	ops, err := httpserver.ListenOps(ctx, oc)
 	if err != nil {
-		slog.Error("http.port.bind_failed", "detail", "could not bind the ops port", "setting", OpsAddrSetting, "error", errtext.Line(err), "", errtext.Detail(err))
-		return boundPorts{}, errors.Join(errtext.Errorf("could not bind the ops listener (%s): %w", OpsAddrSetting, err), https.Close(), plain.Close())
+		return boundPorts{}, errors.Join(&unboundError{errtext.Errorf("could not bind the ops listener (%s): %w", OpsAddrSetting, err)}, https.Close(), plain.Close())
 	}
 	if cfg.Ops != nil {
 		cfg.Ops(ops.Addr())
@@ -620,7 +630,7 @@ func listenAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 
 // openAt says where people open subflux.
 func openAt(r *accounts.Reach) string {
-	return cmp.Or(r.Address, "https://<your server>:<the port you gave 8374>")
+	return cmp.Or(r.Address, "https://<your server>:<the port you gave 29310>")
 }
 
 // localCommands answers the commands that somebody runs in the container, at the socket of

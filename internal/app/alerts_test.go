@@ -87,7 +87,7 @@ func TestAlertRules(t *testing.T) {
 			"store.key.unusable":            "SubfluxKeyFileMissing rings",
 			"store.key.older":               "SubfluxKeyFileMissing rings",
 			"write.folder.refused":          "SubfluxMediaUnwritable rings",
-			"provider.state.changed":        "SubfluxProviderUnusable rings",
+			"site.state.changed":            "SubfluxSiteUnusable rings",
 			"backup.run.failed":             "the next try is most often good, and SubfluxBackupStale rings once none is",
 			"admin.socket.unavailable":      "SubfluxAdminSocketFailed rings",
 			"admin.command.failed":          "whoever typed the command reads it there",
@@ -100,10 +100,12 @@ func TestAlertRules(t *testing.T) {
 		},
 		Released: map[string]string{
 			"SubfluxErrorLogged":                "",
-			"SubfluxTargetDown":                 "",
-			"SubfluxTargetAbsent":               "",
+			"SubfluxDown":                       "",
+			"SubfluxTargetDown":                 "SubfluxDown",
+			"SubfluxTargetAbsent":               "SubfluxDown",
 			"SubfluxHTTP5xx":                    "",
-			"SubfluxProviderUnusable":           "",
+			"SubfluxSiteUnusable":               "",
+			"SubfluxProviderUnusable":           "SubfluxSiteUnusable",
 			"SubfluxMediaUnavailable":           "",
 			"SubfluxSourceUnreachable":          "",
 			"SubfluxScanStalled":                "",
@@ -117,7 +119,8 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxAdminSocketFailed":          "",
 			"SubfluxJobRecordsUnsaved":          "",
 			"SubfluxSubtitleWritesWaiting":      "",
-			"SubfluxProviderDataStale":          "",
+			"SubfluxSiteDataStale":              "",
+			"SubfluxProviderDataStale":          "SubfluxSiteDataStale",
 			"SubfluxSourceDegraded":             "",
 			"SubfluxSeriesOrderUnread":          "",
 			"SubfluxSourceOverlapping":          "removed: two sources may list the same videos",
@@ -127,9 +130,9 @@ func TestAlertRules(t *testing.T) {
 			"SubfluxTLSRootExpiring":            "",
 			"SubfluxTLSReissueFailing":          "",
 			"SubfluxConditionActive": "removed: split into one rule per code, SubfluxConfigNotLive, SubfluxAdminSocketFailed, " +
-				"SubfluxJobRecordsUnsaved, SubfluxSubtitleWritesWaiting, SubfluxProviderDataStale, SubfluxSourceDegraded " +
+				"SubfluxJobRecordsUnsaved, SubfluxSubtitleWritesWaiting, SubfluxSiteDataStale, SubfluxSourceDegraded " +
 				"and SubfluxMediaServerUnusable",
-			"SubfluxProviderCredentialsRejected": "SubfluxProviderUnusable",
+			"SubfluxProviderCredentialsRejected": "SubfluxSiteUnusable",
 			"SubfluxMediaUnwritable":             "",
 		},
 	})

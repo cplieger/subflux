@@ -127,7 +127,7 @@ func TestOpsListenerAnswersListedHosts(t *testing.T) {
 	if !eventually(func() bool { code, _ := fetch(t, r, r.OpsURL+"/readyz", "nas.lan"); return code == http.StatusOK }) {
 		t.Fatal("the saved name is not answered for")
 	}
-	for _, host := range []string{"nas.lan", "localhost", "192.0.2.9:8375", "[2001:db8::9]:8375"} {
+	for _, host := range []string{"nas.lan", "localhost", "192.0.2.9:29311", "[2001:db8::9]:29311"} {
 		if code, body := fetch(t, r, r.OpsURL+"/healthz", host); code != http.StatusOK || !strings.Contains(body, `"status":"ok"`) {
 			t.Errorf("/healthz with Host %s = %d %q, want 200 ok", host, code, body)
 		}

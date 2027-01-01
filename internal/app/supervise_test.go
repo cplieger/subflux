@@ -23,14 +23,14 @@ func TestSupervision(t *testing.T) {
 		line   string
 		closed bool
 	}{
-		"fails":   {run: func(context.Context) error { return errtext.New("the disk is gone") }, says: "the writer component failed: the disk is gone", line: "app.component.stopped", closed: true},
-		"exits":   {run: func(context.Context) error { return nil }, says: "the writer component exited", line: "app.component.stopped", closed: true},
-		"hangs":   {run: func(context.Context) error { select {} }, says: "the stop took too long for: writer (on /media/[redacted])", line: "app.drain.failed"},
+		"fails":   {run: func(context.Context) error { return errtext.New("the disk is gone") }, says: "the writer component failed: the disk is gone", line: "app.run.failed", closed: true},
+		"exits":   {run: func(context.Context) error { return nil }, says: "the writer component exited", line: "app.run.failed", closed: true},
+		"hangs":   {run: func(context.Context) error { select {} }, says: "the stop took too long for: writer (on /media/[redacted])", line: "app.stop.failed"},
 		"is told": {run: works, closed: true},
 		"fails when told": {run: func(ctx context.Context) error {
 			<-ctx.Done()
 			return errtext.New("the last record is lost")
-		}, says: "the writer component failed: the last record is lost", line: "app.drain.failed", closed: true},
+		}, says: "the writer component failed: the last record is lost", line: "app.stop.failed", closed: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			logger, logs := capture.New()
@@ -51,7 +51,7 @@ func TestSupervision(t *testing.T) {
 					secrets: func() []string { return []string{"a-secret"} },
 				}
 				ctx, cancel := context.WithCancel(t.Context())
-				if c.line != "app.component.stopped" {
+				if c.line != "app.run.failed" {
 					cancel()
 				}
 				err := s.run(ctx, func() { drained = true })

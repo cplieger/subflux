@@ -261,15 +261,13 @@ func (r *sourcesRig) series(t *testing.T) map[string]map[string]float64 {
 	return out
 }
 
-const (
-	lastComplete  = "subflux_scan_last_complete_timestamp_seconds"
-	wholeInterval = "subflux_scan_whole_interval_seconds"
-)
+// scanDeadline counts from the last complete scan of a source or its loop's start.
+const scanDeadline = "subflux_scan_deadline_timestamp_seconds"
 
 func TestScanChangeCallsSetScheduleOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newSourcesRig(t)
-		set, before := r.m.live.load(), r.series(t)[lastComplete]
+		set, before := r.m.live.load(), r.series(t)[scanDeadline]
 		time.Sleep(10 * time.Second)
 		r.sched = mediasource.Schedule{Change: 2 * time.Minute, Whole: 12 * time.Hour}
 		r.apply(t)
@@ -277,11 +275,11 @@ func TestScanChangeCallsSetScheduleOnly(t *testing.T) {
 		if r.m.live.load() != set {
 			t.Error("a scan-only edit published a new Set")
 		}
-		if !maps.Equal(got[lastComplete], before) {
-			t.Errorf("last complete %v, want the loops' start seeds %v kept", got[lastComplete], before)
+		for src := range before {
+			before[src] -= 2 * (rigSchedule.Whole - 12*time.Hour).Seconds()
 		}
-		if got[wholeInterval][""] != (12 * time.Hour).Seconds() {
-			t.Errorf("whole interval %v, want 12h", got[wholeInterval][""])
+		if !maps.Equal(got[scanDeadline], before) {
+			t.Errorf("the deadlines are %v, want %v, by 12h from the same starts", got[scanDeadline], before)
 		}
 	})
 }
@@ -310,7 +308,7 @@ func (r *sourcesRig) cursorOf(t *testing.T, id media.SourceID) bool {
 func TestApplyRestartsChangedOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := runningRig(t, answeringAs("i1"))
-		set, before := r.m.live.load(), r.series(t)[lastComplete]
+		set, before := r.m.live.load(), r.series(t)[scanDeadline]
 		if !r.cursorOf(t, "b") {
 			t.Fatal("b's boot walk stored no cursor")
 		}
@@ -324,17 +322,14 @@ func TestApplyRestartsChangedOnly(t *testing.T) {
 		if r.m.live.load() == set {
 			t.Error("a sources edit kept the old Set")
 		}
-		if got[lastComplete]["a"] <= before["a"] {
-			t.Errorf("a's series %v, want a restart after %v", got[lastComplete]["a"], before["a"])
+		if got[scanDeadline]["a"] <= before["a"] {
+			t.Errorf("a's series %v, want a restart after %v", got[scanDeadline]["a"], before["a"])
 		}
-		if got[lastComplete]["b"] != before["b"] {
-			t.Errorf("b's series %v, want the kept loop's %v", got[lastComplete]["b"], before["b"])
+		if got[scanDeadline]["b"] != before["b"] {
+			t.Errorf("b's series %v, want the kept loop's %v", got[scanDeadline]["b"], before["b"])
 		}
 		if !r.cursorOf(t, "b") {
 			t.Error("an address edit to the same instance dropped b's cursor")
-		}
-		if got[wholeInterval][""] != rigSchedule.Whole.Seconds() {
-			t.Errorf("whole interval %v, want the unchanged %v", got[wholeInterval][""], rigSchedule.Whole)
 		}
 	})
 }
@@ -349,11 +344,11 @@ func TestRekeyWithoutInstanceRestarts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := runningRig(t, nil)
-				before := r.series(t)[lastComplete]
+				before := r.series(t)[scanDeadline]
 				time.Sleep(10 * time.Second)
 				r.save(t, "b", edit)
 				r.apply(t)
-				got := r.series(t)[lastComplete]
+				got := r.series(t)[scanDeadline]
 				if got["b"] <= before["b"] {
 					t.Errorf("b's series %v, want a restart after %v", got["b"], before["b"])
 				}
@@ -370,7 +365,7 @@ func TestRekeyWithoutInstanceRestarts(t *testing.T) {
 func TestPublicAddressRewalks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := runningRig(t, nil)
-		before := r.series(t)[lastComplete]
+		before := r.series(t)[scanDeadline]
 		if got := rootsOnly(r.m.live.load().MediaRoots(t.Context())); !slices.Equal(got, []string{"/media"}) {
 			t.Fatalf("MediaRoots = %v, want [/media]", got)
 		}
@@ -378,7 +373,7 @@ func TestPublicAddressRewalks(t *testing.T) {
 		r.fake.Fail("Folders", &mediasource.SourceError{Cause: mediasource.Unreachable})
 		r.save(t, "b", func(c *mediasource.Config) { c.PublicURL = "https://b.example" })
 		r.apply(t)
-		got := r.series(t)[lastComplete]
+		got := r.series(t)[scanDeadline]
 		if got["b"] <= before["b"] || got["a"] != before["a"] {
 			t.Errorf("series %v after b's public address edit, want b walked and a kept from %v", got, before)
 		}
@@ -509,7 +504,7 @@ func TestRefreshedFoldersReachWriter(t *testing.T) {
 func TestApplyKeepsSetOnRefusal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := runningRig(t, nil)
-		set, before := r.m.live.load(), r.series(t)[lastComplete]
+		set, before := r.m.live.load(), r.series(t)[scanDeadline]
 		time.Sleep(10 * time.Second)
 		r.save(t, "b", newKey)
 		r.refuse.Store(true)
@@ -521,7 +516,7 @@ func TestApplyKeepsSetOnRefusal(t *testing.T) {
 		}
 		r.refuse.Store(false)
 		r.apply(t)
-		if got := r.series(t)[lastComplete]; got["b"] <= before["b"] {
+		if got := r.series(t)[scanDeadline]; got["b"] <= before["b"] {
 			t.Errorf("b's series %v, want the edit to restart it after %v at the next try", got["b"], before["b"])
 		}
 	})
@@ -723,31 +718,37 @@ func TestRetainsSourceConditions(t *testing.T) {
 }
 
 func TestSavedScheduleReachesScanner(t *testing.T) {
-	b := sourcesBoot(t, nil)
-	whole := func(d time.Duration) {
+	b := sourcesBoot(t, func(s *stores) { addSource(t, s.library, "tv", "sonarr", "http://sonarr.invalid") })
+	at := func() float64 { return gathered(t, b.Gather, scanDeadline)["tv"] }
+	whole := func(d time.Duration, good func() bool) {
 		t.Helper()
 		put(t, b.stores.library.DB(), b.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.WholeMs = mediasource.WholeInterval(d.Milliseconds()) })
-		if !eventually(func() bool { return gathered(t, b.Gather, wholeInterval)[""] == d.Seconds() }) {
-			t.Fatalf("after a save of %v %s = %v", d, wholeInterval, gathered(t, b.Gather, wholeInterval))
+		if !eventually(good) {
+			t.Fatalf("after a save of %v the deadline is %v", d, at())
 		}
 	}
-	whole(2 * time.Hour)
-	whole(3 * time.Hour)
+	if !eventually(func() bool { return at() != 0 }) {
+		t.Fatal("the source has no deadline")
+	}
+	first := at()
+	whole(2*time.Hour, func() bool { return at() != first })
+	second := at()
+	whole(3*time.Hour, func() bool { return at()-second == (2 * time.Hour).Seconds() })
 }
 
 func TestSourceEditsReachScanner(t *testing.T) {
 	srv := arrtest.Load(t, filepath.Join("..", "mediasource", "sonarr", "testdata", "v5-api-v5"))
 	b := sourcesBoot(t, nil)
-	if got := gathered(t, b.Gather, lastComplete); len(got) != 0 {
-		t.Fatalf("a boot with no sources exports %s %v", lastComplete, got)
+	if got := gathered(t, b.Gather, scanDeadline); len(got) != 0 {
+		t.Fatalf("a boot with no sources exports %s %v", scanDeadline, got)
 	}
 	addSource(t, b.Store, "tv", "sonarr", srv.URL())
-	if !eventually(func() bool { _, ok := gathered(t, b.Gather, lastComplete)["tv"]; return ok }) {
-		t.Fatalf("an added source started no loop: %s %v", lastComplete, gathered(t, b.Gather, lastComplete))
+	if !eventually(func() bool { _, ok := gathered(t, b.Gather, scanDeadline)["tv"]; return ok }) {
+		t.Fatalf("an added source started no loop: %s %v", scanDeadline, gathered(t, b.Gather, scanDeadline))
 	}
 	statedbtest.RemoveSource(t, b.Store, "tv")
-	if !eventually(func() bool { return len(gathered(t, b.Gather, lastComplete)) == 0 }) {
-		t.Errorf("a removed source kept its series: %s %v", lastComplete, gathered(t, b.Gather, lastComplete))
+	if !eventually(func() bool { return len(gathered(t, b.Gather, scanDeadline)) == 0 }) {
+		t.Errorf("a removed source kept its series: %s %v", scanDeadline, gathered(t, b.Gather, scanDeadline))
 	}
 }
 

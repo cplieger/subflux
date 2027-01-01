@@ -147,7 +147,7 @@ const healthProbeTimeout = probe.Budget
 // The ops listener's setting and its address when that setting is blank.
 const (
 	OpsAddrSetting = "OPS_LISTEN_ADDR"
-	defaultOpsAddr = ":8375"
+	defaultOpsAddr = ":29311"
 )
 
 // OpsAddr is the ops listener's address from OPS_LISTEN_ADDR's raw value:

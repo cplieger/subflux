@@ -277,7 +277,7 @@ func TestNeverAgain(t *testing.T) {
 		t.Errorf("the file afterwards: %v, want it gone", err)
 	}
 	got := barred()
-	if len(got) != 1 || got[0].Provider != "p" || got[0].Release != "Ex.S01E01-GRP" || got[0].Target != english(t) {
+	if len(got) != 1 || got[0].Site != "p" || got[0].Release != "Ex.S01E01-GRP" || got[0].Target != english(t) {
 		t.Fatalf("the page shows %+v barred, want the subtitle", got)
 	}
 	back := func(id wirespec.Count) (int, string) {

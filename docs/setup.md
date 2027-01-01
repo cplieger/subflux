@@ -12,7 +12,7 @@ Paste this block. It gives your shell a few short commands: `api` asks subflux s
 
 ```bash
 cd /opt/appdata/subflux
-url=https://localhost:8374/api
+url=https://localhost:29310/api
 api() {
   curl -sS --cacert tls-public/bundle.pem -H 'Wire-Version: 1.0' \
     -H @<(printf 'Authorization: Bearer %s' "$key") "$@"
@@ -153,4 +153,4 @@ An empty `"conditions":[]` means subflux knows of none. [Monitoring](monitoring.
 
 subflux now reads your library and searches for what is missing. After a few minutes `api "$url/history"` shows the first subtitle it has saved, and the file lies next to its video, such as `Movie.en.srt`.
 
-The same calls drive everything else subflux does. The [API reference](api-reference.md) lists them. subflux shows the same page at `https://<host address>:8374/api/reference`, with the calls for signing in, people and API keys as well.
+The same calls drive everything else subflux does. The [API reference](api-reference.md) lists them. subflux shows the same page at `https://<host address>:29310/api/reference`, with the calls for signing in, people and API keys as well.

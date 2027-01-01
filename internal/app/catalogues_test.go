@@ -180,18 +180,18 @@ func (r *tokenRig) save(t *testing.T, token string) {
 	synctest.Wait()
 }
 
-func (r *tokenRig) lastComplete(t *testing.T) float64 {
+func (r *tokenRig) scanDeadline(t *testing.T) float64 {
 	t.Helper()
 	fams, err := r.reg.Gather(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range fams {
-		if f.Name == lastComplete && len(f.Samples) == 1 {
+		if f.Name == scanDeadline && len(f.Samples) == 1 {
 			return f.Samples[0].Value
 		}
 	}
-	t.Fatalf("no %s sample", lastComplete)
+	t.Fatalf("no %s sample", scanDeadline)
 	return 0
 }
 
@@ -245,7 +245,7 @@ func TestTokenEditRereadsTMDBRoots(t *testing.T) {
 		r := newTokenRig(t)
 		r.start(t)
 		r.want(t, "no token", false, nil)
-		walked := r.lastComplete(t)
+		walked := r.scanDeadline(t)
 		refused := []statedb.PreservedRoot{{Root: dvdRoot, Title: string(dvdRoot.ID), Cause: mediasource.Unauthorized, Scheme: media.TMDB}}
 
 		set := r.m.live.load()
@@ -257,7 +257,7 @@ func TestTokenEditRereadsTMDBRoots(t *testing.T) {
 
 		r.save(t, "refused-token")
 		r.want(t, "a token refused", true, refused)
-		if got := r.lastComplete(t); got != walked {
+		if got := r.scanDeadline(t); got != walked {
 			t.Errorf("last full scan %v after the token edits; want none since %v", got, walked)
 		}
 
@@ -267,11 +267,11 @@ func TestTokenEditRereadsTMDBRoots(t *testing.T) {
 		if got := r.built(); !slices.Equal(got, []string{"", goodToken, "refused-token", "refused-token"}) {
 			t.Errorf("catalogues built for tokens %q; want one build per save and the restart's from the saved token", got)
 		}
-		walked = r.lastComplete(t)
+		walked = r.scanDeadline(t)
 
 		r.save(t, "")
 		r.want(t, "the token removed", false, nil)
-		if got := r.lastComplete(t); got != walked {
+		if got := r.scanDeadline(t); got != walked {
 			t.Errorf("last full scan %v after the token's removal; want none since %v", got, walked)
 		}
 	})

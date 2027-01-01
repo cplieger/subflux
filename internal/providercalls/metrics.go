@@ -48,13 +48,13 @@ const (
 )
 
 func newFunnelMetrics() *funnelMetrics {
-	const id, op = "provider", "op"
+	const id, op = "site", "op"
 	return &funnelMetrics{
-		calls: measure.NewLabeledCounter("provider_calls_total", "Provider calls by op and result.", measure.UnitCount, []string{id, op, "result"},
+		calls: measure.NewLabeledCounter("site_calls_total", "Calls to a subtitle site by op and result.", measure.UnitCount, []string{id, op, "result"},
 			measure.WithValues(op, opNames[Search:]...), measure.WithValues("result", results...)),
-		seconds: measure.NewLabeledHistogram("provider_call_duration_seconds", "Time a provider call ran, after admission.", measure.UnitSeconds, []string{id, op}, measure.WithBuckets(measure.APIBuckets()), measure.WithValues(op, opNames[Search:]...)),
-		health:  measure.NewStateSet("provider_health", "1 for the provider's current health, 0 for the others.", []string{id, "health"}, healthNames[status.OK:]),
-		saves: measure.NewLabeledCounter("subtitle_saves_total", "Subtitles of a provider that were saved beside a video or failed to be, by who asked for them.", measure.UnitCount, []string{id, "by", "result"},
+		seconds: measure.NewLabeledHistogram("site_call_duration_seconds", "Time a call to a subtitle site ran, after admission.", measure.UnitSeconds, []string{id, op}, measure.WithBuckets(measure.APIBuckets()), measure.WithValues(op, opNames[Search:]...)),
+		health:  measure.NewStateSet("site_health", "1 for the site's current health, 0 for the others.", []string{id, "health"}, healthNames[status.OK:]),
+		saves: measure.NewLabeledCounter("subtitle_saves_total", "Subtitles of a site that were saved beside a video or failed to be, by who asked for them.", measure.UnitCount, []string{id, "by", "result"},
 			measure.WithValues("by", bySearch, byPerson), measure.WithValues("result", saveDone, saveFailed)),
 	}
 }

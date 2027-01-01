@@ -62,7 +62,7 @@ func TestItemShowsWhatLiesBesideTheVideo(t *testing.T) {
 		files[f.Ref.Name] = f
 	}
 	ours, theirs := files["1.en.srt"], files["1.fr.srt"]
-	if len(files) != 2 || !ours.Managed || !ours.Locked || ours.TagName != "English" || ours.Provenance == nil || ours.Provenance.Provider != "hdbits" ||
+	if len(files) != 2 || !ours.Managed || !ours.Locked || ours.TagName != "English" || ours.Provenance == nil || ours.Provenance.Site != "hdbits" ||
 		ours.Timing == nil || ours.Timing.Kind != wirespec.TimingShift || *ours.Timing.Ms != 250 || ours.Ref.InstanceID != inst {
 		t.Errorf("the subtitle of ours: %+v", ours)
 	}

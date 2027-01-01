@@ -44,15 +44,15 @@ func TestHostGate(t *testing.T) {
 		peer, host  string
 		wantAllowed bool
 	}{
-		{name: "listed host", reach: listed, peer: remotePeer, host: "nas.lan:8374", wantAllowed: true},
+		{name: "listed host", reach: listed, peer: remotePeer, host: "nas.lan:29310", wantAllowed: true},
 		{name: "its own address", reach: listed, peer: remotePeer, host: "tv.example.com", wantAllowed: true},
-		{name: "unlisted host", reach: listed, peer: remotePeer, host: "other.lan:8374"},
-		{name: "loopback peer and host", reach: listed, peer: loopbackPeer, host: "127.0.0.1:8374", wantAllowed: true},
-		{name: "an IP literal", reach: listed, peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
-		{name: "localhost", reach: listed, peer: remotePeer, host: "localhost:8374", wantAllowed: true},
+		{name: "unlisted host", reach: listed, peer: remotePeer, host: "other.lan:29310"},
+		{name: "loopback peer and host", reach: listed, peer: loopbackPeer, host: "127.0.0.1:29310", wantAllowed: true},
+		{name: "an IP literal", reach: listed, peer: remotePeer, host: "192.0.2.5:29310", wantAllowed: true},
+		{name: "localhost", reach: listed, peer: remotePeer, host: "localhost:29310", wantAllowed: true},
 		{name: "loopback peer naming another host", reach: listed, peer: loopbackPeer, host: "evil.example"},
-		{name: "no name at all admits an IP literal", peer: remotePeer, host: "192.0.2.5:8374", wantAllowed: true},
-		{name: "no name at all admits localhost", peer: remotePeer, host: "localhost:8374", wantAllowed: true},
+		{name: "no name at all admits an IP literal", peer: remotePeer, host: "192.0.2.5:29310", wantAllowed: true},
+		{name: "no name at all admits localhost", peer: remotePeer, host: "localhost:29310", wantAllowed: true},
 		{name: "no name at all refuses a name", peer: remotePeer, host: "other.lan"},
 	}
 	for _, c := range cases {
@@ -116,7 +116,7 @@ func TestHostGateCoversEveryRoute(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	m.Handler()(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	if !strings.Contains(rec.Body.String(), `status="403"`) {
+	if !strings.Contains(rec.Body.String(), `code="403",method="GET",refusal="host_not_allowed"`) {
 		t.Errorf("no refusal recorded in http_requests_total:\n%s", rec.Body.String())
 	}
 	refused := ask(h, remotePeer, "other.lan", "/")
@@ -168,7 +168,7 @@ func TestOpsHostsFollowSave(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Host = "subflux:8375"
+		req.Host = "subflux:29311"
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

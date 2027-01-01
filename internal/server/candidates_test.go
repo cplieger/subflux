@@ -27,11 +27,11 @@ func TestCandidates(t *testing.T) {
 	if status, e := r.call("instances.candidates", http.MethodPost, target, `{"target":"en"}`, &got); status != http.StatusOK {
 		t.Fatalf("the search: %d %s %q", status, e.Code, e.Message)
 	}
-	if len(got.Items) != 1 || got.Items[0].Handle == "" || got.Items[0].Release != r.found[0].Release || got.Items[0].LangName != "English" || got.Items[0].Fit != rank.SameRelease || got.Items[0].Provider != "asite" {
+	if len(got.Items) != 1 || got.Items[0].Handle == "" || got.Items[0].Release != r.found[0].Release || got.Items[0].LangName != "English" || got.Items[0].Fit != rank.SameRelease || got.Items[0].Site != "asite" {
 		t.Errorf("what it found: %+v", got.Items)
 	}
-	if want := []wirespec.ProviderAnswerDoc{{Provider: "asite", Answer: search.Answered, Count: 1, Credit: &wirespec.CreditDoc{Text: "Found by A Site", URL: "https://example.test/"}}}; !reflect.DeepEqual(got.Providers, want) {
-		t.Errorf("who answered: %+v, want %+v", got.Providers, want)
+	if want := []wirespec.SiteAnswerDoc{{Site: "asite", Answer: search.Answered, Count: 1, Credit: &wirespec.CreditDoc{Text: "Found by A Site", URL: "https://example.test/"}}}; !reflect.DeepEqual(got.Sites, want) {
+		t.Errorf("who answered: %+v, want %+v", got.Sites, want)
 	}
 	if left := got.Until.Sub(before); left < 15*time.Minute-time.Second || left > 16*time.Minute {
 		t.Errorf("the handles end in %v, want 15 minutes", left)

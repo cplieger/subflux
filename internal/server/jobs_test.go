@@ -52,8 +52,8 @@ func TestStatus(t *testing.T) {
 			}
 		}
 	}
-	if want := []wirespec.ProviderDoc{{ID: "hdbits", Health: status.Degraded, Reason: "a rate limit"}}; !slices.Equal(got.Providers, want) {
-		t.Errorf("the sites: %+v, want %+v", got.Providers, want)
+	if want := []wirespec.SiteHealthDoc{{ID: "hdbits", Health: status.Degraded, Reason: "a rate limit"}}; !slices.Equal(got.Sites, want) {
+		t.Errorf("the sites: %+v, want %+v", got.Sites, want)
 	}
 	if codes := get[health.Codes](r, "status.codes.all", "/api/status/codes/all"); len(codes) != len(status.Codes) {
 		t.Errorf("%d condition codes, want %d", len(codes), len(status.Codes))

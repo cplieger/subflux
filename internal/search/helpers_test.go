@@ -104,7 +104,7 @@ func newEngine(t *testing.T, deps search.Deps, entries []provider.Entry, cfgs []
 	return err
 }
 
-// providerData is the provider_data condition of id in st, and whether it
+// providerData is the site_data condition of id in st, and whether it
 // is raised.
 func providerData(st *status.Store, id string) (health.Condition, bool) {
 	snap, _ := st.Snapshot()

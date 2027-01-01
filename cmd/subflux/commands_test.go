@@ -144,7 +144,7 @@ func TestReachLists(t *testing.T) {
 		args       []string
 		call, says string
 	}{
-		{[]string{"allowed-hosts", "nas.lan,subflux:8374"}, "hosts [nas.lan subflux:8374]", "for nas.lan, subflux:8374"},
+		{[]string{"allowed-hosts", "nas.lan,subflux:29310"}, "hosts [nas.lan subflux:29310]", "for nas.lan, subflux:29310"},
 		{[]string{"allowed-hosts", "nas.lan", "subflux"}, "hosts [nas.lan subflux]", "for nas.lan, subflux"},
 		{[]string{"allowed-hosts", "none"}, "hosts []", "no other name"},
 		{[]string{"trusted-proxies", "172.18.0.2, 2001:db8::/64"}, "proxies [172.18.0.2 2001:db8::/64]", "trusts 172.18.0.2, 2001:db8::/64"},

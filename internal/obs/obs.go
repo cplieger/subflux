@@ -32,7 +32,7 @@ type Metrics struct {
 func New() *Metrics {
 	m := &Metrics{
 		registry:     measure.NewRegistry("subflux"),
-		httpRequests: measure.NewLabeledCounter("http_requests_total", "HTTP requests by method, route and status.", measure.UnitCount, []string{"method", "path", "status"}),
+		httpRequests: measure.NewLabeledCounter("http_requests_total", "HTTP requests by method, route and status code, and by the code of the gate that refused one.", measure.UnitCount, []string{"method", "route", "code", "refusal"}),
 		httpDuration: measure.NewHistogram("http_request_duration_seconds", "HTTP request latency.", measure.UnitSeconds, measure.WithBuckets(measure.APIBuckets())),
 		panics:       measure.NewCounter("panics_total", "HTTP handler panics recovered.", measure.UnitCount),
 	}
@@ -62,7 +62,7 @@ func (m *Metrics) Handler() http.HandlerFunc { return m.registry.Handler() }
 // RecordHTTP is httpserver.WithRecordRouteMetric's hook: the library bounds the
 // method and route labels.
 func (m *Metrics) RecordHTTP(r httpserver.RequestMetric) {
-	measure.RecordHTTP(m.httpRequests, m.httpDuration, r.Latency, r.Method, r.Path, strconv.Itoa(r.Status))
+	measure.RecordHTTP(m.httpRequests, m.httpDuration, r.Latency, r.Method, r.Path, strconv.Itoa(r.Status), string(r.Refusal))
 }
 
 // RecordPanic counts one recovered handler panic.

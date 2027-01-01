@@ -12,14 +12,14 @@ services:
 
     ports:
       # The API over HTTPS. Keep the same number on both sides: the HTTP port's
-      # redirect names 8374.
-      - "8374:8374"
-      # Plain HTTP: redirects a browser to 8374, and serves a reverse proxy on this host
+      # redirect names 29310.
+      - "29310:29310"
+      # Plain HTTP: redirects a browser to 29310, and serves a reverse proxy on this host
       # that you have listed as trusted.
-      - "8373:8373"
+      - "29312:29312"
       # /healthz, /readyz and /metrics, for an uptime prober and Prometheus. They answer
       # an IP address, and a name only once you have listed it (docs/hardening.md).
-      - "8375:8375"
+      - "29311:29311"
 
     volumes:
       - "/opt/appdata/subflux:/data"  # settings and saved state

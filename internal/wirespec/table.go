@@ -158,7 +158,7 @@ var areas = []httpwire.Area{
 	{Name: "releases", Description: "Release names, as a search reads them."},
 	{Name: "candidates", Description: "Subtitles a manual search found, downloaded by handle."},
 	{Name: "files", Description: "Subtitle files beside a video: upload, timing, sync and deletion."},
-	{Name: "status", Description: "The published state: jobs, conditions and provider health."},
+	{Name: "status", Description: "The published state: jobs, conditions and the health of the sites."},
 	{Name: "jobs", Description: "Background jobs: their progress, results and cancellation."},
 	{Name: "ended_jobs", Description: "The background jobs that have ended, and how."},
 	{Name: "languages", Description: "The configured target languages and their variants."},
@@ -294,7 +294,7 @@ func fileRows() []httpwire.Endpoint {
 			Name: "instances.candidates", Method: http.MethodPost, Path: "/instances/{instance}/candidates", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[InstanceParams](), Request: reflect.TypeFor[CandidatesRequest](), Response: reflect.TypeFor[CandidateList](),
 			Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
-			Summary: "Manual search for one target", Description: "Asks the providers for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it spends provider quota.",
+			Summary: "Manual search for one target", Description: "Asks the subtitle sites for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it counts against the daily limits of the sites.",
 		},
 		{
 			Name: "instances.preview", Method: http.MethodGet, Path: "/instances/{instance}/preview", Access: Right(accounts.RightWatch), Kind: httpwire.Raw, ContentTypes: []string{"video/mp4"},
@@ -378,7 +378,7 @@ func jobRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: Right(access.RightView), Changes: []string{ListStatus}, Response: reflect.TypeFor[StatusDoc](),
-			Summary: "Jobs, conditions and providers", Description: "The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider's health, at the boot id and seq they were read at.",
+			Summary: "Jobs, conditions and sites", Description: "The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each site's health, at the boot id and seq they were read at.",
 		},
 		{
 			Name: "status.codes.all", Method: http.MethodGet, Path: "/status/codes/all", Access: Right(access.RightView), Response: reflect.TypeFor[health.Codes](),

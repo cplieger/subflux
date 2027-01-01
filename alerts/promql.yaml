@@ -12,34 +12,21 @@ groups:
   - name: subflux
     rules:
       # The floor under every other rule here, which all read a subflux metric.
-      # Two rules, because `up == 0` cannot match a target that no longer exists
+      # Two arms, because `up == 0` cannot match a target that no longer exists
       # and `absent()` cannot see one that is failing. Keep the job matcher exact.
-      - alert: SubfluxTargetDown
-        expr: up{job="subflux"} == 0
-        for: 15m
+      - alert: SubfluxDown
+        expr: up{job="subflux"} == 0 or absent(up{job="subflux"})
+        for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "subflux is not being scraped successfully"
+          summary: "Prometheus gets no answer from subflux"
           description: >
-            No successful scrape of subflux for 15m, so every rule in this group
-            is blind. The container may be down, the network wrong, or the name in
-            the scrape address not among those subflux answers for. Set the job
-            matcher to your scrape job name.
-      - alert: SubfluxTargetAbsent
-        expr: absent(up{job="subflux"})
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: "subflux has no scrape target at all"
-          description: >
-            No up{job="subflux"} series exists, so subflux is no longer a
-            configured scrape target. Check for a dropped target, a removed scrape
-            config, or a deleted Kubernetes pod or ServiceMonitor. Every other rule
-            in this group is blind.
+            No scrape of subflux worked for 5m, or Prometheus has no such target.
+            The container is down, the network wrong, its name not one that subflux
+            answers for, or the target gone. Every other rule here is blind.
       - alert: SubfluxHTTP5xx
-        expr: sum by (job, instance) (increase(subflux_http_requests_total{status=~"5.."}[10m])) > 5
+        expr: sum by (job, instance) (increase(subflux_http_requests_total{code=~"5.."}[10m])) > 5
         for: 10m
         labels:
           severity: warning
@@ -52,8 +39,8 @@ groups:
       # while its 1-hour cooldown follows a DNS, connection or TLS failure; the
       # next success clears it. 65m outlasts one cooldown, so an outage the
       # call after it cures stays quiet.
-      - alert: SubfluxProviderUnusable
-        expr: subflux_condition{code="provider"} == 1
+      - alert: SubfluxSiteUnusable
+        expr: subflux_condition{code="site"} == 1
         for: 65m
         labels:
           severity: warning
@@ -103,10 +90,7 @@ groups:
       # its own setting. A source's series starts at its scan loop's start,
       # so a source that never completes a full scan fires too.
       - alert: SubfluxScanStalled
-        expr: >
-          (time() - subflux_scan_last_complete_timestamp_seconds)
-          > on(job, instance) group_left()
-          (2 * subflux_scan_whole_interval_seconds)
+        expr: time() > subflux_scan_deadline_timestamp_seconds
         for: 2h
         labels:
           severity: warning
@@ -120,9 +104,9 @@ groups:
       # their own. The list of names is the same in each of its three parts.
       - alert: SubfluxErrorLogged
         expr: |-
-          increase(subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"}[15m]) > 0
-          or (subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} unless subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} offset 15m) > 0 and on (job, instance) subflux_errors_logged_total{event="other"} offset 15m
-          or subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="provider.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+          increase(subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="site.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"}[15m]) > 0
+          or (subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="site.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} unless subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="site.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} offset 15m) > 0 and on (job, instance) subflux_errors_logged_total{event="other"} offset 15m
+          or subflux_errors_logged_total{event!="access.admin.failed",event!="admin.command.failed",event!="admin.socket.unavailable",event!="backup.failed",event!="backup.remove_failed",event!="backup.run.failed",event!="callgate.credential.disabled",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="site.state.changed",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.key.foreign",event!="store.key.missing",event!="store.key.older",event!="store.key.unusable",event!="store.library.lost",event!="write.folder.refused"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
         for: 0m
         labels:
           severity: warning
@@ -239,8 +223,8 @@ groups:
             Subtitle writes have waited 15m for media folders subflux cannot
             write now. Check that the folders are mounted and writable by the
             container user.
-      - alert: SubfluxProviderDataStale
-        expr: subflux_condition{code="provider_data"} == 1
+      - alert: SubfluxSiteDataStale
+        expr: subflux_condition{code="site_data"} == 1
         for: 15m
         labels:
           severity: warning
@@ -318,7 +302,7 @@ groups:
         annotations:
           summary: "subflux cannot renew its HTTPS certificate"
           description: >
-            Re-issuing the certificate port 8374 serves has failed for 15m, and
+            Re-issuing the certificate port 29310 serves has failed for 15m, and
             the previous certificate is still served until it expires. Check
             that the TLS directory under /data is writable and has free space;
             the subflux log names the error.

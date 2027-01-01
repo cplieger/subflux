@@ -204,8 +204,8 @@ COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 # subflux makes below it are its user's alone. With nothing mounted there subflux
 # refuses to start.
 COPY --from=builder --chmod=1777 /data-skel /data
-USER nonroot:nonroot
-EXPOSE 8373 8374 8375
+USER 65532:65532
+EXPOSE 29310 29311 29312
 HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=15s \
     CMD ["/subflux", "health"]
 ENTRYPOINT ["/subflux"]

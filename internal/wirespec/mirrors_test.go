@@ -28,7 +28,7 @@ var mirrors = []mirror{
 	{Doc: wirespec.FactsDoc{}, Owner: rank.Facts{}},
 	{Doc: wirespec.OutcomeDoc{}, Owner: timing.Outcome{}},
 	{Doc: wirespec.DecisionDoc{}, Owner: timing.Decision{}},
-	{Doc: wirespec.ProvenanceDoc{}, Owner: statedb.Provenance{}},
+	{Doc: wirespec.ProvenanceDoc{}, Owner: statedb.Provenance{}, Rename: map[string]string{"Provider": "Site"}},
 	{Doc: wirespec.FlagsDoc{}, Owner: language.Flags{}},
 	{Doc: wirespec.ExternalIDsDoc{}, Owner: media.ExternalIDs{}},
 	{Doc: wirespec.NumberingDoc{}, Owner: media.Numbering{}},

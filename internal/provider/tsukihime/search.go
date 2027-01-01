@@ -243,7 +243,7 @@ func (s *search) files(l *mapread.Landing, fs []file) []fit {
 		}
 	}
 	if !slices.ContainsFunc(fits, func(f fit) bool { return f != dropped }) {
-		slog.Debug("provider.episode.unmatched", "detail", "no file of the TsukiHime torrent is the landing's episode", "anidb", l.AniDB, "episode", l.Number, "files", len(fs))
+		slog.Debug("site.episode.unmatched", "detail", "no file of the TsukiHime torrent is the landing's episode", "anidb", l.AniDB, "episode", l.Number, "files", len(fs))
 	}
 	return fits
 }

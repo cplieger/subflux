@@ -41,8 +41,8 @@ func (s *server) status(ctx context.Context, _ httpwire.Call[none, none, none, n
 	snap, seq := s.Status.Snapshot()
 	return wirespec.StatusDoc{
 		Conditions: httpwire.ConditionsOf[status.ConditionCode](ctx, snap.Conditions), Jobs: each(snap.Jobs, jobDoc), Unfinished: wirespec.Count(snap.Unfinished), Seq: serial(seq), Boot: snap.Boot, TimeZone: settingsapi.ZoneName(s.Zone(ctx)),
-		Providers: each(snap.Providers, func(p *status.ProviderState) wirespec.ProviderDoc {
-			return wirespec.ProviderDoc{ID: p.ID, Health: p.Health, Until: p.Until, Reason: p.Reason}
+		Sites: each(snap.Providers, func(p *status.ProviderState) wirespec.SiteHealthDoc {
+			return wirespec.SiteHealthDoc{ID: p.ID, Health: p.Health, Until: p.Until, Reason: p.Reason}
 		}),
 	}, nil
 }

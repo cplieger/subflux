@@ -743,7 +743,7 @@ func TestDrainClosesAdapters(t *testing.T) {
 // time, and each overrun is logged.
 func TestDrainClosesUnderOneDeadline(t *testing.T) {
 	t.Parallel()
-	const overran = "provider.close.timed_out"
+	const overran = "site.close.timed_out"
 	hang := func(ctx context.Context) error {
 		<-ctx.Done()
 		return ctx.Err()
@@ -788,7 +788,7 @@ func TestDrainClosesUnderOneDeadline(t *testing.T) {
 			if n := r.atLevel(slog.LevelWarn, overran); n != 1 {
 				t.Errorf("%d overruns logged, want 1: the slow adapter's close fits the bound", n)
 			}
-			if !r.logs.AttrContains(overran, "provider", "p") {
+			if !r.logs.AttrContains(overran, "site", "p") {
 				t.Errorf("logs %v, want the overrun to name the hanging provider p", r.logs.Records())
 			}
 		})

@@ -170,7 +170,7 @@ Version\: `1.0`
   - [`POST /api/sources/test` sources.test](#post-apisourcestest-sourcestest) - Try a source
 - [Area `status`](#area-status)
   - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall) - Condition codes
-  - [`GET /api/status` status.get](#get-apistatus-statusget) - Jobs, conditions and providers
+  - [`GET /api/status` status.get](#get-apistatus-statusget) - Jobs, conditions and sites
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `AddedDoc`](#shape-addeddoc)
@@ -316,8 +316,6 @@ Version\: `1.0`
   - [Shape `ProposalDoc`](#shape-proposaldoc)
   - [Shape `ProvenanceDoc`](#shape-provenancedoc)
   - [Shape `ProviderAnswer`](#shape-provideranswer)
-  - [Shape `ProviderAnswerDoc`](#shape-provideranswerdoc)
-  - [Shape `ProviderDoc`](#shape-providerdoc)
   - [Shape `ProviderHealth`](#shape-providerhealth)
   - [Shape `RangeUnit`](#shape-rangeunit)
   - [Shape `ReachSettings`](#shape-reachsettings)
@@ -372,8 +370,10 @@ Version\: `1.0`
   - [Shape `SignInSettingsInput`](#shape-signinsettingsinput)
   - [Shape `SingleSignOnSettings`](#shape-singlesignonsettings)
   - [Shape `SingleSignOnSettingsInput`](#shape-singlesignonsettingsinput)
+  - [Shape `SiteAnswerDoc`](#shape-siteanswerdoc)
   - [Shape `SiteDoc`](#shape-sitedoc)
   - [Shape `SiteDownloadsDoc`](#shape-sitedownloadsdoc)
+  - [Shape `SiteHealthDoc`](#shape-sitehealthdoc)
   - [Shape `SiteLogin`](#shape-sitelogin)
   - [Shape `SiteSecrets`](#shape-sitesecrets)
   - [Shape `SiteSettings`](#shape-sitesettings)
@@ -1940,7 +1940,7 @@ One video file\: its searches, candidates, preview, manual locks and notices to 
 
 Manual search for one target
 
-Asks the providers for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it spends provider quota.
+Asks the subtitle sites for one target and answers up to 50 ranked candidates, each with a handle that candidates.download takes within 15 minutes. A POST because it counts against the daily limits of the sites.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -6272,7 +6272,7 @@ Errors of sources.test
 
 ## Area `status`
 
-The published state\: jobs, conditions and provider health.
+The published state\: jobs, conditions and the health of the sites.
 
 ### `GET /api/status/codes/all` status.codes.all
 
@@ -6304,9 +6304,9 @@ Errors of status.codes.all
 
 ### `GET /api/status` status.get
 
-Jobs, conditions and providers
+Jobs, conditions and sites
 
-The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each provider's health, at the boot id and seq they were read at.
+The newest 50 jobs, newest started first, with the count of all that have not ended, the active conditions and each site's health, at the boot id and seq they were read at.
 
 Access\: an API key with scope `view`
 
@@ -6412,7 +6412,7 @@ Every error code
 | `preview_range` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Seek within 0 to 24 hours. |
 | `preview_replaced` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nothing to do\: a newer preview from the same user replaced this one. |
 | `proposal_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Propose the sync again\: a proposal is kept 15 minutes after its job ends, for its starter. |
-| `proxy_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open port 8374 of subflux without the proxy, and save this there\: you came through a proxy it would no longer trust. |
+| `proxy_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open port 29310 of subflux without the proxy, and save this there\: you came through a proxy it would no longer trust. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `rename_unsafe` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Rename the file yourself\: this share cannot do it without the danger of replacing another file. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it. |
@@ -6718,9 +6718,9 @@ Members of BarredDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `id` | integer | yes | `0` to `9007199254740991` |
-| `provider` | string | yes | |
 | `release` | string | yes | |
 | `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `site` | string | yes | |
 | `target` | string | yes | |
 
 ### Shape `CandidateDoc`
@@ -6743,9 +6743,9 @@ Members of CandidateDoc
 | `lang_name` | string | yes | |
 | `machine_translated` | boolean | yes | |
 | `matched_by` | [`MatchedBy`](#shape-matchedby) | no | |
-| `provider` | string | yes | |
 | `reason` | string | yes | |
 | `release` | string | yes | |
+| `site` | string | yes | |
 | `why_not` | [`WhyNot`](#shape-whynot) | yes | |
 
 ### Shape `CandidateList`
@@ -6757,7 +6757,7 @@ Members of CandidateList
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`CandidateDoc`](#shape-candidatedoc) or null | yes | |
-| `providers` | array of [`ProviderAnswerDoc`](#shape-provideranswerdoc) or null | yes | |
+| `sites` | array of [`SiteAnswerDoc`](#shape-siteanswerdoc) or null | yes | |
 | `total` | integer | yes | `0` to `9007199254740991` |
 | `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
@@ -6983,7 +6983,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"store"`, `"job_records"`, `"admin_socket"`, `"restart_pending"`, `"pending_writes"`, `"provider"`, `"provider_data"`, `"source"`, `"series_order"`, `"media_server"`, `"media_root"`, `"media_folder"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_unusable"`, `"key_file_older"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
+Type\: one of `"store"`, `"job_records"`, `"admin_socket"`, `"restart_pending"`, `"pending_writes"`, `"site"`, `"site_data"`, `"source"`, `"series_order"`, `"media_server"`, `"media_root"`, `"media_folder"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_unusable"`, `"key_file_older"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
 
 ### Shape `CopyDoc`
 
@@ -8081,43 +8081,14 @@ Members of ProvenanceDoc
 | `machine_translated` | boolean | yes | |
 | `manual` | boolean | yes | |
 | `matched_by` | [`MatchedBy`](#shape-matchedby) | no | |
-| `provider` | string | yes | |
 | `release` | string | yes | |
+| `site` | string | yes | |
 | `timing` | [`OutcomeDoc`](#shape-outcomedoc) | no | |
 | `uploaded` | boolean | yes | |
 
 ### Shape `ProviderAnswer`
 
 Type\: one of `"answered"`, `"paused"`, `"disabled"`, `"failed"`, `"not_asked"`
-
-### Shape `ProviderAnswerDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of ProviderAnswerDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `answer` | [`ProviderAnswer`](#shape-provideranswer) | yes | |
-| `cause` | string | no | |
-| `count` | integer | no | `0` to `9007199254740991` |
-| `credit` | [`CreditDoc`](#shape-creditdoc) | no | |
-| `more` | boolean | no | |
-| `provider` | string | yes | |
-| `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
-
-### Shape `ProviderDoc`
-
-An answer may carry members not listed here; a client ignores them.
-
-Members of ProviderDoc
-
-| Member | Type | Required | Constraints |
-| --- | --- | --- | --- |
-| `health` | [`ProviderHealth`](#shape-providerhealth) | yes | |
-| `id` | string | yes | |
-| `reason` | string | no | |
-| `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `ProviderHealth`
 
@@ -8761,6 +8732,22 @@ Members of SingleSignOnSettingsInput
 | `issuer` | string | yes | |
 | `provider_name` | string | yes | |
 
+### Shape `SiteAnswerDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SiteAnswerDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `answer` | [`ProviderAnswer`](#shape-provideranswer) | yes | |
+| `cause` | string | no | |
+| `count` | integer | no | `0` to `9007199254740991` |
+| `credit` | [`CreditDoc`](#shape-creditdoc) | no | |
+| `more` | boolean | no | |
+| `site` | string | yes | |
+| `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `SiteDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8792,6 +8779,19 @@ Members of SiteDownloadsDoc
 | `left` | integer | yes | `0` to `9007199254740991` |
 | `of` | integer | yes | `0` to `9007199254740991` |
 | `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `SiteHealthDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SiteHealthDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `health` | [`ProviderHealth`](#shape-providerhealth) | yes | |
+| `id` | string | yes | |
+| `reason` | string | no | |
+| `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `SiteLogin`
 
@@ -8968,8 +8968,8 @@ Members of StatusDoc
 | `boot` | string | yes | |
 | `conditions` | array of [`Condition`](#shape-condition) or null | yes | |
 | `jobs` | array of [`JobDoc`](#shape-jobdoc) or null | yes | |
-| `providers` | array of [`ProviderDoc`](#shape-providerdoc) or null | yes | |
 | `seq` | integer | yes | `0` to `9007199254740991` |
+| `sites` | array of [`SiteHealthDoc`](#shape-sitehealthdoc) or null | yes | |
 | `time_zone` | string | no | |
 | `unfinished` | integer | yes | `0` to `9007199254740991` |
 
