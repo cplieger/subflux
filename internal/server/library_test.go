@@ -394,7 +394,8 @@ func TestSetLock(t *testing.T) {
 }
 
 // TestWaits: an episode names the sites that a search by itself does not ask yet, and
-// none that it asks again now or that waits for another episode.
+// none that it asks again now, that waits for another episode, or that waits longer than the
+// settings allow.
 func TestWaits(t *testing.T) {
 	r := newRig(t)
 	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/1.mkv"), episode(2, "/tv/2.mkv"))
@@ -404,6 +405,7 @@ func TestWaits(t *testing.T) {
 		{Key: first, Provider: "gestdown", Tag: english(t), Count: 2, Next: next},
 		{Key: first, Provider: "hdbits", Tag: english(t), Count: 1, Next: time.Now().Add(-time.Minute)},
 		{Key: second, Provider: "subdl", Tag: english(t), Count: 1, Next: next},
+		{Key: first, Provider: "jimaku", Tag: english(t), Count: 9, Next: next.Add(90 * 24 * time.Hour)},
 	}))
 	got := get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01").Waits
 	if want := []wirespec.WaitDoc{{NextAt: next, Site: "gestdown", Target: english(t), Times: 2}}; !reflect.DeepEqual(got, want) {

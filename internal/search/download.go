@@ -154,7 +154,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run, bool) {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err == nil && found && len(in.Items) > 0 {
-		r := &run{now: time.Now(), inst: in, cause: statedb.Item, fetched: map[[32]byte]bool{}}
+		r := e.newRun(&in, statedb.Item)
 		if err = r.readItems(ctx, e); err == nil && len(r.items) > 0 {
 			r.planSubject()
 			if err = r.readSeries(ctx, e); err == nil {

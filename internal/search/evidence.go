@@ -18,7 +18,6 @@ import (
 // episode or a film are made in the days after it comes out.
 const (
 	noResultInitial = 7 * 24 * time.Hour
-	noResultMax     = 2190 * time.Hour
 	newFor          = 21 * 24 * time.Hour
 	newInitial      = 6 * time.Hour
 	newMax          = 23 * time.Hour // so a daily full scan never comes just too early
@@ -173,7 +172,7 @@ func (r *run) wait(it *runItem, row *statedb.NoResult) time.Duration {
 	}
 	switch {
 	case !r.daily(it, row.Tag):
-		return noResultWait(row.Count)
+		return noResultWait(row.Count, r.longest)
 	case first && r.isNew(it):
 		return newInitial
 	}
@@ -181,11 +180,11 @@ func (r *run) wait(it *runItem, row *statedb.NoResult) time.Duration {
 }
 
 // noResultWait is how long the count-th consecutive empty answer holds a
-// provider off: noResultInitial, doubling, at most noResultMax.
-func noResultWait(count int) time.Duration {
+// provider off: noResultInitial, doubling, at most longest.
+func noResultWait(count int, longest time.Duration) time.Duration {
 	d := noResultInitial
-	for i := 1; i < count && d < noResultMax; i++ {
+	for i := 1; i < count && d < longest; i++ {
 		d *= 2
 	}
-	return min(d, noResultMax)
+	return min(d, longest)
 }

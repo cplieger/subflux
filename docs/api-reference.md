@@ -8307,6 +8307,7 @@ Members of SearchSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `longest_wait_days` | integer | yes | `0` to `9007199254740991` |
 | `min_fit` | [`Fit`](#shape-fit) | yes | |
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
 | `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
@@ -8320,6 +8321,7 @@ Members of SearchSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `longest_wait_days` | integer | yes | `0` to `9007199254740991` |
 | `min_fit` | [`Fit`](#shape-fit) | yes | |
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
 | `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |

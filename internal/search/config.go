@@ -23,7 +23,10 @@ type Config struct {
 	// UpgradeWindowDays is how long after a delivery a better fit replaces
 	// it; 0 turns fit upgrades off.
 	UpgradeWindowDays number.Count `json:"upgrade_window_days"`
-	MinFit            rank.Fit     `json:"min_fit"`
+	// LongestWaitDays is how long a site that has had nothing again and again is left
+	// alone at most.
+	LongestWaitDays number.Count `json:"longest_wait_days"`
+	MinFit          rank.Fit     `json:"min_fit"`
 }
 
 const (
@@ -32,6 +35,7 @@ const (
 
 	maxTargetFits        = 64
 	maxUpgradeWindowDays = 365
+	maxLongestWaitDays   = 365
 	minScanDelay         = 5 * time.Second
 	maxScanDelay         = 10 * time.Minute
 )
@@ -41,7 +45,7 @@ func NewSection() *settings.Section[Config] {
 	return &settings.Section[Config]{
 		Name: "search",
 		Default: func() Config {
-			return Config{MinFit: rank.Other, TargetMinFit: map[language.Tag]rank.Fit{}, UpgradeWindowDays: 7, ScanDelayMs: number.Of(minScanDelay)}
+			return Config{MinFit: rank.Other, TargetMinFit: map[language.Tag]rank.Fit{}, UpgradeWindowDays: 7, LongestWaitDays: 90, ScanDelayMs: number.Of(minScanDelay)}
 		},
 		Check: checkConfig,
 	}
@@ -60,6 +64,7 @@ func checkConfig(f settings.Findings, c Config) {
 		}
 	}
 	inRange(f, "upgrade_window_days", int64(c.UpgradeWindowDays), 0, maxUpgradeWindowDays)
+	inRange(f, "longest_wait_days", int64(c.LongestWaitDays), 1, maxLongestWaitDays)
 	inRange(f, "scan_delay_ms", int64(c.ScanDelayMs), minScanDelay.Milliseconds(), maxScanDelay.Milliseconds())
 }
 
@@ -71,7 +76,13 @@ func inRange(f settings.Findings, path string, n, low, high int64) {
 
 // Equal reports whether c and o are the same.
 func (c *Config) Equal(o *Config) bool {
-	return c.MinFit == o.MinFit && c.UpgradeWindowDays == o.UpgradeWindowDays && c.ScanDelayMs == o.ScanDelayMs && maps.Equal(c.TargetMinFit, o.TargetMinFit)
+	return c.MinFit == o.MinFit && c.UpgradeWindowDays == o.UpgradeWindowDays && c.LongestWaitDays == o.LongestWaitDays && c.ScanDelayMs == o.ScanDelayMs && maps.Equal(c.TargetMinFit, o.TargetMinFit)
+}
+
+// LongestWait is how long a site is left alone at most. It ends an hour early, as newMax
+// does.
+func (e *Engine) LongestWait() time.Duration {
+	return time.Duration(e.cfg.LongestWaitDays)*24*time.Hour - time.Hour
 }
 
 func (c *Config) scanDelay() time.Duration { return c.ScanDelayMs.Duration() }
