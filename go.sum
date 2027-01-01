@@ -14,8 +14,8 @@ github.com/cplieger/arrapi/v4 v4.0.0-dev.103 h1:w4AGRD1Xj9ovGzL1VCdnn6XYDdunrxuP
 github.com/cplieger/arrapi/v4 v4.0.0-dev.103/go.mod h1:cBoouTGRHsgSsS5f7dEbCz0RzFnA7Iz7Tiop/yXvwKk=
 github.com/cplieger/go/apptest v1.0.0-dev.33 h1:wvKm7mOwunQpKGS1DLYuhQa6WPFrHdAGO2XLezz4uuQ=
 github.com/cplieger/go/apptest v1.0.0-dev.33/go.mod h1:8K6Ja9oc5fMrszjAVvUd08xxZpkSQtpsyQ0TVjTRDVY=
-github.com/cplieger/go/callgate v1.0.0-dev.85 h1:F1C2f3fok0mFpMgblixuICK9lWRNbR++dkm3VLQLBCg=
-github.com/cplieger/go/callgate v1.0.0-dev.85/go.mod h1:Rh8QCSwJ+m3HEuriI6boEua0qVxAOTrqplqAfNuhFn8=
+github.com/cplieger/go/callgate v1.0.0-dev.86 h1:4tjHhXmcMqs3ujrieLTw5xEeKcoxh5XFhMzmwqJMLI4=
+github.com/cplieger/go/callgate v1.0.0-dev.86/go.mod h1:2+SvWC+K3W0fQ6K+2VKQeb7Xh0UJiGmIShY9lWHEQB4=
 github.com/cplieger/go/core v1.0.0-dev.23 h1:wfAvBLuHr3K/XwJkL7CGKLB5FRCZV5kBi/EO/4W/42g=
 github.com/cplieger/go/core v1.0.0-dev.23/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
 github.com/cplieger/go/health/v2 v2.1.0-dev.26 h1:IxKHGyA4KSsAGYenBy8HMRbIFzT1Q23fdfW5WZjr3sw=
