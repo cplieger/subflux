@@ -43,9 +43,17 @@ type Found struct {
 // write probe passed. Writing are the names present whose write has not ended.
 type Inventory struct {
 	Files      []Found
+	Unclear    []Unclear
 	Unparsed   []string
 	Writing    []string
 	Unwritable bool
+}
+
+// Unclear is a record whose file is at another name now, and List cannot tell at which.
+// Found is the record under its last name.
+type Unclear struct {
+	CouldBe []string
+	Found
 }
 
 // ListOptions is List's argument. With UnmanagedExpect false an unmanaged
@@ -121,6 +129,7 @@ type listing struct {
 	dirRel  string
 	stem    string
 	entries []fs.DirEntry
+	unclear []Unclear
 	stems   []string
 	inst    statedb.InstanceID
 	// writing is whether a write was pending on the instance when read.
@@ -207,12 +216,36 @@ func (l *listing) follow(w *Writer) []move {
 		case len(h.entries) == 0 && !h.uncertain:
 			continue
 		case h.uncertain || len(h.entries) > 1 || claims[h.entries[0].name] > 1:
-			l.pending[from] = true
+			l.leave(l.records[from], h)
 			continue
 		}
 		moves = append(moves, move{from: from, to: h.entries[0].name, at: h.entries[0].at})
 	}
 	return moves
+}
+
+// leave keeps rec under its name, and lists it as unclear once a person could say which
+// file is its.
+func (l *listing) leave(rec *statedb.FileRecord, h holders) {
+	l.pending[rec.Name] = true
+	if h.uncertain {
+		return
+	}
+	u := Unclear{Found: l.managed(rec, rec.Identity.Size)}
+	for _, e := range h.entries {
+		u.CouldBe = append(u.CouldBe, e.name)
+	}
+	l.unclear = append(l.unclear, u)
+}
+
+func (l *listing) managed(rec *statedb.FileRecord, size int64) Found {
+	return Found{
+		Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, File: RefOf(*rec), Expect: expectOf(rec), Ordinal: rec.Ordinal, Size: size, Managed: true, Better: l.better(rec.Name),
+	}
+}
+
+func expectOf(rec *statedb.FileRecord) Expectation {
+	return Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}
 }
 
 // holders is what may hold a record's file under another name: entries
@@ -298,6 +331,7 @@ func (l *listing) inventory(w *Writer, opts ListOptions) (Inventory, []*statedb.
 			drop = append(drop, rec)
 		}
 	}
+	inv.Unclear = l.unclear
 	return inv, drop
 }
 
@@ -378,17 +412,14 @@ func (l *listing) readManaged(w *Writer, r *listed, info fs.FileInfo, rec *state
 	state, sum, hashed = l.recordState(w, rec.Name, info, rec)
 	switch state {
 	case recordHeld, recordUnread:
-		r.found = &Found{
-			Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, File: FileRef{inst: rec.Inst, name: rec.Name},
-			Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Size: info.Size(), Managed: true, Better: l.better(rec.Name),
-		}
+		r.found = new(l.managed(rec, info.Size()))
 		return sum, hashed, true
 	case recordGone:
 		r.stale = rec
 		return sum, hashed, true
 	default:
-		if l.displaced(w, rec) {
-			l.pending[rec.Name] = true
+		if h := l.holders(w, rec); h.uncertain || len(h.entries) > 0 {
+			l.leave(rec, h)
 			return sum, hashed, true
 		}
 		r.stale = rec

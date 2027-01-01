@@ -702,6 +702,8 @@ func TestListFollowsOnlyACertainRename(t *testing.T) {
 		// lists as managed, "" when every record stays under its name.
 		records []string
 		moved   string
+		// unclear are the files each record could be, when a person can say which.
+		unclear []string
 	}{
 		{name: "a copy with its own mtime", records: []string{"E01.en.keep.srt"}, moved: "E01.en.keep.srt", change: func(t *testing.T, s *setup) {
 			copyLater(t, s, "E01.en.keep.srt")
@@ -709,24 +711,24 @@ func TestListFollowsOnlyACertainRename(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{name: "two holders", records: []string{"E01.en.srt"}, change: func(t *testing.T, s *setup) {
+		{name: "two holders", records: []string{"E01.en.srt"}, unclear: []string{"E01.en.a.srt", "E01.en.b.srt"}, change: func(t *testing.T, s *setup) {
 			rename(t, s.dir, s.rec.Name, "E01.en.a.srt")
 			if err := os.Link(filepath.Join(s.dir, "E01.en.a.srt"), filepath.Join(s.dir, "E01.en.b.srt")); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{name: "a rename and a copy with its own mtime", records: []string{"E01.en.srt"}, change: func(t *testing.T, s *setup) {
+		{name: "a rename and a copy with its own mtime", records: []string{"E01.en.srt"}, unclear: []string{"E01.en.a.srt", "E01.en.b.srt"}, change: func(t *testing.T, s *setup) {
 			rename(t, s.dir, s.rec.Name, "E01.en.a.srt")
 			copyLater(t, s, "E01.en.b.srt")
 		}},
-		{name: "two records one entry could be", records: []string{"E01.en.2.srt", "E01.en.srt"}, change: func(t *testing.T, s *setup) {
+		{name: "two records one entry could be", records: []string{"E01.en.2.srt", "E01.en.srt"}, unclear: []string{"E01.en.a.srt"}, change: func(t *testing.T, s *setup) {
 			landRecord(t, s.store, s.inst, s.key, filepath.Join(s.dir, "E01.en.2.srt"), srtOf("ours"))
 			rename(t, s.dir, s.rec.Name, "E01.en.a.srt")
 			if err := os.Remove(filepath.Join(s.dir, "E01.en.2.srt")); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{name: "the old name holding other bytes", records: []string{"E01.en.srt"}, change: func(t *testing.T, s *setup) {
+		{name: "the old name holding other bytes", records: []string{"E01.en.srt"}, unclear: []string{"E01.en.old.srt"}, change: func(t *testing.T, s *setup) {
 			rename(t, s.dir, s.rec.Name, "E01.en.old.srt")
 			writeFile(t, filepath.Join(s.dir, s.rec.Name), srtOf("another edition"))
 		}},
@@ -778,6 +780,16 @@ func TestListFollowsOnlyACertainRename(t *testing.T) {
 				if f.Managed != (f.Name == tc.moved) || slices.Contains(tc.records, f.Name) && f.Name != tc.moved {
 					t.Errorf("%s listed managed %v, want only %q listed managed", f.Name, f.Managed, tc.moved)
 				}
+			}
+			var unclear []string
+			for _, u := range inv.Unclear {
+				unclear = append(unclear, u.Name)
+				if !slices.Equal(u.CouldBe, tc.unclear) || !u.Managed || u.Expect == (mediawrite.Expectation{}) {
+					t.Errorf("%s could be %q, want %q with its version", u.Name, u.CouldBe, tc.unclear)
+				}
+			}
+			if tc.unclear != nil && !slices.Equal(unclear, tc.records) || tc.unclear == nil && unclear != nil {
+				t.Errorf("unclear = %q, want %q only while a person can settle it", unclear, tc.records)
 			}
 			if tc.moved != "" {
 				return

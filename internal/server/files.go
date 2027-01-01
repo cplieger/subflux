@@ -30,6 +30,7 @@ func (s *server) files() []httpwire.Binding {
 		httpwire.Bind("files.delete_many", s.deleteFiles),
 		httpwire.Bind("files.never_again", s.neverAgain),
 		httpwire.Bind("files.correct_name", s.correctName),
+		httpwire.Bind("files.choose", s.chooseFile),
 		httpwire.BindProducer("instances.preview", s.preview),
 	}
 }
@@ -243,6 +244,30 @@ func (s *server) neverAgain(ctx context.Context, c httpwire.Call[wirespec.FilePa
 		return none{}, err
 	}
 	return none{}, s.Store.EnqueueWork(ctx, []statedb.InstanceID{inst}, statedb.Item)
+}
+
+func (s *server) chooseFile(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, wirespec.ChooseFileRequest, none]) (none, error) {
+	inst, name, file := c.Params.Instance, string(c.Params.Name), string(c.Body.File)
+	if (file == "") != c.Body.None {
+		return none{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "send file or none, and not both", Fields: []errcode.Field{{Path: "file", Code: errcode.FieldUnion}}}
+	}
+	inv, err := s.Writer.List(ctx, inst, mediawrite.ListOptions{})
+	if err != nil {
+		return none{}, err
+	}
+	i := slices.IndexFunc(inv.Unclear, func(u mediawrite.Unclear) bool { return u.Name == name })
+	if i < 0 {
+		return none{}, refused("file_missing", "subflux knows which file is this subtitle, or has none of this name")
+	}
+	u := &inv.Unclear[i]
+	if wirespec.FileTag(u.Expect) != wirespec.Version(c.IfMatch) {
+		return none{}, mediawrite.ErrExpectation
+	}
+	if err := s.Writer.Choose(ctx, u.File, u.Expect, file); err != nil {
+		return none{}, err
+	}
+	s.log().Info("subtitle.file.chosen", "instance_id", inst, "file", file, "was", name, "account_id", s.Caller(ctx).Owner)
+	return none{}, nil
 }
 
 func (s *server) correctName(ctx context.Context, c httpwire.Call[wirespec.FileParams, none, none, none]) (doc wirespec.FileDoc, err error) {

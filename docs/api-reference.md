@@ -41,6 +41,7 @@ Version\: `1.0`
 - [Area `ended_jobs`](#area-ended_jobs)
   - [`GET /api/ended-jobs` ended\_jobs.list](#get-apiended-jobs-ended_jobslist) - List ended jobs
 - [Area `files`](#area-files)
+  - [`POST /api/instances/{instance}/files/{name}/choose` files.choose](#post-apiinstancesinstancefilesnamechoose-fileschoose) - Say which file is subflux's own
   - [`GET /api/instances/{instance}/files/{name}/content` files.content](#get-apiinstancesinstancefilesnamecontent-filescontent) - A subtitle file itself
   - [`POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name](#post-apiinstancesinstancefilesnamecorrect-name-filescorrect_name) - Correct a file's name
   - [`DELETE /api/instances/{instance}/files/{name}` files.delete](#delete-apiinstancesinstancefilesname-filesdelete) - Delete a subtitle file
@@ -207,6 +208,7 @@ Version\: `1.0`
   - [Shape `CheckedField`](#shape-checkedfield)
   - [Shape `CheckedFile`](#shape-checkedfile)
   - [Shape `CheckedWarning`](#shape-checkedwarning)
+  - [Shape `ChooseFileRequest`](#shape-choosefilerequest)
   - [Shape `ClaimantDoc`](#shape-claimantdoc)
   - [Shape `CleanUpSettings`](#shape-cleanupsettings)
   - [Shape `CleanUpSettingsInput`](#shape-cleanupsettingsinput)
@@ -416,6 +418,7 @@ Version\: `1.0`
   - [Shape `TokenSecret`](#shape-tokensecret)
   - [Shape `TrackDoc`](#shape-trackdoc)
   - [Shape `TryResult`](#shape-tryresult)
+  - [Shape `UnclearDoc`](#shape-uncleardoc)
   - [Shape `UnidentifiedDoc`](#shape-unidentifieddoc)
   - [Shape `UnidentifiedReason`](#shape-unidentifiedreason)
   - [Shape `Unread`](#shape-unread)
@@ -1336,6 +1339,54 @@ Errors of ended\_jobs.list
 ## Area `files`
 
 Subtitle files beside a video\: upload, timing, sync and deletion.
+
+### `POST /api/instances/{instance}/files/{name}/choose` files.choose
+
+Say which file is subflux's own
+
+When somebody renames a subtitle that subflux wrote and copies it too, subflux cannot tell which file is its own. It then looks after none of them\: library.item.get lists the subtitle in unclear, under its last name, with the files that hold its text in could\_be. This call says which one it is, with that last name in the path and its version as If-Match\: file names one of could\_be, which subflux keeps in time and replaces by a better one from then on. none says that all of them are yours, and subflux leaves them alone. No file changes. One that is not in unclear any more answers 404 file\_missing.
+
+Access\: an API key with scope `get_subtitles`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`ChooseFileRequest`](#shape-choosefilerequest)
+
+Parameters of files.choose
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `name` | path | yes | string | `1` to `255` bytes | |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of files.choose
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of files.choose
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`timing_invalid`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
 
 ### `GET /api/instances/{instance}/files/{name}/content` files.content
 
@@ -6803,6 +6854,17 @@ Members of CheckedWarning
 | `field` | string | no | |
 | `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
+### Shape `ChooseFileRequest`
+
+A member not listed here is refused.
+
+Members of ChooseFileRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `file` | string | no | `1` to `255` bytes |
+| `none` | boolean | no | |
+
 ### Shape `ClaimantDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7476,6 +7538,7 @@ Members of ItemDoc
 | `never_again` | array of [`BarredDoc`](#shape-barreddoc) or null | yes | |
 | `original_lang` | string | yes | |
 | `root` | [`RootDoc`](#shape-rootdoc) | yes | |
+| `unclear` | array of [`UnclearDoc`](#shape-uncleardoc) or null | yes | |
 | `unparsed` | array of string or null | yes | |
 | `unread` | [`Unread`](#shape-unread) | no | |
 | `unwritable` | boolean | yes | |
@@ -9168,6 +9231,17 @@ Members of TrackDoc
 ### Shape `TryResult`
 
 Type\: one of `"delivered"`, `"refused"`
+
+### Shape `UnclearDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of UnclearDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `could_be` | array of string or null | yes | |
+| `file` | [`FileDoc`](#shape-filedoc) | yes | |
 
 ### Shape `UnidentifiedDoc`
 

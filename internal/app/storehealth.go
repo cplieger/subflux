@@ -39,8 +39,11 @@ func storeHealth(st *status.Store, read ...func(context.Context) (sqlitestore.St
 		all := make([]health.Condition, 0, len(read))
 		for i, state := range read {
 			s, err := state(ctx)
-			if err != nil && ctx.Err() == nil {
-				slog.Warn("store.state.unread", "detail", "could not read how a database is", "error", errtext.Line(err), "", errtext.Detail(err))
+			if err != nil { // the database is closed, or subflux ends
+				return
+			}
+			if s.Why != nil {
+				slog.Warn("store.state.unread", "detail", "could not read how a database is", "error", errtext.Line(s.Why), "", errtext.Detail(s.Why))
 			}
 			all = append(all, known[i].Fill(s.Conditions, s.Unasked...)...)
 		}
