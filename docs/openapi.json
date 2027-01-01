@@ -4364,6 +4364,22 @@
         ],
         "type": "object"
       },
+      "LogFormat": {
+        "enum": [
+          "json",
+          "text"
+        ],
+        "type": "string"
+      },
+      "LogLevel": {
+        "enum": [
+          "debug",
+          "info",
+          "warn",
+          "error"
+        ],
+        "type": "string"
+      },
       "LogOrder": {
         "enum": [
           "-seq",
@@ -4375,10 +4391,10 @@
         "additionalProperties": true,
         "properties": {
           "format": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogFormat"
           },
           "level": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogLevel"
           }
         },
         "required": [
@@ -4391,10 +4407,10 @@
         "additionalProperties": false,
         "properties": {
           "format": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogFormat"
           },
           "level": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogLevel"
           }
         },
         "required": [
@@ -6336,13 +6352,13 @@
         "additionalProperties": true,
         "properties": {
           "change_interval_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 3600000,
+            "minimum": 10000,
             "type": "integer"
           },
           "whole_interval_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 2592000000,
+            "minimum": 3600000,
             "type": "integer"
           }
         },
@@ -6356,13 +6372,13 @@
         "additionalProperties": false,
         "properties": {
           "change_interval_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 3600000,
+            "minimum": 10000,
             "type": "integer"
           },
           "whole_interval_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 2592000000,
+            "minimum": 3600000,
             "type": "integer"
           }
         },
@@ -6376,8 +6392,8 @@
         "additionalProperties": true,
         "properties": {
           "longest_wait_days": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "min_fit": {
@@ -6393,12 +6409,12 @@
             ]
           },
           "scan_delay_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 600000,
+            "minimum": 5000,
             "type": "integer"
           },
           "upgrade_window_days": {
-            "maximum": 9007199254740991,
+            "maximum": 365,
             "minimum": 0,
             "type": "integer"
           },
@@ -6420,8 +6436,8 @@
         "additionalProperties": false,
         "properties": {
           "longest_wait_days": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "min_fit": {
@@ -6437,12 +6453,12 @@
             ]
           },
           "scan_delay_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 600000,
+            "minimum": 5000,
             "type": "integer"
           },
           "upgrade_window_days": {
-            "maximum": 9007199254740991,
+            "maximum": 365,
             "minimum": 0,
             "type": "integer"
           },
@@ -7105,13 +7121,13 @@
             "type": "boolean"
           },
           "idle_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 86400000,
+            "minimum": 300000,
             "type": "integer"
           },
           "trusted_idle_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 7776000000,
+            "minimum": 3600000,
             "type": "integer"
           }
         },
@@ -7129,13 +7145,13 @@
             "type": "boolean"
           },
           "idle_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 86400000,
+            "minimum": 300000,
             "type": "integer"
           },
           "trusted_idle_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 7776000000,
+            "minimum": 3600000,
             "type": "integer"
           }
         },
@@ -7387,7 +7403,7 @@
             "$ref": "#/components/schemas/Options"
           },
           "priority": {
-            "maximum": 9007199254740991,
+            "maximum": 100,
             "minimum": 0,
             "type": "integer"
           },
@@ -7423,7 +7439,7 @@
             "$ref": "#/components/schemas/OptionsInput"
           },
           "priority": {
-            "maximum": 9007199254740991,
+            "maximum": 100,
             "minimum": 0,
             "type": "integer"
           },

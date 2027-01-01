@@ -25,17 +25,28 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/number"
 )
 
 // SignIn is how long a sign-in lasts and what a new password is held against.
 type SignIn struct {
 	CheckBreached bool `json:"check_breached_passwords"`
 	// IdleMs is how long a session lasts since its last use.
-	IdleMs number.Ms `json:"idle_ms"`
+	IdleMs IdleTime `json:"idle_ms"`
 	// TrustedIdleMs is the same for a device its user called trusted.
-	TrustedIdleMs number.Ms `json:"trusted_idle_ms"`
+	TrustedIdleMs TrustedTime `json:"trusted_idle_ms"`
 }
+
+// IdleTime is from 5 minutes to a day, in milliseconds.
+type IdleTime int64
+
+// Range is what the API's document and a save hold it to.
+func (IdleTime) Range() (lo, hi int64) { return 300_000, 86_400_000 }
+
+// TrustedTime is from an hour to 90 days, in milliseconds.
+type TrustedTime int64
+
+// Range is IdleTime's.
+func (TrustedTime) Range() (lo, hi int64) { return 3_600_000, 7_776_000_000 }
 
 // SingleSignOn is the login service people may come by.
 type SingleSignOn struct {
@@ -94,15 +105,6 @@ const (
 	maxGroup     = 255
 )
 
-var (
-	idleRange    = between(5*time.Minute, 24*time.Hour)
-	trustedRange = between(time.Hour, 90*24*time.Hour)
-)
-
-func between(low, high time.Duration) errcode.Range {
-	return errcode.Range{Min: new(low.Milliseconds()), Max: new(high.Milliseconds()), Of: errcode.RangeValue}
-}
-
 // Settings are the sections of the accounts' file.
 type Settings struct {
 	All          *settings.Settings
@@ -117,9 +119,8 @@ func NewSettings(s *sealed.Sealer) (*Settings, error) {
 		SignIn: &settings.Section[SignIn]{
 			Name: "sign_in",
 			Default: func() SignIn {
-				return SignIn{IdleMs: number.Of(30 * time.Minute), TrustedIdleMs: number.Of(7 * 24 * time.Hour)}
+				return SignIn{IdleMs: 1_800_000, TrustedIdleMs: 604_800_000}
 			},
-			Check: checkSignIn,
 		},
 		SingleSignOn: &settings.Section[SingleSignOn]{
 			Name: "single_sign_on", Local: true, Check: checkSingleSignOn,
@@ -180,7 +181,7 @@ func (v *Values) Secrets() []masked.Secret {
 }
 
 func (v *Values) timeouts() access.SessionTimeouts {
-	return access.SessionTimeouts{Idle: v.SignIn.IdleMs.Duration(), TrustedIdle: v.SignIn.TrustedIdleMs.Duration()}
+	return access.SessionTimeouts{Idle: time.Duration(v.SignIn.IdleMs) * time.Millisecond, TrustedIdle: time.Duration(v.SignIn.TrustedIdleMs) * time.Millisecond}
 }
 
 // singleSignOn reports whether people can come by the login service.
@@ -190,17 +191,6 @@ func (v *Values) singleSignOn() bool {
 
 // redirect is where the login service sends people back to.
 func (v *Values) redirect() string { return v.Reach.Address + callbackPath }
-
-func checkSignIn(f settings.Findings, v SignIn) {
-	inRange(f, "idle_ms", v.IdleMs, idleRange)
-	inRange(f, "trusted_idle_ms", v.TrustedIdleMs, trustedRange)
-}
-
-func inRange(f settings.Findings, path string, n number.Ms, r errcode.Range) {
-	if int64(n) < *r.Min || int64(n) > *r.Max {
-		f.RefuseRange(path, r, path)
-	}
-}
 
 func checkSingleSignOn(f settings.Findings, v SingleSignOn) {
 	// text refuses an empty value while single sign-on is on, and a wrong one always.

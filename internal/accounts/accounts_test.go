@@ -24,10 +24,10 @@ import (
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/slogx/capture"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/clientaddr"
-	"github.com/cplieger/subflux/internal/number"
 )
 
 const (
@@ -223,8 +223,33 @@ func TestSetupFromElsewhereNeedsTheCode(t *testing.T) {
 	}
 }
 
+// TestSignInTimes: a session lasts 5 minutes to a day, and on a trusted device an hour to 90
+// days.
+func TestSignInTimes(t *testing.T) {
+	for name, c := range map[string]struct {
+		times SignIn
+		want  string
+	}{
+		"the shortest":     {SignIn{IdleMs: IdleTime((5 * time.Minute).Milliseconds()), TrustedIdleMs: TrustedTime(time.Hour.Milliseconds())}, ""},
+		"the longest":      {SignIn{IdleMs: IdleTime((24 * time.Hour).Milliseconds()), TrustedIdleMs: TrustedTime((90 * 24 * time.Hour).Milliseconds())}, ""},
+		"4 minutes":        {SignIn{IdleMs: IdleTime((4 * time.Minute).Milliseconds()), TrustedIdleMs: TrustedTime(time.Hour.Milliseconds())}, "idle_ms"},
+		"91 days of trust": {SignIn{IdleMs: IdleTime((5 * time.Minute).Milliseconds()), TrustedIdleMs: TrustedTime((91 * 24 * time.Hour).Milliseconds())}, "trusted_idle_ms"},
+	} {
+		refused, err := httpwire.FieldsRefused(c.times)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if len(refused) > 0 {
+			got = refused[0].Path
+		}
+		if got != c.want || len(refused) > 1 {
+			t.Errorf("%s: refused at %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func TestChecks(t *testing.T) {
-	r := newRig(t)
 	on := SingleSignOn{Enabled: true, Issuer: "https://login.example.com", ClientID: "subflux", ProviderName: "Authelia"}
 	sso := func(change func(*SingleSignOn)) SingleSignOn {
 		v := on
@@ -235,13 +260,6 @@ func TestChecks(t *testing.T) {
 		check func(settings.Findings)
 		want  found
 	}{
-		"times as they start": {func(f settings.Findings) { checkSignIn(f, r.values.Load().SignIn) }, nil},
-		"a session of 4 minutes": {func(f settings.Findings) {
-			checkSignIn(f, SignIn{IdleMs: number.Of(4 * time.Minute), TrustedIdleMs: number.Of(time.Hour)})
-		}, found{"idle_ms", "range"}},
-		"a trusted device for 91 days": {func(f settings.Findings) {
-			checkSignIn(f, SignIn{IdleMs: number.Of(5 * time.Minute), TrustedIdleMs: number.Of(91 * 24 * time.Hour)})
-		}, found{"trusted_idle_ms", "range"}},
 		"off and empty": {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{}) }, nil},
 		"on and whole":  {func(f settings.Findings) { checkSingleSignOn(f, on) }, nil},
 		"on and empty":  {func(f settings.Findings) { checkSingleSignOn(f, SingleSignOn{Enabled: true}) }, found{"issuer", "required", "client_id", "required", "provider_name", "required"}},
