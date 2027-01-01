@@ -79,9 +79,10 @@ func (c *Config) Equal(o *Config) bool {
 	return c.MinFit == o.MinFit && c.UpgradeWindowDays == o.UpgradeWindowDays && c.LongestWaitDays == o.LongestWaitDays && c.ScanDelayMs == o.ScanDelayMs && maps.Equal(c.TargetMinFit, o.TargetMinFit)
 }
 
-// longestWait ends an hour early, as newMax does.
-func (c *Config) longestWait() time.Duration {
-	return time.Duration(c.LongestWaitDays)*24*time.Hour - time.Hour
+// LongestWait is how long a site is left alone at most. It ends an hour early, as newMax
+// does.
+func (e *Engine) LongestWait() time.Duration {
+	return time.Duration(e.cfg.LongestWaitDays)*24*time.Hour - time.Hour
 }
 
 func (c *Config) scanDelay() time.Duration { return c.ScanDelayMs.Duration() }

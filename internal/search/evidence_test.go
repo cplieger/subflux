@@ -279,6 +279,31 @@ func TestLongestWait(t *testing.T) {
 	})
 }
 
+// TestLongestWaitFreesASeason: episodes that wait longer than the setting now says stop no
+// other of their season either.
+func TestLongestWaitFreesASeason(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en")
+		insts := r.seed(show, nil, episode(1), episode(2), episode(3), episode(4))
+		until := time.Now().Add(80 * 24 * time.Hour)
+		for n := 1; n <= 4; n++ {
+			if err := r.db.PutNoResults(t.Context(), []statedb.NoResult{{Key: keyOf(t, show, episode(n)), Provider: "p", Tag: mustTag("en"), Count: 5, Next: until}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.pick(insts[0], statedb.Scan)
+		if p.calls() != 0 {
+			t.Fatal("a site that waits is asked")
+		}
+		r.cfg.LongestWaitDays = 7
+		r.pick(insts[0], statedb.Scan)
+		if p.calls() != 1 {
+			t.Errorf("asked %d times under a wait of a week, want once", p.calls())
+		}
+	})
+}
+
 // newEpisode is episode n aired today.
 func newEpisode(n int) mediasource.Item {
 	item := episode(n)

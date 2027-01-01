@@ -61,15 +61,10 @@ func (r *run) daily(it *runItem, target language.Tag) bool {
 	return r.isNew(it) || r.betterOnly(it, target)
 }
 
-// holds reports whether row, it's own, still holds its provider off. One past the
-// longest wait was booked before it was a daily one, under a longer wait, or by a wrong
-// clock.
+// holds reports whether row, it's own, still holds its provider off. One
+// past newMax was booked before it was a daily one, or by a wrong clock.
 func (r *run) holds(it *runItem, row *statedb.NoResult) bool {
-	longest := r.longest
-	if r.daily(it, row.Tag) {
-		longest = newMax
-	}
-	return row.Next.After(r.now) && !row.Next.After(r.now.Add(longest))
+	return row.Next.After(r.now) && (!r.daily(it, row.Tag) || !row.Next.After(r.now.Add(newMax)))
 }
 
 // nextAsk is when a new item still missing a pair is due again, zero for

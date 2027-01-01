@@ -79,7 +79,7 @@ Coverage counts the text and picture-based subtitle tracks already inside the vi
 
 ## Backing off
 
-When a site answers that it has nothing for an episode in a language, automatic searches do not ask it again for that episode and language for 7 days. Each further empty answer doubles the wait, up to `search.longest_wait_days`, 90 days by default. A shorter one counts at once, also for a wait that has begun. Once 3 other episodes of a season are waiting on a site, the season's other episodes stop asking it too, except a new one. A site that finds something ends the wait, and so does another video file for the episode or film. `library.item.get` lists in `waits` which site is asked again when.
+When a site answers that it has nothing for an episode in a language, automatic searches do not ask it again for that episode and language for 7 days. Each further empty answer doubles the wait. No wait is longer than `search.longest_wait_days`, 90 days by default. Once you save a shorter one, no site is left alone for longer than that from then on. The next full scan asks those whose wait is over. Once 3 other episodes of a season are waiting on a site, the season's other episodes stop asking it too, except a new one. A site that finds something ends the wait, and so does another video file for the episode or film. `library.item.get` lists in `waits` which site is asked again when.
 
 New episodes and films are asked for more often, because most subtitles appear in the first days. For 3 weeks after the air date, a site with nothing is asked again after 6 hours and then once a day. For an episode without an air date and for a film, the 3 weeks begin when the video file was written. A film that came out before last year is never new.
 

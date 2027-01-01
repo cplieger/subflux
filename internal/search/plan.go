@@ -62,7 +62,7 @@ type run struct {
 }
 
 func (e *Engine) newRun(inst *statedb.Instance, cause statedb.WorkCause) *run {
-	return &run{now: time.Now(), inst: *inst, cause: cause, longest: e.cfg.longestWait(), fetched: map[[32]byte]bool{}}
+	return &run{now: time.Now(), inst: *inst, cause: cause, longest: e.LongestWait(), fetched: map[[32]byte]bool{}}
 }
 
 // runItem is one item of the instance.

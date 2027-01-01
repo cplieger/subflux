@@ -127,6 +127,12 @@ func (r *run) readNoResults(ctx context.Context, e *Engine) error {
 			if err != nil {
 				return errtext.Errorf("could not read the no-result rows of %s: %w", errtext.Own(it.key.String()), err)
 			}
+			rows = slices.Clone(rows)
+			for i := range rows { // booked under a longer wait, or by a wrong clock
+				if rows[i].Next.After(r.now.Add(r.longest)) {
+					rows[i].Next = time.Time{}
+				}
+			}
 			read[s] = rows
 		}
 		it.keepRows(rows, r.now, r.root.Native.Kind == media.Episode && !r.isNew(it))
