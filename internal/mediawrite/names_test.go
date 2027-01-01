@@ -47,7 +47,9 @@ func TestUnavailableRootNamesNoPath(t *testing.T) {
 	alerts := &fakeAlerts{}
 	roots := rootsOf(a, b)
 	roots.setOrigins(a, "sonarr path mapping 2")
-	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: roots, Alerts: alerts}, nil)
+	store := openStore(t)
+	seed(t, store, filepath.Join(a, "Show", "S01E01.mkv"))
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: roots, Alerts: alerts}, nil)
 	run(t, w)
 	alerts.mu.Lock()
 	defer alerts.mu.Unlock()
@@ -65,8 +67,9 @@ func TestUnavailableRootNamesNoPath(t *testing.T) {
 // cause reaches the log once per outage, naming the root by its id.
 func TestUnavailableRootLogsItsCause(t *testing.T) {
 	a := filepath.Join(t.TempDir(), "missing")
-	logs := &logRecords{}
-	w := newWriter(t, mediawrite.Deps{Store: openStore(t), Roots: rootsOf(a), Alerts: &fakeAlerts{}, Logger: slog.New(logs)}, nil)
+	logs, store := &logRecords{}, openStore(t)
+	seed(t, store, filepath.Join(a, "S01E01.mkv"))
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a), Alerts: &fakeAlerts{}, Logger: slog.New(logs)}, nil)
 	run(t, w)
 	if mediawrite.ProbeNow(t.Context(), w, a) {
 		t.Fatal("a probe of the missing root found it available")
