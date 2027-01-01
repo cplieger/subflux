@@ -55,7 +55,7 @@ type Store struct {
 	there func(ctx context.Context, path string) bool
 	// version is subflux's.
 	version string
-	made   bool // by this start
+	made    bool // by this start
 	// broken is why the library cannot be read, and found its files then.
 	broken error
 	found  []fs.FileInfo

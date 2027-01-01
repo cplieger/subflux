@@ -15,7 +15,7 @@ import (
 )
 
 // healthTick is how often what the libraries know is asked.
-const healthTick = 30 * time.Second
+var healthTick = 30 * time.Second
 
 // watchHealth calls each on each tick until ctx ends.
 func watchHealth(ctx context.Context, each ...func(context.Context)) error {

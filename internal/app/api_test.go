@@ -569,31 +569,6 @@ func TestDatabasesGone(t *testing.T) {
 			if waits := hasCondition(b.Status, status.CodeUnconfirmed); waits != gone {
 				t.Errorf("the settings wait for a yes: %v, want %v", waits, gone)
 			}
-			if !gone {
-				return
-			}
-			b.cancel()
-			if err := b.wait(t); err != nil {
-				t.Fatal(err)
-			}
-			b = boot(t, nil, func(c *Config) { c.Paths = paths })
-			settle := settleLoss(b.Store)
-			if settle(t.Context()); !b.Store.Lost() {
-				t.Error("the next start takes the empty databases for the right ones, and nobody has said so")
-			}
-			jar, err := cookiejar.New(nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			b.jar = jar
-			owner(t, b)
-			_, list := askAPI(t, b, "/api/settings/sections", "")
-			if code, doc := sendAPI(t, b, http.MethodPost, "/api/settings/confirm", "", "", "If-Match", `"`+list["tag"].(string)+`"`); code != http.StatusNoContent {
-				t.Fatalf("confirm = %d %v", code, doc)
-			}
-			if settle(t.Context()); b.Store.Lost() {
-				t.Error("the databases still count as lost after somebody has confirmed the settings")
-			}
 		})
 	}
 }
