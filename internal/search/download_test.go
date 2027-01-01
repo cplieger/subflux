@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
@@ -373,6 +374,33 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 		}
 		if j = r.settled(j.ID); j.Outcome != status.Interrupted || j.Cause.String() != "settings_changed" {
 			t.Errorf("a download finding the engine draining ends as %+v, want Interrupted, settings_changed", j)
+		}
+	})
+}
+
+// TestDownloadForNow: what a person takes for now lies in the place of the automatic file,
+// locks nothing, and is replaced once a better one is there.
+func TestDownloadForNow(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("now"))).serve("now", nil, srtBytes).
+			answer(nil, cand(1, "en", sameRelease, withRef("better")))
+		inst := r.seedHeld(textTrack, verified(rank.Other), time.Now().Add(-30*day))
+		e := r.engine()
+		h := handleOf(t, r.candidates(e, inst, "en"))
+		r.script(alignedAs(t, timing.Verified))
+		j, err := e.DownloadForNow(t.Context(), owner, h, language.Standard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if j = r.settled(j.ID); j.Outcome != status.Succeeded {
+			t.Fatalf("job %+v, want Succeeded", j)
+		}
+		if rec := r.record(inst); rec.Locked || rec.Ordinal != 0 || !rec.Provenance.Manual || !rec.Provenance.KeepLooking {
+			t.Errorf("record %+v, want one unlocked file without a number, by hand and for now", rec)
+		}
+		if got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard); !got.Upgrade || len(got.Ranked) != 1 {
+			t.Errorf("a scan once a better one is there: %+v, want it taken", got)
 		}
 	})
 }

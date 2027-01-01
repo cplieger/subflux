@@ -322,7 +322,7 @@ func (l *loop) abandon(ctx context.Context, read Read, c *statedb.Cursor) {
 func (l *loop) completed(w *walked, end time.Time, whole bool) {
 	if whole {
 		l.wholeFrom = end
-		l.s.metrics.mark(l.src, end)
+		l.s.metrics.mark(l.src, end, 1)
 		l.headless = !w.tookHead
 		l.backoff, l.backoffUntil = 0, time.Time{}
 		l.invalid, l.wholeRetry, l.wholeSourceErr = false, false, nil

@@ -107,7 +107,7 @@ func (s *server) rootOf(ctx context.Context, root media.RootKey) (wirespec.RootD
 
 // poster answers the picture of the first source that is read now and surely has
 // this root under the number that is stored.
-func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.RootParams, none, none, none]) error {
+func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.RootParams, wirespec.PosterQuery, none, none]) error {
 	titles, err := s.Store.SourceTitles(r.Context(), c.Params.Root)
 	switch {
 	case err != nil:
@@ -120,7 +120,7 @@ func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[
 	if i < 0 {
 		return refuse(w, r, &httpwire.Error{Code: "image_unavailable", Message: "no source that is read now is known to have this title", RetryAfter: time.Minute})
 	}
-	return s.Posters.Serve(w, r, &titles[i])
+	return s.Posters.Serve(w, r, &titles[i], c.Query.Wide)
 }
 
 func errRootUnknown() error { return refused("root_unknown", "no source has this title") }

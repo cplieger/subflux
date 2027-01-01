@@ -350,13 +350,14 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 func TestPosterFetchesMediaCoverURL(t *testing.T) {
 	jpeg := []byte("\xff\xd8\xff\xe0 poster")
 	for _, c := range []struct {
-		dir, prefix string
-		id          int
-	}{{v4Dir, "/api/v3", fireflyV4}, {v5Dir, "/api/v5", firefly}} {
-		t.Run(c.dir, func(t *testing.T) {
+		dir, prefix, file string
+		id                int
+		wide              bool
+	}{{v4Dir, "/api/v3", "poster-500.jpg", fireflyV4, false}, {v5Dir, "/api/v5", "poster-500.jpg", firefly, false}, {v5Dir, "/api/v5", "fanart-360.jpg", firefly, true}} {
+		t.Run(c.dir+" "+c.file, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				srv := arrtest.Load(t, c.dir)
-				cover := c.prefix + "/mediacover/" + itoa(c.id) + "/poster-500.jpg"
+				cover := c.prefix + "/mediacover/" + itoa(c.id) + "/" + c.file
 				srv.Handle(cover, func(w http.ResponseWriter, _ *http.Request) {
 					w.Header().Set("X-Application-Version", srv.Version())
 					w.Header().Set("Content-Type", "image/jpeg")
@@ -366,12 +367,12 @@ func TestPosterFetchesMediaCoverURL(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want, err := client.MediaCoverURL(t.Context(), c.id, "poster-500.jpg")
+				want, err := client.MediaCoverURL(t.Context(), c.id, c.file)
 				if err != nil || want != base+cover {
 					t.Fatalf("MediaCoverURL = %q %v, want %q", want, err, base+cover)
 				}
 				a, _ := adapter(t, srv, "")
-				body, ct, found, err := a.Poster(t.Context(), ref(c.id))
+				body, ct, found, err := a.Poster(t.Context(), ref(c.id), c.wide)
 				if err != nil || !found {
 					t.Fatalf("Poster = %v %v", found, err)
 				}

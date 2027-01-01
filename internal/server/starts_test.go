@@ -61,7 +61,7 @@ func startable(t *testing.T) (*rig, map[string]start) {
 	ffmpegtest.Use(t, "hang") // a sync job that has begun does not end
 	r.background(r.sync.Run)
 	return r, map[string]start{
-		"candidates.download": {body: `{"handle":"` + string(found.Items[0].Handle) + `","variant":"standard"}`, target: "/api/candidates/download"},
+		"candidates.download": {body: `{"handle":"` + string(found.Items[0].Handle) + `","variant":"standard","keep_looking":true}`, target: "/api/candidates/download"},
 		"files.upload":        {body: `{"name":"mine.srt","target":"en","variant":"standard","item":"tvdb-1-s01e01","bytes":"` + base64.StdEncoding.EncodeToString([]byte(dialogue(0))) + `"}`, target: inst + "/files/upload"},
 		"files.sync":          {body: `{"version":"` + string(file.Version) + `","method":"reference"}`, target: inst + "/files/" + name + "/sync"},
 		"files.resync":        {body: `{"items":[{"tag":"` + string(file.Version) + `","id":{"instance_id":` + string(must(json.Marshal(rows[0].Inst))) + `,"name":"` + name + `"}}],"method":"audio"}`, target: "/api/files/resync"},

@@ -106,7 +106,7 @@ func (s *script) Rescan(ctx context.Context, ref mediasource.NativeRef) error {
 	return s.rescan(ctx, ref)
 }
 
-func (s *script) Poster(ctx context.Context, ref mediasource.NativeRef) (io.ReadCloser, string, bool, error) {
+func (s *script) Poster(ctx context.Context, ref mediasource.NativeRef, _ bool) (io.ReadCloser, string, bool, error) {
 	s.calls.Add(1)
 	if s.poster == nil {
 		return nil, "", false, nil

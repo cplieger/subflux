@@ -120,7 +120,8 @@ func (e *Engine) work(ctx context.Context, w statedb.Work) (runReport, error) {
 
 // trial is one pair's attempts in one run: its RunID and the attempts
 // fetched so far, in order, none delivered. A manual trial is a person's
-// download: Interactive, numbered, locked and superseding nothing.
+// download: Interactive, numbered, locked and superseding nothing. With keepLooking
+// its file is an automatic one's in all of this.
 type trial struct {
 	r    *run
 	want *want
@@ -134,6 +135,8 @@ type trial struct {
 	class  providercalls.Class
 	id     statedb.RunID
 	manual bool
+
+	keepLooking bool
 	// sure is set when every member compared is the film the trial is for.
 	sure bool
 }
@@ -300,7 +303,7 @@ func (t *trial) row(j *judged) statedb.Download {
 		Inst: t.r.inst.ID, Run: t.id, Attempt: len(t.rows) + 1, Candidate: j.key, VideoSize: t.r.version.Size,
 		Provenance: statedb.Provenance{
 			Provider: string(j.from.entry.ID), Release: c.Release, Facts: j.facts, MatchedBy: c.MatchedBy,
-			Fit: j.fit, MachineTranslated: c.MachineTranslated, Manual: t.manual,
+			Fit: j.fit, MachineTranslated: c.MachineTranslated, Manual: t.manual, KeepLooking: t.keepLooking,
 		},
 	}
 }

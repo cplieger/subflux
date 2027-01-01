@@ -101,6 +101,11 @@ type SourceParams struct {
 	Source media.SourceID `json:"source"`
 }
 
+// PosterQuery asks for the wide picture in the place of the poster.
+type PosterQuery struct {
+	Wide bool `json:"wide,omitempty"`
+}
+
 // PreviewQuery starts a preview FromMs into the video.
 type PreviewQuery struct {
 	FromMs AtMs `json:"from_ms,omitempty"`
@@ -122,10 +127,12 @@ type CandidatesRequest struct {
 	Target language.Tag `json:"target"`
 }
 
-// DownloadRequest takes one held candidate as Variant.
+// DownloadRequest takes one held candidate as Variant. With KeepLooking a better one may
+// take its place.
 type DownloadRequest struct {
-	Handle  search.Handle    `json:"handle"`
-	Variant language.Variant `json:"variant"`
+	Handle      search.Handle    `json:"handle"`
+	Variant     language.Variant `json:"variant"`
+	KeepLooking bool             `json:"keep_looking,omitempty"`
 }
 
 // UploadRequest is files.upload's body: Bytes is the file or archive in
@@ -398,6 +405,7 @@ type ProvenanceDoc struct {
 	Provider          string         `json:"provider"`
 	Release           string         `json:"release"`
 	Manual            bool           `json:"manual"`
+	KeepLooking       bool           `json:"keep_looking"` // by hand, until a better one is there
 	Uploaded          bool           `json:"uploaded"`
 	MachineTranslated bool           `json:"machine_translated"`
 	MatchedBy         rank.MatchedBy `json:"matched_by,omitempty"`

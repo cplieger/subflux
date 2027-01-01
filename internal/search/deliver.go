@@ -12,13 +12,13 @@ import (
 // file with a's flags and t's other attempts as Rejected; Deliver records
 // every row and its error is returned as it is.
 func (e *Engine) deliver(ctx context.Context, t *trial, j *judged, row *statedb.Download, a *aligned) error {
-	c := j.cand
+	c, stays := j.cand, t.manual && !t.keepLooking
 	d := mediawrite.Delivery{
 		Timing: a.Timing, Cues: a.Cues, Target: t.want.target, Variant: t.want.variant, Tag: c.Lang, Flags: a.flags,
 		Rejected: t.rows, Items: row.Items, Provenance: row.Provenance, Attempt: row.Attempt, Inst: row.Inst, Candidate: row.Candidate,
-		Run: row.Run, Numbered: t.manual, Lock: t.manual, Video: t.r.version,
+		Run: row.Run, Numbered: stays, Lock: stays, Video: t.r.version,
 	}
-	if !t.manual {
+	if !stays {
 		d.Supersedes = t.r.supersedes(t.want.pair)
 	}
 	_, err := e.deliverTo(ctx, d)

@@ -1126,7 +1126,7 @@ Subtitles a manual search found, downloaded by handle.
 
 Download a candidate
 
-Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. A resend with the same Idempotency-Key and body answers the same job.
+Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. It stays until you say otherwise\: its language and variant are locked. With keep\_looking it takes the place of the automatic file instead, and subflux replaces it once it finds a better one. A resend with the same Idempotency-Key and body answers the same job.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -2461,7 +2461,7 @@ Errors of library.lacking
 
 A root's poster
 
-The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.
+The picture its media source has of a series or movie\: the upright one, or with wide the one for a background. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.
 
 Access\: an API key with scope `view`
 
@@ -2472,6 +2472,7 @@ Parameters of library.poster
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `root` | path | yes | string | | |
+| `wide` | query | no | boolean | | |
 | `If-None-Match` | header | no | string | pattern `"^[\\x20-\\x7E]*$"` | |
 
 Answers of library.poster
@@ -2485,7 +2486,7 @@ Errors of library.poster
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`root_unknown`](#errors), [`image_not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -6930,6 +6931,7 @@ Members of DownloadRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `handle` | string | yes | |
+| `keep_looking` | boolean | no | |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |
 
 ### Shape `Effect`
@@ -7875,6 +7877,7 @@ Members of ProvenanceDoc
 | --- | --- | --- | --- |
 | `facts` | [`FactsDoc`](#shape-factsdoc) | yes | |
 | `fit` | [`Fit`](#shape-fit) | no | |
+| `keep_looking` | boolean | yes | |
 | `machine_translated` | boolean | yes | |
 | `manual` | boolean | yes | |
 | `matched_by` | [`MatchedBy`](#shape-matchedby) | no | |
@@ -8312,6 +8315,7 @@ Members of SearchSettings
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
 | `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
 | `upgrade_window_days` | integer | yes | `0` to `9007199254740991` |
+| `upgrades` | boolean | yes | |
 
 ### Shape `SearchSettingsInput`
 
@@ -8326,6 +8330,7 @@ Members of SearchSettingsInput
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
 | `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
 | `upgrade_window_days` | integer | yes | `0` to `9007199254740991` |
+| `upgrades` | boolean | yes | |
 
 ### Shape `SecretState`
 

@@ -2010,6 +2010,9 @@
           "handle": {
             "type": "string"
           },
+          "keep_looking": {
+            "type": "boolean"
+          },
           "variant": {
             "$ref": "#/components/schemas/SubtitleVariant"
           }
@@ -5252,6 +5255,9 @@
           "fit": {
             "$ref": "#/components/schemas/Fit"
           },
+          "keep_looking": {
+            "type": "boolean"
+          },
           "machine_translated": {
             "type": "boolean"
           },
@@ -5278,6 +5284,7 @@
           "provider",
           "release",
           "manual",
+          "keep_looking",
           "uploaded",
           "machine_translated",
           "facts"
@@ -6381,11 +6388,15 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "upgrades": {
+            "type": "boolean"
           }
         },
         "required": [
           "min_fit_by_target",
           "scan_delay_ms",
+          "upgrades",
           "upgrade_window_days",
           "longest_wait_days",
           "min_fit"
@@ -6421,11 +6432,15 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "upgrades": {
+            "type": "boolean"
           }
         },
         "required": [
           "min_fit_by_target",
           "scan_delay_ms",
+          "upgrades",
           "upgrade_window_days",
           "longest_wait_days",
           "min_fit"
@@ -44109,7 +44124,7 @@
     },
     "/api/candidates/download": {
       "post": {
-        "description": "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. A resend with the same Idempotency-Key and body answers the same job.",
+        "description": "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. It stays until you say otherwise: its language and variant are locked. With keep_looking it takes the place of the automatic file instead, and subflux replaces it once it finds a better one. A resend with the same Idempotency-Key and body answers the same job.",
         "operationId": "candidates.download",
         "parameters": [
           {
@@ -55466,7 +55481,7 @@
     },
     "/api/library/roots/{root}/poster": {
       "get": {
-        "description": "The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.",
+        "description": "The picture its media source has of a series or movie: the upright one, or with wide the one for a background. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.",
         "operationId": "library.poster",
         "parameters": [
           {
@@ -55475,6 +55490,14 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wide",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -55516,6 +55539,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "bad_query",
                         "idempotency_key_unsupported",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -55530,6 +55554,7 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "bad_query",
               "idempotency_key_unsupported",
               "non_canonical_path",
               "forwarded_proto_required"

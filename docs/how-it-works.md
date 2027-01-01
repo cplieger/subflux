@@ -37,7 +37,9 @@ An upgrade replaces a subtitle subflux downloaded automatically when a strictly 
 - the exact language over a close variety;
 - a subtitle with verified timing over one saved as "Timing unverified".
 
-A subtitle you downloaded or uploaded by hand, one whose timing you set yourself, a locked one and a file subflux did not write are never replaced.
+With `search.upgrades` set to `false` it replaces none by itself. Only a subtitle that does not fit a new video in the place of its old one is still looked for again.
+
+A subtitle you uploaded, or downloaded by hand to stay, one whose timing you set yourself, a locked one and a file subflux did not write are never replaced.
 
 ## Languages
 
@@ -98,6 +100,8 @@ Every site but four is read through its official API or its published feed. YIFY
 ## Manual downloads and locks
 
 A download you pick by hand, or a subtitle file you upload, is saved as a numbered file next to the automatic one, for example `movie.fr.1.srt`, and locks that item's language and variant from automation. It is always saved, also when the timing check says that it is for another cut of the video. It then has the best timing subflux found, and `different_cut` stands in its timing's `verdict`, so you can see that it may not fit. Of an archive in which no file fits, subflux saves the one that fits best. A lock ends once subflux has looked at the video and its folder and finds no subtitle left that it protects, such as after you deleted the file or the source replaced the video. You can also release it with the call `instances.set_lock`. It stays while the source does not list the video.
+
+To take a subtitle only until a better one is there, such as on the day an episode airs, send `"keep_looking": true` with `candidates.download`. It then takes the place of the automatic file and locks nothing, and subflux replaces it like one it found itself.
 
 When a subtitle is no good, `files.never_again` deletes it and has no search take it again for that episode or movie, also after the video was replaced. subflux looks for another one at once. A plain delete does not do that: the same subtitle can come back once a try is forgotten, after 30 days. `library.item.get` lists what is thrown out in `never_again`, and `library.take_again` takes it back. You can still pick such a subtitle by hand.
 

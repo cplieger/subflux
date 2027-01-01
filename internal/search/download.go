@@ -35,6 +35,16 @@ const (
 // recorded. The job runs under the engine, never ctx, in the Item group under the instance's
 // gate, and on a drained engine it ends Interrupted at once.
 func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language.Variant) (status.Job, error) {
+	return e.download(ctx, owner, h, v, false)
+}
+
+// DownloadForNow is Download for a file that takes the place of the automatic one, and
+// that a better one may replace.
+func (e *Engine) DownloadForNow(ctx context.Context, owner int64, h Handle, v language.Variant) (status.Job, error) {
+	return e.download(ctx, owner, h, v, true)
+}
+
+func (e *Engine) download(ctx context.Context, owner int64, h Handle, v language.Variant, keepLooking bool) (status.Job, error) {
 	c, ok := e.handles.take(owner, h, time.Now())
 	if !ok {
 		return status.Job{}, ErrCandidateUnknown
@@ -51,7 +61,7 @@ func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language
 	}
 	e.handles.consume(h)
 	e.queue(ctx, j.ID, c.inst, "downloading", func(ctx context.Context) (status.Outcome, string) {
-		return e.downloadOnce(ctx, c, v)
+		return e.downloadOnce(ctx, c, v, keepLooking)
 	})
 	return j, nil
 }
@@ -115,8 +125,8 @@ func (e *Engine) runJob(ctx context.Context, id status.JobID, inst statedb.Insta
 }
 
 // downloadOnce runs c's one attempt and answers the job's end.
-func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) (o status.Outcome, cause string) {
-	r, ok := e.downloadRun(ctx, c.inst)
+func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant, keepLooking bool) (o status.Outcome, cause string) {
+	r, ok := e.downloadRun(ctx, c.inst, keepLooking)
 	switch {
 	case ctx.Err() != nil:
 		return status.Interrupted, causeSettingsChanged
@@ -127,7 +137,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 	case !slices.Equal(r.inst.Items, c.items):
 		return status.Failed, causeInstanceUnknown
 	}
-	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: true}
+	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: true, keepLooking: keepLooking}
 	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}
 	end, err := e.try(ctx, t, j)
 	switch {
@@ -149,23 +159,36 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 }
 
 // downloadRun reads the instance a download delivers for, its subject, and
-// for an episode its series as 8.11 reads it; false when it is gone or
-// cannot be read.
-func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run, bool) {
+// for an episode its series as 8.11 reads it, and with replaces the files it
+// holds; false when it is gone or cannot be read.
+func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID, replaces bool) (*run, bool) {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err == nil && found && len(in.Items) > 0 {
 		r := e.newRun(&in, statedb.Item)
-		if err = r.readItems(ctx, e); err == nil && len(r.items) > 0 {
-			r.planSubject()
-			if err = r.readSeries(ctx, e); err == nil {
-				return r, true
-			}
+		if err = r.readDownload(ctx, e, replaces); err == nil && len(r.items) > 0 {
+			return r, true
 		}
 	}
 	if err != nil && ctx.Err() == nil {
 		e.log.Error("search.download.failed", "detail", "a download could not read its instance", "instance_id", inst, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	return nil, false
+}
+
+// readDownload is downloadRun's reading; with no item left it reads no further.
+func (r *run) readDownload(ctx context.Context, e *Engine, replaces bool) error {
+	if err := r.readItems(ctx, e); err != nil || len(r.items) == 0 {
+		return err
+	}
+	r.planSubject()
+	if err := r.readSeries(ctx, e); err != nil || !replaces {
+		return err
+	}
+	inv, err := e.inventory(ctx, r.inst.ID)
+	if err != nil {
+		return err
+	}
+	return r.readHeld(ctx, e, inv, nil)
 }
 
 // refusedCause records a refused download's attempt and answers its cause:
