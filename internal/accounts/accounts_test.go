@@ -226,25 +226,25 @@ func TestSetupFromElsewhereNeedsTheCode(t *testing.T) {
 // TestSignInTimes: a session lasts 5 minutes to a day, and on a trusted device an hour to 90
 // days.
 func TestSignInTimes(t *testing.T) {
-	for name, c := range map[string]struct {
-		times SignIn
-		want  string
+	const minute, day = 60_000, 86_400_000
+	for _, c := range []struct {
+		idle    IdleTime
+		trusted TrustedTime
+		refused string
 	}{
-		"the shortest":     {SignIn{IdleMs: IdleTime((5 * time.Minute).Milliseconds()), TrustedIdleMs: TrustedTime(time.Hour.Milliseconds())}, ""},
-		"the longest":      {SignIn{IdleMs: IdleTime((24 * time.Hour).Milliseconds()), TrustedIdleMs: TrustedTime((90 * 24 * time.Hour).Milliseconds())}, ""},
-		"4 minutes":        {SignIn{IdleMs: IdleTime((4 * time.Minute).Milliseconds()), TrustedIdleMs: TrustedTime(time.Hour.Milliseconds())}, "idle_ms"},
-		"91 days of trust": {SignIn{IdleMs: IdleTime((5 * time.Minute).Milliseconds()), TrustedIdleMs: TrustedTime((91 * 24 * time.Hour).Milliseconds())}, "trusted_idle_ms"},
+		{5 * minute, 60 * minute, ""},
+		{day, 90 * day, ""},
+		{5*minute - 1, 60 * minute, "idle_ms"},
+		{day + 1, 60 * minute, "idle_ms"},
+		{5 * minute, 60*minute - 1, "trusted_idle_ms"},
+		{5 * minute, 90*day + 1, "trusted_idle_ms"},
 	} {
-		refused, err := httpwire.FieldsRefused(c.times)
+		refused, err := httpwire.FieldsRefused(SignIn{IdleMs: c.idle, TrustedIdleMs: c.trusted})
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := ""
-		if len(refused) > 0 {
-			got = refused[0].Path
-		}
-		if got != c.want || len(refused) > 1 {
-			t.Errorf("%s: refused at %q, want %q", name, got, c.want)
+		if c.refused == "" && len(refused) != 0 || c.refused != "" && (len(refused) != 1 || refused[0].Path != c.refused) {
+			t.Errorf("%d and %d ms are refused at %v, want %q", c.idle, c.trusted, refused, c.refused)
 		}
 	}
 }
