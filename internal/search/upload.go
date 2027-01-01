@@ -84,7 +84,7 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 		e.log.Info("search.upload.refused", "instance_id", inst, "bytes", len(f.Bytes), "code", RefusalFormatUnsupported)
 		return status.Failed, RefusalFormatUnsupported
 	}
-	r, ok := e.downloadRun(ctx, inst)
+	r, ok := e.downloadRun(ctx, inst, false)
 	item := -1
 	if ok {
 		item = slices.IndexFunc(r.items, func(it runItem) bool { return it.key == f.Item })

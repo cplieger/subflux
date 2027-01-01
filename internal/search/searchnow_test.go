@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -125,6 +126,14 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				_, err := e.Download(ctx, owner, handles.Candidates[2].Handle, language.Standard)
 				return err
 			}},
+			{name: "DownloadForNow of what no scan takes", run: func() error {
+				r.deliver(inst, keyOf(t, show, ep1), stem(1)+".en.srt", mustTag("en"), language.Flags{}, verified(rank.Other), language.Standard, time.Now())
+				if err := r.db.SetLock(ctx, inst, mustTag("en"), language.Standard, true); err != nil {
+					return err
+				}
+				_, err := e.DownloadForNow(ctx, owner, handles.Candidates[2].Handle, language.Standard)
+				return err
+			}},
 			{name: "SearchNow of an unknown instance", run: func() error {
 				_, err := e.SearchNow(ctx, owner, inst+100)
 				return err
@@ -159,8 +168,8 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Errorf("no arm returns status's start code %s", code)
 			}
 		}
-		if len(search.Owner.Codes) != 6 {
-			t.Errorf("search.Owner.Codes holds %d entries, want search's six", len(search.Owner.Codes))
+		if len(search.Owner.Codes) != 7 {
+			t.Errorf("search.Owner.Codes holds %d entries, want search's seven", len(search.Owner.Codes))
 		}
 	})
 }

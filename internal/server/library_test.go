@@ -249,6 +249,9 @@ func TestPoster(t *testing.T) {
 	if first.Code != http.StatusOK || first.Header().Get("Content-Type") != "image/jpeg" || !strings.HasSuffix(first.Body.String(), "poster:7") {
 		t.Fatalf("the picture: %d %s %q", first.Code, first.Header().Get("Content-Type"), first.Body)
 	}
+	if wide := get(at + "?wide=true"); wide.Code != http.StatusOK || !strings.HasSuffix(wide.Body.String(), "wide:7") {
+		t.Errorf("the wide picture: %d %q", wide.Code, wide.Body)
+	}
 	r.source.Fail("Poster", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("nobody may ask the source again")})
 	if again := get(at, "If-None-Match", first.Header().Get("ETag")); again.Code != http.StatusNotModified || again.Body.Len() != 0 {
 		t.Errorf("an unchanged picture: %d with %d bytes, want 304 with none", again.Code, again.Body.Len())

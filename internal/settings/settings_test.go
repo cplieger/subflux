@@ -106,7 +106,7 @@ func TestStartValues(t *testing.T) {
 	if v.Schedule != (mediasource.Schedule{Change: 30 * time.Second, Whole: 24 * time.Hour}) {
 		t.Errorf("scan %+v", v.Schedule)
 	}
-	if v.Search.MinFit != rank.Other || v.Search.UpgradeWindowDays != 7 || v.Search.LongestWaitDays != 90 || v.Search.ScanDelayMs != 5000 || len(v.Search.TargetMinFit) != 0 {
+	if v.Search.MinFit != rank.Other || !v.Search.Upgrades || v.Search.UpgradeWindowDays != 7 || v.Search.LongestWaitDays != 90 || v.Search.ScanDelayMs != 5000 || len(v.Search.TargetMinFit) != 0 {
 		t.Errorf("search %+v", v.Search)
 	}
 	if v.Timing != (timing.Config{Sync: true}) {
@@ -182,9 +182,9 @@ func TestRefusals(t *testing.T) {
 			`{"default":` + en + `,"rules":` + many(65, `{"audio":"ja","targets":[]}`) + `}`: "rules range",
 		}},
 		"search": {func(v string) string { return save(r, r.Search, v, nil) }, map[string]string{
-			`{"min_fit":"exact","min_fit_by_target":{"pt-BR":"same_release"},"upgrade_window_days":365,"longest_wait_days":365,"scan_delay_ms":600000}`: "",
+			`{"min_fit":"exact","min_fit_by_target":{"pt-BR":"same_release"},"upgrades":false,"upgrade_window_days":365,"longest_wait_days":365,"scan_delay_ms":600000}`: "",
 			`{"min_fit":"conflict"}`: "min_fit enum",
-			`{"min_fit":"other","min_fit_by_target":{"en":"conflict"},"upgrade_window_days":366,"longest_wait_days":0,"scan_delay_ms":4999}`: "longest_wait_days range, min_fit_by_target[en] enum, scan_delay_ms range, upgrade_window_days range",
+			`{"min_fit":"other","min_fit_by_target":{"en":"conflict"},"upgrades":true,"upgrade_window_days":366,"longest_wait_days":0,"scan_delay_ms":4999}`: "longest_wait_days range, min_fit_by_target[en] enum, scan_delay_ms range, upgrade_window_days range",
 		}},
 		"embedded_subtitles": {func(v string) string { return save(r, r.Embedded, v, nil) }, map[string]string{
 			`{"ignore_codecs":[]}`:                   "",

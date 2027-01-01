@@ -7,9 +7,14 @@ import (
 	"github.com/cplieger/arrapi/v4"
 )
 
-// PosterFile is a poster 500 pixels high, some 50 KB. An app that has no copy of
-// that size answers the original, which can have some MB.
-const PosterFile = "poster-500.jpg"
+// PosterFile names a poster 500 pixels high, or a wide picture of 360, some 50 KB each.
+// An app that has no copy of that size answers the original, which can have some MB.
+func PosterFile(wide bool) string {
+	if wide {
+		return "fanart-360.jpg"
+	}
+	return "poster-500.jpg"
+}
 
 // MaxPosterBytes bounds one poster; a larger one is refused, never cut.
 const MaxPosterBytes = 8 << 20

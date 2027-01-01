@@ -60,6 +60,7 @@ var subfluxCodes = map[errcode.Code]struct {
 	"scan_capacity":          {http.StatusTooManyRequests, "Wait for this source's queued scans to start, then retry."},
 	"source_reloading":       {http.StatusServiceUnavailable, "Retry in a few seconds; new settings are being applied to this source."},
 	"media_server_unknown":   {http.StatusNotFound, "List media servers at /api/media-servers."},
+	"not_automatic":          {http.StatusUnprocessableEntity, "Take it to stay, without keep_looking: subflux would not take this subtitle by itself, or its language is locked."},
 	"site_unknown":           {http.StatusNotFound, "List the subtitle sites at /api/sites."},
 	"single_sign_on_in_use":  {http.StatusUnprocessableEntity, "Let the people who are linked to the login service use their passwords and passkeys again first: send the mode alongside to /api/auth/sso/apply."},
 	"address_missing":        {http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."},

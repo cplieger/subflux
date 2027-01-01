@@ -502,7 +502,7 @@ func (c *contract) refAnswers(t *testing.T, set *mediasource.Set, ref mediasourc
 		out["Rescan"] = refAnswer{err: err, found: err == nil}
 	}
 	if kc.Posters {
-		body, _, found, err := set.Poster(ctx, contractID, ref)
+		body, _, found, err := set.Poster(ctx, contractID, ref, false)
 		if body != nil {
 			_ = body.Close()
 		}
@@ -532,7 +532,7 @@ func (*contract) adapterFolders(t *testing.T, kind mediasource.AdapterKind, cfg 
 }
 
 func (c *contract) poster(t *testing.T, ref mediasource.NativeRef) {
-	body, _, _, err := c.set.Poster(t.Context(), contractID, ref)
+	body, _, _, err := c.set.Poster(t.Context(), contractID, ref, false)
 	if err != nil {
 		t.Errorf("Poster = %v, want an answer", err)
 	}
@@ -551,7 +551,7 @@ func (c *contract) unsupported(t *testing.T) {
 	}{
 		"Changes": {func() error { _, _, err := c.set.Changes(ctx, contractID, mediasource.Cursor{}); return err }, len(c.caps.CursorKinds()) > 0},
 		"Rescan":  {func() error { return c.set.Rescan(ctx, contractID, ref) }, c.caps.Kinds[ref.Kind].Rescan},
-		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref); return err }, c.caps.Kinds[ref.Kind].Posters},
+		"Poster":  {func() error { _, _, _, err := c.set.Poster(ctx, contractID, ref, false); return err }, c.caps.Kinds[ref.Kind].Posters},
 		"Watch":   {func() error { return c.set.Watch(ctx, contractID, func() {}, func(mediasource.Hint) {}) }, c.caps.Events},
 	}
 	for name, m := range calls {

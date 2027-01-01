@@ -516,7 +516,7 @@ func TestUnsupportedAndUnknownNeverCallAdapter(t *testing.T) {
 	calls := map[string]func(id media.SourceID) error{
 		"Changes": func(id media.SourceID) error { _, _, err := set.Changes(ctx, id, mediasource.Cursor{}); return err },
 		"Rescan":  func(id media.SourceID) error { return set.Rescan(ctx, id, series("1")) },
-		"Poster":  func(id media.SourceID) error { _, _, _, err := set.Poster(ctx, id, series("1")); return err },
+		"Poster":  func(id media.SourceID) error { _, _, _, err := set.Poster(ctx, id, series("1"), false); return err },
 		"Folders": func(id media.SourceID) error { _, err := set.Folders(ctx, id); return err },
 		"Watch":   func(id media.SourceID) error { return set.Watch(ctx, id, func() {}, func(mediasource.Hint) {}) },
 	}
@@ -570,13 +570,13 @@ func TestPosterAnswerChecked(t *testing.T) {
 		return nil, "image/jpeg", true, nil
 	}}
 	set, _ := oneSet(t, s, mediasource.Config{})
-	if _, _, _, err := set.Poster(t.Context(), "src", series("1")); causeOf(t, err) != mediasource.Protocol {
+	if _, _, _, err := set.Poster(t.Context(), "src", series("1"), false); causeOf(t, err) != mediasource.Protocol {
 		t.Errorf("Poster found with no body = %v, want protocol", err)
 	}
 	s.poster = func(context.Context, mediasource.NativeRef) (io.ReadCloser, string, bool, error) {
 		return io.NopCloser(strings.NewReader("jpg")), "image/jpeg\r\nX: y", true, nil
 	}
-	body, ctype, ok, err := set.Poster(t.Context(), "src", series("1"))
+	body, ctype, ok, err := set.Poster(t.Context(), "src", series("1"), false)
 	if err != nil || !ok || strings.ContainsAny(ctype, "\r\n") {
 		t.Errorf("Poster = %q %v %v, want a one-line content type", ctype, ok, err)
 	}

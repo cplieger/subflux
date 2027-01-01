@@ -1126,7 +1126,7 @@ Subtitles a manual search found, downloaded by handle.
 
 Download a candidate
 
-Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. A resend with the same Idempotency-Key and body answers the same job.
+Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. It stays until you say otherwise\: its language and variant are locked. With keep\_looking it counts as found by subflux itself\: it takes the place of the automatic file, has to pass the checks of a scan, and is replaced once a better one is there. That is for a candidate with automatic true whose language is not locked. A resend with the same Idempotency-Key and body answers the same job.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -1163,7 +1163,7 @@ Errors of candidates.download
 | 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -1774,7 +1774,7 @@ Errors of files.upload
 | 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -1874,7 +1874,7 @@ Errors of instances.candidates
 | 409 Conflict | [`job_not_cancellable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors) |
@@ -1991,7 +1991,7 @@ Errors of instances.search
 | 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -2461,7 +2461,7 @@ Errors of library.lacking
 
 A root's poster
 
-The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.
+The picture its media source has of a series or movie\: the upright one, or with wide the one for a background. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.
 
 Access\: an API key with scope `view`
 
@@ -2472,6 +2472,7 @@ Parameters of library.poster
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `root` | path | yes | string | | |
+| `wide` | query | no | boolean | | |
 | `If-None-Match` | header | no | string | pattern `"^[\\x20-\\x7E]*$"` | |
 
 Answers of library.poster
@@ -2485,7 +2486,7 @@ Errors of library.poster
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`root_unknown`](#errors), [`image_not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -2696,7 +2697,7 @@ Errors of library.search
 | 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -6248,6 +6249,7 @@ Every error code
 | `name_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open subflux by a name that stays, then save this again\: you are using one that would go. |
 | `name_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Look at both files and delete the one you do not want\: another file has the better name already. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
+| `not_automatic` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take it to stay, without keep\_looking\: subflux would not take this subtitle by itself, or its language is locked. |
 | `not_barred` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Read the item document\: never\_again lists what is barred and its ids. |
 | `not_configured` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Finish setup in Settings, then retry. |
 | `not_fetched` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Delete the file instead\: subflux did not fetch it from a site, so there is nothing to bar. |
@@ -6930,6 +6932,7 @@ Members of DownloadRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `handle` | string | yes | |
+| `keep_looking` | boolean | no | |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |
 
 ### Shape `Effect`
@@ -8312,6 +8315,7 @@ Members of SearchSettings
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
 | `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
 | `upgrade_window_days` | integer | yes | `0` to `9007199254740991` |
+| `upgrades` | boolean | yes | |
 
 ### Shape `SearchSettingsInput`
 
@@ -8326,6 +8330,7 @@ Members of SearchSettingsInput
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
 | `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
 | `upgrade_window_days` | integer | yes | `0` to `9007199254740991` |
+| `upgrades` | boolean | yes | |
 
 ### Shape `SecretState`
 

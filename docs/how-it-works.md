@@ -37,7 +37,9 @@ An upgrade replaces a subtitle subflux downloaded automatically when a strictly 
 - the exact language over a close variety;
 - a subtitle with verified timing over one saved as "Timing unverified".
 
-A subtitle you downloaded or uploaded by hand, one whose timing you set yourself, a locked one and a file subflux did not write are never replaced.
+With `search.upgrades` set to `false` it replaces none by itself. Only a subtitle that no longer fits, such as after another video took the place of its own, is still looked for again.
+
+A subtitle you uploaded, or downloaded by hand to stay, one whose timing you set yourself, a locked one and a file subflux did not write are never replaced.
 
 ## Languages
 
@@ -99,6 +101,8 @@ Every site but four is read through its official API or its published feed. YIFY
 
 A download you pick by hand, or a subtitle file you upload, is saved as a numbered file next to the automatic one, for example `movie.fr.1.srt`, and locks that item's language and variant from automation. It is always saved, also when the timing check says that it is for another cut of the video. It then has the best timing subflux found, and `different_cut` stands in its timing's `verdict`, so you can see that it may not fit. Of an archive in which no file fits, subflux saves the one that fits best. A lock ends once subflux has looked at the video and its folder and finds no subtitle left that it protects, such as after you deleted the file or the source replaced the video. You can also release it with the call `instances.set_lock`. It stays while the source does not list the video.
 
+To take a subtitle only until a better one is there, such as on the day an episode airs, send `"keep_looking": true` with `candidates.download`. It then counts as one subflux found itself: it takes the place of the automatic file, locks nothing, and is replaced by one that fits better. This works for a result with `automatic` true, and not for a language that is locked. To get rid of a bad subtitle for good, use `files.never_again` instead.
+
 When a subtitle is no good, `files.never_again` deletes it and has no search take it again for that episode or movie, also after the video was replaced. subflux looks for another one at once. A plain delete does not do that: the same subtitle can come back once a try is forgotten, after 30 days. `library.item.get` lists what is thrown out in `never_again`, and `library.take_again` takes it back. You can still pick such a subtitle by hand.
 
 Some programs write a language into a file name in a way that Plex or Jellyfin reads as another one or as none, such as `movie.pob.srt` for Brazilian Portuguese. subflux reads them all, and shows a `better_name` for such a file. `files.correct_name` gives the file that name, `movie.pt-BR.srt`, and never replaces another file. subflux does not do that by itself, because the program that wrote the file may then fetch it again.
@@ -114,7 +118,7 @@ A timing subflux is confident of is applied and marked verified. In a search by 
 
 Downloads matched by file hash or from the same release skip timing, because their timing is already right. Forced subtitles skip it too, because they have too few lines to align. `timing.sync` turns timing off for every download.
 
-A new release can take the place of a video under the same file name. The next search then measures the subtitle subflux saved for the old video against the new one. A subtitle that fits is saved again with the right timing. When it is of another cut, or nothing confirms its timing, the file stays as it is, is marked "Timing unverified" and can be replaced by a better one. That is so for a forced subtitle, and with timing switched off, too. Where nothing in the video can be measured, a subtitle of the same release counts as fitting. subflux tells another video by its size in bytes, so a file you copy or move keeps its subtitles as they are. A subtitle you picked, uploaded, timed or locked is not touched. You can time it again with `files.sync`.
+A new release can take the place of a video under the same file name. The next search then measures the subtitle subflux saved for the old video against the new one. A subtitle that fits is saved again with the right timing. When it is of another cut, or nothing confirms its timing, the file stays as it is, is marked "Timing unverified" and can be replaced by a better one. That is so for a forced subtitle, and with timing switched off, too. Where nothing in the video can be measured, a subtitle of the same release counts as fitting. subflux tells another video by its size in bytes, so a file you copy or move keeps its subtitles as they are. A subtitle you picked to stay, uploaded, timed or locked is not touched. You can time it again with `files.sync`.
 
 ## Clean-up
 

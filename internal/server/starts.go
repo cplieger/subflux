@@ -47,7 +47,11 @@ func (s *server) download(ctx context.Context, c httpwire.Call[none, none, wires
 	if !ok {
 		return doc, errNotConfigured()
 	}
-	return started(active.Search.Download(ctx, s.Caller(ctx).Owner, c.Body.Handle, c.Body.Variant))
+	download := active.Search.Download
+	if c.Body.KeepLooking {
+		download = active.Search.DownloadForNow
+	}
+	return started(download(ctx, s.Caller(ctx).Owner, c.Body.Handle, c.Body.Variant))
 }
 
 func (s *server) upload(ctx context.Context, c httpwire.Call[wirespec.InstanceParams, none, wirespec.UploadRequest, none]) (doc wirespec.JobDoc, err error) {

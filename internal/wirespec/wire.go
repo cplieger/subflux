@@ -101,6 +101,11 @@ type SourceParams struct {
 	Source media.SourceID `json:"source"`
 }
 
+// PosterQuery asks for the wide picture in the place of the poster.
+type PosterQuery struct {
+	Wide bool `json:"wide,omitempty"`
+}
+
 // PreviewQuery starts a preview FromMs into the video.
 type PreviewQuery struct {
 	FromMs AtMs `json:"from_ms,omitempty"`
@@ -122,10 +127,12 @@ type CandidatesRequest struct {
 	Target language.Tag `json:"target"`
 }
 
-// DownloadRequest takes one held candidate as Variant.
+// DownloadRequest takes one held candidate as Variant, with KeepLooking as if a scan had
+// found it.
 type DownloadRequest struct {
-	Handle  search.Handle    `json:"handle"`
-	Variant language.Variant `json:"variant"`
+	Handle      search.Handle    `json:"handle"`
+	Variant     language.Variant `json:"variant"`
+	KeepLooking bool             `json:"keep_looking,omitempty"`
 }
 
 // UploadRequest is files.upload's body: Bytes is the file or archive in

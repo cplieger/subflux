@@ -43,7 +43,8 @@ type Adapter interface {
 	Tags(context.Context) (map[TagRef]string, error)
 	Folders(context.Context) ([]string, error)
 	Rescan(context.Context, NativeRef) error
-	Poster(context.Context, NativeRef) (io.ReadCloser, string, bool, error)
+	// Poster is the upright picture of a root, or the wide one.
+	Poster(ctx context.Context, ref NativeRef, wide bool) (io.ReadCloser, string, bool, error)
 }
 
 // Unread is Items' report of what a walk could not read. Root names one
@@ -571,9 +572,9 @@ func (s *Set) Rescan(ctx context.Context, id media.SourceID, ref NativeRef) erro
 	return fail(ctx, a, a.guard(ctx, func() error { return a.src.adapter.Rescan(ctx, ref) }))
 }
 
-// Poster opens a root's poster with its content type; false when it has
-// none. The caller closes the reader.
-func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (body io.ReadCloser, contentType string, found bool, err error) {
+// Poster opens a root's poster, or its wide picture, with its content type; false when
+// it has none. The caller closes the reader.
+func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef, wide bool) (body io.ReadCloser, contentType string, found bool, err error) {
 	a, err := s.call(ctx, id, "Poster", kindNeeds(ref.Kind, func(k KindCapabilities) bool { return k.Posters }))
 	if err != nil {
 		return nil, "", false, err
@@ -585,7 +586,7 @@ func (s *Set) Poster(ctx context.Context, id media.SourceID, ref NativeRef) (bod
 		ctype string
 		ok    bool
 	)
-	err = a.guard(ctx, func() (err error) { body, ctype, ok, err = a.src.adapter.Poster(ctx, ref); return err })
+	err = a.guard(ctx, func() (err error) { body, ctype, ok, err = a.src.adapter.Poster(ctx, ref, wide); return err })
 	if err == nil {
 		a.note(nil)
 	}

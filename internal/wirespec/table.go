@@ -210,8 +210,8 @@ func libraryRows() []httpwire.Endpoint {
 		{
 			Name: "library.poster", Method: http.MethodGet, Path: "/library/roots/{root}/poster", Access: Right(access.RightView), Kind: httpwire.Raw, Conditional: true,
 			ContentTypes: []string{"image/jpeg", "image/png", "image/gif", "image/webp"},
-			Params:       reflect.TypeFor[RootParams](), Codes: []errcode.Code{rootUnknown, "image_not_found", "image_unavailable"}, Owners: storeOwners(),
-			Summary: "A root's poster", Description: "The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.",
+			Params:       reflect.TypeFor[RootParams](), Query: reflect.TypeFor[PosterQuery](), Codes: []errcode.Code{rootUnknown, "image_not_found", "image_unavailable"}, Owners: storeOwners(),
+			Summary: "A root's poster", Description: "The picture its media source has of a series or movie: the upright one, or with wide the one for a background. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.",
 		},
 		{
 			Name: "library.items", Method: http.MethodGet, Path: "/library/roots/{root}/items", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true,
@@ -299,7 +299,7 @@ func fileRows() []httpwire.Endpoint {
 		jobStart(&httpwire.Endpoint{
 			Name: "candidates.download", Path: "/candidates/download", Access: Right(accounts.RightGetSubtitles),
 			Request: reflect.TypeFor[DownloadRequest](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
-			Summary: "Download a candidate", Description: "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. A resend with the same Idempotency-Key and body answers the same job.",
+			Summary: "Download a candidate", Description: "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. It stays until you say otherwise: its language and variant are locked. With keep_looking it counts as found by subflux itself: it takes the place of the automatic file, has to pass the checks of a scan, and is replaced once a better one is there. That is for a candidate with automatic true whose language is not locked. A resend with the same Idempotency-Key and body answers the same job.",
 		}),
 		jobStart(&httpwire.Endpoint{
 			Name: "files.upload", Path: "/instances/{instance}/files/upload", Access: Right(accounts.RightGetSubtitles), MaxBody: uploadBody,

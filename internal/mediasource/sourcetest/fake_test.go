@@ -169,11 +169,11 @@ func (c *counted) Rescan(ctx context.Context, r mediasource.NativeRef) error {
 	return c.Adapter.Rescan(ctx, r)
 }
 
-func (c *counted) Poster(ctx context.Context, r mediasource.NativeRef) (io.ReadCloser, string, bool, error) {
+func (c *counted) Poster(ctx context.Context, r mediasource.NativeRef, wide bool) (io.ReadCloser, string, bool, error) {
 	if err := c.call(); err != nil {
 		return nil, "", false, err
 	}
-	return c.Adapter.Poster(ctx, r)
+	return c.Adapter.Poster(ctx, r, wide)
 }
 
 var movieOnly = map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}

@@ -20,6 +20,10 @@ type Config struct {
 	TargetMinFit map[language.Tag]rank.Fit `json:"min_fit_by_target"`
 	// ScanDelayMs spaces each provider's Automatic calls.
 	ScanDelayMs number.Ms `json:"scan_delay_ms"`
+	// Upgrades is whether a run that no person asked for replaces a subtitle by a better
+	// one. The file of an earlier video that does not fit the one there now is replaced
+	// either way.
+	Upgrades bool `json:"upgrades"`
 	// UpgradeWindowDays is how long after a delivery a better fit replaces
 	// it; 0 turns fit upgrades off.
 	UpgradeWindowDays number.Count `json:"upgrade_window_days"`
@@ -45,7 +49,7 @@ func NewSection() *settings.Section[Config] {
 	return &settings.Section[Config]{
 		Name: "search",
 		Default: func() Config {
-			return Config{MinFit: rank.Other, TargetMinFit: map[language.Tag]rank.Fit{}, UpgradeWindowDays: 7, LongestWaitDays: 90, ScanDelayMs: number.Of(minScanDelay)}
+			return Config{MinFit: rank.Other, TargetMinFit: map[language.Tag]rank.Fit{}, Upgrades: true, UpgradeWindowDays: 7, LongestWaitDays: 90, ScanDelayMs: number.Of(minScanDelay)}
 		},
 		Check: checkConfig,
 	}
@@ -76,7 +80,7 @@ func inRange(f settings.Findings, path string, n, low, high int64) {
 
 // Equal reports whether c and o are the same.
 func (c *Config) Equal(o *Config) bool {
-	return c.MinFit == o.MinFit && c.UpgradeWindowDays == o.UpgradeWindowDays && c.LongestWaitDays == o.LongestWaitDays && c.ScanDelayMs == o.ScanDelayMs && maps.Equal(c.TargetMinFit, o.TargetMinFit)
+	return c.MinFit == o.MinFit && c.Upgrades == o.Upgrades && c.UpgradeWindowDays == o.UpgradeWindowDays && c.LongestWaitDays == o.LongestWaitDays && c.ScanDelayMs == o.ScanDelayMs && maps.Equal(c.TargetMinFit, o.TargetMinFit)
 }
 
 // LongestWait is how long a site is left alone at most. It ends an hour early, as newMax

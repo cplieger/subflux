@@ -153,6 +153,30 @@ func TestMachineTranslatedUpgradableAnyAge(t *testing.T) {
 	})
 }
 
+// TestUpgradesOff: with the switch off a scan replaces nothing it saved, and a search a
+// person asks for still does.
+func TestUpgradesOff(t *testing.T) {
+	t.Parallel()
+	machine := verified(rank.Other)
+	machine.MachineTranslated = true
+	for name, prov := range map[string]statedb.Provenance{"a better fit": verified(rank.Other), "a machine translation": machine, "timing unverified": unverified(rank.Other, false)} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.cfg.Upgrades = false
+				p := r.provider("p", "en").answer(nil, cand(1, "en", sameRelease))
+				inst := r.seedHeld(textTrack, prov, time.Now().Add(-day))
+				if got := r.pick(inst, statedb.Scan); len(got) != 0 || p.calls() != 0 {
+					t.Errorf("a scan wants %+v after %d calls, want nothing asked", got, p.calls())
+				}
+				if got := pickOf(t, r.pick(inst, statedb.Item), "en", language.Standard); !got.Upgrade || len(got.Ranked) != 1 {
+					t.Errorf("a person's search: %+v, want the better one", got)
+				}
+			})
+		})
+	}
+}
+
 func TestUpgradeHumanTermPerSide(t *testing.T) {
 	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
