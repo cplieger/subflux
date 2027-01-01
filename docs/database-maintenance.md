@@ -86,7 +86,7 @@ Use these commands when a database does not open, or when nobody can sign in:
 
 1. Stop the container with `docker compose stop subflux`.
 2. List the backups with `docker compose run --rm subflux store backups`.
-3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too. If the file of today is damaged, the command says so and names what to add, such as `--without-today=accounts`. It ends with the settings that count from the next start on, so you see what has changed back. No password or key is among them.
+3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too. If the file of today is damaged, the command says so and names what to add, such as `--without-today=accounts`. It ends with the settings that count from the next start on, so you see what has changed back. No password or key is among them, and neither are your sources and media servers: look at those after the start.
 4. Start the container with `docker compose start subflux`. It reads each media source again with a full scan.
 5. [Say that the settings are right](#say-that-the-settings-are-right). Until then no old backup is deleted.
 

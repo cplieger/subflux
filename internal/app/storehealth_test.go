@@ -215,3 +215,12 @@ func TestHealthBeforeTheFirstAnswer(t *testing.T) {
 		t.Errorf("the first answer is %d %s, want red with %s", rec.Code, rec.Body, sqlitestore.CondGone)
 	}
 }
+
+// TestErrorsCounted: a line that the running subflux logs at ERROR is in its metrics.
+func TestErrorsCounted(t *testing.T) {
+	b := boot(t, nil, nil)
+	slog.Error("probe.line.failed")
+	if got := gathered(t, b.Gather, "subflux_errors_logged_total"); got["probe.line.failed"] != 1 {
+		t.Errorf("the metrics count %v, want the line once", got)
+	}
+}
