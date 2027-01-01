@@ -41,6 +41,8 @@ The `id` label of `subflux_condition` names what a condition is about: a subtitl
 
 subflux writes structured logs to the container log, with UTC timestamps. The message of each line is a fixed name of three words, such as `search.subtitle.delivered` or `backup.run.failed`, so a filter or an alert of yours can rely on it. What a person should know beside the name stands in `detail`, what went wrong in `error`, and the ids in fields such as `source_id`, `instance_id` and `job_id`. A sign-in or a change of an account is a line that begins with `auth.`, with `user_id` and `client_ip`.
 
+When your container has a memory limit, subflux keeps to it. The line `memlimit.limit.near` says that it needs more memory than that. It comes at most once for each start.
+
 The saved log format is JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. A saved log level takes effect at once.
 
 ## Knowing the app is alive

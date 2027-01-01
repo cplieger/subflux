@@ -23,6 +23,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
@@ -202,6 +203,10 @@ func testPaths(t *testing.T, dir string) Paths {
 		Posters: filepath.Join(dir, "posters"), TLSDir: filepath.Join(dir, "tls"), TrustBundle: filepath.Join(dir, "tls-public", "bundle.pem"),
 	}
 }
+
+// waitBudget bounds every wait in these tests; a supervisor that misses a
+// cause fails at it with a diagnostic instead of hanging.
+const waitBudget = 20 * time.Second
 
 func eventually(cond func() bool) bool {
 	deadline := time.Now().Add(waitBudget)
@@ -838,6 +843,12 @@ func TestTerminationDrains(t *testing.T) {
 		if !errors.Is(err, httpserver.ErrShutdownGraceExpired) || strings.Contains(err.Error(), "overran") {
 			t.Errorf("Run = %v with a handler past the grace, want the shutdown's overrun alone", err)
 		}
+		if _, err := b.Store.Sources(t.Context()); err != nil {
+			t.Errorf("the store under the request that goes on: %v, want it open", err)
+		}
+		if err := b.stores.close(); err != nil {
+			t.Error(err)
+		}
 	})
 	t.Run("slow_body_cut_at_read_timeout", func(t *testing.T) {
 		shorten(t, &readTimeout, 200*time.Millisecond)
@@ -1039,7 +1050,8 @@ func TestSocketSetupFailureDegrades(t *testing.T) {
 	})
 }
 
-func TestDrainsPreferDone(t *testing.T) {
+// TestPartsEndWhenTold: each of them ends at once when it is told to, with no error.
+func TestPartsEndWhenTold(t *testing.T) {
 	paths := testPaths(t, t.TempDir())
 	all := openAll(t, paths)
 	t.Cleanup(func() { _ = all.close() })
@@ -1058,29 +1070,17 @@ func TestDrainsPreferDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
-	defer cancel()
-	for _, c := range []component{
-		{name: "accounts", run: accts.Run},
-		{name: "backups", run: backups.Run},
-		{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }},
-		{name: "store health", run: func(ctx context.Context) error {
+	for _, p := range []lifecycle.Part{
+		{Name: "accounts", Run: accts.Run},
+		{Name: "backups", Run: backups.Run},
+		{Name: "admin socket", Run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }},
+		{Name: "store health", Run: func(ctx context.Context) error {
 			return storeHealth(ctx, all.library.WriteHealth, all.accounts.State, st)
 		}},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			exits := make(chan exit, 1)
-			done := start(canceled(t.Context()), []component{c}, exits)[0]
-			<-done
-			if e := <-exits; e.err != nil && !errors.Is(e.err, context.Canceled) {
-				t.Fatalf("%s returned %v on its context's end", c.name, e.err)
-			}
-			for i := range 1000 {
-				if !await(expired, done) {
-					t.Fatalf("run %d: a drain past its deadline reported its closed done channel as an overrun", i)
-				}
-			}
-		})
+		if err := p.Run(canceled(t.Context())); err != nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("%s = %v on its context's end", p.Name, err)
+		}
 	}
 }
 
@@ -1140,12 +1140,5 @@ func TestConfiguredSecrets(t *testing.T) {
 	}
 	if got := slices.Sorted(slices.Values(now.secrets())); !slices.Equal(got, []string{"key", "sso-secret", "subdl-key", "tmdb-token"}) {
 		t.Errorf("secrets = %q, want every stored one", got)
-	}
-	writer := component{name: "media writer", outstanding: func() []string {
-		return []string{"/media/subdl-key", "/media/sso-secret", "/media/tmdb-token"}
-	}}
-	held := stillRunning([]component{writer}, []<-chan struct{}{make(chan struct{})}, now.secrets)
-	if len(held) != 1 || strings.Contains(held[0], "subdl-key") || strings.Contains(held[0], "sso-secret") || strings.Contains(held[0], "tmdb-token") {
-		t.Errorf("held = %q, want the writer's folders with every secret redacted", held)
 	}
 }

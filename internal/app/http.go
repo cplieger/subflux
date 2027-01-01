@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/netip"
 	"time"
 
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -110,31 +112,22 @@ func httpMetrics(m *obs.Metrics) (httpserver.LogOption, httpserver.RecoverOption
 		httpserver.WithPanicHook(func(any, []byte) { m.RecordPanic() })
 }
 
-// httpProducer serves the product ports, the HTTPS and the HTTP one, and ops
-// beside them, through httpserver.RunWithOps: on ctx's end it waits within
-// httpGrace for the product requests in flight while /healthz keeps
-// answering, then stops ops within that listener's own grace. Either Serve
-// returning first (a failed Accept) drains the same way before Run returns
-// that error, so drain runs as the first shutdown starts and the verdict turns
-// unhealthy before the requests in flight finish. Its stop waits for
-// RunWithOps, so a product overrun is Run's own ErrShutdownGraceExpired.
-func httpProducer(product []httpserver.Served, ops *httpserver.Ops, drain func()) component {
+// httpPart serves the product ports, the HTTPS and the HTTP one, and ops beside them,
+// through httpserver.RunWithOps: on ctx's end it waits within httpGrace for the product
+// requests in flight while /healthz keeps answering, then stops ops within that
+// listener's own grace. Either Serve returning first (a failed Accept) drains the same
+// way before Run returns that error, so BeginDrain runs as the first shutdown starts and
+// the verdict turns unhealthy before the requests in flight finish.
+func (p *process) httpPart(product []httpserver.Served, ops *httpserver.Ops) lifecycle.Part {
 	for i := range product {
-		product[i].Server.RegisterOnShutdown(drain)
+		product[i].Server.RegisterOnShutdown(p.health.BeginDrain)
 		product[i].Options = []httpserver.RunOption{httpserver.WithShutdownGrace(httpGrace)}
 	}
-	returned := make(chan struct{})
-	return component{
-		name: "http server",
-		run: func(ctx context.Context) error {
-			defer close(returned)
-			return httpserver.RunWithOps(ctx, ops, product...)
-		},
-		stop: func(context.Context) error {
-			<-returned
-			return nil
-		},
-	}
+	return lifecycle.Part{Name: "http server", Run: func(ctx context.Context) error {
+		err := httpserver.RunWithOps(ctx, ops, product...)
+		p.overran.Store(errors.Is(err, httpserver.ErrShutdownGraceExpired))
+		return err
+	}}
 }
 
 // servingCheck is the process's own verdict: Run sets it once the store is

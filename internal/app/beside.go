@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
@@ -88,20 +89,18 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	if err != nil {
 		return nil, err
 	}
-	producers := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []component{
-		httpProducer([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
-		{name: "settings of the sign-in", run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, apply) }},
-		{name: "damaged library", run: func(ctx context.Context) error { return putRight(ctx, p.stores.library, p.restart) }},
-		{name: "accounts' database", run: func(ctx context.Context) error { return untilStopped(ctx, nil, p.stores.accounts.Stopped()) }},
-		{name: "trusted proxies", run: func(ctx context.Context) error {
+	parts := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []lifecycle.Part{
+		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
+		{Name: "settings of the sign-in", Run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, apply) }},
+		{Name: "damaged library", Run: func(ctx context.Context) error { return putRight(ctx, p.stores.library, p.restart) }},
+		{Name: "accounts' database", Run: func(ctx context.Context) error { return untilStopped(ctx, nil, p.stores.accounts.Stopped()) }},
+		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},
-		{name: "tls certificates", run: newTLSConditions(certs, st).run},
+		{Name: "tls certificates", Run: newTLSConditions(certs, st).run},
+		{Name: "accounts", Run: accts.Run, Last: true},
 	}...)
-	return &supervision{
-		producers: producers, sinks: []component{{name: "accounts", run: accts.Run}},
-		closeStore: p.stores.close, drainBudget: drainBudget, httpGrace: httpGrace,
-	}, nil
+	return &supervision{parts: parts, close: p.end}, nil
 }
 
 // apiBeside are the calls that need no library.

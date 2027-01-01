@@ -15,18 +15,21 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/memlimit"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
@@ -167,11 +170,10 @@ const (
 var (
 	httpsAddr = ":8374"
 	plainAddr = ":8373"
-	// drainBudget is the whole shutdown, both phases, below compose's 10 s
-	// stop grace.
-	drainBudget = 8 * time.Second
-	// httpGrace bounds the first phase: the producers, HTTP shutdown among
-	// them.
+	// drainBudget is how long a stop may take in all, below compose's 10 s stop grace.
+	drainBudget = lifecycle.DefaultWithin
+	// httpGrace is how long it waits for requests, within the three quarters of
+	// drainBudget that every part but the last ones have.
 	httpGrace   = 5 * time.Second
 	readTimeout = 10 * time.Second
 )
@@ -188,6 +190,7 @@ var statusPersister = func(s *statedb.Store) status.Persister { return s }
 func Run(ctx context.Context, cfg Config) error {
 	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo})
 	lifecycle.Begin(slog.Default(), "subflux", buildinfo.Version())
+	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile})
 	if err := checkListenAddrs(&cfg); err != nil {
 		slog.Error("http.address.refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
@@ -218,8 +221,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return errors.Join(err, p.stores.close())
 	}
 	p.health.Set(true)
-	sv.beginDrain = p.health.BeginDrain
-	return supervise(ctx, sv)
+	return sv.run(ctx, p.health.BeginDrain)
 }
 
 // process is what Run sets up before serve: the health verdict, the provider
@@ -236,6 +238,20 @@ type process struct {
 	posters string
 	// restart begins the drain, for Docker to start the container again.
 	restart func()
+	// overran says that a request went on after its grace.
+	overran atomic.Bool
+}
+
+// end closes the sites, then the databases, once every part has ended. Under a site or
+// a request that goes on they stay open: the end of the process ends it all.
+func (p *process) end(ctx context.Context) error {
+	if err := p.providers.Close(ctx); err != nil {
+		return errtext.Errorf("the providers' goroutines overran the drain budget: %w", err)
+	}
+	if p.overran.Load() {
+		return nil
+	}
+	return p.stores.end(ctx)
 }
 
 // newMetrics builds the registry serve serves, read as its condition
@@ -329,28 +345,31 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	producers := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []component{
-		httpProducer([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops, p.health.BeginDrain),
-		{name: "watch over the parts", run: watched.run},
-		{name: "settings", run: enforcer.run},
-		{name: "live lists", run: func(ctx context.Context) error { return tellPages(ctx, api, store, st, enforcer.applied) }},
-		{name: "media sources", run: w.scan},
-		{name: "media refresh", run: w.refresher.Run},
-		{name: "media servers", run: w.told.Run},
-		{name: "posters", run: w.keepPosters},
-		{name: "subtitle timing", run: w.aligner.Run},
-		{name: "interrupted timing", run: w.resume},
-		{name: "backups", run: backups.Run},
-		{name: "databases", run: func(ctx context.Context) error {
+	parts := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []lifecycle.Part{
+		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
+		{Name: "watch over the parts", Run: watched.run},
+		{Name: "settings", Run: enforcer.run},
+		{Name: "live lists", Run: func(ctx context.Context) error { return tellPages(ctx, api, store, st, enforcer.applied) }},
+		{Name: "media sources", Run: w.scan},
+		{Name: "media refresh", Run: w.refresher.Run},
+		{Name: "media servers", Run: w.told.Run},
+		{Name: "posters", Run: w.keepPosters},
+		{Name: "subtitle timing", Run: w.aligner.Run},
+		{Name: "interrupted timing", Run: w.resume},
+		{Name: "backups", Run: backups.Run},
+		{Name: "databases", Run: func(ctx context.Context) error {
 			return untilStopped(ctx, store.Stopped(), p.stores.accounts.Stopped())
 		}},
-		{name: "store health", run: func(ctx context.Context) error {
+		{Name: "store health", Run: func(ctx context.Context) error {
 			return storeHealth(ctx, store.WriteHealth, p.stores.accounts.State, st)
 		}},
-		{name: "trusted proxies", run: func(ctx context.Context) error {
+		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},
-		{name: "tls certificates", run: tlsConds.run},
+		{Name: "tls certificates", Run: tlsConds.run},
+		{Name: "job records", Run: st.Run, Last: true},
+		{Name: "media writer", Run: w.live.writer.Run, Last: true},
+		{Name: "accounts", Run: accts.Run, Last: true},
 	}...)
 	if cfg.Running != nil {
 		cfg.Running(&Running{
@@ -360,17 +379,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	}
 	slog.Info("app.server.started", "https_addr", ports.https.Addr().String(), "http_addr", ports.plain.Addr().String(), "ops_listener", ports.ops.Addr() != nil)
 	return &supervision{
-		producers: producers,
-		sinks: []component{
-			{name: "job records", run: st.Run},
-			{name: "media writer", run: w.live.writer.Run, outstanding: w.live.writer.Outstanding},
-			{name: "accounts", run: accts.Run},
-		},
-		secrets:        func() []string { return enforcer.now.Load().secrets() },
-		closeProviders: p.providers.Close,
-		closeStore:     p.stores.close,
-		drainBudget:    drainBudget,
-		httpGrace:      httpGrace,
+		parts:   parts,
+		close:   p.end,
+		waits:   w.live.writer.Outstanding,
+		secrets: func() []string { return enforcer.now.Load().secrets() },
 	}, nil
 }
 
@@ -597,7 +609,7 @@ func listenAdminSocket(path string, st *status.Store) (net.Listener, bool) {
 
 // localCommands answers the commands that somebody runs in the container, at path; none
 // when it cannot.
-func localCommands(path string, p *process, accts *accounts.Service, certs *httpserver.Certs, st *status.Store) []component {
+func localCommands(path string, p *process, accts *accounts.Service, certs *httpserver.Certs, st *status.Store) []lifecycle.Part {
 	ln, ok := listenAdminSocket(path, st)
 	if !ok {
 		return nil
@@ -606,7 +618,7 @@ func localCommands(path string, p *process, accts *accounts.Service, certs *http
 		Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, Logger: slog.Default(), Program: "subflux"}),
 		Reach:    p.stores, Store: p.stores.library, Certs: certs, Logger: slog.Default(),
 	})
-	return []component{{name: "admin socket", run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }}}
+	return []lifecycle.Part{{Name: "admin socket", Run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }}}
 }
 
 // authHTTPTimeout bounds each breached-password and OIDC call.
