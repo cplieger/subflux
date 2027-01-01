@@ -134,7 +134,7 @@ func (s *stores) unlocked() []health.Check {
 
 // newKey is accessadmin.Config.NewKey over the key file at path.
 func (s *stores) newKey(ctx context.Context, path string) (sealedValues int, rerr error) {
-	if s.locked == "" {
+	if _, err := os.Lstat(path); err == nil || s.locked == "" { // opening it would write it again
 		return 0, accessadmin.ErrKeyThere
 	}
 	k, err := s.library.CheckKey(ctx, &sealed.Sealer{})
@@ -146,9 +146,6 @@ func (s *stores) newKey(ctx context.Context, path string) (sealedValues int, rer
 		return 0, err
 	}
 	defer func() { rerr = errors.Join(rerr, keys.Close()) }()
-	if keys.Sealer().KeyIDs().Current != "" {
-		return 0, accessadmin.ErrKeyThere
-	}
 	if err := keys.Create(ctx); errors.Is(err, sealed.ErrKeyExists) {
 		return 0, accessadmin.ErrKeyThere
 	} else if err != nil {
