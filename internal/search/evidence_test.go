@@ -246,6 +246,39 @@ func TestNoResultBackOffDoubles(t *testing.T) {
 	})
 }
 
+// TestLongestWait: no site is left alone longer than the setting says, which counts at once
+// for a wait booked under a longer one.
+func TestLongestWait(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		const day = 24 * time.Hour
+		p := r.provider("p", "en")
+		inst := r.seed(show, nil, episode(1))[0]
+		wait := func() time.Duration {
+			t.Helper()
+			start := time.Now()
+			r.pick(inst, statedb.Item)
+			rows := r.noResults(show, 1)
+			if len(rows) != 1 {
+				t.Fatalf("rows = %v, want one", rows)
+			}
+			return rows[0].Next.Sub(start.Add(time.Hour)) // pick goes an hour on first
+		}
+		r.cfg.LongestWaitDays = 10
+		for i, want := range []time.Duration{7 * day, 10*day - time.Hour, 10*day - time.Hour} {
+			if got := wait(); got != want {
+				t.Errorf("wait %d = %v, want %v", i+1, got, want)
+			}
+		}
+		asked := p.calls()
+		r.cfg.LongestWaitDays = 7
+		r.pick(inst, statedb.Scan)
+		if p.calls() != asked+1 {
+			t.Error("a wait of ten days still holds where seven is the longest")
+		}
+	})
+}
+
 // newEpisode is episode n aired today.
 func newEpisode(n int) mediasource.Item {
 	item := episode(n)
