@@ -431,7 +431,7 @@ func TestFirstStartSaysWhatToDo(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		logs := &syncBuffer{}
 		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-		if said := strings.Contains(logs.String(), "access.setup.open"); said != want {
+		if said := strings.Contains(logs.String(), `"msg":"access.setup.open"`) && strings.Contains(logs.String(), "docker exec subflux /subflux admin setup-token"); said != want {
 			t.Errorf("the log names the command: %v, want %v", said, want)
 		}
 		if want {

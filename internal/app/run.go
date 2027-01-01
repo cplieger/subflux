@@ -325,7 +325,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	accessadmin.LogSetup(ctx, slog.Default(), accts.Account(), "docker exec subflux subflux", openAt(&first.signIn.Reach))
+	accessadmin.LogSetup(ctx, slog.Default(), accts.Account(), "docker exec subflux /subflux", openAt(&first.signIn.Reach))
 	err = m.Register(w.collectors()...)
 	if err != nil {
 		return nil, err
