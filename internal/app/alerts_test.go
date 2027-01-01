@@ -62,6 +62,7 @@ func TestAlertRules(t *testing.T) {
 			backup.CondOldStay:                         stale,
 			sqlitestore.CondNearFull:                   "subflux gives its databases no limit",
 			sqlitestore.CondDiskLow:                    "subflux still works, and the status shows it",
+			string(status.CodeDataReachWide):           "subflux works on, and the status shows it",
 			sqlitestore.CondLogLong:                    "subflux still works, and the status shows it",
 			string(status.CodeTLSLeafFileUnwritten):    "the serving certificate in use still serves, and the status header shows the condition",
 			string(status.CodeTLSCandidateRootInvalid): "the live root keeps signing, stage-root and activate-root refuse the candidate in words, and the status header shows it",

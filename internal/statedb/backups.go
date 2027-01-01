@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
@@ -91,6 +92,9 @@ func (b *Backups) Make(ctx context.Context) error {
 
 // Conditions are what is wrong with the backups now. It reads no disk.
 func (b *Backups) Conditions(now time.Time) []health.Condition { return b.b.State(now).Conditions }
+
+// Reach is who else can read the folder of the backups, nil for nobody.
+func (b *Backups) Reach() *filesafe.Reach { return b.b.State(time.Now()).Reach }
 
 // Metrics are the figures of the backups.
 func (b *Backups) Metrics() *measure.Collector { return b.b.Metrics() }

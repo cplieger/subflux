@@ -359,7 +359,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			return untilStopped(ctx, store.Stopped(), p.stores.accounts.Stopped())
 		}},
 		{Name: "what is wrong", Run: func(ctx context.Context) error {
-			return watchHealth(ctx, storeHealth(st, store.State, p.stores.accounts.State), signInHealth(st, accts.Conditions))
+			return watchHealth(ctx, storeHealth(st, store.State, p.stores.accounts.State), signInHealth(st, accts.Conditions), reachHealth(st, &cfg.Paths, p.stores.backups.Reach))
 		}},
 		{Name: "condition log", Run: func(ctx context.Context) error { return logConditions(ctx, st) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {

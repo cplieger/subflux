@@ -85,7 +85,7 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 		return nil, err
 	}
 	damaged := health.NewStatus() // never set: subflux is unwell until its next start
-	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, hosts.ops.Load, servingCheck(p.health), append(p.stores.unlocked(), health.Check{Signal: damaged, Reason: "a database does not open"})...))
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, hosts.ops.Load, servingCheck(p.health), append(p.stores.unlocked(), health.Check{Signal: damaged, Reason: "the database of the library does not open"})...))
 	if err != nil {
 		return nil, err
 	}
