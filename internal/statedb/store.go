@@ -37,7 +37,7 @@ const (
 func part() sqlitestore.Part {
 	return sqlitestore.Part{
 		Name: "app", Steps: []sqlitestore.Step{{SQL: tables}},
-		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "resync_files", "refused_keys"},
+		NoBackup: []string{"looks", "beside", "orders", "missing", "refusals", "queue", "resync_files", "refused_keys", "untold"},
 		Secret:   []string{"sources.api_key", "media_servers.api_key"},
 		Sealed:   []string{"sources.api_key", "media_servers.api_key"},
 		Restored: earlier, WentBack: earlier,

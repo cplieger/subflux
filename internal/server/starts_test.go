@@ -113,6 +113,30 @@ func TestStarts(t *testing.T) {
 	}
 }
 
+// TestFilesOfAJob: a sync of many files says what has become of each, and no other job has
+// files.
+func TestFilesOfAJob(t *testing.T) {
+	r, starts := startable(t)
+	for row, want := range map[string]string{"files.resync": "Ex.S01E01.1080p.WEB-DL-GRP.en.srt waiting", "instances.search": ""} {
+		s := starts[row]
+		s.row = row
+		job, code, e := r.send(s, key(len(row)))
+		if code != http.StatusAccepted {
+			t.Fatalf("%s: %d %s", row, code, e.Code)
+		}
+		var got []string
+		for _, f := range get[wirespec.JobFilesDoc](r, "jobs.files", "/api/jobs/"+string(job.ID)+"/files").Files {
+			got = append(got, string(f.File.Name)+" "+f.Result)
+		}
+		if strings.Join(got, ", ") != want {
+			t.Errorf("the files of %s = %q, want %q", row, got, want)
+		}
+	}
+	if code, e := r.call("jobs.files", http.MethodGet, "/api/jobs/AAAAAAAAAAAAAAAAAAAAAAAAAA/files", "", nil); code != http.StatusNotFound {
+		t.Errorf("the files of a job there is not = %d %s, want 404", code, e.Code)
+	}
+}
+
 // recorded counts the jobs the status holds, ended ones too.
 func (r *rig) recorded() int {
 	snap, _ := r.status.Snapshot()

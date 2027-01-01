@@ -292,6 +292,52 @@ func TestNeverAgain(t *testing.T) {
 	}
 }
 
+// TestChooseFile: the page of an item shows a subtitle of subflux that somebody renamed and
+// copied, and a person says which file it is.
+func TestChooseFile(t *testing.T) {
+	r := newRig(t)
+	inst := r.beside()
+	r.fetched(inst)
+	item := func() wirespec.ItemDoc {
+		return get[wirespec.ItemDoc](r, "library.item.get", "/api/library/items/tvdb-1-s01e01")
+	}
+	if got := item(); len(got.Unclear) != 0 {
+		t.Fatalf("unclear before anything: %+v", got.Unclear)
+	}
+	r.must(os.Rename(filepath.Join(r.media, "1.en.srt"), filepath.Join(r.media, "1.en.a.srt")))
+	r.file("1.en.b.srt", line)
+	got := item().Unclear
+	if len(got) != 1 || got[0].File.Ref.Name != "1.en.srt" || got[0].File.Provenance == nil || !slices.Equal(got[0].CouldBe, []string{"1.en.a.srt", "1.en.b.srt"}) {
+		t.Fatalf("unclear = %+v, want 1.en.srt with where it came from, in either file", got)
+	}
+	choose := func(name, body, version string) (int, string) {
+		status, e := r.call("files.choose", http.MethodPost, "/api/instances/"+inst.String()+"/files/"+name+"/choose", body, nil, "If-Match", `"`+version+`"`)
+		return status, string(e.Code)
+	}
+	version := string(got[0].File.Version)
+	for _, c := range []struct {
+		name, body, version, code string
+		status                    int
+	}{
+		{"1.en.srt", `{}`, version, "invalid_body", http.StatusBadRequest},
+		{"1.en.srt", `{"file":"1.en.a.srt","none":true}`, version, "invalid_body", http.StatusBadRequest},
+		{"1.en.srt", `{"file":"1.en.a.srt"}`, "0000000000000000.0", "stale_version", http.StatusPreconditionFailed},
+		{"1.en.srt", `{"file":"1.en.c.srt"}`, version, "stale_version", http.StatusPreconditionFailed},
+		{"1.en.a.srt", `{"none":true}`, version, "file_missing", http.StatusNotFound},
+		{"1.en.srt", `{"file":"1.en.b.srt"}`, version, "", http.StatusNoContent},
+		{"1.en.srt", `{"file":"1.en.b.srt"}`, version, "file_missing", http.StatusNotFound},
+	} {
+		if status, code := choose(c.name, c.body, c.version); status != c.status || code != c.code {
+			t.Errorf("%s %s = %d %s, want %d %s", c.name, c.body, status, code, c.status, c.code)
+		}
+	}
+	for _, f := range item().Files {
+		if f.Managed != (f.Ref.Name == "1.en.b.srt") {
+			t.Errorf("%s is subflux's: %v, want only 1.en.b.srt", f.Ref.Name, f.Managed)
+		}
+	}
+}
+
 // TestCorrectName: a name Plex reads as no language becomes one it reads, for a person's
 // own file and for one subflux keeps a timing of, and never takes another file's place.
 func TestCorrectName(t *testing.T) {

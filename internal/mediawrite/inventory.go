@@ -43,9 +43,17 @@ type Found struct {
 // write probe passed. Writing are the names present whose write has not ended.
 type Inventory struct {
 	Files      []Found
+	Unclear    []Unclear
 	Unparsed   []string
 	Writing    []string
 	Unwritable bool
+}
+
+// Unclear is a record whose file is at another name now, and List cannot tell at which.
+// Found is the record under its last name.
+type Unclear struct {
+	CouldBe []string
+	Found
 }
 
 // ListOptions is List's argument. With UnmanagedExpect false an unmanaged
@@ -117,10 +125,12 @@ type listing struct {
 	dir     *os.Root
 	b       *borrowed
 	records map[string]*statedb.FileRecord
+	states  map[string]judged // what the files at the records' names were found to be
 	pending map[string]bool
 	dirRel  string
 	stem    string
 	entries []fs.DirEntry
+	unclear []Unclear
 	stems   []string
 	inst    statedb.InstanceID
 	// writing is whether a write was pending on the instance when read.
@@ -159,7 +169,7 @@ func (w *Writer) readListing(ctx context.Context, b *borrowed, inst statedb.Inst
 		return nil, errtext.Errorf("could not read the records of instance %d: %w", inst, err)
 	}
 	l.writing = len(l.pending) > 0
-	l.records = make(map[string]*statedb.FileRecord, len(recs))
+	l.records, l.states = make(map[string]*statedb.FileRecord, len(recs)), map[string]judged{}
 	for i := range recs {
 		l.records[recs[i].Name] = &recs[i]
 	}
@@ -192,7 +202,7 @@ func (l *listing) follow(w *Writer) []move {
 	}
 	slices.Sort(gone)
 	found := make(map[string]holders, len(gone))
-	claims := map[string]int{}
+	claims := l.claimed(w, present)
 	for _, from := range gone {
 		h := l.holders(w, l.records[from])
 		found[from] = h
@@ -207,12 +217,59 @@ func (l *listing) follow(w *Writer) []move {
 		case len(h.entries) == 0 && !h.uncertain:
 			continue
 		case h.uncertain || len(h.entries) > 1 || claims[h.entries[0].name] > 1:
-			l.pending[from] = true
+			l.leave(l.records[from], h)
 			continue
 		}
 		moves = append(moves, move{from: from, to: h.entries[0].name, at: h.entries[0].at})
 	}
 	return moves
+}
+
+// claimed counts for each entry the records it could be whose own name holds another text
+// now, so that no record of a name that is gone takes it from them.
+func (l *listing) claimed(w *Writer, present map[string]bool) map[string]int {
+	claims := map[string]int{}
+	for _, e := range l.entries {
+		rec := l.records[e.Name()]
+		if rec == nil || !present[rec.Name] || l.pending[rec.Name] {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if l.judge(w, info, rec).state != recordChanged {
+			continue
+		}
+		for _, h := range l.holders(w, rec).entries {
+			claims[h.name]++
+		}
+	}
+	return claims
+}
+
+// leave keeps rec under its name, and lists it as unclear once a person could say which
+// file is its.
+func (l *listing) leave(rec *statedb.FileRecord, h holders) {
+	l.pending[rec.Name] = true
+	if h.uncertain {
+		return
+	}
+	u := Unclear{Found: l.managed(rec, rec.Identity.Size)}
+	for _, e := range h.entries {
+		u.CouldBe = append(u.CouldBe, e.name)
+	}
+	l.unclear = append(l.unclear, u)
+}
+
+func (l *listing) managed(rec *statedb.FileRecord, size int64) Found {
+	return Found{
+		Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, File: RefOf(*rec), Expect: expectOf(rec), Ordinal: rec.Ordinal, Size: size, Managed: true, Better: l.better(rec.Name),
+	}
+}
+
+func expectOf(rec *statedb.FileRecord) Expectation {
+	return Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}
 }
 
 // holders is what may hold a record's file under another name: entries
@@ -298,6 +355,7 @@ func (l *listing) inventory(w *Writer, opts ListOptions) (Inventory, []*statedb.
 			drop = append(drop, rec)
 		}
 	}
+	inv.Unclear = l.unclear
 	return inv, drop
 }
 
@@ -374,22 +432,19 @@ func (l *listing) read(w *Writer, opts ListOptions, e fs.DirEntry) listed {
 // file is the user's now and is read on as unmanaged; a changed file whose
 // record may have moved elsewhere leaves its name pending.
 func (l *listing) readManaged(w *Writer, r *listed, info fs.FileInfo, rec *statedb.FileRecord) (sum [32]byte, hashed, done bool) {
-	var state recordState
-	state, sum, hashed = l.recordState(w, rec.Name, info, rec)
-	switch state {
+	j := l.judge(w, info, rec)
+	sum, hashed = j.sum, j.hashed
+	switch j.state {
 	case recordHeld, recordUnread:
-		r.found = &Found{
-			Name: rec.Name, Tag: rec.Tag, Flags: rec.Flags, File: FileRef{inst: rec.Inst, name: rec.Name},
-			Expect: Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, Ordinal: rec.Ordinal, Size: info.Size(), Managed: true, Better: l.better(rec.Name),
-		}
+		r.found = new(l.managed(rec, info.Size()))
 		return sum, hashed, true
 	case recordGone:
 		r.stale = rec
 		return sum, hashed, true
 	default:
-		if l.displaced(w, rec) {
-			l.pending[rec.Name] = true
-			return sum, hashed, true
+		if h := l.holders(w, rec); h.uncertain || len(h.entries) > 0 {
+			l.leave(rec, h)
+			return sum, hashed, h.uncertain // the file at the name itself is the user's
 		}
 		r.stale = rec
 		return sum, hashed, false
@@ -405,6 +460,23 @@ const (
 	recordChanged                        // the file is the user's now
 	recordGone
 )
+
+// judged is one answer of recordState.
+type judged struct {
+	sum    [32]byte
+	state  recordState
+	hashed bool
+}
+
+// judge is recordState of the file at rec's own name, asked once for a listing.
+func (l *listing) judge(w *Writer, info fs.FileInfo, rec *statedb.FileRecord) judged {
+	j, known := l.states[rec.Name]
+	if !known {
+		j.state, j.sum, j.hashed = l.recordState(w, rec.Name, info, rec)
+		l.states[rec.Name] = j
+	}
+	return j
+}
 
 // recordState confirms the file at name against rec: equal size and mtime,
 // else its hash, returned when read. A read that fails but for the file

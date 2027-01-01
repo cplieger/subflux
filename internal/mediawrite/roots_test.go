@@ -61,6 +61,9 @@ func TestWriteErrnoSchedulesProbe(t *testing.T) {
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b), Alerts: alerts}, func(f *mediawrite.Faults) {
 		write := f.ProbeWrite
 		f.ProbeWrite = func(ctx context.Context, root *os.Root, log *slog.Logger) error {
+			if filepath.Base(root.Name()) == "Show" { // the look at the refusing folder itself
+				return &fs.PathError{Op: "open", Path: ".probe", Err: syscall.EACCES}
+			}
 			probes.Add(1)
 			if readOnly.Load() {
 				return &fs.PathError{Op: "open", Path: ".probe", Err: syscall.EROFS}

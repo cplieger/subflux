@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="5b73c7b0333ce890">
+<meta name="document-digest" content="f88086843bcc66a8">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -209,6 +209,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaFiles">Area <code>files</code></a>
 <ul>
+<li><a href="#opFilesChoose"><code>POST /api/instances/{instance}/files/{name}/choose</code> files.choose</a> - Say which file is subflux&#39;s own</li>
 <li><a href="#opFilesContent"><code>GET /api/instances/{instance}/files/{name}/content</code> files.content</a> - A subtitle file itself</li>
 <li><a href="#opFilesCorrectName"><code>POST /api/instances/{instance}/files/{name}/correct-name</code> files.correct_name</a> - Correct a file&#39;s name</li>
 <li><a href="#opFilesDelete"><code>DELETE /api/instances/{instance}/files/{name}</code> files.delete</a> - Delete a subtitle file</li>
@@ -431,6 +432,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCheckedField">Shape <code>CheckedField</code></a></li>
 <li><a href="#shapeCheckedFile">Shape <code>CheckedFile</code></a></li>
 <li><a href="#shapeCheckedWarning">Shape <code>CheckedWarning</code></a></li>
+<li><a href="#shapeChooseFileRequest">Shape <code>ChooseFileRequest</code></a></li>
 <li><a href="#shapeClaimantDoc">Shape <code>ClaimantDoc</code></a></li>
 <li><a href="#shapeCleanUpSettings">Shape <code>CleanUpSettings</code></a></li>
 <li><a href="#shapeCleanUpSettingsInput">Shape <code>CleanUpSettingsInput</code></a></li>
@@ -713,6 +715,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeTokenView">Shape <code>TokenView</code></a></li>
 <li><a href="#shapeTrackDoc">Shape <code>TrackDoc</code></a></li>
 <li><a href="#shapeTryResult">Shape <code>TryResult</code></a></li>
+<li><a href="#shapeUnclearDoc">Shape <code>UnclearDoc</code></a></li>
 <li><a href="#shapeUnidentifiedDoc">Shape <code>UnidentifiedDoc</code></a></li>
 <li><a href="#shapeUnidentifiedReason">Shape <code>UnidentifiedReason</code></a></li>
 <li><a href="#shapeUnread">Shape <code>Unread</code></a></li>
@@ -869,7 +872,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1225,7 +1228,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1356,7 +1359,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1420,7 +1423,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1491,7 +1494,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -1605,7 +1608,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1654,7 +1657,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -1716,7 +1719,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -2821,7 +2824,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -2929,7 +2932,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -2999,7 +3002,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -3361,7 +3364,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -3542,7 +3545,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -3610,7 +3613,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -3659,7 +3662,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -3730,7 +3733,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -3801,7 +3804,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -3873,7 +3876,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -3942,7 +3945,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4012,7 +4015,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -4355,7 +4358,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4423,7 +4426,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -4495,7 +4498,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4610,7 +4613,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4671,7 +4674,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4732,7 +4735,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4781,7 +4784,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4843,7 +4846,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -4912,7 +4915,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5044,7 +5047,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5206,7 +5209,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5276,7 +5279,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5339,7 +5342,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5408,7 +5411,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5528,7 +5531,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -5593,7 +5596,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -5666,7 +5669,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -5985,7 +5988,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -6055,7 +6058,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Shown once</dt>
 <dd>the answer carries a secret shown once, which no later call answers again</dd>
 <dt>Adapter</dt>
@@ -6198,7 +6201,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>)</dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>access</code></dd>
 <dt>Admitted by</dt>
@@ -6298,7 +6301,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 <dt>After a lost answer</dt>
@@ -6353,7 +6356,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 </dl>
@@ -6442,7 +6445,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 <dt>After a lost answer</dt>
@@ -6535,7 +6538,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 <dt>After a lost answer</dt>
@@ -6628,7 +6631,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 <dt>After a lost answer</dt>
@@ -6680,7 +6683,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 <dt>After a lost answer</dt>
@@ -6773,7 +6776,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>backupapi</code></dd>
 <dt>After a lost answer</dt>
@@ -7065,6 +7068,62 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaFiles">
 <h2 id="areaFiles">Area <code>files</code></h2>
 <p>Subtitle files beside a video: upload, timing, sync and deletion.</p>
+<h3 id="opFilesChoose"><code>POST /api/instances/{instance}/files/{name}/choose</code> files.choose</h3>
+<p>Say which file is subflux&#39;s own</p>
+<p>When somebody renames a subtitle that subflux wrote and copies it too, subflux cannot tell which file is its own. It then looks after none of them: library.item.get lists the subtitle in unclear, under its last name, with the files that hold its text in could_be. This call says which one it is, with that last name in the path and its version as If-Match: file names one of could_be, which subflux keeps in time and replaces by a better one from then on. none says that all of them are yours, and subflux leaves them alone. No file changes. One that is not in unclear any more answers 404 file_missing.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>get_subtitles</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>get_subtitles</code> or <code>key</code> (HTTP bearer) with scope <code>get_subtitles</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeChooseFileRequest"><code>ChooseFileRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of files.choose</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>instance</code></td><td>path</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>255</code> bytes</td><td></td></tr>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of files.choose</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of files.choose</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opFilesContent"><code>GET /api/instances/{instance}/files/{name}/content</code> files.content</h3>
 <p>A subtitle file itself</p>
 <p>The file byte for byte as it lies beside the video, to be saved under its name. files.render has the same subtitle in a form that a video in a browser can show.</p>
@@ -9253,7 +9312,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>secret_retarget</code>.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions: <code>secret_retarget</code>.</dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Request body</dt>
@@ -9312,7 +9371,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>secret_retarget</code>.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions: <code>secret_retarget</code>.</dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -9532,7 +9591,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>keep_fewer_backups</code>.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions: <code>keep_fewer_backups</code>.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -9602,7 +9661,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -9718,7 +9777,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>keep_fewer_backups</code>.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions: <code>keep_fewer_backups</code>.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11465,7 +11524,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11516,7 +11575,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11567,7 +11626,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11634,7 +11693,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11675,7 +11734,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11736,7 +11795,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11793,7 +11852,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11834,7 +11893,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -11875,7 +11934,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11936,7 +11995,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -11993,7 +12052,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>users</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 </dl>
@@ -12034,7 +12093,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -12095,7 +12154,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>owner</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it.</dd>
 <dt>Adapter</dt>
 <dd><code>settingsapi</code></dd>
 <dt>After a lost answer</dt>
@@ -12654,7 +12713,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>secret_retarget</code>.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions: <code>secret_retarget</code>.</dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
 <dt>Request body</dt>
@@ -12766,7 +12825,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>connections</code> or <code>key</code> (HTTP bearer) with scope <code>connections</code></dd>
 <dt>Person only</dt>
-<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>secret_retarget</code>.</dd>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; by an API key only where the row takes keys and the app lets this one do it. Actions: <code>secret_retarget</code>.</dd>
 <dt>After a lost answer</dt>
 <dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
 <dt>Request body</dt>
@@ -13593,6 +13652,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>count</code></td><td>integer</td><td>no</td><td><code>-2147483648</code> to <code>2147483647</code></td></tr>
 <tr><td><code>field</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>oldest_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeChooseFileRequest">Shape <code>ChooseFileRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of ChooseFileRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>file</code></td><td>string</td><td>no</td><td><code>1</code> to <code>255</code> bytes</td></tr>
+<tr><td><code>none</code></td><td>boolean</td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeClaimantDoc">Shape <code>ClaimantDoc</code></h3>
@@ -14441,6 +14512,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>never_again</code></td><td>array of <a href="#shapeBarredDoc"><code>BarredDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>original_lang</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>root</code></td><td><a href="#shapeRootDoc"><code>RootDoc</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>unclear</code></td><td>array of <a href="#shapeUnclearDoc"><code>UnclearDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>unparsed</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>unread</code></td><td><a href="#shapeUnread"><code>Unread</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>unwritable</code></td><td>boolean</td><td>yes</td><td></td></tr>
@@ -17031,6 +17103,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeTryResult">Shape <code>TryResult</code></h3>
 <p>Type: one of <code>&#34;delivered&#34;</code>, <code>&#34;refused&#34;</code></p>
+<h3 id="shapeUnclearDoc">Shape <code>UnclearDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of UnclearDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>could_be</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>file</code></td><td><a href="#shapeFileDoc"><code>FileDoc</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeUnidentifiedDoc">Shape <code>UnidentifiedDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>

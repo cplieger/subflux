@@ -25,6 +25,7 @@ type mediaServers struct {
 	alerts *status.Store
 	live   *liveSources
 	set    atomic.Pointer[mediaserver.Set]
+	other  func() // hears that set holds others
 	rows   []statedb.ServerRow
 	deps   mediasource.Deps
 }
@@ -61,6 +62,7 @@ func (m *mediaServers) apply(ctx context.Context, rows []statedb.ServerRow) erro
 	set.Activate()
 	m.set.Store(set)
 	m.rows = rows
+	m.other()
 	for _, id := range saved {
 		set.Ask(id)
 	}

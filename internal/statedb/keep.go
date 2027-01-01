@@ -2,6 +2,7 @@ package statedb
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"slices"
@@ -165,8 +166,46 @@ func (s *Store) Announce(ctx context.Context, inst InstanceID) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.Changed(ctx, changedVideos, append([]string{path}, names...)...)
-		return err
+		return changed(ctx, tx, inst, path, names)
+	})
+}
+
+// changed says that the subtitles of inst at path are others now: to OnWritten, and to
+// every media server that is on, until it is Told.
+func changed(ctx context.Context, tx *sqlitestore.Tx, inst InstanceID, path string, names []string) error {
+	for _, q := range []string{
+		"delete from untold where video = ? and server in (select id from media_servers where enabled = 1)",
+		"insert into untold (server, video) select id, ? from media_servers where enabled = 1",
+	} {
+		if err := exec(ctx, tx, q, inst); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Changed(ctx, changedVideos, append([]string{path}, names...)...)
+	return err
+}
+
+// Notice is a video whose subtitles changed, for one media server. Another change has
+// another ID, and a renamed video its new Path.
+type Notice struct {
+	Path string
+	ID   int64
+}
+
+// Untold is the first notice for server after the one of that number.
+func (s *Store) Untold(ctx context.Context, server string, after int64) (n Notice, found bool, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		n, found, rerr = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (n Notice, err error) { return n, rs.Scan(&n.ID, &n.Path) },
+			"select u.id, v.path from untold u join videos v on v.id = u.video where u.server = ? and u.id > ? order by u.id limit 1", server, after)
+		return rerr
+	})
+	return n, found, err
+}
+
+// Told ends a notice.
+func (s *Store) Told(ctx context.Context, id int64) error {
+	return s.save(ctx, "note what a media server was told", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return exec(ctx, tx, "delete from untold where id = ?", id)
 	})
 }
 

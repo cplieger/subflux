@@ -33,9 +33,9 @@ func TestStoreHealth(t *testing.T) {
 		return sqlitestore.State{Conditions: []health.Condition{{Code: code, ID: file, Level: health.LevelProblem, Since: since}}}
 	}
 	var library, accounts sqlitestore.State
-	var unread error
+	var closed error
 	look := storeHealth(st,
-		func(context.Context) (sqlitestore.State, error) { return library, unread },
+		func(context.Context) (sqlitestore.State, error) { return library, closed },
 		func(context.Context) (sqlitestore.State, error) { return accounts, nil })
 	says := func(what string, want ...string) {
 		t.Helper()
@@ -61,9 +61,11 @@ func TestStoreHealth(t *testing.T) {
 	accounts = is(sqlitestore.CondFailing, "accounts")
 	says("nor do the accounts", "store_saves_failing accounts", "store_saves_failing subflux")
 	library, accounts = is(sqlitestore.CondGone, "subflux"), sqlitestore.State{}
-	library.Unasked, unread = []string{sqlitestore.CondFailing}, errors.New("the folder is gone")
+	library.Unasked, library.Why = []string{sqlitestore.CondFailing}, errors.New("the folder is gone")
 	says("the library has gone and cannot be asked, and the accounts are well", "store_gone subflux", "store_saves_failing subflux")
-	library, unread = sqlitestore.State{}, nil
+	library, closed = sqlitestore.State{}, errors.New("closed")
+	says("the library is closed, and nobody knows more than before", "store_gone subflux", "store_saves_failing subflux")
+	closed = nil
 	says("all is well again")
 }
 
@@ -169,7 +171,7 @@ func TestHealthOfFolders(t *testing.T) {
 				said.Record(active)
 				rec := httptest.NewRecorder()
 				healthz.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-				if got := rec.Code == http.StatusServiceUnavailable; got != red || red && !strings.Contains(rec.Body.String(), `["`+string(c.code)+`"]`) {
+				if got := rec.Code == http.StatusServiceUnavailable; got != red || red && !strings.Contains(rec.Body.String(), `["`+string(c.code)+`: `) {
 					t.Errorf("%s: %d %s, want red: %v", when, rec.Code, rec.Body, red)
 				}
 			}

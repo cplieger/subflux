@@ -101,6 +101,9 @@ func (s *server) beside(ctx context.Context, doc *wirespec.ItemDoc, row *statedb
 	}
 	doc.Unparsed, doc.Writing, doc.Unwritable = append([]string{}, inv.Unparsed...), append([]string{}, inv.Writing...), inv.Unwritable
 	doc.Files = each(inv.Files, func(f *mediawrite.Found) wirespec.FileDoc { return known(f, ours) })
+	doc.Unclear = each(inv.Unclear, func(u *mediawrite.Unclear) wirespec.UnclearDoc {
+		return wirespec.UnclearDoc{File: known(&u.Found, ours), CouldBe: u.CouldBe}
+	})
 	return nil
 }
 

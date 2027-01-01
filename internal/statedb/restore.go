@@ -3,6 +3,7 @@ package statedb
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/cplieger/go/sqlitestore"
 )
@@ -20,6 +21,7 @@ import (
 //     theirs now.
 //   - A source or media server keeps the key of today where it is the same one at
 //     the same address. The others wait for a person.
+//   - What the media servers were not told yet is today's, since the files are.
 //   - Each source is read whole.
 func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	for _, q := range []string{
@@ -45,7 +47,7 @@ func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	if err := sitesOf(ctx, today, tx); err != nil {
 		return err
 	}
-	if err := refusedOf(ctx, today, tx); err != nil {
+	if err := errors.Join(refusedOf(ctx, today, tx), untoldOf(ctx, today, tx)); err != nil {
 		return err
 	}
 	kept, err := sqlitestore.All(ctx, today, scanOriginal, `select folder, name, saved_at, body from originals
@@ -72,6 +74,22 @@ func scanOriginal(rs *sql.Rows) (original, error) {
 	var o original
 	err := rs.Scan(&o.folder, &o.name, &o.savedAt, &o.body)
 	return o, err
+}
+
+// untoldOf keeps today's notices for the media servers and videos that tx knows.
+func untoldOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	type notice struct{ server, path string }
+	all, err := sqlitestore.All(ctx, today, func(rs *sql.Rows) (n notice, err error) { return n, rs.Scan(&n.server, &n.path) },
+		"select u.server, v.path from untold u join videos v on v.id = u.video order by u.id")
+	if err != nil {
+		return err
+	}
+	for _, n := range all {
+		if err := exec(ctx, tx, "insert or ignore into untold (server, video) select m.id, v.id from media_servers m, videos v where m.id = ? and v.path = ?", n.server, n.path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // refusedOf keeps today's refused keys, since today's keys stay too.

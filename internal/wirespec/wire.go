@@ -230,6 +230,12 @@ type JobFileDoc struct {
 	Confidence float64    `json:"confidence,omitempty"`
 }
 
+// ChooseFileRequest names the file that is subflux's own, or says that none is.
+type ChooseFileRequest struct {
+	File FileName `json:"file,omitempty"`
+	None bool     `json:"none,omitempty"`
+}
+
 // DeleteFilesRequest names the files to delete.
 type DeleteFilesRequest struct {
 	Items FilesAt `json:"items"`
@@ -485,7 +491,15 @@ type CopyDoc struct {
 	Instance  statedb.InstanceID `json:"instance"`
 }
 
-// ItemDoc is the item page's read, for one file of the item. Files, Unparsed
+// UnclearDoc is a subtitle that subflux wrote and somebody has renamed and copied since:
+// each of CouldBe, which are in files or unparsed too, has its text. File is how subflux
+// knew it.
+type UnclearDoc struct {
+	CouldBe []string `json:"could_be"`
+	File    FileDoc  `json:"file"`
+}
+
+// ItemDoc is the item page's read, for one file of the item. Files, Unclear, Unparsed
 // and Writing are null outside Active, for an item with no video (Live false)
 // and with an Unread. Embedded is null then too, and until somebody has looked
 // into the video.
@@ -496,6 +510,7 @@ type ItemDoc struct {
 	OriginalLang language.Tag      `json:"original_lang"`
 	AudioLangs   []language.Tag    `json:"audio_langs"`
 	Files        []FileDoc         `json:"files"`
+	Unclear      []UnclearDoc      `json:"unclear"`
 	Unparsed     []string          `json:"unparsed"`
 	Writing      []string          `json:"writing"` // names whose last write has not ended; they are in no other list
 	Embedded     []TrackDoc        `json:"embedded"`

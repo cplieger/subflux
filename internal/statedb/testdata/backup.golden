@@ -24,5 +24,6 @@ storewire_answers: call, expires_at, credential, request, status, code, run_id, 
 subtitles: id, folder, name, video, language, flags, target, variant, sum, size, modified, turn, video_size, site, candidate, release, choice, timing, saved_at
 title_languages: name, languages, since
 titles: id, source, kind, native, name, name_last, name_since, reason, title, sorted, search, year, shown, scheme, tvdb, tmdb, imdb, spoken, excluded, facts, digest, read_at, other_install
+untold: no rows
 videos: id, path, handle, release
 waits: name, season, episode, site, target, times, not_before

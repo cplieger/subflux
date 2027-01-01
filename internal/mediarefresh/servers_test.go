@@ -12,11 +12,13 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediarefresh"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediaserver/servertest"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
@@ -111,6 +113,8 @@ type servers struct {
 	*rig
 	now    atomic.Pointer[mediaserver.Set]
 	alerts *status.Store
+	told   *mediarefresh.Servers
+	halt   func() // ends what is running, as a stop of subflux does
 }
 
 func newServers(t *testing.T, libs map[string]*library) *servers {
@@ -122,21 +126,64 @@ func newServers(t *testing.T, libs map[string]*library) *servers {
 	s := &servers{rig: newRig(t, srcA), alerts: alerts}
 	s.list(srcA, show{native: "73", tvdb: 100, episodes: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}})
 	s.put(libs)
-	told := mediarefresh.NewServers(s.db, slog.New(slog.NewTextHandler(s.logs, nil)), func() mediarefresh.MediaServers { return s.now.Load() })
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- told.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("Run = %v, want nil", err)
-		}
-	})
-	synctest.Wait()
+	s.start()
+	t.Cleanup(func() { s.halt() })
 	return s
 }
 
+func (s *servers) start() {
+	s.told = mediarefresh.NewServers(s.db, slog.New(slog.NewTextHandler(s.logs, nil)), func() mediarefresh.MediaServers {
+		if set := s.now.Load(); set != nil {
+			return set
+		}
+		return nil
+	})
+	ctx, cancel := context.WithCancel(s.t.Context())
+	done := make(chan error, 1)
+	go func() { done <- s.told.Run(ctx) }()
+	s.told.Look()
+	s.halt = func() {
+		cancel()
+		if err := <-done; err != nil {
+			s.t.Errorf("Run = %v, want nil", err)
+		}
+	}
+	synctest.Wait()
+}
+
+// put has libs in force and in the store, in the place of those before.
 func (s *servers) put(libs map[string]*library) {
+	s.t.Helper()
+	before, err := s.db.MediaServers(s.t.Context())
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	err = s.db.Change(s.t.Context(), "change the media servers", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		for i := range before {
+			if libs[before[i].ID] == nil {
+				if err := s.db.DeleteMediaServer(ctx, tx, before[i].ID, statedb.Seen{Tag: before[i].Tag}); err != nil {
+					return err
+				}
+			}
+		}
+		for id := range libs {
+			if slices.ContainsFunc(before, func(r statedb.ServerRow) bool { return r.ID == id }) {
+				continue
+			}
+			if _, err := s.db.AddMediaServer(ctx, tx, &mediaserver.Config{ID: id, Type: "fake", URL: "http://media.example", APIKey: masked.NewSecret("test-key"), Enabled: true}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.apply(libs)
+}
+
+// apply has libs in force, whatever the store knows.
+func (s *servers) apply(libs map[string]*library) {
 	s.t.Helper()
 	kind := mediaserver.AdapterKind{Type: "fake", New: func(c mediaserver.Config, _ mediasource.Deps) (mediaserver.Adapter, error) { return libs[c.ID], nil }}
 	var cfgs []mediaserver.Config
@@ -151,6 +198,9 @@ func (s *servers) put(libs map[string]*library) {
 	}
 	set.Activate()
 	s.now.Store(set)
+	if s.told != nil {
+		s.told.Look()
+	}
 	if prev != nil {
 		if err := prev.Shutdown(s.t.Context()); err != nil {
 			s.t.Fatal(err)
@@ -253,6 +303,12 @@ func failingOneVideo(t *testing.T, unknown bool) {
 		if got := s.wrong("plex"); got != wrong {
 			t.Errorf("plex's condition says %q, want %q", got, wrong)
 		}
+		s.halt()
+		s.start()
+		after(24 * time.Hour)
+		if got := plex.got(); len(got) != len(want) {
+			t.Errorf("after the next start plex was asked %d times more for a video that was given up", len(got)-len(want))
+		}
 	})
 }
 
@@ -289,6 +345,90 @@ func TestServerInTroubleLosesNothing(t *testing.T) {
 		after(time.Hour)
 		if got := plex.got(); !slices.Equal(got, []string{firstVideo}) {
 			t.Errorf("plex was asked for %q once it was well, want the video that waited", got)
+		}
+	})
+}
+
+// TestNoticesOutliveARestart: a media server that was away when subflux ended hears after
+// the next start of each video whose subtitles changed, also when nobody knows the servers
+// at first. What it was told it hears once.
+func TestNoticesOutliveARestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plex, jellyfin := &library{down: true}, &library{}
+		s := newServers(t, map[string]*library{"plex": plex, "jellyfin": jellyfin})
+		s.deliver(s.ep(srcA, 100, 1))
+		after(time.Minute)
+		s.halt()
+		set := s.now.Swap(nil)
+		plex.set(false)
+		s.start()
+		after(time.Minute)
+		if got := plex.got(); len(got) != 0 {
+			t.Errorf("plex was asked for %q before anybody knew it", got)
+		}
+		s.now.Store(set)
+		s.told.Look()
+		after(time.Minute)
+		s.halt()
+		s.start()
+		after(time.Minute)
+		for id, l := range map[string]*library{"plex": plex, "jellyfin": jellyfin} {
+			if got := l.got(); !slices.Equal(got, []string{firstVideo}) {
+				t.Errorf("%s was asked for %q, want the video once", id, got)
+			}
+		}
+	})
+}
+
+// TestChangeWhileAServerLooks: a subtitle that changes while the server looks at its video is
+// told too, also when subflux ends before it can.
+func TestChangeWhileAServerLooks(t *testing.T) {
+	t.Run("subflux goes on", func(t *testing.T) { changeWhileAServerLooks(t, false) })
+	t.Run("subflux ends", func(t *testing.T) { changeWhileAServerLooks(t, true) })
+}
+
+func changeWhileAServerLooks(t *testing.T, ends bool) {
+	synctest.Test(t, func(t *testing.T) {
+		looking, goOn := make(chan struct{}), make(chan struct{})
+		plex := &library{}
+		plex.refresh = func(_ string, n int) error {
+			if n == 1 {
+				close(looking)
+				<-goOn
+			}
+			return nil
+		}
+		s := newServers(t, map[string]*library{"plex": plex})
+		rec := s.deliver(s.ep(srcA, 100, 1))
+		<-looking
+		s.retime(rec)
+		go func() { time.Sleep(time.Millisecond); close(goOn) }()
+		if ends {
+			s.halt()
+			s.start()
+		}
+		after(settle)
+		if got := plex.got(); !slices.Equal(got, []string{firstVideo, firstVideo}) {
+			t.Errorf("plex was asked for %q, want the video once more after its retiming", got)
+		}
+	})
+}
+
+// TestServerOffAndOn: what waits for a server that somebody switches off and on again, or
+// whose key was missing, is told without a new start.
+func TestServerOffAndOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plex := &library{down: true}
+		s := newServers(t, map[string]*library{"plex": plex})
+		s.deliver(s.ep(srcA, 100, 1))
+		after(time.Minute)
+		s.apply(nil)
+		after(time.Hour)
+		plex.set(false)
+		s.apply(map[string]*library{"plex": plex})
+		after(time.Hour)
+		if got := plex.got(); !slices.Equal(got, []string{firstVideo}) {
+			t.Errorf("plex was asked for %q once it was on again, want the video that waited", got)
 		}
 	})
 }
