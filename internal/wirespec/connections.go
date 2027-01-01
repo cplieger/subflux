@@ -357,7 +357,7 @@ func connectionRows() []httpwire.Endpoint {
 		{
 			Name: "sources.save", Method: http.MethodPut, Path: sourcePath, IfMatch: true, Access: Right(access.RightConnections), PersonActions: retarget,
 			Params: source, Request: reflect.TypeFor[SourceSaveRequest](), Response: reflect.TypeFor[SourceSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, sourceUnknown, statedb.FieldAddressFirst}, Owners: secretOwners(),
-			Summary: "Change a source", Description: "Saves the source whole; without an api_key the stored one stays. With another url the api_key is asked for again, but of an owner who has just signed in. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
+			Summary: "Change a source", Description: "Saves the source whole; without an api_key the stored one stays. With another url the api_key has to be given again, except by an owner who has just signed in. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
 		},
 		{
 			Name: "sources.delete", Method: http.MethodDelete, Path: sourcePath, IfMatch: true, Gone: sourceUnknown, Access: Right(access.RightConnections),
@@ -382,7 +382,7 @@ func connectionRows() []httpwire.Endpoint {
 		{
 			Name: "media_servers.save", Method: http.MethodPut, Path: serverPath, IfMatch: true, Access: Right(access.RightConnections), PersonActions: retarget,
 			Params: server, Request: reflect.TypeFor[ServerSaveRequest](), Response: reflect.TypeFor[ServerSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, serverUnknown}, Owners: secretOwners(),
-			Summary: "Change a media server", Description: "Saves the media server whole; without an api_key the stored one stays. With another url the api_key is asked for again, but of an owner who has just signed in. The type cannot change.",
+			Summary: "Change a media server", Description: "Saves the media server whole; without an api_key the stored one stays. With another url the api_key has to be given again, except by an owner who has just signed in. The type cannot change.",
 		},
 		{
 			Name: "media_servers.delete", Method: http.MethodDelete, Path: serverPath, IfMatch: true, Gone: serverUnknown, Access: Right(access.RightConnections),

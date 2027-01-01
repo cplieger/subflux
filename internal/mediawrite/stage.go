@@ -124,8 +124,8 @@ func (w *Writer) land(ctx context.Context, b *borrowed, p *prepared) error {
 // time durable before the directory entry, so no power loss keeps a later
 // unlink but loses the stage. A file already at the stage name is removed
 // and the creation retried once; stageName owns why the name is this
-// write's. A refusal of the creation itself is what marks the directory
-// unwritable.
+// write's. A refusal of the creation itself, or a disk with no room, is what
+// marks the directory unwritable.
 func (w *Writer) stage(ctx context.Context, b *borrowed, s *staged) (string, error) {
 	stage := s.stageName()
 	key := dirKey{root: b.state.path, dir: s.l.dirRel}
@@ -139,15 +139,18 @@ func (w *Writer) stage(ctx context.Context, b *borrowed, s *staged) (string, err
 	}
 	if err != nil {
 		err = w.writeErr(ctx, b, err)
-		if denied(err) && !errors.Is(err, ErrRootUnavailable) {
+		if (denied(err) || full(err)) && !errors.Is(err, ErrRootUnavailable) {
 			w.refusedBy(key, s, err)
 		}
 		return "", w.abandon(ctx, s, "", errtext.Errorf("could not create the stage of the subtitle: %w", err))
 	}
-	w.takesAgain(ctx, key, always)
 	if err := w.fill(s, f); err != nil {
+		if full(err) {
+			w.refusedBy(key, s, err)
+		}
 		return "", w.abandon(ctx, s, stage, errtext.Errorf("could not write the stage of the subtitle: %w", w.writeErr(ctx, b, err)))
 	}
+	w.takesAgain(ctx, key, always)
 	w.fs.Step("stage")
 	return stage, nil
 }

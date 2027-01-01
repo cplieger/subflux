@@ -54,7 +54,7 @@ func (l library) edit(id string, do func(*mediasource.Config)) error {
 	c.APIKey = masked.Secret{}
 	do(&c)
 	return l.Change(l.t.Context(), "save a source", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, _, err := l.SaveSource(ctx, tx, Seen{Tag: r.Tag}, &c)
+		_, _, err := l.SaveSource(ctx, tx, Seen{Tag: r.Tag}, &c, anywhere)
 		return err
 	})
 }
@@ -96,7 +96,7 @@ func TestSourceRefusals(t *testing.T) {
 	r := l.row("tv")
 	save := func(tag string, c mediasource.Config) error {
 		return l.Change(ctx, "save", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, _, err := l.SaveSource(ctx, tx, Seen{Tag: tag}, &c)
+			_, _, err := l.SaveSource(ctx, tx, Seen{Tag: tag}, &c, anywhere)
 			return err
 		})
 	}
@@ -333,7 +333,7 @@ func TestMediaServers(t *testing.T) {
 	next.APIKey, next.URL, next.PathMappings = masked.Secret{}, "http://plex:32400", []mediasource.PathMapping{{From: "/srv", To: "/tv"}}
 	save := func(tag string) error {
 		return l.Change(ctx, "save", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := l.SaveMediaServer(ctx, tx, Seen{Tag: tag}, &next)
+			_, err := l.SaveMediaServer(ctx, tx, Seen{Tag: tag}, &next, anywhere)
 			return err
 		})
 	}
@@ -366,7 +366,7 @@ func TestSavedOnceWhenSentAgain(t *testing.T) {
 		c := first.Config
 		c.PublicURL = address
 		return l.Change(t.Context(), "save a source", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, _, err := l.SaveSource(ctx, tx, by, &c)
+			_, _, err := l.SaveSource(ctx, tx, by, &c, anywhere)
 			return err
 		})
 	}
@@ -444,5 +444,49 @@ func TestActivateSaysWhenItDidNotCount(t *testing.T) {
 	l.must(l.Activate(ctx, rules))
 	if got := l.gaps(); len(got) != 1 {
 		t.Errorf("gaps %q after the second try, want the one title's", got)
+	}
+}
+
+// anywhere lets a stored key go to each address.
+func anywhere() error { return nil }
+
+// TestKeyIsSealedForItsAddress: a stored key goes to another address only when whoever saves
+// may send it there, and an address somebody has changed in the file opens none.
+func TestKeyIsSealedForItsAddress(t *testing.T) {
+	l := newLibrary(t, "tv")
+	never := errors.New("not by you")
+	l.change(func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := l.AddMediaServer(ctx, tx, &mediaserver.Config{ID: "home", Type: "plex", URL: "http://plex", APIKey: masked.NewSecret("key of home")})
+		return err
+	})
+	server := func() ServerRow {
+		r, err := l.MediaServer(t.Context(), "home")
+		l.must(err)
+		return r
+	}
+	save := func(address string, may func() error) (source, media error) {
+		s, m := l.row("tv"), server()
+		s.URL, s.APIKey, m.URL, m.APIKey = address, masked.Secret{}, address, masked.Secret{}
+		source = l.Change(t.Context(), "move a source", func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, _, err := l.SaveSource(ctx, tx, Seen{Tag: s.Tag}, &s.Config, may)
+			return err
+		})
+		media = l.Change(t.Context(), "move a media server", func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := l.SaveMediaServer(ctx, tx, Seen{Tag: m.Tag}, &m.Config, may)
+			return err
+		})
+		return source, media
+	}
+	first := l.row("tv").URL
+	if s, m := save("http://elsewhere", func() error { return never }); !errors.Is(s, never) || !errors.Is(m, never) || l.row("tv").URL != first || server().URL != "http://plex" {
+		t.Errorf("a save that may not move the key = %v, %v; want it refused and nothing changed", s, m)
+	}
+	if s, m := save("http://elsewhere", anywhere); s != nil || m != nil || l.row("tv").APIKey.Reveal() != "key of tv" || server().APIKey.Reveal() != "key of home" || server().URL != "http://elsewhere" {
+		t.Errorf("a save that may = %v, %v; want the keys at the new address", s, m)
+	}
+	l.exec("update sources set url = 'http://stranger'")
+	l.exec("update media_servers set url = 'http://stranger'")
+	if s, m := l.row("tv"), server(); !s.APIKey.IsZero() || s.Key != settings.Again || !m.APIKey.IsZero() || m.Key != settings.Again {
+		t.Errorf("an address changed in the file: the keys open, %v and %v", s.Key, m.Key)
 	}
 }

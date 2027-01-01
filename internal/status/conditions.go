@@ -92,6 +92,14 @@ const (
 	ReasonRefusedTCP = "connection_refused"
 	ReasonTLS        = "tls"
 
+	ReasonNotMounted = "not_mounted"
+	ReasonMissing    = "missing"
+	ReasonEmpty      = "empty"
+	ReasonFull       = "full"
+	ReasonDenied     = "denied"
+	ReasonSilent     = "silent"
+	ReasonFailed     = "failed"
+
 	CauseKeyAgain    = "key_again"
 	CauseSetting     = "setting_refused"
 	CauseCredentials = "credentials_refused"
@@ -219,7 +227,11 @@ var Codes = slices.Concat(health.Codes{
 	},
 	{
 		Name: string(CodeMediaRoot), Subject: string(SubjectMediaRoot), Level: health.LevelProblem,
-		Meaning: "A media root cannot be read, so the share is likely unmounted or hung.",
+		Facts: []health.FactSpec{{
+			Name: FactReason, Kind: health.FactText, Values: []string{ReasonNotMounted, ReasonMissing, ReasonEmpty, ReasonFull, ReasonDenied, ReasonSilent, ReasonFailed},
+			Meaning: "Why: nobody has mounted it, or a path mapping is wrong, it is missing in the share that is mounted, it is empty although videos are known in it, its disk is full, it may not be read or written, it gives no answer, or something else, which the log has.",
+		}},
+		Meaning: "A media root cannot be read or written, so the share is likely unmounted, full or hung.",
 	},
 	{
 		Name: string(CodeMediaFolder), Level: health.LevelProblem,
@@ -227,7 +239,7 @@ var Codes = slices.Concat(health.Codes{
 			{Name: FactFolder, Kind: health.FactText, Meaning: "The first such folder by its path, as subflux sees it: one line of at most 512 bytes."},
 			{Name: FactOtherCount, Kind: health.FactNumber, Reading: true, Meaning: "How many more folders are in the same state."},
 		},
-		Meaning: "A folder with videos lets subflux save no subtitle, though the rest of its share does. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
+		Meaning: "A folder with videos lets subflux save no subtitle, or its disk is full. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
 	},
 }, health.Codes{health.KeyFileMissing(), health.KeyFileForeign(), health.KeyFileUnusable(), health.KeyFileOlder(), health.DataReachWide()}, sqlitestore.ConditionCodes(), backup.ConditionCodes(), settings.ConditionCodes(), settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
 
@@ -280,8 +292,15 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 	if exists {
 		since = cur.Since
 	}
-	s.conds[k] = health.Condition{Code: string(code), ID: id, Level: spec.Level, Since: since, Facts: maps.Clone(facts)}
+	s.conds[k] = health.Condition{Code: string(code), ID: id, Level: spec.Level, Since: since, Facts: maps.Clone(facts), Unhealthy: unhealthy(code, facts)}
 	s.bump()
+}
+
+// unhealthy reports whether code turns the container red: a folder that somebody has mounted
+// takes nothing, or what is stored does not open. A folder nobody has mounted is a setting.
+func unhealthy(code ConditionCode, facts health.Facts) bool {
+	why, _ := facts.Text(FactReason)
+	return code == CodeStore || code == CodeMediaFolder || code == CodeMediaRoot && why != ReasonNotMounted
 }
 
 // Take puts active, all that a library says of its codes, in the place of what it said
@@ -302,7 +321,7 @@ func (s *Store) Take(codes health.Codes, active []health.Condition) {
 		cur, stands := s.conds[k]
 		c.Facts = maps.Clone(c.Facts)
 		s.conds[k] = c
-		changed = changed || !stands || !sameState(codeOf(k.code), cur.Facts, c.Facts)
+		changed = changed || !stands || cur.Unhealthy != c.Unhealthy || !sameState(codeOf(k.code), cur.Facts, c.Facts)
 	}
 	if changed {
 		s.bump()

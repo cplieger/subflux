@@ -139,33 +139,32 @@ func (s *server) saveSource(ctx context.Context, c httpwire.Call[wirespec.Source
 	if wrong := cfg.Check(s.SourceKinds); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
 	}
-	if cfg.APIKey.IsZero() {
-		was, _, gerr := s.Store.Source(ctx, cfg.ID)
-		if gerr != nil {
-			return doc, connectionRefusal(gerr, errSourceUnknown())
-		}
-		if merr := s.mayMove(ctx, was.URL, cfg.URL); merr != nil {
-			return doc, merr
-		}
-	}
 	err = s.change(ctx, "save a source", errSourceUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		r, only, serr := s.Store.SaveSource(ctx, tx, seenBy(ctx, c.IfMatch), cfg)
+		r, only, serr := s.Store.SaveSource(ctx, tx, seenBy(ctx, c.IfMatch), cfg, s.moves(ctx, string(cfg.ID), cfg.URL))
 		doc = sourceSettings(&r, only)
 		return serr
 	})
 	return doc, err
 }
 
-// mayMove lets a stored key go from one address to another for an owner who has just signed in.
+// mayMove lets a stored key go to another address for an owner who has just signed in.
 // Everybody else gives the key again, or a program could send it to an address of its own.
-func (s *server) mayMove(ctx context.Context, from, to string) error {
-	switch {
-	case from == to:
-		return nil
-	case !s.Caller(ctx).Heads:
-		return connectionRefusal(errcode.FieldErrors{{Path: "api_key", Code: errcode.FieldRequired}}, nil)
+func (s *server) mayMove(ctx context.Context) error {
+	if !s.Caller(ctx).Heads {
+		return errcode.FieldErrors{{Path: "api_key", Code: errcode.FieldRequired}}
 	}
 	return httpwire.RequirePerson(ctx, wirespec.Retarget)
+}
+
+// moves is mayMove for the save of id's address, which the log then names.
+func (s *server) moves(ctx context.Context, id, address string) func() error {
+	return func() error {
+		err := s.mayMove(ctx)
+		if err == nil {
+			s.log().Info("connection.key.moved", "detail", "a stored key goes to another address from now on", "id", id, "address", hostOf(address), "by", s.Who(ctx))
+		}
+		return err
+	}
 }
 
 func (s *server) deleteSource(ctx context.Context, c httpwire.Call[wirespec.SourceParams, none, none, none]) (none, error) {
@@ -181,11 +180,8 @@ func (s *server) testSource(ctx context.Context, c httpwire.Call[none, none, wir
 		if serr != nil {
 			return doc, connectionRefusal(serr, errSourceUnknown())
 		}
-		if cfg.APIKey = r.APIKey; cfg.APIKey.IsZero() {
-			return unusableKey(), nil
-		}
-		if merr := s.mayMove(ctx, r.URL, cfg.URL); merr != nil {
-			return doc, merr
+		if cfg.APIKey, err = s.testKey(ctx, r.APIKey, r.URL != cfg.URL); err != nil || cfg.APIKey.IsZero() {
+			return unusableKey(), err
 		}
 	}
 	if cfg.ID == "" {
@@ -228,18 +224,33 @@ func wrongToTest(wrong errcode.FieldErrors, key masked.Secret) errcode.FieldErro
 	return wrong
 }
 
+// testKey is the key that a test without one of its own sends: the stored one, where it may
+// go to the address of the test.
+func (s *server) testKey(ctx context.Context, stored masked.Secret, moved bool) (masked.Secret, error) {
+	if moved && !stored.IsZero() {
+		if err := s.mayMove(ctx); err != nil {
+			return masked.Secret{}, connectionRefusal(err, nil)
+		}
+	}
+	return stored, nil
+}
+
 func unusableKey() wirespec.TestDoc {
 	return wirespec.TestDoc{Reason: wirespec.TestKey, Message: "the stored key cannot be used any more: type it again"}
 }
 
-// testing says in the log who sends a key where. A path can hold a secret of a
-// proxy, so it stays out.
+// testing says in the log who sends a key where.
 func (s *server) testing(ctx context.Context, kind, address string) {
-	var at string
-	if u, err := url.Parse(address); err == nil {
-		at = u.Scheme + "://" + u.Host
+	s.log().Info("connection.test.started", "type", kind, "address", hostOf(address), "by", s.Who(ctx))
+}
+
+// hostOf is address for the log: a path can hold a secret of a proxy, so it stays out.
+func hostOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
 	}
-	s.log().Info("connection.test.started", "type", kind, "address", at, "by", s.Who(ctx))
+	return u.Scheme + "://" + u.Host
 }
 
 func sourceReason(c mediasource.Cause) wirespec.TestReason {
@@ -297,17 +308,8 @@ func (s *server) saveServer(ctx context.Context, c httpwire.Call[wirespec.Server
 	if wrong := cfg.Check(s.ServerKinds); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
 	}
-	if cfg.APIKey.IsZero() {
-		was, gerr := s.Store.MediaServer(ctx, cfg.ID)
-		if gerr != nil {
-			return doc, connectionRefusal(gerr, errServerUnknown())
-		}
-		if merr := s.mayMove(ctx, was.URL, cfg.URL); merr != nil {
-			return doc, merr
-		}
-	}
 	err = s.change(ctx, "save a media server", errServerUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		r, serr := s.Store.SaveMediaServer(ctx, tx, seenBy(ctx, c.IfMatch), cfg)
+		r, serr := s.Store.SaveMediaServer(ctx, tx, seenBy(ctx, c.IfMatch), cfg, s.moves(ctx, cfg.ID, cfg.URL))
 		doc = serverSettings(&r)
 		return serr
 	})
@@ -327,11 +329,8 @@ func (s *server) testServer(ctx context.Context, c httpwire.Call[none, none, wir
 		if serr != nil {
 			return doc, connectionRefusal(serr, errServerUnknown())
 		}
-		if cfg.APIKey = r.APIKey; cfg.APIKey.IsZero() {
-			return unusableKey(), nil
-		}
-		if merr := s.mayMove(ctx, r.URL, cfg.URL); merr != nil {
-			return doc, merr
+		if cfg.APIKey, err = s.testKey(ctx, r.APIKey, r.URL != cfg.URL); err != nil || cfg.APIKey.IsZero() {
+			return unusableKey(), err
 		}
 	}
 	unnamed := cfg.ID == ""

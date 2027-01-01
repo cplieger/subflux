@@ -62,12 +62,20 @@ func signInHealth(st *status.Store, read func(context.Context) ([]health.Conditi
 	}
 }
 
-// logConditions writes each condition of st that begins, changes or ends into the log.
-func logConditions(ctx context.Context, st *status.Store) error {
+// newConditionLog has said what stands in st now, so its checks of /healthz count from the
+// first answer on.
+func newConditionLog(st *status.Store) (*health.ConditionLog, error) {
 	said, err := health.NewConditionLog(status.Codes, health.ConditionLogOptions{Detail: status.Detail})
 	if err != nil {
-		return errtext.Errorf("could not log what is wrong: %w", err)
+		return nil, errtext.Errorf("could not log what is wrong: %w", err)
 	}
+	active, _ := st.Conditions()
+	said.Record(active)
+	return said, nil
+}
+
+// logConditions has said log each condition of st that begins, changes or ends.
+func logConditions(ctx context.Context, st *status.Store, said *health.ConditionLog) error {
 	for {
 		changed := st.Changed()
 		active, _ := st.Conditions()

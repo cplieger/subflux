@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/netip"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -343,7 +342,11 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	ports, watched, err := openPorts(ctx, cfg, certs, m, p, enforcer, backups)
+	said, err := newConditionLog(st)
+	if err != nil {
+		return nil, err
+	}
+	ports, watched, err := openPorts(ctx, cfg, certs, m, p, enforcer, backups, said)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +371,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{Name: "who can read", Run: func(ctx context.Context) error { // apart, since a share that is away can hold it up
 			return watchHealth(ctx, reachHealth(st, &cfg.Paths, p.stores.backups.Reach))
 		}},
-		{Name: "condition log", Run: func(ctx context.Context) error { return logConditions(ctx, st) }},
+		{Name: "condition log", Run: func(ctx context.Context) error { return logConditions(ctx, st, said) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},
@@ -394,7 +397,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 
 // openPorts binds the ports, of which the ops port says when a part of subflux has
 // stopped.
-func openPorts(ctx context.Context, cfg *Config, certs *httpserver.Certs, m *obs.Metrics, p *process, e *enforcer, backups *backup.Runner) (boundPorts, *parts, error) {
+func openPorts(ctx context.Context, cfg *Config, certs *httpserver.Certs, m *obs.Metrics, p *process, e *enforcer, backups *backup.Runner, said *health.ConditionLog) (boundPorts, *parts, error) {
 	watched, err := newParts(
 		part{id: "settings", late: e.turn.Late, reason: "putting the settings in force has not ended for half an hour"},
 		part{id: "media_sources", late: e.sources.scan.Late, reason: "reading a media source has hung for half an hour"},
@@ -404,7 +407,7 @@ func openPorts(ctx context.Context, cfg *Config, certs *httpserver.Certs, m *obs
 	if err != nil {
 		return boundPorts{}, nil, err
 	}
-	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, e.hosts.ops.Load, servingCheck(p.health), slices.Concat(watched.checks(), p.stores.unlocked(), writable(e.alerts))...))
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, e.hosts.ops.Load, servingCheck(p.health), append(watched.checks(), said.Checks()...)...))
 	return ports, watched, err
 }
 

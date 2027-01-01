@@ -73,7 +73,7 @@ func TestSourceFromFirstToLast(t *testing.T) {
 	if status, e := r.call("sources.save", http.MethodPut, "/api/sources/tv", `{`+tv+`}`, nil, "If-Match", `"`+added.Tag+`"`); status != http.StatusPreconditionFailed || e.Code != "stale_version" {
 		t.Errorf("save under the old tag = %d %s", status, e.Code)
 	}
-	both := `{"api_key":"secret-one","type":"sonarr","url":"http://elsewhere:8989","path_mappings":[],"enabled":true}`
+	both := `{"type":"sonarr","url":"http://elsewhere:8989","path_mappings":[],"enabled":true}`
 	at, fields := r.refusedAt("sources.save", http.MethodPut, "/api/sources/tv", both, "If-Match", `"`+got.Tag+`"`)
 	wantField(t, "another address with other paths", at, fields, "path_mappings address_first")
 
@@ -310,6 +310,11 @@ func TestStoredKeyStaysAtItsAddress(t *testing.T) {
 		var header []string
 		if c.tag != "" {
 			header = []string{"If-Match", `"` + c.tag + `"`}
+		}
+		if c.tag != "" {
+			if status, e := r.call(c.row, c.method, c.target, `{`+moved(c.settings)+`}`, nil, "If-Match", `"an-old-tag"`); status != http.StatusPreconditionFailed {
+				t.Errorf("%s of an old form = %d %s, want stale_version and no word of the key", c.row, status, e.Code)
+			}
 		}
 		at, fields := r.refusedAt(c.row, c.method, c.target, `{`+c.with+moved(c.settings)+`}`, header...)
 		wantField(t, c.row+" of the stored key at another address", at, fields, "api_key required")

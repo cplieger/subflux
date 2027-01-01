@@ -20,6 +20,7 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/obs"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // TestPartsNamed: /healthz names the part that has stopped, and answers well again once
@@ -88,19 +89,28 @@ func TestHungSettingsNamed(t *testing.T) {
 	serving.Set(true)
 	cfg := &Config{HTTPSAddr: "127.0.0.1:0", PlainAddr: "127.0.0.1:0", OpsAddr: "127.0.0.1:0"}
 	certs := testCerts(t, t.TempDir(), &accounts.Reach{})
+	said, err := newConditionLog(e.alerts)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
-	ports, watched, err := openPorts(ctx, cfg, certs, obs.New(), &process{health: serving, stores: e.stores}, e, &backup.Runner{})
+	ports, watched, err := openPorts(ctx, cfg, certs, obs.New(), &process{health: serving, stores: e.stores}, e, &backup.Runner{}, said)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
-	ended := make(chan error, 3)
-	for _, run := range []func(context.Context) error{e.run, watched.run, func(ctx context.Context) error { return httpserver.RunWithOps(ctx, ports.ops) }} {
+	running := []func(context.Context) error{
+		e.run, watched.run,
+		func(ctx context.Context) error { return httpserver.RunWithOps(ctx, ports.ops) },
+		func(ctx context.Context) error { return logConditions(ctx, e.alerts, said) },
+	}
+	ended := make(chan error, len(running))
+	for _, run := range running {
 		go func() { ended <- run(ctx) }()
 	}
 	defer func() {
 		cancel()
-		for range 3 {
+		for range running {
 			if err := <-ended; err != nil && !errors.Is(err, context.Canceled) {
 				t.Error(err)
 			}
@@ -134,5 +144,10 @@ func TestHungSettingsNamed(t *testing.T) {
 	addSource(t, e.stores.library, "films", "fake", "http://films")
 	want(http.StatusServiceUnavailable, "putting the settings in force")
 	close(hold)
+	want(http.StatusOK, "")
+
+	e.alerts.Report(status.CodeMediaFolder, "", true, nil)
+	want(http.StatusServiceUnavailable, `"reasons":["media_folder"]`)
+	e.alerts.Report(status.CodeMediaFolder, "", false, nil)
 	want(http.StatusOK, "")
 }

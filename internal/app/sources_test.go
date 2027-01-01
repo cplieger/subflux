@@ -60,7 +60,7 @@ func saveSource(t *testing.T, db *statedb.Store, id media.SourceID, edit func(*m
 	c := all[i].Config
 	edit(&c)
 	if err := db.Change(t.Context(), "save a source of a test", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, _, err := db.SaveSource(ctx, tx, statedb.Seen{Tag: all[i].Tag}, &c)
+		_, _, err := db.SaveSource(ctx, tx, statedb.Seen{Tag: all[i].Tag}, &c, nil)
 		return err
 	}); err != nil {
 		t.Fatal(err)

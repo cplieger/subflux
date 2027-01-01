@@ -3168,7 +3168,7 @@ Errors of media\_servers.list
 
 Change a media server
 
-Saves the media server whole; without an api\_key the stored one stays. With another url the api\_key is asked for again, but of an owner who has just signed in. The type cannot change.
+Saves the media server whole; without an api\_key the stored one stays. With another url the api\_key has to be given again, except by an owner who has just signed in. The type cannot change.
 
 Access\: an API key with scope `connections`
 
@@ -6082,7 +6082,7 @@ Errors of sources.root\_folders
 
 Change a source
 
-Saves the source whole; without an api\_key the stored one stays. With another url the api\_key is asked for again, but of an owner who has just signed in. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other\: both at once is address\_first at path\_mappings. The type cannot change.
+Saves the source whole; without an api\_key the stored one stays. With another url the api\_key has to be given again, except by an owner who has just signed in. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other\: both at once is address\_first at path\_mappings. The type cannot change.
 
 Access\: an API key with scope `connections`
 

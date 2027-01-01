@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
@@ -320,6 +321,19 @@ func TestOwnerMovesASource(t *testing.T) {
 		t.Errorf("a program = %d %v, want the key asked for", status, doc)
 	}
 	b.jar = jar
+	signedIn := func(earlier time.Duration) {
+		if err := b.stores.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, "update access_sessions set auth_time = auth_time - ?1, step_up_time = step_up_time - ?1", earlier.Milliseconds())
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signedIn(time.Hour)
+	if status, doc := move(""); status != http.StatusForbidden || doc["code"] != "auth_recent_auth_required" {
+		t.Errorf("the owner, an hour after the sign-in = %d %v, want it asked for again", status, doc)
+	}
+	signedIn(-time.Hour)
 	if status, doc := move(""); status != http.StatusOK || doc["api_key"] != "usable" || doc["url"] != "http://two.invalid" {
 		t.Errorf("the owner = %d %v, want the new address and the key kept", status, doc)
 	}

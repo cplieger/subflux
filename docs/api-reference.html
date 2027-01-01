@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="a6db3c27a85df864">
+<meta name="document-digest" content="5b73c7b0333ce890">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -9246,7 +9246,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opMediaServersSave"><code>PUT /api/media-servers/{server}</code> media_servers.save</h3>
 <p>Change a media server</p>
-<p>Saves the media server whole; without an api_key the stored one stays. With another url the api_key is asked for again, but of an owner who has just signed in. The type cannot change.</p>
+<p>Saves the media server whole; without an api_key the stored one stays. With another url the api_key has to be given again, except by an owner who has just signed in. The type cannot change.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>
@@ -12647,7 +12647,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSourcesSave"><code>PUT /api/sources/{source}</code> sources.save</h3>
 <p>Change a source</p>
-<p>Saves the source whole; without an api_key the stored one stays. With another url the api_key is asked for again, but of an owner who has just signed in. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.</p>
+<p>Saves the source whole; without an api_key the stored one stays. With another url the api_key has to be given again, except by an owner who has just signed in. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>connections</code></dd>

@@ -143,14 +143,6 @@ func (s *stores) placeSealer() *sealed.Sealer {
 	return s.keys.Sealer()
 }
 
-// unlocked is the check of the health page that nothing locks what is sealed.
-func (s *stores) unlocked() []health.Check {
-	if s.locked == "" {
-		return nil
-	}
-	return []health.Check{{Signal: health.NewStatus(), Reason: string(s.locked)}} // never set: until the next start
-}
-
 // newKey is accessadmin.Config.NewKey over the key file at path.
 func (s *stores) newKey(ctx context.Context, path string) (sealedValues int, rerr error) {
 	if _, err := os.Lstat(path); err == nil || s.locked == "" { // opening it would write it again

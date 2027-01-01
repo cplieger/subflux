@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -114,8 +117,12 @@ func TestConditionLog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		said, err := newConditionLog(st)
+		if err != nil {
+			t.Fatal(err)
+		}
 		ctx, cancel := context.WithCancel(t.Context())
-		go func() { _ = logConditions(ctx, st) }()
+		go func() { _ = logConditions(ctx, st, said) }()
 		synctest.Wait()
 		for _, on := range []bool{true, true, false} {
 			st.Report(status.CodeAdminSocket, "", on, nil)
@@ -127,4 +134,82 @@ func TestConditionLog(t *testing.T) {
 			t.Errorf("%d begins and %d ends, want one of each: %q", b, e, rec.Messages())
 		}
 	})
+}
+
+// TestHealthOfFolders: /healthz is red while subflux cannot write to a folder that is mounted
+// for it, names what is wrong, and is green again with the folder. Another service that is
+// away is no reason, and neither is a folder that nobody has mounted.
+func TestHealthOfFolders(t *testing.T) {
+	for what, c := range map[string]struct {
+		code   status.ConditionCode
+		id     string
+		reason health.Text
+		red    bool
+	}{
+		"a share with videos is away": {status.CodeMediaRoot, "0a1b2c3d", status.ReasonEmpty, true},
+		"a disk with videos is full":  {status.CodeMediaRoot, "0a1b2c3d", status.ReasonFull, true},
+		"a folder nobody has mounted": {status.CodeMediaRoot, "0a1b2c3d", status.ReasonNotMounted, false},
+		"a folder takes no subtitles": {status.CodeMediaFolder, "", "", true},
+		"a database does not open":    {status.CodeStore, "", "", true},
+		"Sonarr is away":              {status.CodeSource, "tv", "", false},
+	} {
+		t.Run(what, func(t *testing.T) {
+			st, err := status.New(t.Context(), statustest.NewMemPersister())
+			if err != nil {
+				t.Fatal(err)
+			}
+			said, err := newConditionLog(st)
+			if err != nil {
+				t.Fatal(err)
+			}
+			healthz := health.CheckHandler(said.Checks()...)
+			ask := func(when string, red bool) {
+				t.Helper()
+				active, _ := st.Conditions()
+				said.Record(active)
+				rec := httptest.NewRecorder()
+				healthz.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+				if got := rec.Code == http.StatusServiceUnavailable; got != red || red && !strings.Contains(rec.Body.String(), `["`+string(c.code)+`"]`) {
+					t.Errorf("%s: %d %s, want red: %v", when, rec.Code, rec.Body, red)
+				}
+			}
+			var facts health.Facts
+			if c.reason != "" {
+				facts.SetText(status.FactReason, c.reason)
+			}
+			ask("before", false)
+			st.Report(c.code, c.id, true, facts)
+			ask("while it stands", c.red)
+			st.Report(c.code, c.id, false, nil)
+			ask("once it is over", false)
+		})
+	}
+}
+
+// TestHealthBeforeTheFirstAnswer: what stands at the start is in the first answer of
+// /healthz, and a mark of a library that changes on a standing condition is told.
+func TestHealthBeforeTheFirstAnswer(t *testing.T) {
+	st, err := status.New(t.Context(), statustest.NewMemPersister())
+	if err != nil {
+		t.Fatal(err)
+	}
+	away := health.Condition{Code: sqlitestore.CondGone, ID: "subflux", Level: health.LevelProblem, Since: time.Now()}
+	st.Take(sqlitestore.ConditionCodes(), []health.Condition{away})
+	changed := st.Changed()
+	away.Unhealthy = true
+	st.Take(sqlitestore.ConditionCodes(), []health.Condition{away})
+	select {
+	case <-changed:
+	default:
+		t.Error("nobody heard that the condition turns the container red now")
+	}
+	said, err := newConditionLog(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	health.CheckHandler(said.Checks()...).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), sqlitestore.CondGone) {
+		t.Errorf("the first answer is %d %s, want red with %s", rec.Code, rec.Body, sqlitestore.CondGone)
+	}
 }

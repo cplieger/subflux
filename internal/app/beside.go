@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/lifecycle"
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
@@ -84,8 +83,11 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	if err != nil {
 		return nil, err
 	}
-	damaged := health.NewStatus() // never set: subflux is unwell until its next start
-	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, hosts.ops.Load, servingCheck(p.health), append(p.stores.unlocked(), health.Check{Signal: damaged, Reason: "the database of the library does not open"})...))
+	said, err := newConditionLog(st)
+	if err != nil {
+		return nil, err
+	}
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, hosts.ops.Load, servingCheck(p.health), said.Checks()...))
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +99,7 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 		{Name: "what is wrong", Run: func(ctx context.Context) error {
 			return watchHealth(ctx, storeHealth(st, p.stores.accounts.State), signInHealth(st, accts.Conditions))
 		}},
-		{Name: "condition log", Run: func(ctx context.Context) error { return logConditions(ctx, st) }},
+		{Name: "condition log", Run: func(ctx context.Context) error { return logConditions(ctx, st, said) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},

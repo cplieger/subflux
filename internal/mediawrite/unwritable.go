@@ -31,6 +31,10 @@ func denied(err error) bool {
 	return errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EROFS)
 }
 
+func full(err error) bool {
+	return errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
+}
+
 type unwritableEntry struct {
 	// waiting are the videos whose search was held back for it.
 	waiting map[statedb.InstanceID]bool
