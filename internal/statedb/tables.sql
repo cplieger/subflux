@@ -312,6 +312,16 @@ create table sites(
   paused_until integer
 ) strict, without rowid;
 
+-- keys that a server refused three times, so that they are not sent any more
+create table refused_keys(
+  server      text not null,                -- as internal/keygate names it
+  fingerprint text not null,
+  since       integer not null,
+  reason      integer not null,
+  status      integer not null,
+  primary key(server, fingerprint)
+) strict, without rowid;
+
 create table rules(
   only       integer primary key not null check(only = 1),
   digest     blob not null,                 -- of the language rules and the ignored codecs

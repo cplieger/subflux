@@ -310,6 +310,26 @@ func TestServerRefusesTheKey(t *testing.T) {
 	})
 }
 
+// TestServerRefusesEverything: what waits for a server that refuses its key is told once
+// somebody has put the key right, and the log is not filled meanwhile.
+func TestServerRefusesEverything(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plex := &library{folders: errNo}
+		s := newServers(t, map[string]*library{"plex": plex})
+		s.deliver(s.ep(srcA, 100, 1))
+		after(24 * time.Hour)
+		if n := s.warnsOf("plex"); n != 0 || len(plex.got()) != 0 {
+			t.Errorf("%d WARN lines and %q asked, want none", n, plex.got())
+		}
+		mended := &library{}
+		s.put(map[string]*library{"plex": mended})
+		after(time.Hour)
+		if got := mended.got(); !slices.Equal(got, []string{firstVideo}) {
+			t.Errorf("plex was asked for %q with the key put right, want the video that waited", got)
+		}
+	})
+}
+
 // TestServersReplaced: what waits for a server goes on under its new address, and
 // what waits for a removed one is dropped.
 func TestServersReplaced(t *testing.T) {

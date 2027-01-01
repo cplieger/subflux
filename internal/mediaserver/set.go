@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/panicguard"
@@ -71,12 +72,17 @@ type Set struct {
 
 // server is one entry; adapter is nil when its New failed with newErr.
 type server struct {
-	adapter Adapter
-	newErr  *ServerError
-	cfg     Config
-	conn    evidence // the setup and folder-read results
-	failure evidence // the unresolved refresh failure
+	adapter    Adapter
+	key        *keygate.Key
+	newErr     *ServerError
+	cfg        Config
+	conn       evidence           // the setup and folder-read results
+	failure    evidence           // the unresolved refresh failure
+	stopAsking context.CancelFunc // ends the pings of Ask, nil before the first
 }
+
+// KeyKind is the kind of server that a media server is to mediasource.Deps.Keys.
+const KeyKind = "media_server"
 
 // connKind is what a server's connectivity evidence holds.
 type connKind int
@@ -84,6 +90,7 @@ type connKind int
 const (
 	connClear connKind = iota
 	connFailed
+	connRefused // the server has refused the key
 	connUncertain
 	connSetup
 	// connRead is a read whose roots were not known: it shows the server
@@ -94,9 +101,10 @@ const (
 // evidence is one kind of a server's condition evidence: its state, ""
 // when clear, and the sequence number of the call that set it.
 type evidence struct {
-	state string
-	seq   uint64
-	kind  connKind
+	retryAt time.Time // when a refused key is sent again
+	state   string
+	seq     uint64
+	kind    connKind
 }
 
 // NewSet builds each entry's adapter over deps, roots and dir being what
@@ -134,6 +142,10 @@ func NewSet(kinds []AdapterKind, cfgs []Config, deps mediasource.Deps, alerts *s
 		cfg.PathMappings = slices.Clone(cfg.PathMappings)
 		s.secrets = append(s.secrets, cfg.secrets()...)
 		srv := &server{cfg: cfg}
+		if srv.key, err = deps.Keys.Key(s.life, KeyKind, cfg.ID, cfg.APIKey); err != nil {
+			s.cancel()
+			return nil, err
+		}
 		srv.adapter, srv.newErr = build(kind, &cfg, deps)
 		if srv.newErr != nil {
 			srv.conn = evidence{kind: connSetup, state: status.StateSetupFailed}
@@ -192,14 +204,22 @@ func (s *Set) takeOver() {
 	for _, id := range s.ids {
 		srv := s.byID[id]
 		if old, ok := carried[id]; ok && srv.newErr == nil && sameConfig(&old.cfg, &srv.cfg) {
-			if old.conn.kind != connSetup && old.conn.seq > srv.conn.seq {
-				srv.conn = old.conn
-			}
-			if old.failure.seq > srv.failure.seq {
-				srv.failure = old.failure
-			}
+			srv.carry(old)
 		}
 		s.reconcileLocked(id, srv)
+		if srv.conn.kind == connRefused {
+			s.askLocked(id, srv)
+		}
+	}
+}
+
+// carry takes what is newer of old's evidence over.
+func (srv *server) carry(old *server) {
+	if old.conn.kind != connSetup && old.conn.seq > srv.conn.seq {
+		srv.conn = old.conn
+	}
+	if old.failure.seq > srv.failure.seq {
+		srv.failure = old.failure
 	}
 }
 
@@ -277,12 +297,22 @@ func (c *call) fail(op string, err error) error {
 		return &ServerError{Server: c.id, Op: op, Cause: CauseDeadline}
 	}
 	out := &ServerError{Server: c.id, Op: op, Cause: CauseOther, err: err}
-	if se, ok := errors.AsType[*ServerError](err); ok {
-		out.Cause, out.Code, out.Answered, out.Name = se.Cause, se.Code, se.Answered, se.Name
+	if _, ok := errors.AsType[*keygate.NotSentError](err); ok {
+		out.Cause = causeNotSent
+	} else if se, ok := errors.AsType[*ServerError](err); ok {
+		out.Cause, out.Code, out.Answered, out.Name, out.denied = se.Cause, se.Code, se.Answered, se.Name, se.denied
 	} else if httpclient.IsTransient(err) {
 		out.Cause = CauseUnreachable
 	}
 	return out
+}
+
+// failedAs is what a failed folder read says of the connection.
+func failedAs(err error) connKind {
+	if keygate.Refused(err) {
+		return connRefused
+	}
+	return connFailed
 }
 
 // reportable is whether a result of this call may change evidence: the
@@ -295,11 +325,11 @@ func (c *call) reportable() bool { return !errors.Is(c.ctx.Err(), context.Cancel
 // evidence.
 func (c *call) folders(report bool) (*resolution, error) {
 	var reported []Folder
-	err := guard(c.id, func() (err error) { reported, err = c.srv.adapter.Folders(c.run); return err })
+	err := c.guard(func() (err error) { reported, err = c.srv.adapter.Folders(c.run); return err })
 	if err != nil {
 		err = c.fail("folder read", err)
 		if report && c.reportable() {
-			c.s.applyConn(c, connFailed)
+			c.s.applyConn(c, failedAs(err))
 		}
 		return nil, err
 	}
@@ -401,7 +431,7 @@ func (s *Set) Refresh(ctx context.Context, server, videoPath string) error {
 		}
 		return err
 	}
-	err = c.fail("refresh", guard(server, func() error { return c.srv.adapter.Refresh(c.run, t) }))
+	err = c.fail("refresh", c.guard(func() error { return denied(c.srv.adapter.Refresh(c.run, t)) }))
 	switch {
 	case !c.reportable() || errors.Is(err, ErrNotHeld) || httpclient.IsTransient(err):
 	case err == nil:
@@ -431,6 +461,39 @@ func (s *Set) Ping(ctx context.Context, server string) error {
 		return c.uncertain(res, "folder read")
 	}
 	return nil
+}
+
+// Ask pings server in the background, for its condition, and again whenever a refused key
+// is sent once more. It ends with the Set, or when it is called again.
+func (s *Set) Ask(server string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if srv := s.byID[server]; srv != nil {
+		s.askLocked(server, srv)
+	}
+}
+
+func (s *Set) askLocked(id string, srv *server) {
+	if s.closing {
+		return
+	}
+	if srv.stopAsking != nil {
+		srv.stopAsking()
+	}
+	life, stop := context.WithCancel(s.life)
+	srv.stopAsking = stop
+	s.calls.Go(func() {
+		defer stop()
+		for {
+			ctx, cancel := context.WithTimeout(life, pingServerTimeout)
+			err := s.Ping(ctx, id)
+			cancel()
+			at := srv.key.RetryAt()
+			if !keygate.Waits(err) || at.IsZero() || httpclient.SleepCtx(life, time.Until(at)) != nil {
+				return
+			}
+		}
+	})
 }
 
 // Skipped records that the server sink gave up on a video of server after
@@ -502,7 +565,7 @@ func (s *Set) labelsCall(ctx context.Context, id, videoPath string) ([]Label, er
 		return nil, err
 	}
 	var labels []Label
-	err = guard(id, func() (err error) { labels, err = c.srv.adapter.Labels(c.run, t); return err })
+	err = c.guard(func() (err error) { labels, err = c.srv.adapter.Labels(c.run, t); return err })
 	return labels, c.fail("labels", err)
 }
 
@@ -548,6 +611,8 @@ func (s *Set) applyConn(c *call, kind connKind) {
 	switch kind {
 	case connFailed:
 		srv.conn = evidence{kind: kind, seq: c.seq, state: status.StateUnreachable}
+	case connRefused:
+		srv.conn = evidence{kind: kind, seq: c.seq, state: status.StateKeyRefused, retryAt: srv.key.RetryAt()}
 	case connUncertain:
 		srv.conn = evidence{kind: kind, seq: c.seq, state: status.StateUnusable}
 	default:
@@ -586,6 +651,9 @@ func (s *Set) reconcileLocked(id string, srv *server) {
 	state := srv.state()
 	if state != "" {
 		facts.SetText(status.FactState, health.Text(state))
+	}
+	if !srv.conn.retryAt.IsZero() {
+		facts.SetInstant(status.FactRetryAt, srv.conn.retryAt)
 	}
 	s.alerts.Report(status.CodeMediaServer, id, state != "", facts)
 }
@@ -645,6 +713,12 @@ func PingServer(ctx context.Context, kinds []AdapterKind, deps mediasource.Deps,
 		return rep, &ServerError{Server: cfg.ID, Op: "connection test", Cause: CauseNoMatch, Answered: true}
 	}
 	return rep, nil
+}
+
+// guard runs call, one call on c's adapter, under panicguard, unless the server has
+// refused its key and waits.
+func (c *call) guard(call func() error) error {
+	return c.srv.key.Call(c.run, func() error { return guard(c.id, call) })
 }
 
 // guard runs call, one call on server id's adapter, under panicguard.

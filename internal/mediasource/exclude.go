@@ -74,7 +74,7 @@ func (s *Set) labels(ctx context.Context, a *answer, fresh bool) (map[TagRef]str
 		}
 	}
 	var tags map[TagRef]string
-	err := a.guard(func() (err error) { tags, err = src.adapter.Tags(ctx); return err })
+	err := a.guard(ctx, func() (err error) { tags, err = src.adapter.Tags(ctx); return err })
 	if err != nil {
 		return nil, fail(ctx, a, err)
 	}

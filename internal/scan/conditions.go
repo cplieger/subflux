@@ -43,10 +43,11 @@ var causes = [...]health.Text{
 // root a catalogue refused subflux's token for, title its title and scheme
 // the catalogue's.
 type condition struct {
-	title  string
-	root   mediasource.NativeRef
-	kind   condKind
-	scheme media.Scheme
+	retryAt time.Time // when a refused key is sent again, zero for never
+	title   string
+	root    mediasource.NativeRef
+	kind    condKind
+	scheme  media.Scheme
 }
 
 // catalogues are the catalogue facts a root's scheme names.
@@ -69,6 +70,9 @@ func conditionFacts(cs []condition) health.Facts {
 	if c, ok := catalogues[first.scheme]; ok {
 		f.SetText(status.FactCatalogue, c)
 	}
+	if !first.retryAt.IsZero() {
+		f.SetInstant(status.FactRetryAt, first.retryAt)
+	}
 	if first.kind == condCatalogue && first.title != "" {
 		f.SetText(status.FactSeries, health.Text(first.title))
 	}
@@ -85,7 +89,7 @@ func sourceCondition(se *mediasource.SourceError) condition {
 	case se.Cause == mediasource.Unauthorized:
 		kind = condCredentials
 	}
-	return condition{kind: kind}
+	return condition{kind: kind, retryAt: se.RetryAt}
 }
 
 // orderFacts are the facts of the series whose order cannot be read now, nil when

@@ -1,6 +1,7 @@
 package mediasource
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/panicguard"
@@ -81,23 +83,36 @@ func (a *answer) refuse(err error) *SourceError {
 	return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: redacted, Detail: errtext.Line(redacted)}
 }
 
-// guard runs call, one adapter call, under panicguard.
-func (a *answer) guard(call func() error) error {
-	return panicguard.Run(a.log, "source.adapter.panicked", call, "source_id", a.src.id, "op", a.op)
+// guard runs call, one adapter call, under panicguard, unless the source has refused its
+// key and waits.
+func (a *answer) guard(ctx context.Context, call func() error) error {
+	return a.src.key.Call(ctx, func() error {
+		return panicguard.Run(a.log, "source.adapter.panicked", call, "source_id", a.src.id, "op", a.op)
+	})
 }
 
 // adapterError gives an adapter's error the call's Source and Op, the
 // entry's Secret values redacted from its text; any error that is not a
 // *SourceError, or one with no Cause, is Protocol.
 func (a *answer) adapterError(err error) *SourceError {
+	if unsent, ok := errors.AsType[*keygate.NotSentError](err); ok {
+		out := &SourceError{Source: a.src.id, Op: a.op, Cause: Unauthorized, Err: unsent, Detail: errtext.Line(unsent), RetryAt: unsent.Until}
+		if unsent.Unread {
+			out.Cause = Unreachable
+		}
+		return out
+	}
 	var se *SourceError
 	if !errors.As(err, &se) || se == nil {
 		return &SourceError{Source: a.src.id, Op: a.op, Cause: Protocol, Err: a.src.redact(err)}
 	}
 	out := *se
 	out.Source, out.Op, out.Err, out.Detail = a.src.id, a.op, a.src.redact(se.Err), a.src.redactText(se.Detail)
-	if out.Cause == 0 {
+	switch out.Cause {
+	case 0:
 		out.Cause = Protocol
+	case Unauthorized:
+		out.RetryAt = a.src.key.RetryAt()
 	}
 	return &out
 }

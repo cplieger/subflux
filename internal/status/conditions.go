@@ -68,6 +68,7 @@ const (
 	FactOtherCount       = "other_count"
 	FactCatalogue        = "catalogue"
 	FactSeries           = "series"
+	FactRetryAt          = "retry_at"
 	FactFolder           = "folder"
 	FactState            = "state"
 
@@ -92,6 +93,7 @@ const (
 
 	StateSetupFailed   = "setup_failed"
 	StateUnreachable   = "unreachable"
+	StateKeyRefused    = CauseCredentials
 	StateLate          = "late"
 	StateFailed        = "failed"
 	StateFolderGone    = "folder_gone"
@@ -193,6 +195,10 @@ var Codes = slices.Concat(health.Codes{
 				Name: FactSeries, Kind: health.FactText, Optional: true,
 				Meaning: "The title of a series that waits for it, when cause is catalogue_refused, as its source lists it: one line of at most 512 bytes.",
 			},
+			{
+				Name: FactRetryAt, Kind: health.FactInstant, Optional: true,
+				Meaning: "When a refused key is sent again. Absent once it was refused three times, since somebody has to save or test the source then, and where a call was denied although the key is good.",
+			},
 		},
 		Meaning: "A media source cannot be reached or needs attention.",
 	},
@@ -212,8 +218,12 @@ var Codes = slices.Concat(health.Codes{
 		Facts: []health.FactSpec{
 			{
 				Name: FactState, Kind: health.FactText,
-				Values:  []string{StateSetupFailed, StateUnreachable, StateUnusable, StateRefreshFailed},
-				Meaning: "The media server could not be set up, cannot be reached, cannot be used with subflux's folders, or failed a refresh.",
+				Values:  []string{StateSetupFailed, StateUnreachable, StateKeyRefused, StateUnusable, StateRefreshFailed},
+				Meaning: "The media server could not be set up, cannot be reached, has refused the key, cannot be used with subflux's folders, or failed a refresh.",
+			},
+			{
+				Name: FactRetryAt, Kind: health.FactInstant, Optional: true,
+				Meaning: "When a refused key is sent again. Absent once it was refused three times: then somebody has to save or test the media server.",
 			},
 		},
 		Meaning: "A media server cannot be reached or refuses subflux.",

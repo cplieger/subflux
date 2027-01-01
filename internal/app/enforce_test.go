@@ -198,6 +198,37 @@ func TestMediaServersFollowSaves(t *testing.T) {
 	}
 }
 
+// TestSavedMediaServerIsAsked: a media server is asked as soon as somebody has saved it,
+// also as it was, so that its condition says at once whether it works.
+func TestSavedMediaServerIsAsked(t *testing.T) {
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	e, _ := newEnforcer(t)
+	addServer(t, e.stores, mediaserver.Config{ID: "plex", Type: "plex", URL: srv.URL})
+	enforce(t, e)
+	for range 2 {
+		before := asked.Load()
+		rows, err := e.stores.library.MediaServers(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.stores.library.Change(t.Context(), "save it as it was", func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := e.stores.library.SaveMediaServer(ctx, tx, statedb.Seen{Tag: rows[0].Tag}, &rows[0].Config)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		enforce(t, e)
+		if !eventually(func() bool { return asked.Load() > before && hasCondition(e.alerts, status.CodeMediaServer, "plex") }) {
+			t.Errorf("asked %d times after a save, want once more, and a condition", asked.Load()-before)
+		}
+	}
+}
+
 // TestMediaServerHearsOfASubtitle: the running program asks a media server to look
 // again at the video beside which a subtitle changed, by the server's own path, and
 // asks it for nothing before.

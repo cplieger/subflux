@@ -329,17 +329,17 @@ func (l *loop) tick(ctx context.Context, now time.Time) (err error) {
 		return errNoVerdict
 	}
 	if snap, err = l.probe(ctx, set); err != nil {
-		l.tickFailed(ctx)
+		l.tickFailed(ctx, err)
 		return err
 	}
 	probed = true
 	l.unserved = set.Unserved(l.src)
 	if err = l.confirmScope(ctx, set, snap.Probe.Instance); err != nil {
-		l.tickFailed(ctx)
+		l.tickFailed(ctx, err)
 		return err
 	}
 	if err = l.readCursorOf(ctx, snap.Probe.Capabilities.CursorKinds()); err != nil {
-		l.tickFailed(ctx)
+		l.tickFailed(ctx, err)
 	} else {
 		l.tickBackoff = 0
 		if d := l.wholeDue(time.Now(), sched); d.any() {
@@ -356,11 +356,16 @@ func (l *loop) tick(ctx context.Context, now time.Time) (err error) {
 	return err
 }
 
-// tickFailed steps the tick backoff from now unless ctx ended.
-func (l *loop) tickFailed(ctx context.Context) {
-	if ctx.Err() == nil {
-		l.tickBackoff = min(max(2*l.tickBackoff, retryFloor), retryMax)
-		l.tickFailedAt = time.Now()
+// tickFailed steps the tick backoff from now unless ctx ended. A refused key that waits
+// is tried as soon as its wait is over.
+func (l *loop) tickFailed(ctx context.Context, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	l.tickBackoff = min(max(2*l.tickBackoff, retryFloor), retryMax)
+	l.tickFailedAt = time.Now()
+	if se, ok := errors.AsType[*mediasource.SourceError](err); ok && !se.RetryAt.IsZero() {
+		l.tickBackoff = max(se.RetryAt.Sub(l.tickFailedAt), time.Nanosecond)
 	}
 }
 

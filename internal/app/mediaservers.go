@@ -47,6 +47,13 @@ func (m *mediaServers) apply(ctx context.Context, rows []statedb.ServerRow) erro
 	if prev != nil && slices.EqualFunc(rows, m.rows, func(a, b statedb.ServerRow) bool { return a.ID == b.ID && a.Tag == b.Tag }) {
 		return nil
 	}
+	var saved []string
+	for i := range rows {
+		if c := &rows[i]; !slices.ContainsFunc(m.rows, func(o statedb.ServerRow) bool { return o.ID == c.ID && o.Tag == c.Tag }) && prev != nil {
+			sendAgain(ctx, m.deps.Keys, mediaserver.KeyKind, c.ID, c.APIKey)
+			saved = append(saved, c.ID)
+		}
+	}
 	set, err := mediaserver.NewSet(serverKinds, configs(rows), m.deps, m.alerts, m.live.reachable, mediaserver.OSDir, prev)
 	if err != nil {
 		return err
@@ -54,6 +61,9 @@ func (m *mediaServers) apply(ctx context.Context, rows []statedb.ServerRow) erro
 	set.Activate()
 	m.set.Store(set)
 	m.rows = rows
+	for _, id := range saved {
+		set.Ask(id)
+	}
 	return endCalls(ctx, prev)
 }
 

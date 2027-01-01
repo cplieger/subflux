@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sonarr"
@@ -311,13 +312,39 @@ func TestRescanTimeoutIsTransient(t *testing.T) {
 	})
 }
 
-func TestUnauthorizedAdvances(t *testing.T) {
+// TestRefusedKeyKeepsTheRescan: a rescan that a source's refused key held up is sent once
+// the key is taken again, with no line of its own in the log.
+func TestRefusedKeyKeepsTheRescan(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, srcA)
+		r.list(srcA, firstShow)
+		after(settle)
+		r.src(srcA).script(func(_ context.Context, _ mediasource.NativeRef, n int) error {
+			switch {
+			case n == 1:
+				return &mediasource.SourceError{Cause: mediasource.Unauthorized}
+			case n < 5:
+				return &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: &keygate.NotSentError{}}
+			}
+			return nil
+		}, nil)
+		r.deliver(r.ep(srcA, 100, 1))
+		after(24 * time.Hour)
+		if got := len(r.src(srcA).sent(firstShow.ref())); got != 5 || len(r.logs.warns()) != 0 {
+			t.Errorf("%d tries and %q in the log; want 5 tries and nothing", got, r.logs.warns())
+		}
+	})
+}
+
+// TestDeniedRescanAdvances: a source that denies the rescan alone (403) is not asked for
+// it again.
+func TestDeniedRescanAdvances(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, srcA)
 		r.list(srcA, firstShow)
 		after(settle)
 		r.src(srcA).script(func(context.Context, mediasource.NativeRef, int) error {
-			return &mediasource.SourceError{Cause: mediasource.Unauthorized}
+			return &mediasource.SourceError{Cause: mediasource.Unauthorized, Denied: true}
 		}, nil)
 		rec := r.deliver(r.ep(srcA, 100, 1))
 		after(time.Hour)

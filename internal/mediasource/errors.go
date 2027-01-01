@@ -3,6 +3,7 @@ package mediasource
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
@@ -54,8 +55,17 @@ type SourceError struct {
 	Source media.SourceID
 	Op     string
 	Detail string
-	Cause  Cause
+	// RetryAt is, for Unauthorized, when the key is sent again; zero when somebody has to
+	// save or test it.
+	RetryAt time.Time
+	Cause   Cause
+	// Denied says, for Unauthorized, that this call was denied (403), which tells nothing
+	// about the key.
+	Denied bool
 }
+
+// KeyRefused reports whether the source refused subflux's key.
+func (e *SourceError) KeyRefused() bool { return e.Cause == Unauthorized && !e.Denied }
 
 func (e *SourceError) Error() string { return e.Said().String() }
 

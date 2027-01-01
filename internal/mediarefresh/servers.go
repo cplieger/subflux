@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 )
@@ -156,6 +157,12 @@ func (s *Servers) serve(ctx context.Context, id string) {
 			told++
 		case errors.Is(err, mediaserver.ErrNotHeld):
 			missing++
+		case keygate.Waits(err): // the gate has said it in the log
+			s.again(id, v)
+			if httpclient.SleepCtx(ctx, wait.next()) != nil {
+				return
+			}
+			continue
 		case !httpclient.IsTransient(err):
 			log.Warn("refresh.video.failed", "error", errtext.Line(err), "", errtext.Detail(err))
 		default:

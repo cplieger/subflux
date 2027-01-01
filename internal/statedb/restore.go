@@ -45,6 +45,9 @@ func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	if err := sitesOf(ctx, today, tx); err != nil {
 		return err
 	}
+	if err := refusedOf(ctx, today, tx); err != nil {
+		return err
+	}
 	kept, err := sqlitestore.All(ctx, today, scanOriginal, `select folder, name, saved_at, body from originals
 		union all select folder, name, made_at, original from plans where act = 2 and original is not null`)
 	if err != nil {
@@ -69,6 +72,26 @@ func scanOriginal(rs *sql.Rows) (original, error) {
 	var o original
 	err := rs.Scan(&o.folder, &o.name, &o.savedAt, &o.body)
 	return o, err
+}
+
+// refusedOf keeps today's refused keys, since today's keys stay too.
+func refusedOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	type refused struct {
+		server, fingerprint   string
+		since, reason, status int64
+	}
+	keys, err := sqlitestore.All(ctx, today, func(rs *sql.Rows) (r refused, err error) {
+		return r, rs.Scan(&r.server, &r.fingerprint, &r.since, &r.reason, &r.status)
+	}, "select server, fingerprint, since, reason, status from refused_keys")
+	if err != nil {
+		return err
+	}
+	for _, r := range keys {
+		if err := exec(ctx, tx, "insert into refused_keys (server, fingerprint, since, reason, status) values (?, ?, ?, ?, ?)", r.server, r.fingerprint, r.since, r.reason, r.status); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // sitesOf puts what today knows of the sites in the place of what tx does.

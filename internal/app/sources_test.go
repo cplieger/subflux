@@ -18,6 +18,8 @@ import (
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/keygate"
+	"github.com/cplieger/subflux/internal/keygate/keygatetest"
 	"github.com/cplieger/subflux/internal/language/languagetest"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediarefresh"
@@ -174,7 +176,7 @@ func (r *sourcesRig) boot(t *testing.T) *mediaSources {
 	t.Helper()
 	log, logs := capture.New()
 	live := newLiveSources(mediarefresh.New(mediarefresh.Deps{Store: r.db, Logger: log}), mediawrite.Deps{Store: r.db, Alerts: r.jobs, Policy: r.db.Policy, Logger: log})
-	m, err := newMediaSources(&mediaSources{catalogues: tvdbOnly, store: r.db, log: log, live: live, alerts: r.jobs, deps: mediasource.Deps{Logger: log}}, r.now(t))
+	m, err := newMediaSources(&mediaSources{catalogues: tvdbOnly, store: r.db, log: log, live: live, alerts: r.jobs, deps: mediasource.Deps{Logger: log, Keys: keygate.New(&keygatetest.Store{}, log)}}, r.now(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,6 +593,54 @@ func TestIdenticalSaveRenews(t *testing.T) {
 		}
 		if got := p.n.Load(); got != before+2 {
 			t.Errorf("%d probes after an identical save, want one per source", got-before)
+		}
+	})
+}
+
+// TestRefusedKeyRests: a source that refuses its key is asked once and then not for five
+// minutes, its condition says until when, and a save of it asks at once. Another source
+// goes on waiting.
+func TestRefusedKeyRests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &probeCounting{}
+		r := runningRig(t, func(f *sourcetest.Fake) mediasource.Adapter { p.Fake = f; return p })
+		for _, op := range []string{"Changes", "Probe"} {
+			r.fake.Fail(op, &mediasource.SourceError{Cause: mediasource.Unauthorized, Err: errors.New("401")})
+		}
+		time.Sleep(90 * time.Second)
+		synctest.Wait()
+		for _, op := range []string{"Changes", "Probe"} {
+			r.fake.Fail(op, nil)
+		}
+		until := func(id string) (time.Time, bool) {
+			facts, raised := conditionFacts(r.jobs, status.CodeSource, id)
+			at, _ := facts.Instant(status.FactRetryAt)
+			return at, raised
+		}
+		before := p.n.Load()
+		for _, id := range []string{"a", "b"} {
+			if at, raised := until(id); !raised || time.Until(at) <= 3*time.Minute || time.Until(at) > 5*time.Minute {
+				t.Errorf("the condition of %s: raised %v, again at %v", id, raised, at)
+			}
+		}
+		time.Sleep(2*time.Minute + time.Second)
+		synctest.Wait()
+		if got := p.n.Load(); got != before {
+			t.Errorf("%d probes while the key waits", got-before)
+		}
+		r.save(t, "a", func(*mediasource.Config) {})
+		r.apply(t)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		_, a := until("a")
+		_, b := until("b")
+		if a || !b {
+			t.Errorf("after the save of a: raised %v and %v, want b's alone", a, b)
+		}
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if _, b := until("b"); b {
+			t.Error("b was not asked again after its wait")
 		}
 	})
 }

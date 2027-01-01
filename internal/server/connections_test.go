@@ -3,11 +3,15 @@ package server_test
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -203,5 +207,76 @@ func TestMediaServerTest(t *testing.T) {
 	r.serverFails = mediaserver.Classified(mediaserver.CauseStatus, http.StatusUnauthorized, true, errStranger{})
 	if got := try(); got.OK || got.Reason != wirespec.TestUnauthorized || strings.Contains(got.Message, "typed") {
 		t.Errorf("one that refuses the key: %+v, want why in subflux's own words", got)
+	}
+}
+
+// TestTestedKeyIsSentAgain: a test that passes at the stored address lets a refused key be
+// sent again, and one at another address says nothing about it.
+func TestTestedKeyIsSentAgain(t *testing.T) {
+	r := newRig(t)
+	row, _, err := r.db.Source(t.Context(), sonarr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := r.keys.Key(t.Context(), mediasource.KeyKind, string(sonarr), row.APIKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := func() bool {
+		return keygate.Waits(k.Call(t.Context(), func() error { return nil }))
+	}
+	_ = k.Call(t.Context(), func() error { return &mediasource.SourceError{Cause: mediasource.Unauthorized} })
+	probedAt := func() time.Time {
+		snap, _ := r.working.Snapshot(sonarr)
+		return snap.ProbedAt
+	}
+	before := probedAt()
+	for _, c := range []struct {
+		address string
+		want    bool
+	}{{"http://elsewhere", true}, {row.URL, false}} {
+		var doc wirespec.TestDoc
+		body := `{"id":"sonarr",` + strings.Replace(tv, "http://sonarr:8989", c.address, 1) + `}`
+		if status, e := r.call("sources.test", http.MethodPost, "/api/sources/test", body, &doc); status != http.StatusOK || !doc.OK {
+			t.Fatalf("test at %s = %d %s %+v", c.address, status, e.Code, doc)
+		}
+		if waits() != c.want {
+			t.Errorf("after a test at %s the key waits: %v, want %v", c.address, !c.want, c.want)
+		}
+		for end := time.Now().Add(5 * time.Second); !c.want && probedAt().Equal(before); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the source was not asked again within 5 s")
+			}
+		}
+	}
+}
+
+// TestTestedServerIsAsked: a test that passes at the stored address asks the media server
+// at once, so that its condition ends.
+func TestTestedServerIsAsked(t *testing.T) {
+	r := newRig(t)
+	r.serverFails = mediaserver.Classified(mediaserver.CauseStatus, http.StatusUnauthorized, true, errStranger{})
+	r.active.Servers = r.servers(r.status)
+	r.active.Servers.Activate()
+	_ = r.active.Servers.Ping(t.Context(), "plex")
+	wrong := func() bool {
+		snap, _ := r.status.Snapshot()
+		return slices.ContainsFunc(snap.Conditions, func(c health.Condition) bool { return c.ID == "plex" })
+	}
+	if !wrong() {
+		t.Fatal("no condition for a refused key")
+	}
+	r.serverFails = nil
+	var doc wirespec.TestDoc
+	if status, e := r.call("media_servers.create", http.MethodPost, "/api/media-servers", `{"id":"plex","api_key":"typed",`+films+`}`, nil, "Idempotency-Key", key(4)); status != http.StatusCreated {
+		t.Fatalf("add = %d %s", status, e.Code)
+	}
+	if status, e := r.call("media_servers.test", http.MethodPost, "/api/media-servers/test", `{"id":"plex",`+films+`}`, &doc); status != http.StatusOK || !doc.OK {
+		t.Fatalf("test = %d %s %+v", status, e.Code, doc)
+	}
+	for end := time.Now().Add(5 * time.Second); wrong(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the condition stands 5 s after a test that passed")
+		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/keygate"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediaserver"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -154,6 +155,7 @@ func (r *roots) read(context.Context) ([]string, []media.SourceID) {
 
 // env is what a test Set is built over.
 type env struct {
+	keys  *keygate.Gates
 	st    *status.Store
 	roots *roots
 	dir   mediaserver.Dir
@@ -170,7 +172,7 @@ func newEnv(t testing.TB, list ...string) *env {
 // set builds a Set over e with prev as its predecessor, unactivated.
 func (e *env) set(t testing.TB, adapters map[string]*fake, prev *mediaserver.Set, cfgs ...mediaserver.Config) *mediaserver.Set {
 	t.Helper()
-	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{fakeKind(adapters)}, cfgs, mediasource.Deps{}, e.st, e.roots.read, e.dir, prev)
+	s, err := mediaserver.NewSet([]mediaserver.AdapterKind{fakeKind(adapters)}, cfgs, mediasource.Deps{Keys: e.keys}, e.st, e.roots.read, e.dir, prev)
 	if err != nil {
 		t.Fatal(err)
 	}

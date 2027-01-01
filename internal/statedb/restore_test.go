@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cplieger/go/callgate"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
@@ -53,6 +54,7 @@ func TestRestore(t *testing.T) {
 	})
 	l.must(l.EndDeliver(ctx, l.video(a), "a.en.srt", true))
 	l.must(l.PutCredentialDisable(ctx, CredentialDisable{Provider: "hdbits", Reason: "401"}))
+	l.must(l.PutDisable(ctx, "server/source/sonarr", callgate.Record{Fingerprint: "one", Reason: callgate.DisableRepeated}))
 	mine := cues(t, "mine")
 	rec := FileRecord{Inst: l.video(b), Name: "b.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}
 	l.must(l.BeginRetime(ctx, b, rec, &mine))
@@ -82,6 +84,9 @@ func TestRestore(t *testing.T) {
 	}
 	if _, found, err := l.CredentialDisable(ctx, "hdbits"); !found || err != nil {
 		t.Errorf("the site is asked with the refused key again: %v, %v", found, err)
+	}
+	if kept, err := l.Disables(ctx, "server/source/sonarr"); len(kept) != 1 || err != nil {
+		t.Errorf("the source is asked with the refused key again: %v, %v", kept, err)
 	}
 	if got := l.texts("select name from originals"); !slices.Equal(got, []string{"a.en.srt", "b.en.srt", "b.fr.srt"}) {
 		t.Errorf("texts kept %q", got)

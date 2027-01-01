@@ -29,7 +29,7 @@ func ProbeEntry(ctx context.Context, kinds []AdapterKind, deps Deps, cfg Config)
 	}
 	a := &answer{src: &source{id: cfg.ID, cfg: cfg}, log: log, op: opProbe}
 	var p Probe
-	err = a.guard(func() (err error) { p, err = ad.Probe(ctx); return err })
+	err = a.guard(ctx, func() (err error) { p, err = ad.Probe(ctx); return err })
 	if err != nil {
 		return fail(ctx, a, err)
 	}

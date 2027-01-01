@@ -15,6 +15,7 @@ plan_episodes: plan, name, season, episode
 plans: id, folder, name, video, instance, act, sum, record, tries, removes, original, made_at, moved
 queue: no rows
 refusals: no rows
+refused_keys: no rows
 resync_files: no rows
 rules: only, digest, generation, counted
 sites: site, off_since, off_reason, off_key, used, used_day, paused_until

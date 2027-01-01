@@ -236,7 +236,7 @@ func TestAlertOrdering(t *testing.T) {
 	if err := <-pinged; err != nil {
 		t.Fatalf("Ping = %v", err)
 	}
-	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnreachable {
+	if text, raised := alert(e.st, "plex"); !raised || text != status.StateKeyRefused {
 		t.Errorf("alert %q %v, want the newer refused read kept", text, raised)
 	}
 }
