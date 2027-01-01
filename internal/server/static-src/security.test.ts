@@ -1664,6 +1664,19 @@ describe("security dialog: API keys", () => {
     expect(toasts.errors).toEqual(["Failed to copy"]);
   });
 
+  it("says that it cannot copy over plain HTTP, where there is no clipboard", async () => {
+    asks.answers = ["CI runner"];
+    await openSecurity();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    button("Generate API key").click();
+    await settle();
+
+    button("Copy").click();
+    await settle();
+
+    expect(toasts.errors).toEqual(["Failed to copy"]);
+  });
+
   it("returns to the key list when the user is done", async () => {
     asks.answers = ["CI runner"];
     await openSecurity();

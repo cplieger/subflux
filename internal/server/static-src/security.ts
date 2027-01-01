@@ -517,7 +517,8 @@ function showNewAPIKey(container: HTMLElement, key: string): void {
           type: "button",
           className: "ghost",
           onclick: () => {
-            navigator.clipboard.writeText(key).then(
+            const { clipboard } = navigator as { readonly clipboard?: Clipboard }; // none over plain HTTP
+            (clipboard?.writeText(key) ?? Promise.reject(new Error("no clipboard"))).then(
               () => {
                 notify.success("Copied to clipboard");
               },
