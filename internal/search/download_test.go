@@ -415,16 +415,20 @@ func TestDownloadForNowUnsure(t *testing.T) {
 	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("now"))).serve("now", nil, srtBytes)
+		r.timing = timing.Config{Sync: true, AudioFallback: true}
 		inst := r.seed(show, textTrack, episode(1))[0]
 		e := r.engine()
 		h := handleOf(t, r.candidates(e, inst, "en"))
-		r.script(unsure(t, 0.3))
+		al := r.script(unsure(t, 0.3))
 		j, err := e.DownloadForNow(t.Context(), owner, h, language.Standard)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if j = r.settled(j.ID); j.Outcome != status.Succeeded || r.record(inst).Provenance.Timing.Verdict != timing.Unverified {
 			t.Errorf("job %+v, want the unconfirmed subtitle saved", j)
+		}
+		if got := al.Decisions(); len(got) != 1 || got[0].Action != timing.ReferenceThenAudio {
+			t.Errorf("aligned by %v, want once, the audio included", got)
 		}
 	})
 }

@@ -142,10 +142,14 @@ func (e *Engine) alignSingle(ctx context.Context, t *trial, j *judged, data []by
 }
 
 // alignDoubted is alignOne for a file whose name leaves doubt, "" for none:
-// its timing is never skipped, and it is refused for doubt unless verified.
+// its timing is never skipped, and it is refused for doubt unless verified, so
+// the audio, where it is on, is asked at once.
 func (e *Engine) alignDoubted(ctx context.Context, t *trial, j *judged, data []byte, out *aligned, cut, doubt string) error {
 	if doubt != "" && !t.manual {
 		out.facts.EpisodeByNumber = true
+		was := t.timing
+		t.timing = e.timing
+		defer func() { t.timing = was }()
 	}
 	err := e.alignOne(ctx, t, j, data, out, cut)
 	if err == nil && doubt != "" {
