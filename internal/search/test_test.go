@@ -65,7 +65,7 @@ func (failingVerify) Verify(context.Context, string, string) (bool, error) {
 	return false, errors.New("hasher busy")
 }
 
-func tried(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) (ok bool, message string, err error) { //nolint:gocritic // as Test takes it
+func tried(ctx context.Context, f *providercalls.Funnel, e provider.Entry, cfg provider.Config) (ok bool, message string, err error) {
 	got, err := search.Test(ctx, f, e, cfg)
 	return got.Fault == 0 && err == nil, got.Message, err
 }

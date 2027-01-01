@@ -8,11 +8,11 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/jellyapi"
 	"github.com/cplieger/subflux/internal/media"
@@ -206,50 +206,16 @@ func TestFoldersVideoLibrariesOnly(t *testing.T) {
 		t.Errorf("Folders = %v %v, want %v", got, err, want)
 	}
 	t.Run("ping logs no warning", func(t *testing.T) {
-		logs := captureWarnings(t)
+		logs := capture.Default(t)
 		s := setOver(t, inProcess(t, f), append(slices.Clone(probeRoots), "/local/mixed")...)
 		if err := s.Ping(t.Context(), serverID); err != nil {
 			t.Errorf("Ping = %v", err)
 		}
-		if got := logs(); len(got) > 0 {
-			t.Errorf("warnings %q, want none", got)
+		if logs.CountLevel(slog.LevelWarn, "")+logs.CountLevel(slog.LevelError, "") > 0 {
+			t.Errorf("lines %q, want no warning", logs.Messages())
 		}
 	})
 }
-
-// captureWarnings swaps the default logger for one recording each record
-// at WARN and above, restored at cleanup.
-func captureWarnings(t *testing.T) func() []string {
-	t.Helper()
-	var mu sync.Mutex
-	var got []string
-	prev := slog.Default()
-	slog.SetDefault(slog.New(recordHandler{mu: &mu, got: &got}))
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	return func() []string {
-		mu.Lock()
-		defer mu.Unlock()
-		return slices.Clone(got)
-	}
-}
-
-type recordHandler struct {
-	mu  *sync.Mutex
-	got *[]string
-}
-
-func (recordHandler) Enabled(_ context.Context, l slog.Level) bool { return l >= slog.LevelWarn }
-
-func (h recordHandler) Handle(_ context.Context, r slog.Record) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	*h.got = append(*h.got, r.Message)
-	return nil
-}
-
-func (h recordHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
-
-func (h recordHandler) WithGroup(string) slog.Handler { return h }
 
 // wantFailure checks err is a *ServerError of cause and code, answered and
 // transient as wanted.

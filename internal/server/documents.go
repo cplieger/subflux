@@ -128,7 +128,7 @@ func each[T, D any](rows []T, doc func(*T) D) []D {
 func fileDoc(f *mediawrite.Found, rec *statedb.FileRecord) wirespec.FileDoc {
 	d := wirespec.FileDoc{
 		Ref: wirespec.FileRefDoc{InstanceID: f.File.Inst(), Name: wirespec.FileName(f.Name)}, Tag: f.Tag,
-		TagName: language.EnglishName(f.Tag), Flags: wirespec.FlagsDoc(f.Flags), Ordinal: wirespec.Count(f.Ordinal), Managed: f.Managed, BetterName: f.Better, SizeBytes: wirespec.Serial(f.Size), //nolint:gosec // G115: a file is no smaller than nothing
+		TagName: language.EnglishName(f.Tag), Flags: wirespec.FlagsDoc(f.Flags), Ordinal: wirespec.Count(f.Ordinal), Managed: f.Managed, BetterName: f.Better, SizeBytes: wirespec.Serial(f.Size),
 	}
 	if f.Expect == (mediawrite.Expectation{}) {
 		d.Unreadable = true

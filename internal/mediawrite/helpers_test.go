@@ -465,53 +465,15 @@ func pendingCount(t *testing.T, s *statedb.Store) int {
 	return len(intents)
 }
 
-// logRecords is a slog handler keeping every record, for a writer's
-// Logger.
-type logRecords struct {
-	recs []slog.Record
-	mu   sync.Mutex
-}
-
-func (*logRecords) Enabled(context.Context, slog.Level) bool { return true }
-
-func (l *logRecords) Handle(_ context.Context, r slog.Record) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.recs = append(l.recs, r.Clone())
-	return nil
-}
-
-func (l *logRecords) WithAttrs([]slog.Attr) slog.Handler { return l }
-func (l *logRecords) WithGroup(string) slog.Handler      { return l }
-
-// messages are the messages logged at level.
-func (l *logRecords) messages(level slog.Level) []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+// messages are the messages rec holds at level.
+func messages(rec *capture.Recorder, level slog.Level) []string {
 	var out []string
-	for _, r := range l.recs {
+	for _, r := range rec.Records() {
 		if r.Level == level {
 			out = append(out, r.Message)
 		}
 	}
 	return out
-}
-
-// text renders every record held, one per line, as message and key=value
-// attributes.
-func (l *logRecords) text() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var b strings.Builder
-	for _, r := range l.recs {
-		b.WriteString(r.Message)
-		r.Attrs(func(a slog.Attr) bool {
-			fmt.Fprintf(&b, " %s=%s", a.Key, a.Value)
-			return true
-		})
-		b.WriteByte('\n')
-	}
-	return b.String()
 }
 
 // logText renders every record rec holds, one per line, as message and

@@ -137,7 +137,7 @@ func TestRecoveryRemovesTornStage(t *testing.T) {
 	if rows := l.attempts(l.keys[0], newCandidate); len(rows) != 1 || rows[0].Delivered {
 		t.Errorf("attempt rows %+v, want one undelivered", rows)
 	}
-	if errs := l.logs.messages(slog.LevelError); len(errs) != 0 {
+	if errs := messages(l.logs, slog.LevelError); len(errs) != 0 {
 		t.Errorf("ERROR logs %q, want none for subflux's own stage", errs)
 	}
 	d := delivery(t, l.insts[0], "new")
@@ -355,7 +355,7 @@ func TestRootRemovedWhilePending(t *testing.T) {
 	}
 	// The WARN follows the settling store write.
 	eventually(t, "the WARN for the intent of the removed root", func() bool {
-		return slices.ContainsFunc(l.logs.messages(slog.LevelWarn), func(m string) bool { return strings.Contains(m, "write.root.gone") })
+		return slices.ContainsFunc(messages(l.logs, slog.LevelWarn), func(m string) bool { return strings.Contains(m, "write.root.gone") })
 	})
 	if err := completePass(t, l.store); err != nil {
 		t.Errorf("a complete pass retiring the instance: %v", err)
@@ -376,7 +376,7 @@ func TestUnknownRootsKeepPending(t *testing.T) {
 	if n := pendingCount(t, l.store); n != 1 {
 		t.Fatalf("%d intents while the roots are unknown, want the 1 kept", n)
 	}
-	if slices.ContainsFunc(l.logs.messages(slog.LevelWarn), func(m string) bool { return strings.Contains(m, "write.root.gone") }) {
+	if slices.ContainsFunc(messages(l.logs, slog.LevelWarn), func(m string) bool { return strings.Contains(m, "write.root.gone") }) {
 		t.Error("the pending write was settled as under a removed root")
 	}
 	l.roots.setUnknown(false, l.root)

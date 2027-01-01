@@ -17,6 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
@@ -161,7 +162,7 @@ func TestLeftoverStageReplacedOnDeliver(t *testing.T) {
 	t.Parallel()
 	t.Run("removed and the creation retried", func(t *testing.T) {
 		t.Parallel()
-		logs := &logRecords{}
+		logs := &capture.Recorder{}
 		l := newLibrary(t, enOnly, mediawrite.Deps{Logger: slog.New(logs)}, nil)
 		stage := mediawrite.StageName(l.inst, "S01E01.en.srt", sha256.Sum256([]byte(srtOf("hello"))))
 		writeFile(t, l.path(stage), "1\n00:00:01,000 --> 00:00")
@@ -176,10 +177,10 @@ func TestLeftoverStageReplacedOnDeliver(t *testing.T) {
 		if got := dirNames(t, l.dir); !slices.Equal(got, []string{"S01E01.en.srt", "S01E01.mkv"}) {
 			t.Errorf("directory holds %v, want the leftover gone", got)
 		}
-		if warns := logs.messages(slog.LevelWarn); len(warns) != 1 || !strings.Contains(warns[0], "write.stage.removed") {
+		if warns := messages(logs, slog.LevelWarn); len(warns) != 1 || !strings.Contains(warns[0], "write.stage.removed") {
 			t.Errorf("WARN logs = %q, want one naming the leftover stage", warns)
 		}
-		if text := logs.text(); !strings.Contains(text, fmt.Sprintf("leftover stage of an earlier write is removed instance_id=%d", l.inst)) || strings.Contains(text, l.root) || strings.Contains(text, "S01E01") {
+		if text := logText(logs); !strings.Contains(text, fmt.Sprintf("leftover stage of an earlier write is removed instance_id=%d", l.inst)) || strings.Contains(text, l.root) || strings.Contains(text, "S01E01") {
 			t.Errorf("logs %q, want the leftover stage named by instance %d alone", text, l.inst)
 		}
 		if rows := history(t, l.store, l.key); len(rows) != 1 || !rows[0].Delivered {
@@ -244,11 +245,9 @@ func TestGrownSupersedeLeftAlone(t *testing.T) {
 
 // writeLogLevels are the levels of the writer's "a write ..." records,
 // which name how a write ended.
-func writeLogLevels(logs *logRecords) []slog.Level {
-	logs.mu.Lock()
-	defer logs.mu.Unlock()
+func writeLogLevels(logs *capture.Recorder) []slog.Level {
 	var out []slog.Level
-	for _, r := range logs.recs {
+	for _, r := range logs.Records() {
 		if slices.Contains([]string{"write.file.unlanded", "write.file.refused", "write.recovery.pending"}, r.Message) {
 			out = append(out, r.Level)
 		}
@@ -397,7 +396,7 @@ func TestFailureLogLevels(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			logs := &logRecords{}
+			logs := &capture.Recorder{}
 			var l *library
 			var armed atomic.Bool
 			var inject func(*mediawrite.Faults)

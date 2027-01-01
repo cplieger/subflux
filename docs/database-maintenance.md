@@ -180,6 +180,15 @@ It prints one JSON object, with no name, stored value or secret in it:
 | `Damage` | with `--verify`, what SQLite found wrong in the file, nothing when it is sound |
 | `Miscounted` | with `--verify`, how many titles had a wrong number of missing subtitles, which is right again now |
 
-## Files of older versions
+## Coming from version 0.9
 
-Versions before this one kept everything in `/config`, in `subflux.bolt`, with `subflux.bolt.lock` and copies ending in `.old` beside it, and versions before those in `subflux.db`. subflux never reads or deletes them. Nothing in them is carried over, neither the settings nor the locks, the history or the accounts. Keep them for as long as you may want to go back to that version. After that you can delete them with `sudo rm -f /opt/appdata/subflux/subflux.bolt* /opt/appdata/subflux/subflux*.db*`.
+Version 0.9 and those before it kept everything in the folder mounted at `/config`: the settings in `config.yaml`, and the rest in `subflux.bolt`, or in `subflux.db` before that. This version begins empty. It never reads, changes or deletes those files, so no settings, locks, history or accounts come over. The subtitles beside your videos stay.
+
+1. Keep `config.yaml` at hand. It has the addresses and keys of Sonarr, Radarr and your subtitle sites, which you enter once more.
+2. Stop subflux with `docker compose stop subflux`.
+3. Change your compose file to the one of the [quick start](../README.md#quick-start). The same folder is now mounted at `/data`, and no longer at `/config`. Port 8374 serves HTTPS, and ports 8373 and 8375 are new.
+4. Start it with `docker compose up -d`, and follow [Set up subflux with commands](setup.md).
+
+To go back, stop subflux, put the old compose file back and start it. The old version goes on where it was.
+
+`config.yaml` holds your keys as plain text. Once you need no way back, delete the old files with `cd /opt/appdata/subflux && sudo rm -f config.yaml subflux.bolt* subflux*.db*`.

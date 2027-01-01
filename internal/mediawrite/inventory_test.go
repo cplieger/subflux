@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -321,7 +322,7 @@ func TestListKeepsRecordOnReadError(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(dir, rec.Name), later, later); err != nil {
 		t.Fatal(err)
 	}
-	logs := &logRecords{}
+	logs := &capture.Recorder{}
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b), Logger: slog.New(logs)}, func(f *mediawrite.Faults) {
 		f.OpenRead = func(_ *os.Root, name string) (*os.File, fs.FileInfo, error) {
 			return nil, nil, &fs.PathError{Op: "openat", Path: name, Err: syscall.EIO}
@@ -359,13 +360,13 @@ func TestListKeepsRecordOnReadError(t *testing.T) {
 	if len(rows) != 1 || rows[0].Coverage != statedb.Exact || !rows[0].Locked {
 		t.Errorf("coverage = %+v, want the pair still Exact and locked", rows)
 	}
-	if infos := logs.messages(slog.LevelInfo); len(infos) != 0 {
+	if infos := messages(logs, slog.LevelInfo); len(infos) != 0 {
 		t.Errorf("INFO logs %q, want no record dropped", infos)
 	}
-	if warns := logs.messages(slog.LevelWarn); len(warns) != 2 {
+	if warns := messages(logs, slog.LevelWarn); len(warns) != 2 {
 		t.Errorf("WARN logs %q, want one per file that could not be read", warns)
 	}
-	if text := logs.text(); strings.Count(text, fmt.Sprintf("instance_id=%d", insts[0])) != 2 || strings.Contains(text, " name=") || strings.Contains(text, " dir=") {
+	if text := logText(logs); strings.Count(text, fmt.Sprintf("instance_id=%d", insts[0])) != 2 || strings.Contains(text, " name=") || strings.Contains(text, " dir=") {
 		t.Errorf("logs %q, want both unread files named by instance %d alone", text, insts[0])
 	}
 }

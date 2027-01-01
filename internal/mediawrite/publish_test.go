@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/mediawrite"
 )
 
@@ -39,7 +40,7 @@ func TestPublishNeverOverwrites(t *testing.T) {
 	for _, m := range mountModes {
 		t.Run(m.name+" with a file at the name", func(t *testing.T) {
 			t.Parallel()
-			logs := &logRecords{}
+			logs := &capture.Recorder{}
 			l := newLibrary(t, enOnly, mediawrite.Deps{Logger: slog.New(logs)}, m.refuse)
 			writeFile(t, l.path("S01E01.en.srt"), "the user's own")
 			rec, err := l.w.Deliver(t.Context(), delivery(t, l.inst, "hello"))
@@ -55,11 +56,11 @@ func TestPublishNeverOverwrites(t *testing.T) {
 			if got := readFile(t, l.path(rec.Name)); got != srtOf("hello") {
 				t.Errorf("the delivery reads %q", got)
 			}
-			logged := slices.ContainsFunc(append(logs.messages(slog.LevelInfo), logs.messages(slog.LevelWarn)...), func(s string) bool { return s == "write.publish.chosen" })
+			logged := slices.ContainsFunc(append(messages(logs, slog.LevelInfo), messages(logs, slog.LevelWarn)...), func(s string) bool { return s == "write.publish.chosen" })
 			if !logged {
 				t.Errorf("no log names the %s publish mode", m.logged)
 			}
-			if text := logs.text(); !strings.Contains(text, m.logged) || !strings.Contains(text, " device=") || strings.Contains(text, l.root) {
+			if text := logText(logs); !strings.Contains(text, m.logged) || !strings.Contains(text, " device=") || strings.Contains(text, l.root) {
 				t.Errorf("logs %q, want the %s publish mode named by device alone", text, m.logged)
 			}
 		})

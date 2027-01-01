@@ -87,7 +87,7 @@ A save that would drop the name you are using at that moment is refused with `na
 
 Until the web page returns, that step is typed too. Prepare the shell as [Give subflux its address](#give-subflux-its-address) shows, and sign in there with the temporary password. The answer begins with `{"pending":` and holds a `ticket` and what comes `next`:
 
-- With `second_factor`, send a code from the authenticator app, and read the next answer: `person --json '{"ticket": "…", "code": "123456"}' "$url/auth/login/code"`
+- With `second_factor`, send a code from the authenticator app, and read the next answer: `person --json '{"ticket": "…", "code": "123456"}' "$url/auth/login/code"`. Each sign-in of somebody who has [such an app](#add-an-authenticator-app) asks for it.
 - With `set_credential`, choose the new password and sign in again with it:
 
 ```bash
@@ -99,6 +99,27 @@ person --json @- "$url/auth/login/set-password" <<END
 {"ticket": "the-ticket-from-the-answer", "password": $(json "$password")}
 END
 ```
+
+## Add an authenticator app
+
+With an authenticator app on their account, somebody who signs in with a password also needs the code that the app shows. Passkeys, single sign-on and API keys go on without one. Everybody adds the app to their own account.
+
+Until the web page returns, prepare the shell and sign in as [Give subflux its address](#give-subflux-its-address) shows. Then ask for a new secret:
+
+```bash
+person -X POST "$url/auth/totp/begin"
+```
+
+1. In the authenticator app, add an account by hand, and type the `text` of the answer as its key. Leave the rest as it is: the code goes by the time and has 6 digits.
+2. Within 10 minutes, send the `ticket` of the answer and the code that the app shows:
+
+   ```bash
+   person --json '{"ticket": "…", "code": "123456"}' "$url/auth/totp/finish"
+   ```
+
+3. Keep the `recovery_code` of this answer, and not on the phone. subflux shows it only once. It takes the place of the app when the phone is lost.
+
+To remove the app again, send a code from it: `person --json '{"code": "123456"}' "$url/auth/totp/remove"`.
 
 ## Passkeys
 
