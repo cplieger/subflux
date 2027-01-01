@@ -142,10 +142,14 @@ func (e *Engine) alignSingle(ctx context.Context, t *trial, j *judged, data []by
 }
 
 // alignDoubted is alignOne for a file whose name leaves doubt, "" for none:
-// its timing is never skipped, and it is refused for doubt unless verified.
+// its timing is never skipped, and it is refused for doubt unless verified, so
+// the audio, where it is on, is asked at once.
 func (e *Engine) alignDoubted(ctx context.Context, t *trial, j *judged, data []byte, out *aligned, cut, doubt string) error {
 	if doubt != "" && !t.manual {
 		out.facts.EpisodeByNumber = true
+		was := t.timing
+		t.timing = e.timing
+		defer func() { t.timing = was }()
 	}
 	err := e.alignOne(ctx, t, j, data, out, cut)
 	if err == nil && doubt != "" {
@@ -173,7 +177,7 @@ var (
 // alignOne aligns data into out with the plan out's facts and the pair's
 // variant give; cut spells an ErrDifferentCut.
 func (e *Engine) alignOne(ctx context.Context, t *trial, j *judged, data []byte, out *aligned, cut string) error {
-	a, err := e.align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Plan(out.facts, t.want.variant, e.timing))
+	a, err := e.align(ctx, t.r.inst.ID, data, j.cand.Lang, timing.Plan(out.facts, t.want.variant, t.timing))
 	out.Aligned, out.failed = a, errors.Is(err, syncsched.ErrSyncFailed)
 	if t.manual && errors.Is(err, syncsched.ErrDifferentCut) {
 		return nil // what a person picks is saved, and its verdict says so

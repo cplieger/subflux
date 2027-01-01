@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/subflux/internal/provider/archive"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/timing"
 )
 
@@ -110,7 +111,7 @@ func (e *Engine) work(ctx context.Context, w statedb.Work) (runReport, error) {
 	}
 	var rep runReport
 	for i := range picks {
-		t := &trial{r: r, want: picks[i].want, class: providercalls.Automatic, id: newRunID()}
+		t := &trial{r: r, want: picks[i].want, class: providercalls.Automatic, id: newRunID(), timing: trackOnly(e.timing)}
 		skip, err := e.attempt(ctx, t, &picks[i])
 		if err != nil {
 			return runReport{}, err
@@ -138,12 +139,35 @@ type trial struct {
 	// members are the gated files of the archive being chosen from.
 	members []member
 	// item indexes r.items: the item an archive's member is chosen for.
-	item   int
+	item int
+	// timing is the section with which the attempts are aligned.
+	timing timing.Config
+	// spares are the attempts nothing has confirmed, and last is that no other can be
+	// confirmed either.
+	spares []*spare
+	last   bool
 	class  providercalls.Class
 	id     statedb.RunID
 	manual bool
 	// sure is set when every member compared is the film the trial is for.
 	sure bool
+}
+
+// spare is an attempt kept while others are tried: its row is t.rows[at]. payload is nil
+// where the audio is not asked later.
+type spare struct {
+	j       *judged
+	payload *opened
+	aligned aligned
+	at      int
+	refused bool // by the audio
+}
+
+// trackOnly is c without the audio, which is slow and is only tried on what the text track
+// has confirmed for none of the attempts.
+func trackOnly(c timing.Config) timing.Config {
+	c.AudioFallback = false
+	return c
 }
 
 // outcome is how one attempt ended, short of a run error.
@@ -165,31 +189,108 @@ func newRunID() statedb.RunID {
 	return id
 }
 
-// attempt fetches p's candidates in rank order until one is delivered or
+// attempt fetches p's candidates in rank order until one fits the video or
 // maxAttempts were admitted, skipping one this run fetched for another
-// pair. Delivering nothing, it records the attempts and notes why, and for
-// a missing pair answers why it was skipped.
+// pair. When none fits for sure, the first of them is delivered. Delivering
+// nothing, it records the attempts and notes why, and for a missing pair
+// answers why it was skipped.
 func (e *Engine) attempt(ctx context.Context, t *trial, p *pick) (string, error) {
 	for _, j := range p.ranked {
-		if len(t.rows) == maxAttempts {
+		if len(t.rows) == maxAttempts || t.last {
 			break
 		}
 		if t.r.fetched[j.key] {
 			continue
 		}
 		e.step(t.r.inst.ID)
-		o, err := e.try(ctx, t, j)
-		switch {
-		case errors.Is(err, mediawrite.ErrNameContended), errors.Is(err, mediawrite.ErrOutsideRoot):
-			e.log.Warn("search.delivery.refused", "detail", "the delivery is refused, its pair skipped", "instance_id", t.r.inst.ID, "target", t.want.target, "error", errtext.Line(err), "", errtext.Detail(err))
-			return t.skipped(writeSkip(err)), nil
-		case err != nil:
-			return "", err
-		case o == delivered:
-			return "", nil
+		if o, err := e.try(ctx, t, j); err != nil || o == delivered {
+			return e.undelivered(t, err)
 		}
 	}
+	if o, err := e.deliverSpare(ctx, t); err != nil || o == delivered {
+		return e.undelivered(t, err)
+	}
 	return e.settle(ctx, t, p)
+}
+
+// undelivered ends a pair's attempts by what its delivery answered: a refusal of the writer
+// skips the pair, any other error is the run's. What was fetched and not chosen can serve
+// another pair of the run.
+func (e *Engine) undelivered(t *trial, err error) (string, error) {
+	for _, s := range t.spares {
+		delete(t.r.fetched, s.j.key)
+	}
+	if errors.Is(err, mediawrite.ErrNameContended) || errors.Is(err, mediawrite.ErrOutsideRoot) {
+		e.log.Warn("search.delivery.refused", "detail", "the delivery is refused, its pair skipped", "instance_id", t.r.inst.ID, "target", t.want.target, "error", errtext.Line(err), "", errtext.Detail(err))
+		return t.skipped(writeSkip(err)), nil
+	}
+	return "", err
+}
+
+// deliverSpare delivers the first of t's spares that may take the place of what is held:
+// no measure below the gate says which of them fits better. Where the audio is on it is asked
+// for that one, and for the next only when it refuses it.
+func (e *Engine) deliverSpare(ctx context.Context, t *trial) (outcome, error) {
+	ask := e.timing.AudioFallback && !t.timing.AudioFallback
+	t.timing = e.timing
+	for _, s := range t.spares {
+		if ask {
+			if err := e.hear(ctx, t, s); err != nil {
+				row := t.take(s)
+				return refused, e.ended(ctx, t, &row, err)
+			}
+		}
+		if s.refused || !t.want.deliverable(s.j.standing, s.aligned.Outcome.Verdict) {
+			continue
+		}
+		row := t.take(s)
+		row.Refusal = refusalNone
+		if err := e.deliver(ctx, t, s.j, &row, &s.aligned); err != nil {
+			return refused, err
+		}
+		return delivered, nil
+	}
+	return staged, nil
+}
+
+// take is s's row, which is none of t's any more.
+func (t *trial) take(s *spare) statedb.Download {
+	row := t.rows[s.at]
+	t.rows = slices.Delete(t.rows, s.at, s.at+1)
+	for _, o := range t.spares {
+		if o.at > s.at {
+			o.at--
+		}
+	}
+	t.spares = slices.DeleteFunc(slices.Clone(t.spares), func(o *spare) bool { return o == s })
+	return row
+}
+
+// hear holds s against the audio too, and notes on its row what that gives. Its error is
+// ctx's or an Align failure that says nothing of s.
+func (e *Engine) hear(ctx context.Context, t *trial, s *spare) error {
+	var a aligned
+	err := e.alignPayload(ctx, t, s.j, s.payload, &a)
+	switch row := &t.rows[s.at]; {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, archive.ErrReader): // it was read before
+	case err != nil:
+		return errtext.Errorf("could not align instance %d's attempt: %w", row.Inst, err)
+	case a.refusal != refusalNone:
+		s.refused, row.Refusal = true, a.refusal
+	default:
+		s.aligned, row.Provenance.Facts, row.Provenance.Timing, row.Refusal = a, a.facts, a.Outcome, unreadOf(&a)
+	}
+	return nil
+}
+
+// unreadOf is the refusal of an attempt not saved for a, which nothing has confirmed.
+func unreadOf(a *aligned) string {
+	if a.failed {
+		return RefusalReferenceUnread
+	}
+	return refusalNone
 }
 
 // writeSkip spells a writer refusal that skips the pair.
@@ -229,7 +330,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 		var a aligned
 		err = e.alignPayload(ctx, t, j, &f.opened, &a)
 		if !a.unread || !f.stale || ctx.Err() != nil {
-			return e.conclude(ctx, t, j, &a, err)
+			return e.conclude(ctx, t, j, &f.opened, &a, err)
 		}
 		unread = f.body
 	}
@@ -247,8 +348,9 @@ func (e *Engine) unfetched(ctx context.Context, t *trial, j *judged, err error) 
 	return refused, nil
 }
 
-// conclude ends an attempt by what aligning its payload gave: a, or err.
-func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, a *aligned, err error) (outcome, error) {
+// conclude ends an attempt by what aligning its payload p gave: a, or err. One that does
+// not fit for sure is one of t's spares, but for a person's pick.
+func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, p *opened, a *aligned, err error) (outcome, error) {
 	row := t.row(j)
 	switch {
 	case ctx.Err() != nil:
@@ -266,10 +368,14 @@ func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, a *aligned, 
 		return refused, nil
 	}
 	row.Provenance.Timing = a.Outcome
-	if !t.want.deliverable(j.standing, a.Outcome.Verdict) {
-		if a.failed {
-			row.Refusal = RefusalReferenceUnread
+	if !t.manual && a.Outcome.Verdict == timing.Unverified {
+		t.last = !t.timing.Sync ||
+			a.Outcome.Method == timing.MethodNone && (a.failed || subsync.Placeable(subsync.DialogueSpans(a.Cues))) // not for its few lines
+		if !e.timing.AudioFallback {
+			p = nil
 		}
+		row.Refusal = unreadOf(a)
+		t.spares = append(t.spares, &spare{j: j, payload: p, aligned: *a, at: len(t.rows)})
 		t.rows = append(t.rows, row)
 		return staged, nil
 	}
@@ -318,6 +424,11 @@ func (t *trial) row(j *judged) statedb.Download {
 // the store's error when the write failed.
 func (e *Engine) ended(ctx context.Context, t *trial, row *statedb.Download, cause error) error {
 	row.Refusal = RefusalFetchFailed
+	for _, s := range t.spares { // any of them could have been the one
+		if !s.refused {
+			t.rows[s.at].Refusal = RefusalFetchFailed
+		}
+	}
 	t.rows = append(t.rows, *row)
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endedRecordTimeout)
 	defer cancel()
@@ -384,7 +495,7 @@ func (t *trial) refusal() string {
 }
 
 // deliverable reports whether an attempt of standing st aligned to v is
-// delivered: one delivery per pair, never a confidence retry, but over an
+// delivered: one delivery per pair, but over an
 // Unverified file only a verified or trusted result, and over one no
 // reference can time only a strict gain or a verified or trusted result.
 func (w *want) deliverable(st standing, v timing.Verdict) bool {
