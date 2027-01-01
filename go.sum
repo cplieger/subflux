@@ -52,8 +52,8 @@ github.com/cplieger/langtag/v3 v3.3.0-dev.16 h1:KzbOOnYkGciuL0NNu1wUbzNmFq4iCIvw
 github.com/cplieger/langtag/v3 v3.3.0-dev.16/go.mod h1:nGML5FFIGDLV9BbP2gIyW/pLHFzRxgxk2luuGnbvxzk=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.73 h1:oa81FcGEQUR7B/rEtGH3T7XMlwWnnFgm0wbNQRfohi0=
 github.com/cplieger/plexapi/v4 v4.0.0-dev.73/go.mod h1:cqcy+19wjt0jlTfJGFSb4IRH15ctUkCPkMDi0J7vFHI=
-github.com/cplieger/releasename v1.0.0-dev.8 h1:HARpxhJwZ818GfNUrJ/JHfTBRiGVTiSHMFw/au3Znbw=
-github.com/cplieger/releasename v1.0.0-dev.8/go.mod h1:1X5tjAddy6K7iykxXacCiToYJHUQsIUu8eKZBJxiXOY=
+github.com/cplieger/releasename v1.0.0-dev.9 h1:IsVgt6O72JOjowMGYxYHoMweVSoa2KzKSIPx33HXr7o=
+github.com/cplieger/releasename v1.0.0-dev.9/go.mod h1:1X5tjAddy6K7iykxXacCiToYJHUQsIUu8eKZBJxiXOY=
 github.com/dlclark/regexp2/v2 v2.19.0 h1:I3BdKLtIdMOgUrGX5MWmUzTtLeZJBYVQUdHTB6m+ArE=
 github.com/dlclark/regexp2/v2 v2.19.0/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=

@@ -26,7 +26,7 @@ require (
 	github.com/cplieger/jellyapi v1.0.0-dev.59
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.73
-	github.com/cplieger/releasename v1.0.0-dev.8
+	github.com/cplieger/releasename v1.0.0-dev.9
 	github.com/nwaples/rardecode/v2 v2.4.8
 	github.com/ulikunitz/xz v0.5.18
 	golang.org/x/sync v0.25.0
