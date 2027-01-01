@@ -103,7 +103,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	made := errors.Is(err, sqlitestore.ErrMissing) && !c.Kept
 	if made {
 		set, err = sqlitestore.Create(ctx, c.set())
-		if errors.Is(err, sqlitestore.ErrLost) { // the first setup offers the backups
+		if errors.Is(err, sqlitestore.ErrLost) || errors.Is(err, sqlitestore.ErrSilent) { // the first setup offers the backups, also those of a share that does not answer now
 			set, err = sqlitestore.CreateAnew(ctx, c.set())
 		}
 	}

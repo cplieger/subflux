@@ -1,13 +1,16 @@
 package app
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/settingscalls"
 )
@@ -137,4 +140,32 @@ func ownAddress(t *testing.T) string {
 	}
 	t.Skip("this host has no address but loopback")
 	return ""
+}
+
+// TestProxyFromTheServer: a command on the server lets a new subflux be reached through its
+// proxy, and another one forgets what keeps people out.
+func TestProxyFromTheServer(t *testing.T) {
+	b := boot(t, nil, nil)
+	owner(t, b)
+	now := func() accounts.Reach {
+		t.Helper()
+		var r accounts.Reach
+		if err := b.stores.accounts.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+			r, err = b.stores.signIn.Reach.Get(ctx, tx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	for range 2 { // the same proxy twice is one
+		onServer(t, b, "set-address", "https://subflux.example", "--proxy", "192.0.2.5")
+	}
+	if r := now(); r.Address != "https://subflux.example" || !slices.Equal(r.TrustedProxies, []string{"192.0.2.5"}) {
+		t.Errorf("after set-address with a proxy: %+v", r)
+	}
+	onServer(t, b, "reset-reach")
+	if r := now(); r.Address != "https://subflux.example" || len(r.TrustedProxies)+len(r.Names) != 0 {
+		t.Errorf("after reset-reach: %+v, want the address alone", r)
+	}
 }

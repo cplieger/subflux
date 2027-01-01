@@ -13,6 +13,7 @@ import (
 
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
@@ -251,17 +252,32 @@ func keyWords(err error) (errtext.Said, bool) {
 // AllowHosts puts names in the place of the further names subflux answers for. The
 // address stays: passkeys and single sign-on hang on it.
 func (s *stores) AllowHosts(ctx context.Context, names []string) error {
-	return s.changeReach(ctx, adminsock.AllowedHosts, func(r *accounts.Reach) { r.Names = append([]string{}, names...) })
+	return s.changeReach(ctx, adminsock.AllowedHosts.String(), func(r *accounts.Reach) { r.Names = append([]string{}, names...) })
 }
 
 // TrustProxies puts proxies in the place of the trusted ones.
 func (s *stores) TrustProxies(ctx context.Context, proxies []string) error {
-	return s.changeReach(ctx, adminsock.TrustedProxies, func(r *accounts.Reach) { r.TrustedProxies = append([]string{}, proxies...) })
+	return s.changeReach(ctx, adminsock.TrustedProxies.String(), func(r *accounts.Reach) { r.TrustedProxies = append([]string{}, proxies...) })
 }
 
-func (s *stores) changeReach(ctx context.Context, by adminsock.Command, change func(*accounts.Reach)) error {
+// AddProxy is accessadmin.Config.AddProxy. What comes with a proxy is asked of a person who
+// saves one on the page; whoever types a command here owns the server.
+func (s *stores) AddProxy(ctx context.Context, proxy string) ([]errcode.Code, error) {
+	return nil, s.changeReach(ctx, "set-address", func(r *accounts.Reach) {
+		if !slices.Contains(r.TrustedProxies, proxy) {
+			r.TrustedProxies = append(r.TrustedProxies, proxy)
+		}
+	})
+}
+
+// ResetReach is accessadmin.Config.ResetReach. The address stays.
+func (s *stores) ResetReach(ctx context.Context) error {
+	return s.changeReach(ctx, "reset-reach", func(r *accounts.Reach) { r.Names, r.TrustedProxies = []string{}, []string{} })
+}
+
+func (s *stores) changeReach(ctx context.Context, by string, change func(*accounts.Reach)) error {
 	err := s.accounts.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := s.signIn.Reach.Change(ctx, tx, "subflux admin "+by.String(), func(r *accounts.Reach) error {
+		_, err := s.signIn.Reach.Change(ctx, tx, "subflux admin "+by, func(r *accounts.Reach) error {
 			change(r)
 			return nil
 		})

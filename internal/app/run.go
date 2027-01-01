@@ -631,7 +631,7 @@ func localCommands(paths *Paths, p *process, accts *accounts.Service, certs *htt
 		return nil
 	}
 	sock := adminsock.New(adminsock.Deps{
-		Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, NewKey: func(ctx context.Context) (int, error) { return p.stores.newKey(ctx, paths.Keys) }, Logger: slog.Default(), Program: "subflux"}),
+		Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, AddProxy: p.stores.AddProxy, ResetReach: p.stores.ResetReach, NewKey: func(ctx context.Context) (int, error) { return p.stores.newKey(ctx, paths.Keys) }, Logger: slog.Default(), Program: "subflux"}),
 		Reach:    p.stores, Store: p.stores.library, Certs: certs, Logger: slog.Default(),
 	})
 	return []lifecycle.Part{{Name: "admin socket", Run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }}}
