@@ -176,10 +176,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant, 
 	}
 	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: !keepLooking, timing: e.timing}
 	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}
-	end, err := e.try(ctx, t, j)
-	if err == nil && end == staged {
-		end, err = e.deliverSpare(ctx, t)
-	}
+	end, err := e.tryOnly(ctx, t, j)
 	switch {
 	case err == nil && end == delivered:
 		return status.Succeeded, ""
@@ -196,6 +193,14 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant, 
 		return status.Failed, causeProviderFailed
 	}
 	return status.Failed, e.refusedCause(ctx, t)
+}
+
+// tryOnly is try for a trial with no other candidate.
+func (e *Engine) tryOnly(ctx context.Context, t *trial, j *judged) (outcome, error) {
+	if o, err := e.try(ctx, t, j); err != nil || o != staged {
+		return o, err
+	}
+	return e.deliverSpare(ctx, t)
 }
 
 // downloadRun reads the instance a download delivers for, its subject, and

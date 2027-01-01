@@ -409,6 +409,26 @@ func TestDownloadForNow(t *testing.T) {
 	})
 }
 
+// TestDownloadForNowUnsure: a pick for now whose timing nothing confirms is saved, since no
+// other is tried for it.
+func TestDownloadForNowUnsure(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("now"))).serve("now", nil, srtBytes)
+		inst := r.seed(show, textTrack, episode(1))[0]
+		e := r.engine()
+		h := handleOf(t, r.candidates(e, inst, "en"))
+		r.script(unsure(t, 0.3))
+		j, err := e.DownloadForNow(t.Context(), owner, h, language.Standard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if j = r.settled(j.ID); j.Outcome != status.Succeeded || r.record(inst).Provenance.Timing.Verdict != timing.Unverified {
+			t.Errorf("job %+v, want the unconfirmed subtitle saved", j)
+		}
+	})
+}
+
 // TestDownloadForNowRefused: nothing a scan would not take replaces a file, and nothing
 // replaces one in a language somebody has locked.
 func TestDownloadForNowRefused(t *testing.T) {
