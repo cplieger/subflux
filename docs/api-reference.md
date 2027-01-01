@@ -6319,7 +6319,7 @@ Type\: one of `"unknown"`, `"same"`, `"differs"`
 
 ### Shape `AttemptRefusal`
 
-Type\: one of `"different_cut"`, `"format_unsupported"`, `"different_episode"`, `"episode_count"`, `"order_undetermined"`, `"file_undetermined"`, `"identity_unconfirmed"`, `"reference_unread"`, `"fetch_gone"`, `"fetch_failed"`, `"write_failed"`
+Type\: one of `""`, `"different_cut"`, `"format_unsupported"`, `"different_episode"`, `"episode_count"`, `"order_undetermined"`, `"file_undetermined"`, `"identity_unconfirmed"`, `"reference_unread"`, `"fetch_gone"`, `"fetch_failed"`, `"write_failed"`
 
 ### Shape `BackupAsked`
 
@@ -7340,7 +7340,7 @@ Members of HistoryDoc
 | `instance` | string | no | |
 | `items` | array of string or null | yes | |
 | `provenance` | [`ProvenanceDoc`](#shape-provenancedoc) | yes | |
-| `refusal` | [`AttemptRefusal`](#shape-attemptrefusal) | no | |
+| `refusal` | [`AttemptRefusal`](#shape-attemptrefusal) | yes | |
 | `run` | string | yes | |
 | `target` | string | yes | |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |

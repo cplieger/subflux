@@ -198,11 +198,12 @@ func (s *Servers) retry(ctx context.Context, log *slog.Logger, set MediaServers,
 	return httpclient.SleepCtx(ctx, d) == nil
 }
 
-// works reports whether id answers for its folders after err, so that err is about
-// the video alone.
+// works reports whether id answers for its folders after err, also when one of them is
+// unknown, so that err is about the video alone.
 func works(ctx context.Context, set MediaServers, id string, err error) bool {
 	if e, ok := errors.AsType[*mediaserver.ServerError](err); ok && e.Cause == mediaserver.CauseRootsUnknown {
 		return false
 	}
-	return within(ctx, rescanTimeout, func(c context.Context) error { return set.Ping(c, id) }) == nil
+	err = within(ctx, rescanTimeout, func(c context.Context) error { return set.Ping(c, id) })
+	return err == nil || mediaserver.IsAmbiguous(err)
 }
