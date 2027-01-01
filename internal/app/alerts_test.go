@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -34,7 +35,7 @@ func TestAlertRules(t *testing.T) {
 	alertrules.CheckPromQL(t, filepath.Join("..", "..", "alerts"), alertrules.PromQL{
 		Build: func(tb testing.TB, read alertrules.ConditionRead) *measure.Registry {
 			tb.Helper()
-			m, err := newMetrics(measure.NewErrorsLogged(), read, time.Now)
+			m, err := newMetrics(&obs.Failures{}, read, time.Now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,14 +88,12 @@ func TestAlertRules(t *testing.T) {
 			"store.key.older":          "SubfluxKeyFileMissing rings",
 			"write.folder.refused":     "SubfluxMediaUnwritable rings",
 			"provider.state.changed":   "SubfluxProviderUnusable rings",
-			"job.record.failed":        "SubfluxJobRecordsUnsaved rings",
 			"backup.run.failed":        "the next try is most often good, and SubfluxBackupStale rings once none is",
 			"admin.socket.unavailable": "SubfluxAdminSocketFailed rings",
 			"admin.command.failed":     "whoever typed the command reads it there",
 		},
 		Released: map[string]string{
 			"SubfluxErrorLogged":                "",
-			"SubfluxRestarting":                 "",
 			"SubfluxTargetDown":                 "",
 			"SubfluxTargetAbsent":               "",
 			"SubfluxHTTP5xx":                    "",

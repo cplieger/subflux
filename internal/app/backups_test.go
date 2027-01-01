@@ -124,7 +124,9 @@ func TestRestoreShowsSettings(t *testing.T) {
 	}
 	b.jar = jar
 	owner(t, b)
-	sendAPI(t, b, http.MethodPost, "/api/sources", "", `{"id":"tv","api_key":"made-up-sentinel","type":"sonarr","path_mappings":[],"enabled":false,"url":"http://one.invalid"}`)
+	if code, doc := sendAPI(t, b, http.MethodPost, "/api/sources", "", `{"id":"tv","api_key":"made-up-sentinel","type":"sonarr","path_mappings":[],"enabled":false,"url":"http://one.invalid"}`); code != http.StatusCreated {
+		t.Fatalf("a source = %d %v", code, doc)
+	}
 	saveSection(t, b, "/api/settings/general", "", `{"time_zone":"Europe/Paris"}`)
 	stop := func(b *booted) {
 		t.Helper()
@@ -143,17 +145,20 @@ func TestRestoreShowsSettings(t *testing.T) {
 		return out.String()
 	}
 	command("backup")
+	library := slices.DeleteFunc(copies(t, b.paths.Backups), func(name string) bool { return strings.Contains(filepath.Base(name), "accounts") })
+	if len(library) == 0 {
+		t.Fatal("there is no backup of the library")
+	}
 	again := boot(t, nil, func(c *Config) { c.Paths, c.Orders = b.paths, tvdbOnly })
 	again.jar, again.hint = jar, b.hint
 	saveSection(t, again, "/api/settings/general", "", `{"time_zone":"Asia/Tokyo"}`)
 	stop(again)
-	made := copies(t, b.paths.Backups)
-	i := slices.IndexFunc(made, func(name string) bool { return !strings.Contains(filepath.Base(name), "accounts") })
-	if i < 0 {
-		t.Fatalf("no backup of the library among %q", made)
+	shows := func(said, zone, other string) {
+		t.Helper()
+		if !strings.Contains(said, zone) || strings.Contains(said, other) || !strings.Contains(said, "reach") || strings.Contains(said, "made-up-sentinel") {
+			t.Errorf("the command ends with %s\nwant the time zone %s, how subflux is reached, and no key", said, zone)
+		}
 	}
-	said := command("restore", filepath.Base(made[i]))
-	if !strings.Contains(said, "Europe/Paris") || strings.Contains(said, "Asia/Tokyo") || !strings.Contains(said, "reach") || strings.Contains(said, "made-up-sentinel") {
-		t.Errorf("the command ends with %s\nwant the time zone of the backup, how subflux is reached, and no key", said)
-	}
+	shows(command("restore", filepath.Base(slices.Max(library))), "Europe/Paris", "Asia/Tokyo")
+	shows(command("back"), "Asia/Tokyo", "Europe/Paris")
 }

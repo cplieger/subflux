@@ -84,7 +84,6 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxErrorLogged` | subflux logged a line at ERROR in the last 15m that no other rule here covers. Its `event` is the name of the line | warning |
-| `SubfluxRestarting` | subflux has started more than 3 times within an hour | warning |
 | `SubfluxStoreWriteFailing` | for 3m, a database has not opened, is damaged or has gone, or nothing could be saved in it for 5m | critical |
 | `SubfluxKeyFileMissing` | for 5m, the key file is gone, belongs to another subflux, is an older copy or cannot be used, so no stored password or key opens | critical |
 | `SubfluxLoginServiceSilent` | for 15m, the single sign-on provider has not said for three days whether people are still there | warning |

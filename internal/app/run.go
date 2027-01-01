@@ -187,8 +187,8 @@ var statusPersister = func(s *statedb.Store) status.Persister { return s }
 // The databases stay open after an overrun, for a request or job still on them.
 // cmd/subflux exits 1 on any error.
 func Run(ctx context.Context, cfg Config) error {
-	failures := measure.NewErrorsLogged()
-	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo, Errors: func(event string) { failures.Inc(event) }})
+	failures := &obs.Failures{}
+	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo, Errors: failures.Count})
 	lifecycle.Begin(slog.Default(), "subflux", buildinfo.Version())
 	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile})
 	if err := checkListenAddrs(&cfg); err != nil {
@@ -228,7 +228,7 @@ func Run(ctx context.Context, cfg Config) error {
 // table, the open databases, and the outbound proxy every outbound client takes.
 type process struct {
 	health    *health.Status
-	failures  *measure.LabeledCounter // the lines logged at ERROR, by their names
+	failures  *obs.Failures
 	proxy     proxyFunc
 	providers *providers.Table
 	stores    *stores
@@ -258,9 +258,9 @@ func (p *process) end(ctx context.Context) error {
 // newMetrics builds the registry serve serves, failures among it, read as its condition
 // family's read and rootExpiry as the TLS root's expiry; the sources loop
 // adds each Scanner's series to it.
-func newMetrics(failures measure.Metric, read func(context.Context) ([]health.Condition, map[string][]string, error), rootExpiry func() time.Time) (*obs.Metrics, error) {
+func newMetrics(failures *obs.Failures, read func(context.Context) ([]health.Condition, map[string][]string, error), rootExpiry func() time.Time) (*obs.Metrics, error) {
 	m := obs.New()
-	if err := m.Register(failures, obs.ConditionCollector(status.Codes, read), obs.TLSRootExpiry(rootExpiry)); err != nil {
+	if err := m.Register(failures.Metric(), obs.ConditionCollector(status.Codes, read), obs.TLSRootExpiry(rootExpiry)); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -285,7 +285,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	level := slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: first.library.Log.SlogFormat(), Level: first.library.Log.SlogLevel(), Errors: func(event string) { p.failures.Inc(event) }})
+	level := slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: first.library.Log.SlogFormat(), Level: first.library.Log.SlogLevel(), Errors: p.failures.Count})
 	st, err := status.New(ctx, statusPersister(store))
 	if err != nil {
 		return nil, errtext.Errorf("could not open the job records: %w", err)

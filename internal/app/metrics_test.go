@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -17,7 +16,7 @@ import (
 // conditionMetrics is the registry serve builds over st.
 func conditionMetrics(t *testing.T, st *status.Store) *obs.Metrics {
 	t.Helper()
-	m, err := newMetrics(measure.NewErrorsLogged(), conditionRead(st), time.Now)
+	m, err := newMetrics(&obs.Failures{}, conditionRead(st), time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

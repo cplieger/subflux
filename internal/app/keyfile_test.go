@@ -83,6 +83,9 @@ func TestKeyFileAway(t *testing.T) {
 		if opens(b) {
 			t.Error("a stored key opens")
 		}
+		if got := gathered(t, b.Gather, "subflux_errors_logged_total"); got[line] == 0 {
+			t.Errorf("the metrics count %v, want the line %s", got, line)
+		}
 		body := `{"id":"films","type":"radarr","url":"http://radarr.invalid","api_key":"a-key","enabled":true,"path_mappings":[]}`
 		if code, doc := sendAPI(t, b, http.MethodPost, "/api/sources", key, body); code != http.StatusServiceUnavailable || doc["code"] != "secret_without_key" {
 			t.Errorf("another source = %d %v, want 503 secret_without_key", code, doc)
