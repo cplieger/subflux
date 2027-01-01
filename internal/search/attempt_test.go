@@ -617,6 +617,8 @@ func TestFurtherTries(t *testing.T) {
 	none.Aligned.Cues = long
 	failed := short
 	failed.Err = syncsched.ErrSyncFailed
+	half := unsure(t, 0.3) // one of two tracks could be read
+	half.Err = syncsched.ErrSyncFailed
 	for name, c := range map[string]struct {
 		answers []searchtest.Result
 		fetched []string
@@ -628,6 +630,7 @@ func TestFurtherTries(t *testing.T) {
 		"the first is too short":  {[]searchtest.Result{short, alignedAs(t, timing.Verified)}, []string{"a", "b"}, "b", timing.Verified},
 		"nothing to compare with": {[]searchtest.Result{none}, []string{"a"}, "a", timing.Unverified},
 		"the comparison fails":    {[]searchtest.Result{failed}, []string{"a"}, "a", timing.Unverified},
+		"one track fails":         {[]searchtest.Result{half, alignedAs(t, timing.Verified)}, []string{"a", "b"}, "b", timing.Verified},
 		"the first is refused":    {[]searchtest.Result{refusedCut, unsure(t, 0.2), unsure(t, 0.1)}, []string{"a", "b", "c"}, "b", timing.Unverified},
 		"the first fits":          {[]searchtest.Result{alignedAs(t, timing.Verified)}, []string{"a"}, "a", timing.Verified},
 	} {
