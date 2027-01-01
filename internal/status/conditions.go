@@ -236,10 +236,11 @@ var Codes = slices.Concat(health.Codes{
 	{
 		Name: string(CodeMediaFolder), Level: health.LevelProblem,
 		Facts: []health.FactSpec{
+			{Name: FactReason, Kind: health.FactText, Values: []string{ReasonFull, ReasonDenied}, Meaning: "Why: its disk has no room for a subtitle, or subflux may not write there."},
 			{Name: FactFolder, Kind: health.FactText, Meaning: "The first such folder by its path, as subflux sees it: one line of at most 512 bytes."},
 			{Name: FactOtherCount, Kind: health.FactNumber, Reading: true, Meaning: "How many more folders are in the same state."},
 		},
-		Meaning: "A folder with videos lets subflux save no subtitle, or its disk is full. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
+		Meaning: "A folder with videos lets subflux save no subtitle. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
 	},
 }, health.Codes{health.KeyFileMissing(), health.KeyFileForeign(), health.KeyFileUnusable(), health.KeyFileOlder(), health.DataReachWide()}, sqlitestore.ConditionCodes(), backup.ConditionCodes(), settings.ConditionCodes(), settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
 

@@ -139,10 +139,12 @@ func (s *server) saveSource(ctx context.Context, c httpwire.Call[wirespec.Source
 	if wrong := cfg.Check(s.SourceKinds); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
 	}
-	err = s.change(ctx, "save a source", errSourceUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		r, only, serr := s.Store.SaveSource(ctx, tx, seenBy(ctx, c.IfMatch), cfg, s.moves(ctx, string(cfg.ID), cfg.URL))
-		doc = sourceSettings(&r, only)
-		return serr
+	err = s.moving(ctx, string(cfg.ID), cfg.URL, func(mayMove func() error) error {
+		return s.change(ctx, "save a source", errSourceUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			r, only, serr := s.Store.SaveSource(ctx, tx, seenBy(ctx, c.IfMatch), cfg, mayMove)
+			doc = sourceSettings(&r, only)
+			return serr
+		})
 	})
 	return doc, err
 }
@@ -156,15 +158,19 @@ func (s *server) mayMove(ctx context.Context) error {
 	return httpwire.RequirePerson(ctx, wirespec.Retarget)
 }
 
-// moves is mayMove for the save of id's address, which the log then names.
-func (s *server) moves(ctx context.Context, id, address string) func() error {
-	return func() error {
+// moving runs save, which asks the function it gets before a stored key goes along to
+// address, and writes the move into the log once it is saved.
+func (s *server) moving(ctx context.Context, id, address string, save func(mayMove func() error) error) error {
+	moves := false
+	err := save(func() error {
 		err := s.mayMove(ctx)
-		if err == nil {
-			s.log().Info("connection.key.moved", "detail", "a stored key goes to another address from now on", "id", id, "address", hostOf(address), "by", s.Who(ctx))
-		}
+		moves = err == nil
 		return err
+	})
+	if err == nil && moves {
+		s.log().Info("connection.key.moved", "detail", "a stored key goes to another address from now on", "id", id, "address", hostOf(address), "by", s.Who(ctx))
 	}
+	return err
 }
 
 func (s *server) deleteSource(ctx context.Context, c httpwire.Call[wirespec.SourceParams, none, none, none]) (none, error) {
@@ -308,10 +314,12 @@ func (s *server) saveServer(ctx context.Context, c httpwire.Call[wirespec.Server
 	if wrong := cfg.Check(s.ServerKinds); len(wrong) > 0 {
 		return doc, connectionRefusal(wrong, nil)
 	}
-	err = s.change(ctx, "save a media server", errServerUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		r, serr := s.Store.SaveMediaServer(ctx, tx, seenBy(ctx, c.IfMatch), cfg, s.moves(ctx, cfg.ID, cfg.URL))
-		doc = serverSettings(&r)
-		return serr
+	err = s.moving(ctx, cfg.ID, cfg.URL, func(mayMove func() error) error {
+		return s.change(ctx, "save a media server", errServerUnknown(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			r, serr := s.Store.SaveMediaServer(ctx, tx, seenBy(ctx, c.IfMatch), cfg, mayMove)
+			doc = serverSettings(&r)
+			return serr
+		})
 	})
 	return doc, err
 }

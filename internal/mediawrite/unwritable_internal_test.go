@@ -18,7 +18,7 @@ func TestUnwritableKeepsNewest4096(t *testing.T) {
 	u := newUnwritableDirs(noAlerts{})
 	key := func(i int) dirKey { return dirKey{root: "/media", dir: strconv.Itoa(i)} }
 	for i := range 4097 {
-		u.record(key(i), 1)
+		u.record(key(i), 0, 1)
 	}
 	if u.holds(key(0), 1) {
 		t.Error("the oldest of 4,097 folders is still remembered")
@@ -36,13 +36,13 @@ func TestStaleLook(t *testing.T) {
 	t.Parallel()
 	u := newUnwritableDirs(noAlerts{})
 	k := dirKey{root: "/media", dir: "Show"}
-	u.record(k, 1)
+	u.record(k, 0, 1)
 	_, seq := u.of("/media")
-	u.record(k, 2)
-	if _, ended := u.forget(k, seq); ended {
+	u.record(k, 0, 2)
+	if _, _, ended := u.forget(k, seq); ended {
 		t.Error("an older look ended the newer refusal")
 	}
-	if insts, ended := u.forget(k, always); !ended || len(insts) != 2 {
+	if insts, _, ended := u.forget(k, always); !ended || len(insts) != 2 {
 		t.Errorf("a saved file ends it: %v, with the videos %v; want both", ended, insts)
 	}
 }

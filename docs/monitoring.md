@@ -78,8 +78,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxTargetAbsent` | there is no `up` series at all, so subflux is no longer a configured target | warning |
 | `SubfluxHTTP5xx` | more than 5 server errors in 10m on one instance | warning |
 | `SubfluxProviderUnusable` | a subtitle site's problem has stood for 65m, longer than one cooldown and the retry after it | warning |
-| `SubfluxMediaUnavailable` | a media root could not be read for 5m | warning |
-| `SubfluxMediaUnwritable` | a folder has refused subtitle files for 5m, though the rest of its share takes them | warning |
+| `SubfluxMediaUnavailable` | a media root could not be read or written for 5m | warning |
+| `SubfluxMediaUnwritable` | a folder has taken no subtitle file for 5m, or its disk is full | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | for 3m, a database has not opened, is damaged or has gone, or nothing could be saved in it for 5m | critical |
@@ -138,7 +138,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `series_order` | the episode list of a series in this media source cannot be read. subflux goes on with the episodes it knows, and the new and renumbered ones wait. The `series` fact names one such series, `other_count` says how many more there are, and `held` in `sources.list` names them. Refreshing the series in its source brings most of them back | `SubfluxSeriesOrderUnread` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
 | `media_root` | a media root cannot be read or written. The `reason` fact says why: `not_mounted`, `missing`, `empty`, `full`, `denied`, `silent` or `failed`. [Missing and unmounted media](how-it-works.md#missing-and-unmounted-media) explains them | `SubfluxMediaUnavailable` |
-| `media_folder` | a folder lets subflux save no subtitle, though the rest of its media root does. Its `folder` fact names the first such folder and `other_count` says how many more there are. subflux tries each again every 5 minutes, and searches for their videos once they take files | `SubfluxMediaUnwritable` |
+| `media_folder` | a folder takes no subtitle. The `reason` fact says why: `full` when its disk has no room, or `denied` when subflux may not write there, although it may in the rest of the media root. The `folder` fact names the first such folder and `other_count` says how many more there are. subflux tries each again every 5 minutes, and searches for their videos once they take files | `SubfluxMediaUnwritable` |
 | `settings_unconfirmed` | a backup was brought back, or subflux goes by a value nobody has saved, so no old backup is deleted until somebody has confirmed the settings. The `effects` fact says `deletes` | none |
 | `trusted_proxies_refused` | never raised: subflux checks each trusted proxy when you save it | none |
 | `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `trusted_proxies` lists a network, so no listed network is trusted. A proxy listed by its address is | `SubfluxTrustedProxiesUnverifiable` |
