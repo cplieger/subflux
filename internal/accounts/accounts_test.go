@@ -139,7 +139,7 @@ func (r *rig) saveSingleSignOn(v SingleSignOn, secret string) (stranded int, aga
 }
 
 func put[T any](ctx context.Context, tx *sqlitestore.Tx, s *settings.Section[T], v T, secrets map[string]settings.SecretChange) error {
-	was, err := s.Get(ctx, tx)
+	was, err := s.Stored(ctx, tx)
 	if err == nil {
 		_, err = s.Set(ctx, tx, "ada", settings.Input[T]{Tag: was.Tag, Value: v, Secrets: secrets})
 	}

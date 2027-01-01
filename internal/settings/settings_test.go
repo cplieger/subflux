@@ -75,7 +75,7 @@ func (r *rig) read() settings.Values {
 func save[T any](r *rig, s *sections.Section[T], fields string, secrets map[string]sections.SecretChange) string {
 	r.t.Helper()
 	err := r.db.Save(r.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		stored, err := s.Get(ctx, tx)
+		stored, err := s.Stored(ctx, tx)
 		if err != nil {
 			return err
 		}

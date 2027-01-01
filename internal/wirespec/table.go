@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access"
@@ -122,6 +123,19 @@ func Table(accountCalls, settingsCalls, backupCalls *httpwire.Adapter) *httpwire
 			Adapter: backupCalls, Mount: rowsOf(backupCalls),
 		}},
 	}
+}
+
+// BesideTheLibrary answers the part of Table that needs no library: signing in, how
+// subflux is, and the backups but for bringing settings alone into the library.
+func BesideTheLibrary(accountCalls, backupCalls *httpwire.Adapter) *httpwire.Table {
+	const area, intoLibrary = "status", "backups.settings"
+	t := Table(accountCalls, &httpwire.Adapter{}, backupCalls)
+	t.Endpoints = slices.DeleteFunc(t.Endpoints, func(e httpwire.Endpoint) bool { return !strings.HasPrefix(e.Name, area+".") })
+	t.Areas = slices.DeleteFunc(slices.Clone(t.Areas), func(a httpwire.Area) bool { return a.Name != area })
+	t.Adapters = slices.DeleteFunc(t.Adapters, func(a httpwire.AdapterUse) bool { return len(a.Adapter.Endpoints) == 0 })
+	backups := &t.Adapters[len(t.Adapters)-1]
+	backups.Mount, backups.Skip = slices.DeleteFunc(backups.Mount, func(name string) bool { return name == intoLibrary }), []string{intoLibrary}
+	return t
 }
 
 func rowsOf(a *httpwire.Adapter) []string {

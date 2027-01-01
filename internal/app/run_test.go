@@ -157,7 +157,7 @@ func put[T any](t *testing.T, db *sqlitestore.DB, s *sections.Section[T], edit f
 // tagOf is s's tag, which a save has to name.
 func tagOf[T any](t *testing.T, tx *sqlitestore.Tx, s *sections.Section[T]) string {
 	t.Helper()
-	now, err := s.Get(t.Context(), tx)
+	now, err := s.Stored(t.Context(), tx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,13 +281,21 @@ func logsName(t *testing.T, logs []byte, dir string) bool {
 	return false
 }
 
-// TestDatabaseDoesNotOpen: while either database does not open the ports say why, to a
-// person and to a program, under the names from before and with no path, nobody can set
-// subflux up anew, and subflux goes on by itself once the file is whole.
+// TestDatabaseDoesNotOpen: while the accounts do not open, or neither database does, the
+// ports say why, to a person and to a program, under the names from before and with no
+// path, nobody can set subflux up anew, and subflux goes on by itself once the files are
+// whole.
 func TestDatabaseDoesNotOpen(t *testing.T) {
 	const name = "subs.example.org"
-	for file, which := range map[string]string{"subflux.db": "could not open the state store", "accounts.db": "could not open the accounts"} {
-		t.Run(file, func(t *testing.T) {
+	for lost, c := range map[string]struct {
+		which string
+		files []string
+	}{
+		"accounts": {which: "could not open the accounts", files: []string{"accounts.db"}},
+		"both":     {which: "could not open the state store", files: []string{"subflux.db", "accounts.db"}},
+	} {
+		which := c.which
+		t.Run(lost, func(t *testing.T) {
 			shorten(t, &httpsAddr, freeAddr(t))
 			shorten(t, &plainAddr, freeAddr(t))
 			shorten(t, &outageRetry, 10*time.Millisecond)
@@ -297,18 +305,18 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 				t.Fatal(err)
 			}
 			paths := before.paths
-			at := filepath.Join(paths.Store, file)
-			whole, err := os.ReadFile(at)
-			if err != nil {
-				t.Fatal(err)
-			}
-			damage := func(data []byte) {
-				t.Helper()
-				if err := os.WriteFile(at, data, 0o600); err != nil {
+			whole := map[string][]byte{}
+			for _, file := range c.files {
+				at := filepath.Join(paths.Store, file)
+				data, err := os.ReadFile(at)
+				if err != nil {
+					t.Fatal(err)
+				}
+				whole[at] = data
+				if err := os.WriteFile(at, bytes.Repeat([]byte("no database "), 1000), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			damage(bytes.Repeat([]byte("no database "), 1000))
 
 			var logs syncBuffer
 			ops, serves, done := make(chan string, 2), make(chan *Running, 1), make(chan error, 1)
@@ -389,8 +397,10 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 				t.Errorf("/metrics lacks %s:\n%s", condition, body)
 			}
 
-			if err := os.Remove(at); err != nil {
-				t.Fatal(err)
+			for at := range whole {
+				if err := os.Remove(at); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if !eventually(func() bool {
 				_, body := send(http.MethodGet, "https://"+name+"/", httpsAddr)
@@ -424,7 +434,12 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 			}
 			time.Sleep(50 * time.Millisecond)
 
-			damage(whole)
+			for _, file := range c.files { // the accounts last, since they alone would do
+				at := filepath.Join(paths.Store, file)
+				if err := os.WriteFile(at, whole[at], 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			select {
 			case r := <-serves:
 				if !eventually(r.Health.Healthy) {

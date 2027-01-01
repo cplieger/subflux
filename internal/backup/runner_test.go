@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/go/core/slogx/capture"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -87,7 +88,7 @@ func newRig(t *testing.T, set backupapi.Settings) *rig {
 	dir := t.TempDir()
 	r := &rig{t: t, m: &gauges{}, dir: filepath.Join(dir, "backups"), zone: time.UTC, section: backupapi.Section()}
 	c := statedb.Config{Dir: filepath.Join(dir, "sqlite-live"), Version: "test", Keys: statedbtest.Keys(t)}
-	all, err := settings.New("subflux", c.Keys, r.section)
+	all, err := settings.New("subflux", c.Keys, httpwire.FieldsRefused, r.section)
 	if err != nil {
 		t.Fatal(err)
 	}

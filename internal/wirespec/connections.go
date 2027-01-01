@@ -7,7 +7,6 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/core/errcode"
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire"
@@ -237,16 +236,16 @@ func (SiteLogin) Values() []string {
 // SiteDoc is one subtitle site. Complete says that it has all of its Login, and
 // HasOptions that it takes the options of a search.
 type SiteDoc struct {
-	Condition  *health.Condition `json:"condition"`
-	ID         SiteID            `json:"id"`
-	Summary    string            `json:"summary"`
-	Login      SiteLogin         `json:"login"`
-	CreditText string            `json:"credit_text,omitempty"`
-	CreditURL  string            `json:"credit_url,omitempty"`
-	Priority   Count             `json:"priority"`
-	Enabled    bool              `json:"enabled"`
-	Complete   bool              `json:"complete"`
-	HasOptions bool              `json:"has_options"`
+	Condition  *Condition `json:"condition"`
+	ID         SiteID     `json:"id"`
+	Summary    string     `json:"summary"`
+	Login      SiteLogin  `json:"login"`
+	CreditText string     `json:"credit_text,omitempty"`
+	CreditURL  string     `json:"credit_url,omitempty"`
+	Priority   Count      `json:"priority"`
+	Enabled    bool       `json:"enabled"`
+	Complete   bool       `json:"complete"`
+	HasOptions bool       `json:"has_options"`
 }
 
 // SiteSecrets are the secrets of a site; which of them it takes says its Login.

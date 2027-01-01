@@ -70,6 +70,23 @@ func startSettings(ctx context.Context, cfg *Config, p *process, accts *accounts
 
 // newAPI serves the calls over what the process runs. access admits each caller.
 func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *enforcer, det *clientaddr.Detector, sets *settingsCalls) (*httpwire.API, error) {
+	store := p.stores.library
+	table := func(calls *httpwire.Adapter) *httpwire.Table {
+		return wirespec.Table(calls, sets.settings.Adapter, sets.backups.Adapter())
+	}
+	return buildAPI(p, accts, table, server.Bindings(server.Deps{
+		Store: store, Status: st, Writer: w.live.writer, Sync: w.aligner, Scan: w.sources.scan, Logger: slog.Default(), Caller: caller,
+		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load, Posters: w.posters,
+		Metadata: p.stores.settings.Metadata, TryToken: func(ctx context.Context, token masked.Secret) error { return tmdb(w.sources.deps, token).Test(ctx) },
+		Sites: p.stores.settings.Sites, Funnel: w.funnel, Who: who, Zone: p.stores.timeZone,
+		Active:   func() (server.Active, bool) { return e.active(w) },
+		Stored:   e.stored,
+		Exposure: func() (clientaddr.Exposure, bool) { return det.State(time.Now()) },
+	}), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: store.Answers()}))
+}
+
+// buildAPI serves bindings and access's calls, which table takes in.
+func buildAPI(p *process, accts *accounts.Service, table func(accountCalls *httpwire.Adapter) *httpwire.Table, bindings []httpwire.Binding, more ...httpwire.Option) (*httpwire.API, error) {
 	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: slog.Default()})
 	if err != nil {
 		return nil, errtext.Errorf("could not build the guard of the API: %w", err)
@@ -82,20 +99,10 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 	if err != nil {
 		return nil, errtext.Errorf("could not build the calls for the accounts: %w", err)
 	}
-	store := p.stores.library
-	api, err := httpwire.New(wirespec.Table(calls, sets.settings.Adapter, sets.backups.Adapter()), server.Bindings(server.Deps{
-		Store: store, Status: st, Writer: w.live.writer, Sync: w.aligner, Scan: w.sources.scan, Logger: slog.Default(), Caller: caller,
-		SourceKinds: sourceKinds, ServerKinds: serverKinds, Outbound: w.sources.deps, Roots: w.live.reachable, Sources: w.live.load, Posters: w.posters,
-		Metadata: p.stores.settings.Metadata, TryToken: func(ctx context.Context, token masked.Secret) error { return tmdb(w.sources.deps, token).Test(ctx) },
-		Sites: p.stores.settings.Sites, Funnel: w.funnel, Who: who,
-		Active:   func() (server.Active, bool) { return e.active(w) },
-		Stored:   e.stored,
-		Exposure: func() (clientaddr.Exposure, bool) { return det.State(time.Now()) },
-	}),
-		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference),
-		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: store.Answers()}), httpwire.WithSealer(p.stores.keys.Sealer()),
+	api, err := httpwire.New(table(calls), bindings, append(more,
+		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithSealer(p.stores.keys.Sealer()),
 		httpwire.WithKeyRate(rate), httpwire.WithAppVersion(buildinfo.Version()), httpwire.WithLogger(slog.Default()),
-		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))
+		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))...)
 	if err != nil {
 		return nil, errtext.Errorf("could not build the API: %w", err)
 	}

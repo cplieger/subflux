@@ -5,6 +5,7 @@ package accounts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
@@ -20,6 +21,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -126,7 +128,7 @@ func NewSettings(s *sealed.Sealer) (*Settings, error) {
 			Default: func() Reach { return Reach{Names: []string{}, TrustedProxies: []string{}} },
 		},
 	}
-	all, err := settings.New(appName, s, c.SignIn, c.SingleSignOn, c.Reach)
+	all, err := settings.New(appName, s, httpwire.FieldsRefused, c.SignIn, c.SingleSignOn, c.Reach)
 	if err != nil {
 		return nil, errtext.Errorf("could not put the sign-in settings together: %w", err)
 	}
@@ -159,11 +161,11 @@ func (c *Settings) Read(ctx context.Context, q sqlitestore.Queryer) (v Values, e
 }
 
 func valid[T any](ctx context.Context, q sqlitestore.Queryer, s *settings.Section[T]) (T, error) {
-	st, err := s.Get(ctx, q)
-	if err == nil && len(st.Invalid) > 0 {
+	v, err := s.Get(ctx, q)
+	if errors.Is(err, settings.ErrInvalid) {
 		return s.Default(), nil
 	}
-	return st.Value, err
+	return v, err
 }
 
 // Secrets are the values no log line may show.
