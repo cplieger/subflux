@@ -54,10 +54,11 @@ func (s *Store) EnqueueWork(ctx context.Context, ids []InstanceID, cause WorkCau
 	return err
 }
 
-// EnqueueAll puts every video into the line that does not wait there already.
+// EnqueueAll has every video searched: one that waits already keeps its cause and its
+// place, and is due at once.
 func (s *Store) EnqueueAll(ctx context.Context) error {
 	err := s.save(ctx, "queue the library", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "insert into queue (video, cause, place) select id, ?, ? from videos where true on conflict (video) do nothing", int(Scan), s.now().UnixMilli())
+		return exec(ctx, tx, "insert into queue (video, cause, place) select id, ?, ? from videos where true on conflict (video) do update set not_before = 0, put_off = null, turn = turn + 1", int(Scan), s.now().UnixMilli())
 	})
 	if err == nil {
 		s.wake()

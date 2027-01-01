@@ -122,7 +122,7 @@ A new release can take the place of a video under the same file name. The next s
 
 ## Clean-up
 
-subflux leaves the text of a subtitle as the site sent it. Only its encoding changes at first: a file is converted to UTF-8 from the encoding subflux detects, with the subtitle's language as a hint, and a byte order mark is dropped. A file in an encoding subflux cannot name keeps its bytes unchanged. Removing HTML tags, extra whitespace, empty entries or hearing-impaired annotations, and standard line endings, are steps you switch on one by one in the [`post_processing` section](configuration.md#clean-up-of-subtitles).
+subflux leaves the text of a subtitle as the site sent it. Only its encoding changes at first, and in an SRT file escaped letters such as `caf&eacute;`: a file is converted to UTF-8 from the encoding subflux detects, with the subtitle's language as a hint, and a byte order mark is dropped. A file in an encoding subflux cannot name keeps its bytes unchanged. Removing HTML tags, extra whitespace, empty entries or hearing-impaired annotations, and standard line endings, are steps you switch on one by one in the [`post_processing` section](configuration.md#clean-up-of-subtitles).
 
 When subflux saves or removes a series' or movie's subtitle files, it asks its source to rescan it. The source then shows the current files. When the source cannot be reached, subflux sends the rescan once it answers again.
 

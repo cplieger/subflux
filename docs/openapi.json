@@ -198,6 +198,7 @@
       },
       "AttemptRefusal": {
         "enum": [
+          "",
           "different_cut",
           "format_unsupported",
           "different_episode",
@@ -3007,6 +3008,7 @@
         },
         "required": [
           "at",
+          "refusal",
           "target",
           "items",
           "provenance",

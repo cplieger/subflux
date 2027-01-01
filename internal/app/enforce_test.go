@@ -317,8 +317,8 @@ func TestSearchFollowsSaves(t *testing.T) {
 	if second == first {
 		t.Error("a site turned on started no other engine")
 	}
-	if queued != 1 {
-		t.Errorf("a site turned on queued the library %d times, want once", queued)
+	if queued != 0 {
+		t.Errorf("a site nobody can ask yet queued the library %d times", queued)
 	}
 	if got := reason(); got != status.ReasonIncomplete {
 		t.Errorf("a site without its key says %q, want %s", got, status.ReasonIncomplete)
@@ -343,7 +343,25 @@ func TestSearchFollowsSaves(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	full := errors.New("the disk is full")
+	e.engine.queueAll = func(context.Context) error { return full }
+	if err := e.enforce(t.Context()); !errors.Is(err, full) {
+		t.Errorf("with the line out of reach = %v, want the error, and another try", err)
+	}
+	e.engine.queueAll = func(ctx context.Context) error { queued++; return all(ctx) }
 	enforce(t, e)
+	enforce(t, e)
+	if e.engine.live.Load() == second || queued != 1 {
+		t.Errorf("a site that got its key queued the library %d times, want once, with an engine of its own", queued)
+	}
+	en, _ := language.Parse("en")
+	put(t, e.stores.library.DB(), e.stores.settings.Languages, func(l *language.Settings) {
+		l.Default = []language.Wanted{{Tag: en, Variants: []language.Variant{language.Standard}}}
+	})
+	enforce(t, e)
+	if queued != 2 {
+		t.Errorf("a new language queued the library %d times, want once more", queued-1)
+	}
 	if got := reason(); got != "" {
 		t.Errorf("with its key it still says %q", got)
 	}

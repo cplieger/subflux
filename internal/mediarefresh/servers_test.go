@@ -27,6 +27,7 @@ import (
 type library struct {
 	refresh func(path string, n int) error
 	folders error // what it answers for its folders
+	unknown bool  // it has a folder subflux does not know, too
 	asked   []string
 	down    bool
 	mu      sync.Mutex
@@ -41,7 +42,11 @@ func (l *library) Folders(context.Context) ([]mediaserver.Folder, error) {
 	if l.folders != nil {
 		return nil, l.folders
 	}
-	return []mediaserver.Folder{{Path: "/tv", Library: "1"}}, nil
+	out := []mediaserver.Folder{{Path: "/tv", Library: "1"}}
+	if l.unknown {
+		out = append(out, mediaserver.Folder{Path: "/home videos", Library: "2"})
+	}
+	return out, nil
 }
 
 func (l *library) Refresh(_ context.Context, t mediaserver.Target) error {
@@ -221,8 +226,13 @@ func TestServerDownHoldsUpNobody(t *testing.T) {
 // TestServerFailingOneVideo: a server that answers but fails for one video is asked
 // for the others in between, gives up on that one and shows it.
 func TestServerFailingOneVideo(t *testing.T) {
+	t.Run("all its folders known", func(t *testing.T) { failingOneVideo(t, false) })
+	t.Run("one of its folders unknown", func(t *testing.T) { failingOneVideo(t, true) })
+}
+
+func failingOneVideo(t *testing.T, unknown bool) {
 	synctest.Test(t, func(t *testing.T) {
-		plex := &library{refresh: func(path string, _ int) error {
+		plex := &library{unknown: unknown, refresh: func(path string, _ int) error {
 			if path == firstVideo {
 				return errBusy
 			}
@@ -236,8 +246,12 @@ func TestServerFailingOneVideo(t *testing.T) {
 		if got := plex.got(); !slices.Equal(got, want) {
 			t.Errorf("plex was asked for %q, want %q", got, want)
 		}
-		if got := s.wrong("plex"); got != status.StateRefreshFailed {
-			t.Errorf("plex's condition says %q, want %q", got, status.StateRefreshFailed)
+		wrong := status.StateRefreshFailed
+		if unknown {
+			wrong = status.StateUnusable
+		}
+		if got := s.wrong("plex"); got != wrong {
+			t.Errorf("plex's condition says %q, want %q", got, wrong)
 		}
 	})
 }

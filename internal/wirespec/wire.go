@@ -637,7 +637,7 @@ type StatusDoc struct {
 // HistoryDoc is one download attempt.
 type HistoryDoc struct {
 	At         time.Time          `json:"at"`
-	Refusal    AttemptRefusal     `json:"refusal,omitempty"`
+	Refusal    AttemptRefusal     `json:"refusal"`
 	Target     language.Tag       `json:"target"`
 	Items      []media.Key        `json:"items"`
 	Provenance ProvenanceDoc      `json:"provenance"`
@@ -677,11 +677,12 @@ type CandidateList struct {
 	Total     Count               `json:"total"` // of what was found; items are the best 50 of it
 }
 
-// AttemptRefusal is why a try was not saved, "" for one that was.
+// AttemptRefusal is why a try was not saved, "" for one that was, and for one that was
+// fetched and not chosen.
 type AttemptRefusal string
 
 // Values lists the words of search's tries.
-func (AttemptRefusal) Values() []string { return search.Refusals() }
+func (AttemptRefusal) Values() []string { return append([]string{""}, search.Refusals()...) }
 
 // CompareQuery names a video's release and a subtitle's.
 type CompareQuery struct {
