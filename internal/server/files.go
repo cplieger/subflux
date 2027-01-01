@@ -259,17 +259,12 @@ func (s *server) chooseFile(ctx context.Context, c httpwire.Call[wirespec.FilePa
 	if i < 0 {
 		return none{}, refused("file_missing", "subflux knows which file is this subtitle, or has none of this name")
 	}
-	seen := inv.Unclear[i].Expect
-	if wirespec.FileTag(seen) != wirespec.Version(c.IfMatch) {
+	u := &inv.Unclear[i]
+	if wirespec.FileTag(u.Expect) != wirespec.Version(c.IfMatch) {
 		return none{}, mediawrite.ErrExpectation
 	}
-	for j := range inv.Unclear {
-		// None of the files is subflux's: then none is another record's of that text either.
-		if u := &inv.Unclear[j]; j == i || file == "" && u.Expect.SHA256 == seen.SHA256 {
-			if err := s.Writer.Choose(ctx, u.File, u.Expect, file); err != nil {
-				return none{}, err
-			}
-		}
+	if err := s.Writer.Choose(ctx, u.File, u.Expect, file); err != nil {
+		return none{}, err
 	}
 	s.log().Info("subtitle.file.chosen", "instance_id", inst, "file", file, "was", name, "account_id", s.Caller(ctx).Owner)
 	return none{}, nil

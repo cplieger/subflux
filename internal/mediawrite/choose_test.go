@@ -94,6 +94,41 @@ func TestChoose(t *testing.T) {
 	}
 }
 
+// TestChooseNoneOfTwo: two subtitles of subflux had the same text, and one file has it now.
+// It is the person's, so neither takes it, and a third one that is where it was stays.
+func TestChooseNoneOfTwo(t *testing.T) {
+	t.Parallel()
+	b := filepath.Join(t.TempDir(), "b")
+	dir, store := filepath.Join(b, "Show"), openStore(t)
+	video := filepath.Join(dir, "E01.mkv")
+	writeFile(t, video, "video")
+	insts, keys := seedKeys(t, store, video)
+	for _, name := range []string{"E01.en.srt", "E01.en.2.srt", "E01.en.3.srt"} {
+		landRecord(t, store, insts[0], keys[0], filepath.Join(dir, name), srtOf("ours"))
+	}
+	if err := errors.Join(os.Rename(filepath.Join(dir, "E01.en.srt"), filepath.Join(dir, "E01.eng.srt")), os.Remove(filepath.Join(dir, "E01.en.2.srt"))); err != nil {
+		t.Fatal(err)
+	}
+	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(b)}, nil)
+	run(t, w)
+	inv, err := w.List(t.Context(), insts[0], mediawrite.ListOptions{})
+	if err != nil || len(inv.Unclear) != 2 {
+		t.Fatalf("List = %+v, %v, want two unclear", inv.Unclear, err)
+	}
+	if err := w.Choose(t.Context(), inv.Unclear[0].File, inv.Unclear[0].Expect, ""); err != nil {
+		t.Fatal(err)
+	}
+	inv, err = w.List(t.Context(), insts[0], mediawrite.ListOptions{})
+	if err != nil || len(inv.Unclear) != 0 {
+		t.Fatalf("List after it = %+v, %v, want nothing unclear", inv.Unclear, err)
+	}
+	for _, f := range inv.Files {
+		if f.Managed != (f.Name == "E01.en.3.srt") {
+			t.Errorf("%s is subflux's: %v, want only the one that stayed", f.Name, f.Managed)
+		}
+	}
+}
+
 // contents are the files of dir by their names.
 func contents(t *testing.T, dir string) map[string]string {
 	t.Helper()

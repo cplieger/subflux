@@ -193,8 +193,9 @@ func (w *worker) ask(ctx context.Context, set MediaServers, n statedb.Notice) {
 		w.log.Warn("refresh.video.given_up", "detail", "the media server failed to look at a video again on every attempt; the video is skipped",
 			"attempts", maxAttempts, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
-	if terr := w.store.Told(ctx, n.ID); terr != nil && ctx.Err() == nil {
-		w.log.Warn("refresh.video.unnoted", "detail", "could not note that the media server has looked at a video; it is asked again later", "error", errtext.Line(terr), "", errtext.Detail(terr))
+	if terr := w.store.Told(ctx, n.ID); terr != nil {
+		w.pause(ctx, "refresh.video.unnoted", "could not note that the media server has looked at a video; it is asked again", terr)
+		return
 	}
 	w.after = n.ID
 	w.wait.reset()
