@@ -1190,6 +1190,30 @@
         ],
         "type": "object"
       },
+      "ChangedTable": {
+        "additionalProperties": true,
+        "properties": {
+          "added": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "removed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "removed",
+          "added"
+        ],
+        "type": "object"
+      },
       "Checked": {
         "additionalProperties": true,
         "properties": {
@@ -1234,6 +1258,124 @@
             "$ref": "#/components/schemas/EnvelopeRange"
           }
         },
+        "type": "object"
+      },
+      "CheckedFile": {
+        "additionalProperties": true,
+        "properties": {
+          "absent": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "after": {
+            "additionalProperties": {},
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "changed": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "fields": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CheckedField"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "kept": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "secrets_missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedTable"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tag": {
+            "type": "string"
+          },
+          "unknown": {
+            "additionalProperties": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedWarning"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "changed",
+          "unknown",
+          "sections",
+          "kept",
+          "absent",
+          "secrets_missing",
+          "fields",
+          "warnings",
+          "after",
+          "tables",
+          "tag"
+        ],
         "type": "object"
       },
       "CheckedWarning": {
@@ -1520,6 +1662,8 @@
           "media_server",
           "media_root",
           "media_folder",
+          "key_file_missing",
+          "key_file_foreign",
           "settings_unconfirmed",
           "tls_root_expiring",
           "tls_reissue_failed",
@@ -1531,7 +1675,9 @@
           "trusted_proxies_unverifiable",
           "host_list_refused",
           "host_list_empty",
-          "host_setting_refused"
+          "host_setting_refused",
+          "login_service_silent",
+          "login_service_not_asked"
         ],
         "x-max-bytes": 64,
         "x-min-bytes": 1
@@ -4411,6 +4557,9 @@
               "null"
             ]
           },
+          "step_up_with_code": {
+            "type": "boolean"
+          },
           "totp": {
             "$ref": "#/components/schemas/TOTPView"
           }
@@ -4425,7 +4574,8 @@
           "oidc_available",
           "passkeys_available",
           "recovery_code",
-          "second_factor_held"
+          "second_factor_held",
+          "step_up_with_code"
         ],
         "type": "object"
       },
@@ -4824,6 +4974,9 @@
           "current_password": {
             "type": "string"
           },
+          "keep_keys": {
+            "type": "boolean"
+          },
           "password": {
             "type": "string"
           }
@@ -4868,6 +5021,9 @@
       "PasswordRequest": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "type": "string"
+          },
           "password": {
             "type": "string"
           }
@@ -7013,6 +7169,9 @@
               "null"
             ]
           },
+          "ask_hourly": {
+            "type": "boolean"
+          },
           "auto_provision": {
             "type": "boolean"
           },
@@ -7035,7 +7194,8 @@
           "provider_name",
           "allowed_groups",
           "enabled",
-          "auto_provision"
+          "auto_provision",
+          "ask_hourly"
         ],
         "type": "object"
       },
@@ -7051,6 +7211,9 @@
               "null"
             ]
           },
+          "ask_hourly": {
+            "type": "boolean"
+          },
           "auto_provision": {
             "type": "boolean"
           },
@@ -7073,7 +7236,8 @@
           "provider_name",
           "allowed_groups",
           "enabled",
-          "auto_provision"
+          "auto_provision",
+          "ask_hourly"
         ],
         "type": "object"
       },
@@ -8598,6 +8762,9 @@
       "UserMethodsView": {
         "additionalProperties": true,
         "properties": {
+          "away": {
+            "type": "string"
+          },
           "local_methods_dormant": {
             "type": "boolean"
           },
@@ -34938,7 +35105,7 @@
     },
     "/api/auth/stepup/password": {
       "post": {
-        "description": "Steps up the current session with the account's password.",
+        "description": "Steps up the current session with the account's password, and a code of the authenticator app beside it for whoever has one.",
         "operationId": "auth.stepup.password",
         "parameters": [
           {
@@ -35033,7 +35200,8 @@
                         "auth_required",
                         "auth_session_expired",
                         "auth_invalid_credentials",
-                        "auth_key_invalid"
+                        "auth_key_invalid",
+                        "auth_code_invalid"
                       ]
                     },
                     "detail": {
@@ -35048,7 +35216,8 @@
               "auth_required",
               "auth_session_expired",
               "auth_invalid_credentials",
-              "auth_key_invalid"
+              "auth_key_invalid",
+              "auth_code_invalid"
             ]
           },
           "403": {
@@ -35063,6 +35232,7 @@
                         "auth_https_required",
                         "auth_password_owner_only",
                         "auth_second_factor_required",
+                        "auth_totp_disabled",
                         "auth_cross_origin",
                         "auth_sso_only",
                         "host_not_allowed",
@@ -35083,6 +35253,7 @@
               "auth_https_required",
               "auth_password_owner_only",
               "auth_second_factor_required",
+              "auth_totp_disabled",
               "auth_cross_origin",
               "auth_sso_only",
               "host_not_allowed",
@@ -35264,7 +35435,8 @@
                     "code": {
                       "enum": [
                         "auth_busy",
-                        "accounts_unavailable"
+                        "accounts_unavailable",
+                        "auth_second_factor_unavailable"
                       ]
                     },
                     "detail": {
@@ -35277,7 +35449,8 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "auth_busy",
-              "accounts_unavailable"
+              "accounts_unavailable",
+              "auth_second_factor_unavailable"
             ]
           }
         },
@@ -35286,7 +35459,7 @@
             "session": []
           }
         ],
-        "summary": "Steps up the current session with the account's password",
+        "summary": "Steps up the current session with the account's password, and a code of the authenticator app beside it for whoever has one",
         "tags": [
           "auth"
         ],
@@ -35301,6 +35474,13 @@
           "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
         },
         "x-reasons": {
+          "auth_code_invalid": {
+            "listed": [
+              "code_invalid",
+              "code_reused",
+              "method_locked"
+            ]
+          },
           "auth_second_factor_required": {
             "listed": [
               "second_factor_held"
@@ -58380,6 +58560,29 @@
               "account_mismatch"
             ]
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
           "413": {
             "content": {
               "application/json": {
@@ -58434,6 +58637,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "settings_file_foreign",
                         "idempotency_key_reused"
                       ]
                     },
@@ -58446,6 +58650,7 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "settings_file_foreign",
               "idempotency_key_reused"
             ]
           },
@@ -58528,6 +58733,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full"
@@ -58542,6 +58748,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full"
@@ -59974,6 +60181,29 @@
               "unsupported_media_type"
             ]
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "settings_file_foreign"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "settings_file_foreign"
+            ]
+          },
           "428": {
             "content": {
               "application/json": {
@@ -60076,6 +60306,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -60089,6 +60320,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -61477,6 +61709,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -61490,6 +61723,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -61919,6 +62153,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -61932,6 +62167,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -62347,6 +62583,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -62360,6 +62597,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -62725,6 +62963,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable"
@@ -62739,6 +62978,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable"
@@ -62793,7 +63033,7 @@
     },
     "/api/settings/confirm": {
       "post": {
-        "description": "The app may go by its settings from now on. Where its data is older than its settings, and after a restore, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale_version: then nobody says yes to a value they have not seen. Once more changes nothing.",
+        "description": "The app may go by its settings from now on. Where its data is older than its settings, and after a restore, the way back to an earlier state, a file or a new version has changed what it goes by, it deletes, trusts, shares and starts nothing by them until somebody has looked at them. Whoever says it needs what a save of every section needs, since a start value can delete as well. If-Match has the tag of the list of the sections. Read that list first and the values after it, and show them, also after stale_version: then nobody says yes to a value they have not seen. Once more changes nothing.",
         "operationId": "settings.confirm",
         "parameters": [
           {
@@ -63102,6 +63342,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -63115,6 +63356,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -63456,6 +63698,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -63469,6 +63712,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -63917,6 +64161,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -63930,6 +64175,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -64354,6 +64600,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -64367,6 +64614,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -64708,6 +64956,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -64721,6 +64970,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -65056,6 +65306,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -65069,6 +65320,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -65517,6 +65769,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -65530,6 +65783,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -65954,6 +66208,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -65967,6 +66222,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -66024,9 +66280,20 @@
     },
     "/api/settings/import": {
       "post": {
-        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.",
+        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings. With the tag of settings.import.check it is refused for another file, and when anything has been saved since that check.",
         "operationId": "settings.import",
         "parameters": [
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-max-bytes": 64,
+              "x-min-bytes": 1
+            }
+          },
           {
             "in": "header",
             "name": "Wire-Version",
@@ -66064,6 +66331,460 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Imported"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "invalid_body",
+                        "bad_body",
+                        "bad_query",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "invalid_body",
+              "bad_body",
+              "bad_query",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "right_missing",
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "right_missing",
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large",
+                        "upload_over_cap"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large",
+              "upload_over_cap"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "settings_file_newer",
+                        "settings_file_too_old",
+                        "settings_file_breaks_rule",
+                        "secret_in_the_open",
+                        "target_unconfigured",
+                        "settings_file_foreign"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "settings_file_newer",
+              "settings_file_too_old",
+              "settings_file_breaks_rule",
+              "secret_in_the_open",
+              "target_unconfigured",
+              "settings_file_foreign"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "secret_without_key",
+                        "store_damaged",
+                        "store_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "secret_without_key",
+              "store_damaged",
+              "store_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
+            ]
+          }
+        ],
+        "summary": "Bring a file of settings in",
+        "tags": [
+          "settings"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "settings"
+        },
+        "x-adapter": "settingsapi",
+        "x-max-body-bytes": 16778240,
+        "x-reasons": {
+          "right_missing": {
+            "listed": [],
+            "open": true
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/settings/import/check": {
+      "post": {
+        "description": "Takes the file that settings.import takes, and saves nothing. It answers what would change, with the values that each section would have, what would be refused, what the new values delete, and which secrets somebody has to type. Where a value deletes something, the import asks for the right, the person or the recent sign-in that the deletion takes, and this call does not say whether the caller has them. It asks for the right to read each section beside the right to save it.",
+        "operationId": "settings.import.check",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckedFile"
                 }
               }
             },
@@ -66398,6 +67119,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -66411,6 +67133,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -66451,7 +67174,7 @@
             ]
           }
         ],
-        "summary": "Bring a file of settings in",
+        "summary": "Say what a file of settings would change",
         "tags": [
           "settings"
         ],
@@ -66750,6 +67473,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -66763,6 +67487,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -67211,6 +67936,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -67224,6 +67950,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -67648,6 +68375,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -67661,6 +68389,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -67994,6 +68723,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -68007,6 +68737,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -68455,6 +69186,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -68468,6 +69200,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -68892,6 +69625,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -68905,6 +69639,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -69238,6 +69973,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -69251,6 +69987,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -69699,6 +70436,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -69712,6 +70450,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -70136,6 +70875,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -70149,6 +70889,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -70570,6 +71311,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -70583,6 +71325,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -70915,6 +71658,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -70928,6 +71672,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -71376,6 +72121,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -71389,6 +72135,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -71813,6 +72560,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -71826,6 +72574,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -72159,6 +72908,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -72172,6 +72922,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -72620,6 +73371,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -72633,6 +73385,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -73057,6 +73810,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -73070,6 +73824,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -73403,6 +74158,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -73416,6 +74172,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -73866,6 +74623,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -73879,6 +74637,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -74305,6 +75064,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -74318,6 +75078,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -74651,6 +75412,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -74664,6 +75426,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -74993,6 +75756,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -75006,6 +75770,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -75454,6 +76219,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -75467,6 +76233,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -75891,6 +76658,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -75904,6 +76672,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -76240,6 +77009,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable"
@@ -76254,6 +77024,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable"
@@ -76569,6 +77340,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -76582,6 +77354,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -76641,9 +77414,20 @@
     },
     "/api/signin/import": {
       "post": {
-        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings.",
+        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something. What the app deletes, trusts, shares or starts by a value that the file has changed waits until somebody confirms the settings. With the tag of signin.import.check it is refused for another file, and when anything has been saved since that check.",
         "operationId": "signin.import",
         "parameters": [
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-max-bytes": 64,
+              "x-min-bytes": 1
+            }
+          },
           {
             "in": "header",
             "name": "Wire-Version",
@@ -76709,6 +77493,7 @@
                       "enum": [
                         "invalid_body",
                         "bad_body",
+                        "bad_query",
                         "idempotency_key_unsupported",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -76725,6 +77510,7 @@
             "x-error-codes": [
               "invalid_body",
               "bad_body",
+              "bad_query",
               "idempotency_key_unsupported",
               "non_canonical_path",
               "forwarded_proto_required"
@@ -77002,6 +77788,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -77015,6 +77802,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -77332,6 +78120,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -77345,6 +78134,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -77778,6 +78568,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -77791,6 +78582,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -78205,6 +78997,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -78218,6 +79011,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -78528,6 +79322,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -78541,6 +79336,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -78847,6 +79643,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -78860,6 +79657,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -79289,6 +80087,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -79302,6 +80101,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -79708,6 +80508,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -79721,6 +80522,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -80031,6 +80833,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -80044,6 +80847,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -80477,6 +81281,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -80490,6 +81295,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -80903,6 +81709,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -80916,6 +81723,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -81593,6 +82401,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -81606,6 +82415,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -82071,6 +82881,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -82084,6 +82895,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -82780,6 +83592,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -82793,6 +83606,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -83384,6 +84198,29 @@
               "account_mismatch"
             ]
           },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
           "413": {
             "content": {
               "application/json": {
@@ -83438,6 +84275,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "settings_file_foreign",
                         "idempotency_key_reused"
                       ]
                     },
@@ -83450,6 +84288,7 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "settings_file_foreign",
               "idempotency_key_reused"
             ]
           },
@@ -83532,6 +84371,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full"
@@ -83546,6 +84386,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full"
@@ -84978,7 +85819,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "address_first"
+                        "address_first",
+                        "settings_file_foreign"
                       ]
                     },
                     "detail": {
@@ -84990,7 +85832,8 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
-              "address_first"
+              "address_first",
+              "settings_file_foreign"
             ]
           },
           "428": {
@@ -85095,6 +85938,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_without_key",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -85108,6 +85952,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "secret_without_key",
               "store_damaged",
               "store_unavailable"
             ]
@@ -87265,6 +88110,12 @@
       "no_effect": true,
       "remediation": "Leave this entry out: its name is that of a secret, and it would stand in every backup as plain text.",
       "status": 422
+    },
+    "secret_without_key": {
+      "adapter": "settingsapi",
+      "no_effect": true,
+      "remediation": "The app runs without a key it can use, so it keeps no password. Put its key file right and start it again, or begin with a new key when the file is lost for good. A change that brings no new password can be saved now.",
+      "status": 503
     },
     "settings_file_breaks_rule": {
       "adapter": "settingsapi",

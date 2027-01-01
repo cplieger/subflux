@@ -17,7 +17,6 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/settingscalls"
-	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -50,7 +49,8 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	if err != nil {
 		return nil, err
 	}
-	accts, err := newAccounts(ctx, p, m, proxies.live)
+	p.stores.sayLocked(st, cfg.Paths.Keys)
+	accts, err := newAccounts(ctx, p, proxies.live)
 	if err != nil {
 		return nil, err
 	}
@@ -85,15 +85,16 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 		return nil, err
 	}
 	damaged := health.NewStatus() // never set: subflux is unwell until its next start
-	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, hosts.ops.Load, servingCheck(p.health), health.Check{Signal: damaged, Reason: "a database does not open"}))
+	ports, err := bindListeners(ctx, cfg, certs, opsConfig(cfg.OpsAddr, m, hosts.ops.Load, servingCheck(p.health), append(p.stores.unlocked(), health.Check{Signal: damaged, Reason: "a database does not open"})...))
 	if err != nil {
 		return nil, err
 	}
-	parts := append(localCommands(cfg.Paths.Socket, p, accts, certs, st), []lifecycle.Part{
+	parts := append(append(localCommands(&cfg.Paths, p, accts, certs, st), p.stores.keyWatch(cfg.Paths.Keys, p.restart)...), []lifecycle.Part{
 		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "settings of the sign-in", Run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, apply) }},
-		{Name: "damaged library", Run: func(ctx context.Context) error { return putRight(ctx, p.stores.library, p.restart) }},
+		{Name: "damaged library", Run: func(ctx context.Context) error { return putRight(ctx, p.stores.library.PutRight, p.restart) }},
 		{Name: "accounts' database", Run: func(ctx context.Context) error { return untilStopped(ctx, nil, p.stores.accounts.Stopped()) }},
+		{Name: "sign-in health", Run: func(ctx context.Context) error { return signInHealth(ctx, accts.Conditions, st) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},
@@ -136,8 +137,9 @@ func (o *outage) beside(api *httpwire.API) http.Handler {
 	return mux
 }
 
-// putRight starts subflux again once somebody has put the damaged library right by hand.
-func putRight(ctx context.Context, library *statedb.Store, again func()) error {
+// putRight starts subflux again once changed says that the file that did not open is
+// another one, since somebody has put it right by hand.
+func putRight(ctx context.Context, changed func() bool, again func()) error {
 	tick := time.NewTicker(outageRetry)
 	defer tick.Stop()
 	for {
@@ -146,8 +148,8 @@ func putRight(ctx context.Context, library *statedb.Store, again func()) error {
 			return nil
 		case <-tick.C:
 		}
-		if library.PutRight() {
-			slog.Info("store.file.changed", "detail", "the database is another one now, so subflux starts again and opens it")
+		if changed() {
+			slog.Info("store.file.changed", "detail", "the file that did not open is another one now, so subflux starts again and opens it")
 			again()
 			<-ctx.Done()
 			return nil

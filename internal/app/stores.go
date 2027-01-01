@@ -10,8 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
@@ -22,6 +25,7 @@ import (
 	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // stores are the key file, the open databases and the sections in them.
@@ -32,6 +36,11 @@ type stores struct {
 	settings *settings.Sections
 	signIn   *accounts.Settings
 	backups  *statedb.Backups
+	// locked is why nothing sealed opens, CodeKeyFileMissing or CodeKeyFileForeign.
+	// Then keys holds no key, so nothing is sealed under another one either.
+	locked status.ConditionCode
+	// keyFile is what lay at the key file's path then, nil for nothing.
+	keyFile fs.FileInfo
 }
 
 // hasDatabases reports whether a database, or what goes with one, is in the folder of
@@ -49,24 +58,19 @@ func hasDatabases(paths *Paths) bool {
 func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, before bool) (_ *stores, rerr error) {
 	s := &stores{}
 	var err error
-	var made bool
 	defer func() {
 		if rerr != nil {
-			rerr = errors.Join(rerr, dropUnusedKey(paths, made), s.close())
+			rerr = errors.Join(rerr, s.close())
 		}
 	}()
-	found := hasDatabases(paths)
-	if s.keys, made, err = openKeys(ctx, paths.Keys); err != nil {
+	if s.keys, err = openKeys(ctx, paths.Keys); err != nil {
 		return nil, err
 	}
 	c, err := s.config(paths, sites)
 	if err != nil {
 		return nil, err
 	}
-	c.Kept = before
-	if !made {
-		c.Signs = []string{paths.Keys}
-	}
+	c.Kept, c.Signs = before, []string{paths.Keys}
 	if s.backups, err = c.Backups(paths.Backups, func() *statedb.Store { return s.library }); err != nil {
 		return nil, err
 	}
@@ -77,13 +81,108 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if s.library.Lost() {
 		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so it begins empty; bring a backup back in the first setup, or stop subflux and use `subflux store restore`", "folder", paths.Store)
 	}
-	if made && found {
-		slog.Warn("store.key.lost", "detail", "the key file is gone, so a new one is made and every stored password and key has to be given again and no authenticator app works; if you have a copy, stop subflux and put it back", "file", paths.Keys)
-	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
 	}
+	if err := s.checkKey(ctx, paths.Keys); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// checkKey holds the key file at path against what the databases have sealed, and makes
+// one where nothing is.
+func (s *stores) checkKey(ctx context.Context, path string) error {
+	keys := s.keys.Sealer()
+	s.keyFile, _ = os.Stat(path)
+	k, err := s.library.CheckKey(ctx, keys)
+	switch there := keys.KeyIDs().Current != ""; {
+	case there && k.Foreign:
+		s.locked = status.CodeKeyFileForeign
+		slog.Error("store.key.foreign", "detail", "the key file belongs to another subflux, so no stored password or key opens and subflux goes on without them; put its own key file back, and it starts again by itself", "file", path)
+		return s.keys.Close() // so that nothing is sealed with it
+	case there:
+		return nil
+	case err == nil && k.Sealed == 0:
+		if err := s.keys.Create(ctx); err != nil {
+			return errtext.Errorf("could not make the key file: %w", err)
+		}
+		return s.library.NewKey(ctx, keys) // before anything is sealed with it
+	default:
+		s.locked = status.CodeKeyFileMissing
+		slog.Error("store.key.missing", "detail", "the key file is gone, so no stored password or key opens and subflux goes on without them; put the file back, and subflux starts again by itself, or give it up with `subflux admin new-key`", "file", path)
+		return nil
+	}
+}
+
+// placeSealer seals the places in the lists, which end with this process while the key
+// file is gone.
+func (s *stores) placeSealer() *sealed.Sealer {
+	if s.locked != "" {
+		return sealed.NewEphemeral()
+	}
+	return s.keys.Sealer()
+}
+
+// unlocked is the check of the health page that nothing locks what is sealed.
+func (s *stores) unlocked() []health.Check {
+	if s.locked == "" {
+		return nil
+	}
+	return []health.Check{{Signal: health.NewStatus(), Reason: string(s.locked)}} // never set: until the next start
+}
+
+// newKey is accessadmin.Config.NewKey over the key file at path.
+func (s *stores) newKey(ctx context.Context, path string) (sealedValues int, rerr error) {
+	if _, err := os.Lstat(path); err == nil || s.locked == "" { // opening it would write it again
+		return 0, accessadmin.ErrKeyThere
+	}
+	k, err := s.library.CheckKey(ctx, &sealed.Sealer{})
+	if err != nil {
+		return 0, errtext.Errorf("could not count what is sealed: %w", err)
+	}
+	keys, err := openKeys(ctx, path)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { rerr = errors.Join(rerr, keys.Close()) }()
+	if err := keys.Create(ctx); errors.Is(err, sealed.ErrKeyExists) {
+		return 0, accessadmin.ErrKeyThere
+	} else if err != nil {
+		return 0, errtext.Errorf("could not make the key file: %w", err)
+	}
+	if err := s.library.NewKey(ctx, keys.Sealer()); err != nil { // the next start would take the file for a stranger's
+		return 0, errors.Join(err, os.Remove(path))
+	}
+	return k.Sealed, nil
+}
+
+// keyWatch starts subflux again, through again, once another file lies at path than the
+// one that locks it.
+func (s *stores) keyWatch(path string, again func()) []lifecycle.Part {
+	if s.locked == "" {
+		return nil
+	}
+	return []lifecycle.Part{{Name: "key file", Run: func(ctx context.Context) error {
+		return putRight(ctx, func() bool {
+			now, _ := os.Stat(path)
+			was := s.keyFile
+			if was == nil || now == nil {
+				return now != nil
+			}
+			return !os.SameFile(was, now) || was.Size() != now.Size() || !was.ModTime().Equal(now.ModTime())
+		}, again)
+	}}}
+}
+
+// sayLocked raises why nothing sealed opens, if so. path is where the key file has to be.
+func (s *stores) sayLocked(st *status.Store, path string) {
+	if s.locked == "" {
+		return
+	}
+	var facts health.Facts
+	facts.SetText(status.FactPath, health.Text(path))
+	st.Report(s.locked, "", true, facts)
 }
 
 // config describes the databases under s's key.
@@ -101,40 +200,35 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 	}, nil
 }
 
-// dropUnusedKey removes the key file when this process has made it and no database came
-// of it. Alone in the folder it would say that subflux ran here before.
-func dropUnusedKey(paths *Paths, made bool) error {
-	if !made || hasDatabases(paths) {
-		return nil
-	}
-	return os.Remove(paths.Keys)
-}
-
 // keysWait bounds the wait for the key file, which a running subflux holds until
 // it has ended.
 var keysWait = 5 * time.Second
 
 var errRunning = errtext.New("subflux is running on these files already; stop it first")
 
-// openKeys opens the key file at path, and makes one where none is. Under a new
-// key every stored password and key has to be given again.
-func openKeys(ctx context.Context, path string) (keys *sealed.KeyFile, made bool, err error) {
+// openKeys opens the key file at path, which holds no key where none is.
+func openKeys(ctx context.Context, path string) (*sealed.KeyFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, keysWait)
 	defer cancel()
-	keys, err = sealed.OpenKeyFile(ctx, path, sealed.WithLogger(slog.Default()))
+	keys, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(slog.Default()))
 	if errors.Is(err, sealed.ErrKeyFileInUse) {
-		return nil, false, errRunning
+		return nil, errRunning
 	}
 	if err != nil {
-		return nil, false, errtext.Errorf("could not open the key file: %w", err)
+		return nil, errtext.Errorf("could not open the key file: %w", errtext.Wrap(err, keyWords))
 	}
-	if keys.Sealer().KeyIDs().Current != "" {
-		return keys, false, nil
+	return keys, nil
+}
+
+// keyWords are what a person reads for a key file that is there and cannot be used.
+func keyWords(err error) (errtext.Said, bool) {
+	switch {
+	case errors.Is(err, sealed.ErrKeyFileFormat):
+		return errtext.Say("it is damaged, so put a copy of it in its place"), true
+	case errors.Is(err, sealed.ErrUnsafeKeyFile):
+		return errtext.Say("it is a link or belongs to another user than subflux runs as"), true
 	}
-	if err := keys.Create(ctx); err != nil {
-		return nil, false, errtext.Errorf("could not make the key file: %w", errors.Join(err, keys.Close()))
-	}
-	return keys, true, nil
+	return errtext.Said{}, false
 }
 
 // AllowHosts puts names in the place of the further names subflux answers for. The

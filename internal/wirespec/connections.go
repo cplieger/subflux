@@ -288,7 +288,7 @@ const (
 	serverPath = "/media-servers/{server}"
 )
 
-func siteOwners() []*httpwire.Owner {
+func secretOwners() []*httpwire.Owner {
 	return []*httpwire.Owner{settingsapi.Owner(), storewire.Owner()}
 }
 
@@ -305,19 +305,19 @@ func connectionRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "sites.get", Method: http.MethodGet, Path: "/sites/{site}", Access: Right(access.RightConnections), Changes: []string{ListSetup},
-			Params: site, Response: reflect.TypeFor[SiteSettingsDoc](), Codes: []errcode.Code{siteUnknown}, Owners: siteOwners(),
+			Params: site, Response: reflect.TypeFor[SiteSettingsDoc](), Codes: []errcode.Code{siteUnknown}, Owners: secretOwners(),
 			Summary: "How a site is set up", Description: "Everything about one site but its secrets, of which it says how each is. Send tag as If-Match when you save it.",
 		},
 		{
 			Name: "sites.save", Method: http.MethodPut, Path: "/sites/{site}", IfMatch: true, Access: Right(access.RightConnections),
 			Params: site, Request: reflect.TypeFor[SiteSaveRequest](), Response: reflect.TypeFor[SiteSettingsDoc](),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret, siteUnknown}, Owners: siteOwners(),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret, siteUnknown}, Owners: secretOwners(),
 			Summary: "Change a site", Description: "Saves the site whole. A secret that is left out or empty stays, and clear removes one. With another user name the stored password is asked for again. The site with the lower priority wins between equally good subtitles.",
 		},
 		{
 			Name: "sites.test", Method: http.MethodPost, Path: "/sites/{site}/test", Access: Right(access.RightConnections),
 			Params: site, Request: reflect.TypeFor[SiteSaveRequest](), Response: reflect.TypeFor[TestDoc](),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret, siteUnknown}, Owners: siteOwners(),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret, siteUnknown}, Owners: secretOwners(),
 			Summary: "Try a site", Description: "Signs in at the site as you describe it and says whether that works. Saves nothing. A secret you leave out is the stored one.",
 		},
 		{
@@ -328,7 +328,7 @@ func connectionRows() []httpwire.Endpoint {
 		{
 			Name: "settings.metadata.test", Method: http.MethodPost, Path: "/settings/metadata/test", Access: Right(access.RightSettings),
 			Request: reflect.TypeFor[MetadataSaveRequest](), Response: reflect.TypeFor[TestDoc](),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret}, Owners: siteOwners(),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, settings.FieldOpenSecret}, Owners: secretOwners(),
 			Summary: "Try the TMDB token", Description: "Asks TMDB whether it takes the token and says so. Saves nothing. A token you leave out is the stored one.",
 		},
 		{
@@ -338,12 +338,12 @@ func connectionRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "sources.create", Method: http.MethodPost, Path: "/sources", Keyed: true, Status: http.StatusCreated, Access: Right(access.RightConnections),
-			Request: reflect.TypeFor[SourceAddRequest](), Response: reflect.TypeFor[AddedDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, connectionsFull}, Owners: connectionOwners(),
+			Request: reflect.TypeFor[SourceAddRequest](), Response: reflect.TypeFor[AddedDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, connectionsFull}, Owners: secretOwners(),
 			Summary: "Add a source", Description: "Stores a Sonarr or Radarr and starts to read it at once, without waiting for it: sources.list says what came of that. One that does not answer is stored all the same, so try it with sources.test first. The name you give it as id stays, and there can be 16 sources.",
 		},
 		{
 			Name: "sources.save", Method: http.MethodPut, Path: sourcePath, IfMatch: true, Access: Right(access.RightConnections),
-			Params: source, Request: reflect.TypeFor[SourceSaveRequest](), Response: reflect.TypeFor[SourceSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, sourceUnknown, statedb.FieldAddressFirst}, Owners: connectionOwners(),
+			Params: source, Request: reflect.TypeFor[SourceSaveRequest](), Response: reflect.TypeFor[SourceSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, sourceUnknown, statedb.FieldAddressFirst}, Owners: secretOwners(),
 			Summary: "Change a source", Description: "Saves the source whole; without an api_key the stored one stays, also under another address. Another address or key can mean another installation, so the source is read whole again, and nothing is written for a title before the source has told that it is the same installation, or has named the title again. Change the address and the path mappings one after the other: both at once is address_first at path_mappings. The type cannot change.",
 		},
 		{
@@ -363,12 +363,12 @@ func connectionRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "media_servers.create", Method: http.MethodPost, Path: "/media-servers", Keyed: true, Status: http.StatusCreated, Access: Right(access.RightConnections),
-			Request: reflect.TypeFor[ServerAddRequest](), Response: reflect.TypeFor[AddedDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, connectionsFull}, Owners: connectionOwners(),
+			Request: reflect.TypeFor[ServerAddRequest](), Response: reflect.TypeFor[AddedDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, connectionsFull}, Owners: secretOwners(),
 			Summary: "Add a media server", Description: "Stores a Plex or Jellyfin, which subflux asks to look again at each video it writes a subtitle for. One that does not answer is stored all the same, so try it with media_servers.test first. The name you give it as id stays, and there can be 8 media servers. For Plex, api_key is the token.",
 		},
 		{
 			Name: "media_servers.save", Method: http.MethodPut, Path: serverPath, IfMatch: true, Access: Right(access.RightConnections),
-			Params: server, Request: reflect.TypeFor[ServerSaveRequest](), Response: reflect.TypeFor[ServerSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, serverUnknown}, Owners: connectionOwners(),
+			Params: server, Request: reflect.TypeFor[ServerSaveRequest](), Response: reflect.TypeFor[ServerSettingsDoc](), Codes: []errcode.Code{httpwire.CodeInvalidBody, serverUnknown}, Owners: secretOwners(),
 			Summary: "Change a media server", Description: "Saves the media server whole; without an api_key the stored one stays, also under another address. The type cannot change.",
 		},
 		{

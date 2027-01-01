@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/subflux/internal/adminsock"
+	"github.com/cplieger/subflux/internal/app"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
@@ -266,7 +268,8 @@ func TestStoreCommandPassesVerify(t *testing.T) {
 }
 
 // TestStoreCommandRestores: with subflux stopped a person makes a backup, sees it in the
-// list and brings it back; while it runs the same words refuse.
+// list, brings it back and undoes that, also on the day the key file is away; while it runs
+// the same words refuse.
 func TestStoreCommandRestores(t *testing.T) {
 	was := paths
 	t.Cleanup(func() { paths = was })
@@ -296,8 +299,44 @@ func TestStoreCommandRestores(t *testing.T) {
 	if len(made) != 2 || i < 0 {
 		t.Fatalf("backups %q; want one of each database", made)
 	}
+	sources := func(edit func(*statedb.Store)) (usable int) {
+		t.Helper()
+		again := testrig.Start(t, testrig.Options{Mutate: func(c *app.Config) { c.Paths = r.Paths }})
+		if edit != nil {
+			edit(again.Store)
+		}
+		rows, err := again.Store.Sources(t.Context())
+		if err := errors.Join(err, again.Stop()); err != nil {
+			t.Fatal(err)
+		}
+		for i := range rows {
+			if !rows[i].APIKey.IsZero() {
+				usable++
+			}
+		}
+		return usable
+	}
+	if n := sources(func(s *statedb.Store) { statedbtest.AddSources(t, s, "tv") }); n != 1 {
+		t.Fatalf("%d sources with a key, want the one just added", n)
+	}
+	away := paths.Keys + ".away"
+	if err := os.Rename(paths.Keys, away); err != nil {
+		t.Fatal(err)
+	}
 	if code, out, errOut := cli(t, "store", "restore", filepath.Base(made[i])); code != 0 {
 		t.Errorf("restore: exit %d, %q, %q", code, out, errOut)
+	}
+	if err := os.Rename(away, paths.Keys); err != nil {
+		t.Fatal(err)
+	}
+	if n := sources(nil); n != 0 {
+		t.Errorf("after the restore %d sources, want the time before the first", n)
+	}
+	if code, out, errOut := cli(t, "store", "back"); code != 0 {
+		t.Errorf("back: exit %d, %q, %q", code, out, errOut)
+	}
+	if n := sources(nil); n != 1 {
+		t.Errorf("after the way back %d sources with a key, want the one", n)
 	}
 	if code, _, errOut := cli(t, "store", "restore", "nothing.db"); code != 1 || errOut == "" {
 		t.Errorf("a backup nobody made: exit %d, stderr %q", code, errOut)

@@ -7,7 +7,7 @@ This page covers accounts, passkeys, single sign-on, API keys, a locked-down con
 Everybody signs in, always. No setting turns that off. People use a password, a passkey or single sign-on, and a password can ask for a code from an authenticator app too. Scripts use an [API key](#api-keys-and-their-rights).
 
 - A password has 15 to 128 characters.
-- A browser is signed out after 30 minutes without use, and after 7 days on a device its user has called trusted. A sign-in by single sign-on lasts 24 hours at most.
+- A browser is signed out after 30 minutes without use, and after 7 days on a device its user has called trusted. With [single sign-on](#single-sign-on) the provider is also asked once an hour whether somebody is still let in.
 - One client address can fail 10 times in 15 minutes, and an IPv6 client counts as its whole `/64` network. One account can fail 20 times an hour from browsers that have not signed in to it before. After that, further tries are refused until the oldest one is that long ago.
 - subflux checks at most four passwords at once, at 19 MiB of memory each. A sign-in beyond that is answered with `503 auth_busy`, counts as no failure, and can be tried again at once.
 
@@ -122,7 +122,8 @@ change signin/single_sign_on <<END
   "client_id": "subflux",
   "provider_name": "Authelia",
   "allowed_groups": ["subflux"],
-  "auto_provision": false
+  "auto_provision": false,
+  "ask_hourly": true
 }, "secrets": {"client_secret": $(json "$secret")}}
 END
 unset secret
@@ -131,8 +132,20 @@ unset secret
 - Somebody who is linked to the provider can sign in either way, by the provider or as before.
 - With `allowed_groups`, only people whose `groups` claim holds one of the names can sign in. subflux then also asks the provider for the `groups` scope, so the provider has to know it. The names must match exactly.
 - With `auto_provision`, a person in one of those groups gets an account at their first sign-in, which may only look. Without it, somebody signs in this way once their account is linked.
-- Somebody you take out of the group is refused at their next sign-in. Their session ends within 24 hours, and their API keys go on working. Disable their account in subflux to end everything at once.
+- With `ask_hourly`, subflux asks the provider about everybody who uses it, once an hour. Somebody you switch off there or take out of `allowed_groups` is signed out within that hour, or two with Authelia. If they come in by the provider alone, their API keys rest too. An owner is never signed out this way. Disable an account in subflux to end everything at once.
+- A provider that cannot be asked, `ask_hourly` set to `false` or an empty `allowed_groups` means that people sign in through the provider again once a week. Until then somebody you switch off there stays signed in. With `ask_hourly` set to `false` their API keys go on working too, also those that rested, so disable their account in subflux.
 - subflux asks the provider in the background. When it does not answer, everything else goes on, and single sign-on works within 30 seconds once the provider is back.
+
+**Allow subflux to ask.** Some providers need a setting for it:
+
+| Provider | What to set there |
+| --- | --- |
+| Authentik | At the provider of subflux, tick the scope `offline_access` and the grant "Refresh token" |
+| Authelia | Allow the scope `offline_access` for the client, and give its refresh tokens a life of 30 days. It then shows its consent page at each sign-in |
+| Keycloak, Pocket ID | Nothing |
+| Zitadel | Tick the grant "Refresh Token" at the app, and "Assert Roles on Authentication" at the project |
+
+The condition `login_service_not_asked` says that the provider does not let subflux ask. [What the provider needs](https://github.com/cplieger/access/blob/dev/docs/oidc.md#what-the-provider-needs-to-be-asked) lists ten more.
 
 **To let linked people in by the provider alone,** say so once. An owner keeps their password and passkeys, as the way back in when the provider fails:
 

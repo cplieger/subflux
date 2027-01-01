@@ -89,7 +89,7 @@ func TestHungSettingsNamed(t *testing.T) {
 	cfg := &Config{HTTPSAddr: "127.0.0.1:0", PlainAddr: "127.0.0.1:0", OpsAddr: "127.0.0.1:0"}
 	certs := testCerts(t, t.TempDir(), &accounts.Reach{})
 	ctx, cancel := context.WithCancel(t.Context())
-	ports, watched, err := openPorts(ctx, cfg, certs, obs.New(), &process{health: serving}, e, &backup.Runner{})
+	ports, watched, err := openPorts(ctx, cfg, certs, obs.New(), &process{health: serving, stores: e.stores}, e, &backup.Runner{})
 	if err != nil {
 		cancel()
 		t.Fatal(err)

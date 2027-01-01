@@ -35,10 +35,6 @@ const (
 	home         = "https://subflux.example.com"
 )
 
-type droppedCount struct{ n int }
-
-func (d *droppedCount) IncAuthEventsDropped() { d.n++ }
-
 // rig is a service over a file of its own.
 type rig struct {
 	*Service
@@ -66,11 +62,15 @@ func newRig(t *testing.T) *rig {
 	r.must(err)
 	r.Service, err = New(t.Context(), Deps{
 		DB: r.db, Settings: sections, Keys: keys.Sealer(), Resolver: func() clientaddr.Resolver { return clientaddr.New(nil) },
-		Forwarder: func(netip.Addr) bool { return false }, Metrics: &droppedCount{}, Breach: http.DefaultClient,
+		Forwarder: func(netip.Addr) bool { return false }, Breach: http.DefaultClient,
 		OIDC: &http.Client{Transport: roundTrip(func(q *http.Request) (*http.Response, error) { return r.http.Do(q) })}, Logger: slog.New(slog.DiscardHandler),
 	})
 	r.must(err)
-	t.Cleanup(func() { _ = r.shutdown(context.WithoutCancel(t.Context())) })
+	t.Cleanup(func() {
+		ended, stop := context.WithCancel(context.WithoutCancel(t.Context()))
+		stop()
+		_ = r.Run(ended)
+	})
 	return r
 }
 
@@ -212,13 +212,6 @@ func TestStart(t *testing.T) {
 	}
 	if u := r.owner(); !u.Owner || !u.Enabled {
 		t.Errorf("the first person: %+v, want an owner", u)
-	}
-	rules := r.rules(r.values.Load(), nil)
-	if _, all := rules.SessionCaps(t.Context(), account.Client{}, access.MethodOIDC); all != 24*time.Hour {
-		t.Errorf("a sign-in by the login service lasts %v in all, want 24 h", all)
-	}
-	if idle, all := rules.SessionCaps(t.Context(), account.Client{}, access.MethodPassword); idle != 0 || all != 0 {
-		t.Errorf("one by password: %v, %v; want no limit of its own", idle, all)
 	}
 }
 
@@ -567,6 +560,37 @@ func TestSetAddressFromTheServer(t *testing.T) {
 	}
 }
 
+// TestAskHourly: the login service is asked for what it takes to ask it later, unless an
+// owner has switched that off.
+func TestAskHourly(t *testing.T) {
+	r := newRig(t)
+	idp := accesstest.NewIdP(t, accesstest.IdPOptions{LastingKeys: true})
+	r.http = idp.Client()
+	r.owner()
+	r.setReach(Reach{Address: home})
+	for _, ask := range []bool{true, false} {
+		on := SingleSignOn{Enabled: true, Issuer: idp.Issuer(), ClientID: idp.ClientID(), ProviderName: "Authelia", AskHourly: ask}
+		if _, against := r.setSingleSignOn(on, idp.ClientSecret()); against != nil {
+			t.Fatalf("switched on: %q", against)
+		}
+		q := httptest.NewRequestWithContext(t.Context(), http.MethodGet, home+"/", http.NoBody)
+		at, err := r.account.OIDCStart(account.Client{Host: hostOf(home), Secure: true}, httptest.NewRecorder(), q, "/")
+		if err != nil || strings.Contains(at, "offline_access") != ask {
+			t.Errorf("asking %v: people are sent to %s, %v", ask, at, err)
+		}
+	}
+	if all, err := r.Conditions(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("a login service that answers: %v, %v", all, err)
+	}
+	r.Apply(&Values{SSO: SingleSignOn{Enabled: true}, Reach: Reach{Address: home}})
+	if err := r.use(t.Context()); err == nil {
+		t.Error("nobody is told that the client secret does not open")
+	}
+	if v := r.deps.Settings.SingleSignOn.Default(); !v.AskHourly {
+		t.Error("it is off at first")
+	}
+}
+
 func TestSingleSignOnNeedsAnAddress(t *testing.T) {
 	r := newRig(t)
 	r.owner()
@@ -690,42 +714,6 @@ func TestHasher(t *testing.T) {
 		if ok, err := h.Verify(t.Context(), made, credential); err != nil || ok != want {
 			t.Errorf("%q: %v, %v; want %v", credential, ok, err, want)
 		}
-	}
-}
-
-// TestAudit: a burst of refused sign-ins waits for no log; what does not fit is counted.
-// What a client typed cannot begin a line of its own.
-func TestAudit(t *testing.T) {
-	logger, rec := capture.New()
-	dropped := &droppedCount{}
-	a := newAuditSink(dropped, logger)
-	for range auditQueue + 3 {
-		a.enqueue(nil, access.AuditEvent{Kind: "login.failure", Username: "ada\nlevel=ERROR", UnknownName: true})
-	}
-	if dropped.n != 3 {
-		t.Errorf("%d counted, want 3", dropped.n)
-	}
-	ended, stop := context.WithCancel(t.Context())
-	stop()
-	a.run(ended)
-	events, name, unknown := 0, "", false
-	for _, line := range rec.Records() {
-		if line.Message != "auth.login.failure" {
-			continue
-		}
-		events++
-		line.Attrs(func(x slog.Attr) bool {
-			switch x.Key {
-			case "username":
-				name = x.Value.String()
-			case "unknown_name":
-				unknown = x.Value.Bool()
-			}
-			return true
-		})
-	}
-	if events != auditQueue || strings.ContainsAny(name, "\n\r") || !unknown {
-		t.Errorf("%d events, the name %q, unknown: %v; want all %d of the queue on one line each", events, name, unknown, auditQueue)
 	}
 }
 

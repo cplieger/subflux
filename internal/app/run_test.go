@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/masked"
@@ -972,49 +971,6 @@ func TestJobEndedDuringHTTPDrainIsPersisted(t *testing.T) {
 	}
 }
 
-func TestAuthEventDuringHTTPDrainIsLogged(t *testing.T) {
-	logs := &syncBuffer{}
-	entered, release, told := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	var accts atomic.Pointer[accounts.Service]
-	b := boot(t, nil, func(c *Config) {
-		c.LogOutput = logs
-		c.Routes = func(mux *http.ServeMux) {
-			// Held until the drain begins, then a sign-in that fails.
-			mux.HandleFunc("POST /hold", func(_ http.ResponseWriter, r *http.Request) {
-				close(entered)
-				<-release
-				accts.Load().Audit(r, access.AuditEvent{Kind: "login.failure"})
-				close(told)
-			})
-		}
-	})
-	accts.Store(b.Accounts)
-	c := bundleClient(t, b)
-	go func() {
-		req, _ := http.NewRequestWithContext(context.WithoutCancel(t.Context()), http.MethodPost, "https://"+b.addr+"/hold", http.NoBody)
-		if resp, err := c.Do(req); err == nil {
-			_ = resp.Body.Close()
-		}
-	}()
-	select {
-	case <-entered:
-	case <-time.After(waitBudget):
-		t.Fatal("the held request never arrived")
-	}
-	b.cancel()
-	if !eventually(func() bool { return !b.healthy() }) {
-		t.Fatal("the drain never began")
-	}
-	close(release)
-	<-told
-	if err := b.wait(t); err != nil {
-		t.Fatalf("Run = %v, want nil: both sinks done inside the budget", err)
-	}
-	if !strings.Contains(logs.String(), `"msg":"auth.login.failure"`) {
-		t.Errorf("no audit line for the sign-in served during the HTTP drain:\n%s", logs.String())
-	}
-}
-
 func TestSocketSetupFailureDegrades(t *testing.T) {
 	t.Run("another file in its place", func(t *testing.T) {
 		logs := &syncBuffer{}
@@ -1060,7 +1016,7 @@ func TestPartsEndWhenTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := obs.New()
-	accts, err := newAccounts(t.Context(), &process{stores: all}, m, noProxies)
+	accts, err := newAccounts(t.Context(), &process{stores: all}, noProxies)
 	if err != nil {
 		t.Fatal(err)
 	}

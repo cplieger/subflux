@@ -218,26 +218,6 @@ func TestSettingsMove(t *testing.T) {
 	}
 }
 
-// TestKeyFileGone: a new key for a store that is there already is said in the log,
-// since every stored password has to be given again.
-func TestKeyFileGone(t *testing.T) {
-	for name, gone := range map[string]bool{"a first start": false, "a store without its key": true} {
-		t.Run(name, func(t *testing.T) {
-			paths := testPaths(t, t.TempDir())
-			if gone {
-				if err := errors.Join(openAll(t, paths).close(), os.RemoveAll(filepath.Dir(paths.Keys))); err != nil {
-					t.Fatal(err)
-				}
-			}
-			logs := &syncBuffer{}
-			boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-			if said := strings.Contains(logs.String(), "store.key.lost"); said != gone {
-				t.Errorf("the log speaks of a lost key: %v, want %v", said, gone)
-			}
-		})
-	}
-}
-
 // TestSetupAfterReset: accounts somebody has reset are not for the first who comes,
 // also at home.
 func TestSetupAfterReset(t *testing.T) {
@@ -298,7 +278,7 @@ func TestSecurityCalls(t *testing.T) {
 		t.Errorf("the name of the request itself taken away = %d %v, want name_in_use", status, doc)
 	}
 	_, was := askAPI(t, b, "/api/signin/single_sign_on", "")
-	sso := `{"value":{"issuer":"https://login.example","client_id":"subflux","provider_name":"Login","allowed_groups":[],"enabled":true,"auto_provision":false},"secrets":{"client_secret":"a-secret"}}`
+	sso := `{"value":{"issuer":"https://login.example","client_id":"subflux","provider_name":"Login","allowed_groups":[],"enabled":true,"auto_provision":false,"ask_hourly":true},"secrets":{"client_secret":"a-secret"}}`
 	if status, doc := sendAPI(t, b, http.MethodPut, "/api/signin/single_sign_on", "", sso, "If-Match", `"`+was["tag"].(string)+`"`); status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(doc["fields"]), "address_missing") {
 		t.Errorf("single sign-on without an address = %d %v, want address_missing", status, doc)
 	}
@@ -451,7 +431,7 @@ func TestFirstStartSaysWhatToDo(t *testing.T) {
 	for _, want := range []bool{true, false} {
 		logs := &syncBuffer{}
 		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-		if said := strings.Contains(logs.String(), "auth.owner.missing"); said != want {
+		if said := strings.Contains(logs.String(), `"msg":"access.setup.open"`) && strings.Contains(logs.String(), "docker exec subflux /subflux admin setup-token"); said != want {
 			t.Errorf("the log names the command: %v, want %v", said, want)
 		}
 		if want {
@@ -543,30 +523,5 @@ func TestDatabasesGone(t *testing.T) {
 				t.Errorf("the settings wait for a yes: %v, want %v", waits, gone)
 			}
 		})
-	}
-}
-
-// TestDropUnusedKey: the key a start has made goes when no database came of it, and
-// one that a database may need stays.
-func TestDropUnusedKey(t *testing.T) {
-	for name, c := range map[string]struct{ made, database, stays bool }{
-		"made for nothing": {made: true}, "made, and a database": {true, true, true}, "there before": {stays: true},
-	} {
-		paths := testPaths(t, t.TempDir())
-		keys, _, err := openKeys(t.Context(), paths.Keys)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if c.database {
-			if err := errors.Join(os.MkdirAll(paths.Store, 0o700), os.WriteFile(filepath.Join(paths.Store, "subflux.db"), nil, 0o600)); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if err := errors.Join(dropUnusedKey(&paths, c.made), keys.Close()); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := os.Stat(paths.Keys); (err == nil) != c.stays {
-			t.Errorf("%s: the key file is there: %v, want %v", name, err == nil, c.stays)
-		}
 	}
 }

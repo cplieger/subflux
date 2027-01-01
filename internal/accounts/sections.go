@@ -45,6 +45,9 @@ type SingleSignOn struct {
 	AllowedGroups []string `json:"allowed_groups"`
 	Enabled       bool     `json:"enabled"`
 	AutoProvision bool     `json:"auto_provision"`
+	// AskHourly asks the login service once an hour whether somebody who uses subflux
+	// is still let in.
+	AskHourly bool `json:"ask_hourly"`
 }
 
 // Reach is how subflux is reached besides by its bare address, which always
@@ -120,7 +123,7 @@ func NewSettings(s *sealed.Sealer) (*Settings, error) {
 		},
 		SingleSignOn: &settings.Section[SingleSignOn]{
 			Name: "single_sign_on", Local: true, Check: checkSingleSignOn,
-			Default: func() SingleSignOn { return SingleSignOn{AllowedGroups: []string{}} },
+			Default: func() SingleSignOn { return SingleSignOn{AllowedGroups: []string{}, AskHourly: true} },
 			Secrets: []settings.Secret{{Name: clientSecret, For: []string{"issuer", "client_id"}}},
 		},
 		Reach: &settings.Section[Reach]{

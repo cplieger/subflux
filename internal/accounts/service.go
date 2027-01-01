@@ -2,21 +2,23 @@ package accounts
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/netip"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/oidc"
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/access/webauthn"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -40,24 +42,20 @@ func CookieNames() []string { return cookies.Names() }
 
 // The keys the service needs are derived from the app's one key file, each for
 // one use. A rotation of that file resets every count of wrong sign-ins, makes
-// every browser a new one, and asks for each authenticator app anew.
+// every browser a new one, and asks for each authenticator app anew. The one for
+// authenticator apps also seals what the login service gives to ask it later.
 const (
 	labelFailures sealed.Label = "subflux/internal/accounts/failures"
 	labelTOTP     sealed.Label = "subflux/internal/accounts/totp"
 )
-
-// singleSignOnLimit is how long a sign-in by the login service lasts in all.
-const singleSignOnLimit = 24 * time.Hour
-
-// droppedCounter is the one metric accounts writes; *obs.Metrics satisfies it.
-type droppedCounter interface{ IncAuthEventsDropped() }
 
 // Deps is what New composes over. Every field is required.
 type Deps struct {
 	// DB is the accounts' file, which holds accessdb.Part and Settings' part.
 	DB       *sqlitestore.DB
 	Settings *Settings
-	// Keys holds a key.
+	// Keys holds no key while the key file is gone. Then nobody signs in with an
+	// authenticator app or by the login service.
 	Keys *sealed.Sealer
 	// Resolver is the client resolver in force.
 	Resolver func() clientaddr.Resolver
@@ -67,9 +65,8 @@ type Deps struct {
 	Forwarder func(netip.Addr) bool
 	// Copy reports that there is a copy of an older subflux, whose people a new
 	// one must not be set up over without its owner.
-	Copy    func(context.Context) bool
-	Metrics droppedCounter
-	Breach  *http.Client
+	Copy   func(context.Context) bool
+	Breach *http.Client
 	// OIDC is the client for discovery, JWKS and token calls; its Timeout
 	// bounds discovery (10 s when zero).
 	OIDC   *http.Client
@@ -85,7 +82,6 @@ type Service struct {
 	hasher   *Hasher
 	passkeys *relyingParties
 	sso      *providers
-	audit    *auditSink
 	// values are the settings in force.
 	values atomic.Pointer[Values]
 	// applied wakes keep.
@@ -106,7 +102,6 @@ func New(ctx context.Context, d Deps) (*Service, error) {
 		store:    accessdb.New(d.DB),
 		passkeys: &relyingParties{logger: d.Logger},
 		sso:      &providers{flows: access.NewEphemeralSealer(), client: d.OIDC, logger: d.Logger},
-		audit:    newAuditSink(d.Metrics, d.Logger),
 		applied:  make(chan struct{}, 1),
 		deps:     d,
 	}
@@ -126,10 +121,9 @@ func (d *Deps) missing() string {
 	}{
 		{"DB", d.DB != nil},
 		{"Settings", d.Settings != nil},
-		{"Keys", d.Keys != nil && d.Keys.KeyIDs().Current != ""},
+		{"Keys", d.Keys != nil},
 		{"Resolver", d.Resolver != nil},
 		{"Forwarder", d.Forwarder != nil},
-		{"Metrics", d.Metrics != nil},
 		{"Breach", d.Breach != nil},
 		{"OIDC", d.OIDC != nil},
 		{"Logger", d.Logger != nil},
@@ -177,13 +171,17 @@ func (s *Service) compose(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	codes, err := s.sealer(labelTOTP)
-	if err != nil {
-		return err
-	}
-	failures, err := s.key(labelFailures)
-	if err != nil {
-		return err
+	apps := account.TOTPConfig{Away: true, Issuer: appName}
+	failures := make([]byte, 32)
+	_, _ = rand.Read(failures) // never fails
+	if s.sso.lasting = access.NewEphemeralSealer(); s.deps.Keys.KeyIDs().Current != "" {
+		if s.sso.lasting, err = s.sealer(labelTOTP); err != nil {
+			return err
+		}
+		apps = account.TOTPConfig{Sealer: s.sso.lasting, Issuer: appName}
+		if failures, err = s.key(labelFailures); err != nil {
+			return err
+		}
 	}
 	detached := context.WithoutCancel(ctx)
 	limits := ratelimit.DefaultConfig()
@@ -194,7 +192,7 @@ func (s *Service) compose(ctx context.Context) error {
 	s.account, err = account.New(detached, account.Config{
 		Store: s.store, Policy: account.RightsPolicy{}, Rights: Rights(),
 		Authenticator: s.authn, Hasher: h, Limiter: s.limiter,
-		TOTP:       account.TOTPConfig{Sealer: codes, Issuer: appName},
+		TOTP:       apps,
 		Rules:      s.inForce,
 		Breach:     s.deps.Breach,
 		Logger:     s.deps.Logger,
@@ -249,18 +247,10 @@ func (s *Service) rules(v *Values, p *oidc.Provider) account.Rules {
 	r := account.Rules{
 		Passkeys: webauthn.Method(s.passkeys.get(v)), OIDC: oidc.Method(p),
 		SetupTokenRequired: account.Locality{Forwarder: s.deps.Forwarder, Copy: s.deps.Copy}.TokenRequired,
-		SessionCaps: func(_ context.Context, _ account.Client, m access.Method) (idle, absolute time.Duration) {
-			if m == access.MethodOIDC {
-				return 0, singleSignOnLimit
-			}
-			return 0, 0
-		},
-		HTTPSOrigin:                  v.Reach.Address,
-		RecentAuth:                   10 * time.Minute,
-		ForbiddenWords:               []string{appName},
-		KeyPrefix:                    appName + "_",
-		MaxSessionsPerUser:           50,
-		RevokeKeysOnCredentialChange: true,
+		HTTPSOrigin:        v.Reach.Address,
+		RecentAuth:         10 * time.Minute,
+		ForbiddenWords:     []string{appName},
+		KeyPrefix:          appName + "_",
 		MethodUsable: func(_ context.Context, _ account.Tx, u *access.User, m access.Method) bool {
 			return m != access.MethodOIDC || v.SSO.Enabled && v.Reach.Address != "" && u.OIDC.Issuer == v.SSO.Issuer
 		},
@@ -286,19 +276,12 @@ func (s *Service) clientAddr(r *http.Request) access.ClientAddr {
 	return s.deps.Resolver().Client(r)
 }
 
-// Run logs the audit queue and keeps the login service at work until ctx ends,
-// then logs the events already queued and shuts down the account service and the
-// limiter on context.WithoutCancel(ctx); app bounds that by waiting no longer than
-// its drain budget.
+// Run keeps the login service at work until ctx ends, then shuts down the account
+// service and the limiter on context.WithoutCancel(ctx); app bounds that by waiting no
+// longer than its drain budget.
 func (s *Service) Run(ctx context.Context) error {
-	var wg sync.WaitGroup
-	wg.Go(func() { s.keep(ctx) })
-	s.audit.run(ctx)
-	wg.Wait()
-	return s.shutdown(context.WithoutCancel(ctx))
-}
-
-func (s *Service) shutdown(ctx context.Context) error {
+	s.keep(ctx)
+	ctx = context.WithoutCancel(ctx)
 	return errors.Join(s.account.Shutdown(ctx), s.limiter.Shutdown(ctx))
 }
 
@@ -315,11 +298,17 @@ func (s *Service) SetUp(ctx context.Context) bool {
 	return true
 }
 
+// Conditions are what an admin has to know about the login service, none while single
+// sign-on is off. An error says that nobody can tell now.
+func (s *Service) Conditions(ctx context.Context) ([]health.Condition, error) {
+	if !s.values.Load().SSO.Enabled {
+		return nil, nil
+	}
+	return accesswire.Conditions(ctx, s.account)
+}
+
 // Account is access's service, for its guard, its routes and its commands.
 func (s *Service) Account() *account.Service { return s.account }
-
-// Audit takes access's audit events; it never blocks.
-func (s *Service) Audit(r *http.Request, e access.AuditEvent) { s.audit.enqueue(r, e) }
 
 // Hasher is the provider funnel's hasher, sharing the account service's hash
 // budget.

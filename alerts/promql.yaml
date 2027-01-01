@@ -127,6 +127,28 @@ groups:
             A database in /data does not open, or the last write to one
             failed and none has succeeded since. The /data volume may be
             full, read-only or failing. The log names the error.
+      - alert: SubfluxKeyFileMissing
+        expr: subflux_condition{code=~"key_file_missing|key_file_foreign"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "subflux does not have its key file"
+          description: >
+            No stored password or API key opens, so sources, media servers and
+            subtitle sites rest. Put the key file back, and subflux starts again
+            by itself. The status names its path.
+      - alert: SubfluxLoginServiceSilent
+        expr: subflux_condition{code="login_service_silent"} == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "subflux gets no answer from the single sign-on provider"
+          description: >
+            For three days it has not said whether people are still there. After
+            a week they are signed out until they sign in again. Check the
+            provider and the client secret.
       # Backups are on and none has succeeded for 50 hours, which is two
       # nights, an instance that never made one included, since its
       # last-success series is 0. The uptime guard gives a fresh start an hour

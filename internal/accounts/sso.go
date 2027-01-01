@@ -21,9 +21,12 @@ var providerRetry = 30 * time.Second
 type providers struct {
 	built atomic.Pointer[builtProvider]
 	// flows outlives every provider, so a rebuild keeps sign-ins under way.
-	flows  *access.Sealer
-	client *http.Client
-	logger *slog.Logger
+	flows *access.Sealer
+	// lasting seals what a login service gives to ask it later whether somebody is
+	// still there.
+	lasting *access.Sealer
+	client  *http.Client
+	logger  *slog.Logger
 }
 
 type builtProvider struct {
@@ -34,11 +37,11 @@ type builtProvider struct {
 type providerKey struct {
 	secret                           [32]byte
 	issuer, clientID, redirect, name string
-	groups                           bool
+	groups, ask                      bool
 }
 
 func keyOf(v *Values) providerKey {
-	return providerKey{issuer: v.SSO.Issuer, clientID: v.SSO.ClientID, secret: v.secret.Key(), redirect: v.redirect(), name: v.SSO.ProviderName, groups: len(v.SSO.AllowedGroups) > 0}
+	return providerKey{issuer: v.SSO.Issuer, clientID: v.SSO.ClientID, secret: v.secret.Key(), redirect: v.redirect(), name: v.SSO.ProviderName, groups: len(v.SSO.AllowedGroups) > 0, ask: v.SSO.AskHourly}
 }
 
 // ready is v's provider, nil while single sign-on is off or its service has not
@@ -59,10 +62,14 @@ func (p *providers) build(ctx context.Context, v *Values) error {
 	if len(v.SSO.AllowedGroups) > 0 { // many services send the claim for this scope alone, and some refuse one they do not know
 		scopes = append(scopes, groupsClaim)
 	}
-	built, err := oidc.NewProvider(ctx, oidc.Config{
+	c := oidc.Config{
 		HTTPClient: p.client, FlowSealer: p.flows, Logger: p.logger, Name: v.SSO.ProviderName, Scopes: scopes,
 		IssuerURL: v.SSO.Issuer, ClientID: v.SSO.ClientID, ClientSecret: access.NewSecret(v.secret.Reveal()), RedirectURL: v.redirect(),
-	})
+	}
+	if v.SSO.AskHourly {
+		c.LastingKeys = p.lasting
+	}
+	built, err := oidc.NewProvider(ctx, c)
 	if err != nil {
 		return errtext.Errorf("the login service does not answer: %w", accessError(err))
 	}
@@ -96,6 +103,9 @@ func (s *Service) keep(ctx context.Context) {
 // an owner chooses otherwise.
 func (s *Service) use(ctx context.Context) error {
 	v := s.values.Load()
+	if v.SSO.Enabled && v.secret.IsZero() && s.deps.Keys.KeyIDs().Current != "" {
+		return errtext.New("its client secret has to be given again")
+	}
 	if !v.singleSignOn() {
 		return nil
 	}

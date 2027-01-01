@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -34,6 +35,8 @@ const (
 	CodeMediaRoot      ConditionCode = "media_root"
 	CodeMediaFolder    ConditionCode = "media_folder"
 	CodeUnconfirmed    ConditionCode = settingsapi.CondUnconfirmed
+	CodeKeyFileMissing ConditionCode = "key_file_missing"
+	CodeKeyFileForeign ConditionCode = "key_file_foreign"
 
 	CodeTrustedProxiesUnverifiable ConditionCode = "trusted_proxies_unverifiable"
 	CodeTLSRootExpiring            ConditionCode = "tls_root_expiring"
@@ -70,6 +73,7 @@ const (
 	FactSeries           = "series"
 	FactRetryAt          = "retry_at"
 	FactFolder           = "folder"
+	FactPath             = "path"
 	FactState            = "state"
 
 	ReasonIncomplete = "login_incomplete"
@@ -240,7 +244,7 @@ var Codes = slices.Concat(health.Codes{
 		},
 		Meaning: "A folder with videos lets subflux save no subtitle, though the rest of its share does. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
 	},
-}, settingsapi.ConditionCodes(), httpserver.ConditionCodes())
+}, health.Codes{health.KeyFileMissing(), health.KeyFileForeign()}, settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
 
 type condKey struct {
 	code ConditionCode
@@ -273,6 +277,9 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 	if live, ok := s.configured[Subject(spec.Subject)]; ok && !slices.Contains(live, id) {
 		return
 	}
+	if s.keyFileAwayLocked() && lacksKey(code, facts) {
+		return
+	}
 	if exists && maps.EqualFunc(cur.Facts, facts, func(a, b json.RawMessage) bool { return bytes.Equal(a, b) }) {
 		return
 	}
@@ -282,6 +289,23 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 	}
 	s.conds[k] = health.Condition{Code: string(code), ID: id, Level: spec.Level, Since: since, Facts: maps.Clone(facts)}
 	s.bump()
+}
+
+func (s *Store) keyFileAwayLocked() bool {
+	_, missing := s.conds[condKey{code: CodeKeyFileMissing}]
+	_, foreign := s.conds[condKey{code: CodeKeyFileForeign}]
+	return missing || foreign
+}
+
+// lacksKey reports whether a condition asks for a key to be given again, which nobody has
+// to while only the key file is away.
+func lacksKey(code ConditionCode, facts health.Facts) bool {
+	why, _ := facts.Text(map[ConditionCode]string{CodeSource: FactCause, CodeProvider: FactReason, CodeMediaServer: FactState}[code])
+	switch why {
+	case CauseKeyAgain, ReasonIncomplete, StateSetupFailed:
+		return true
+	}
+	return false
 }
 
 // Configure sets subject's configured ids, clears every condition of that

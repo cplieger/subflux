@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -37,6 +39,35 @@ func storeHealth(ctx context.Context, read func() statedb.WriteHealth, accounts 
 			facts.SetInstant(status.FactLastOKAt, w.LastOK)
 		}
 		st.Report(status.CodeStore, "", w.Failing() || !a.FailingSince.IsZero(), facts)
+	}
+}
+
+// signInHealth says on each tick until ctx ends what an admin has to know about the login
+// service, from read. While nobody can tell, all of it stays as it was.
+func signInHealth(ctx context.Context, read func(context.Context) ([]health.Condition, error), st *status.Store) error {
+	t := time.NewTicker(storeHealthTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+		active, err := read(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Warn("auth.conditions.unread", "detail", "could not read whether the login service answers", "error", errtext.Line(err), "", errtext.Detail(err))
+			}
+			continue
+		}
+		for _, code := range accesswire.ConditionCodes() {
+			var facts health.Facts
+			i := slices.IndexFunc(active, func(c health.Condition) bool { return c.Code == code.Name })
+			if i >= 0 {
+				facts = active[i].Facts
+			}
+			st.Report(status.ConditionCode(code.Name), "", i >= 0, facts)
+		}
 	}
 }
 

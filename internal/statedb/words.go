@@ -30,6 +30,7 @@ var words = []struct {
 }{
 	{backup.ErrFolderGone, errtext.Say("the folder for the backups is not there")},
 	{sqlitestore.ErrLocked, errtext.Say("another program has the database open")},
+	{sqlitestore.ErrNotMounted, errtext.Say("the data folder is not mounted")},
 	{sqlitestore.ErrNetworkFolder, errtext.Say("the database lies on a network share, where it cannot work: move its folder to a local disk")},
 	{sqlitestore.ErrLogAlone, errtext.Say("the database's file is missing, and its newest saves are still beside it")},
 	{sqlitestore.ErrMissing, errtext.Say("the database's file is missing")},
@@ -47,6 +48,8 @@ var words = []struct {
 	{sqlitestore.ErrNothingBefore, errtext.Say("there is no earlier database")},
 	{sqlitestore.ErrToday, errtext.Say("the database of today cannot be read")},
 	{sqlitestore.ErrOther, errtext.Say("this is a backup of another file")},
+	{sqlitestore.ErrForeign, errtext.Say("somebody has changed this backup, so nothing of it is taken")},
+	{sqlitestore.ErrSilent, errtext.Say("the folder for the backups does not answer")},
 	{sqlitestore.ErrClosed, errtext.Say("the database is closed")},
 	{sqlitestore.ErrBusy, errtext.Say("the database is busy")},
 	{sqlitestore.ErrFull, errtext.Say("the disk is full")},
