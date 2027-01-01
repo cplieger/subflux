@@ -267,3 +267,23 @@ func TestLossUntilChosen(t *testing.T) {
 		})
 	}
 }
+
+// TestBackupsOnAMount: with all of its own folder gone, backups in a folder below /backups
+// say that subflux ran here before, and those of another app do not.
+func TestBackupsOnAMount(t *testing.T) {
+	for name, lost := range map[string]bool{"subflux-20270101T030000Z.db": true, "notes-20270101T030000Z.db": false} {
+		paths := testPaths(t, t.TempDir())
+		at := filepath.Join(paths.Place, "nas", name)
+		if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte("SQLite format 3\x00"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		logs := &syncBuffer{}
+		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
+		if b.Store.Lost() != lost || strings.Contains(logs.String(), filepath.Dir(at)) != lost {
+			t.Errorf("beside %s the databases count as lost: %v, want %v, and the log names the folder", name, b.Store.Lost(), lost)
+		}
+	}
+}

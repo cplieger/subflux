@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -76,7 +77,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 	if err != nil {
 		return nil, err
 	}
-	c.Kept, c.Signs = before, []string{paths.Keys}
+	c.Kept, c.Signs = before, []string{paths.Keys, filepath.Join(paths.Place, "subflux-*.db"), filepath.Join(paths.Place, "*", "subflux-*.db")}
 	if s.backups, err = c.Backups(paths.Backups, func() *statedb.Store { return s.library }); err != nil {
 		return nil, err
 	}
@@ -85,7 +86,8 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	if s.library.Lost() {
-		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so these are empty ones and no backup is made; bring a backup back, or confirm the settings to go on with nothing", "folder", paths.Store)
+		left, err := s.library.Left(ctx)
+		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so these are empty ones and no backup is made; bring a backup back, or confirm the settings to go on with nothing", "folder", paths.Store, "left", left, "error", errtext.Line(err))
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
