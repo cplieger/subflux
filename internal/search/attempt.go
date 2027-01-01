@@ -369,8 +369,8 @@ func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, p *opened, a
 	}
 	row.Provenance.Timing = a.Outcome
 	if !t.manual && a.Outcome.Verdict == timing.Unverified {
-		t.last = a.failed || !t.timing.Sync ||
-			a.Outcome.Method == timing.MethodNone && subsync.Placeable(subsync.DialogueSpans(a.Cues)) // not for its few lines
+		t.last = !t.timing.Sync ||
+			a.Outcome.Method == timing.MethodNone && (a.failed || subsync.Placeable(subsync.DialogueSpans(a.Cues))) // not for its few lines
 		if !e.timing.AudioFallback {
 			p = nil
 		}
