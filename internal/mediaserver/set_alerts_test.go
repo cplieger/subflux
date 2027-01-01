@@ -59,7 +59,8 @@ func TestAmbiguousLeavesAlert(t *testing.T) {
 
 // TestUncertainRaisesAlert: a library folder no root pairs makes the whole
 // server uncertain, which raises its alert until a certain read or a Save
-// of path_mappings clears it.
+// of path_mappings clears it. Meanwhile the server is told of the videos in
+// the folders that do pair.
 func TestUncertainRaisesAlert(t *testing.T) {
 	e := newEnv(t)
 	f := &fake{}
@@ -69,12 +70,15 @@ func TestUncertainRaisesAlert(t *testing.T) {
 		t.Fatalf("Refresh = %v", err)
 	}
 	f.setLibs("/srv/movies", "/srv/archive")
-	err := s.Refresh(t.Context(), "plex", localMovie)
+	if err := s.Refresh(t.Context(), "plex", localMovie); err != nil {
+		t.Errorf("Refresh of a video in a known folder = %v", err)
+	}
+	err := s.Refresh(t.Context(), "plex", "/m/elsewhere/Film/Film.mkv")
 	if se := serverErr(t, err); se.Cause != mediaserver.CauseUncertain || !mediaserver.IsAmbiguous(err) || !se.Answered {
 		t.Fatalf("Refresh = %v, want the uncertain mapping", err)
 	}
-	if got := f.calls(); len(got) != 1 {
-		t.Errorf("refreshed %v, want no request once uncertain", got)
+	if got := f.calls(); len(got) != 2 {
+		t.Errorf("refreshed %v, want no request for a video in no known folder", got)
 	}
 	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnusable {
 		t.Errorf("alert %q %v, want %q", text, raised, status.StateUnusable)
