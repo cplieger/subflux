@@ -4,9 +4,11 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -100,6 +102,37 @@ func TestJobsAfterTheRestEnded(t *testing.T) {
 	next := get[wirespec.JobPage](r, "jobs.list", "/api/jobs?limit=4&cursor="+url.QueryEscape(first.NextCursor))
 	if len(next.Items) != 4 || next.Offset != 0 || next.Total != 4 || next.NextCursor != "" || next.PrevCursor != "" {
 		t.Errorf("the page after all that is left: %+v, want the last page there is", next)
+	}
+}
+
+// TestEndedJobs: what has ended leaves the one list and is in the other.
+func TestEndedJobs(t *testing.T) {
+	r := newRig(t)
+	ended, failed, running := r.begin(7, nil), r.begin(7, nil), r.begin(7, nil)
+	r.end(ended, status.Succeeded)
+	r.end(failed, status.Failed)
+	kind := ""
+	for query, want := range map[string][]status.JobID{"": {failed, ended}, "&outcome=failed": {failed}, "&kind=backup": nil, "&kind=backup&kind=%s": {failed, ended}, "&source=sonarr": {failed, ended}, "&source=radarr": nil} {
+		if kind == "" {
+			j, _, err := r.status.Get(t.Context(), ended)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kind = j.Kind.String()
+		}
+		var got []status.JobID
+		for _, j := range get[httpwire.List[wirespec.JobDoc]](r, "ended_jobs.list", "/api/ended-jobs?limit=10"+strings.ReplaceAll(query, "%s", kind)).Items {
+			got = append(got, j.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", query, got, want)
+		}
+	}
+	if got := get[wirespec.JobPage](r, "jobs.list", "/api/jobs?kind="+kind).Items; len(got) != 1 || got[0].ID != running {
+		t.Errorf("unfinished of its kind: %+v, want the one that runs", got)
+	}
+	if got := get[wirespec.JobPage](r, "jobs.list", "/api/jobs?kind=backup").Items; len(got) != 0 {
+		t.Errorf("unfinished backups: %+v, want none", got)
 	}
 }
 

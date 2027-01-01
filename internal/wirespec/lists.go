@@ -5,6 +5,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 )
 
 // ListQuery pages a list.
@@ -66,6 +67,26 @@ type HistoryQuery struct {
 	Result *statedb.TryResult `json:"result,omitempty"`
 	Q      httpwire.Search    `json:"q,omitempty"`
 	Site   *SiteID            `json:"site,omitempty"`
+	httpwire.Page
+}
+
+// JobKinds are the kinds of job a list is asked for, none for every kind.
+type JobKinds []status.Kind
+
+// Count bounds how many there are.
+func (JobKinds) Count() (lo, hi int) { return 0, 16 }
+
+// JobsQuery chooses unfinished jobs and pages them.
+type JobsQuery struct {
+	Kind JobKinds `json:"kind,omitempty"`
+	httpwire.Page
+}
+
+// EndedJobsQuery chooses ended jobs and pages them.
+type EndedJobsQuery struct {
+	Kind    JobKinds        `json:"kind,omitempty"`
+	Source  *media.SourceID `json:"source,omitempty"`
+	Outcome *status.Outcome `json:"outcome,omitempty"`
 	httpwire.Page
 }
 

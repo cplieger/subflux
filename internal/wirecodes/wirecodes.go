@@ -62,7 +62,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 		Remediation: "Retry after the Retry-After delay; the job record could not be stored, so nothing started.",
 	},
 	"job_capacity":        full(30*time.Second, "Wait for running jobs to finish: every stored job record in your bound is unfinished."),
-	"job_unknown":         refused(http.StatusNotFound, "List jobs at /api/jobs; records are kept 24 hours after a job ends, or until you have 1,000 newer ones."),
+	"job_unknown":         refused(http.StatusNotFound, "List jobs at /api/jobs and /api/ended-jobs; a job is kept for 30 days after it ends, or until you have 1,000 newer ones."),
 	"job_not_cancellable": refused(http.StatusConflict, "The job has ended or cannot stop; read its outcome instead."),
 	"job_not_owned":       refused(http.StatusForbidden, "Only the job's starter or an admin can cancel it."),
 	// Library and files.
