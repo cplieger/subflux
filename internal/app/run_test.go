@@ -1106,9 +1106,13 @@ func TestBesideOldFiles(t *testing.T) {
 		"subflux.db": "SQLite format 3\x00", "subflux.db-wal": "the log of SQLite",
 	}
 	for name, text := range old {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil { //nolint:gosec // as 0.9 wrote its settings
 			t.Fatal(err)
 		}
+	}
+	rights, err := os.Stat(filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
 	}
 	logs := &syncBuffer{}
 	b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = testPaths(t, dir), logs })
@@ -1123,6 +1127,9 @@ func TestBesideOldFiles(t *testing.T) {
 	for name, text := range old {
 		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != text {
 			t.Errorf("%s is now %q, %v", name, got, err)
+		}
+		if st, err := os.Stat(filepath.Join(dir, name)); err != nil || st.Mode() != rights.Mode() {
+			t.Errorf("the rights of %s have changed: %v", name, err)
 		}
 	}
 	if strings.Contains(logs.String(), "made-up-sentinel") {

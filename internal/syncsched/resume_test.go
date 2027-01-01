@@ -58,8 +58,8 @@ func TestResumeGoesOnWithWhatIsLeft(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.begun(t, job.ID)
-	for r.left(t) != 2 {
-		<-r.status.Changed()
+	for changed := r.status.Changed(); r.left(t) != 2; changed = r.status.Changed() {
+		<-changed
 	}
 	r.stopRun()
 	if j := r.wait(t, job.ID); !ended(&j, status.Interrupted, "") || j.Done != 1 {

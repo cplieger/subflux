@@ -158,7 +158,7 @@ If the folder of the databases is empty at a start, and the key file or a backup
 2. Create the first account, as at [the first start](setup.md). Traefik's Docker provider sends nobody to a container whose health check is red, so open subflux by its own port for this.
 3. [Bring a backup back](#bring-one-back). Your own backups ask for `other_store` here, because the new databases do not know them. To go on with nothing instead, [say that the settings are right](#say-that-the-settings-are-right). Within a minute the condition ends, and backups are made again. The old ones stay until you delete them.
 
-A new subflux that shares a folder below `/backups` with another one says the same at its first start. Say there that the settings are right.
+A new subflux says the same at its first start when it finds the backups of another one in a folder below `/backups`, or a copy `subflux-*.db` of a version before 0.9. Say there that the settings are right.
 
 subflux looks for backups in `/data/backups`, in `/backups` and in each folder mounted below it, and `left` in the log line `store.library.lost` names what it found. If all of `/data` is gone, [choose the folder](#send-them-to-another-folder) with your backups again before you bring one back. [When the key file is gone](#when-the-key-file-is-gone) says what you have to enter once more.
 
@@ -186,11 +186,15 @@ It prints one JSON object, with no name, stored value or secret in it:
 
 Version 0.9 and those before it kept everything in the folder mounted at `/config`: the settings in `config.yaml`, and the rest in `subflux.bolt`, or in `subflux.db` before that. This version begins empty. It never reads, changes or deletes those files, so no settings, locks, history or accounts come over. The subtitles beside your videos stay.
 
-1. Keep `config.yaml` at hand. It has the addresses and keys of Sonarr, Radarr and your subtitle sites, which you enter once more.
-2. Stop subflux with `docker compose stop subflux`.
-3. Change your compose file to the one of the [quick start](../README.md#quick-start). The same folder is now mounted at `/data`, and no longer at `/config`. Port 8374 serves HTTPS, and ports 8373 and 8375 are new.
-4. Start it with `docker compose up -d`, and follow [Set up subflux with commands](setup.md).
+1. Stop subflux with `docker compose stop subflux`. Keep a copy of your compose file, and of `.env` if you have one.
+2. Look up the addresses and keys of Sonarr, Radarr and your subtitle sites in `config.yaml`, since you enter them once more. Where it says `${SUBFLUX_...}`, the value is in your compose file or in `.env`.
+3. In the part of your compose file for subflux, take `image`, `ports` and `stop_grace_period` from the [quick start](../README.md#quick-start), and mount the folder that was at `/config` at `/data`. Your media folders, `user` and your other lines stay. If your media is mounted at `/data` itself, mount it below that, such as at `/data/media`: of two lines for `/data`, Docker Compose uses only the last one.
+4. Start it with `docker compose up -d`, and follow [Set up subflux with commands](setup.md). Behind a reverse proxy, change that [as its page says](https.md#running-behind-a-reverse-proxy).
 
-To go back, stop subflux, put the old compose file back and start it. The old version goes on where it was.
+To go back, run `docker compose stop subflux`. Put the copy of your compose file back, with your old version in `image`, such as `ghcr.io/cplieger/subflux:v0.9.4`, and run `docker compose up -d`. The old version goes on where it was. Subtitles that this version has saved or timed meanwhile stay as they are. A browser that has opened this version by a host name goes on asking for HTTPS there, so open the old one by its IP address.
 
-`config.yaml` holds your keys as plain text. Once you need no way back, delete the old files with `cd /opt/appdata/subflux && sudo rm -f config.yaml subflux.bolt* subflux*.db*`.
+Once you need no way back, delete the old files. `config.yaml` has your keys as plain text, and each database has your accounts. If `backup.path` was another folder, the copies named `subflux-*.bolt` are there.
+
+```bash
+cd /opt/appdata/subflux && sudo rm -f config.yaml subflux.bolt* subflux-*.bolt subflux.db* subflux-*.db
+```

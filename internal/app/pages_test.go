@@ -131,8 +131,8 @@ func TestLiveLineEnds(t *testing.T) {
 	}
 }
 
-// TestLiveLineEndsWithTheSignIn: whoever has signed out, or whose key is gone, hears
-// nothing more on a line that was open.
+// TestLiveLineEndsWithTheSignIn: an open line tells what changes until the sign-in or the
+// key behind it is taken away, and ends then.
 func TestLiveLineEndsWithTheSignIn(t *testing.T) {
 	b := sourcesBoot(t, nil)
 	jar, err := cookiejar.New(nil)
@@ -143,6 +143,13 @@ func TestLiveLineEndsWithTheSignIn(t *testing.T) {
 	owner(t, b)
 	key := apiKey(t, b, access.RightView)
 	lines := map[string]*bufio.Scanner{"the person": listen(t, b, ""), "the key": listen(t, b, key)}
+	for who, line := range lines {
+		for begun := line.Text(); line.Text() == begun || line.Text() == ""; { // the next words after the first
+			if changeOne(b); !line.Scan() {
+				t.Fatalf("the line of %s has ended by itself: %v", who, line.Err())
+			}
+		}
+	}
 	onServer(t, b, "temporary-password", "somebody@home") // ends the sign-ins and the keys
 	for who, line := range lines {
 		ended := make(chan struct{})
@@ -157,4 +164,9 @@ func TestLiveLineEndsWithTheSignIn(t *testing.T) {
 			t.Errorf("the line of %s is still open", who)
 		}
 	}
+}
+
+// changeOne changes something that the status lists.
+func changeOne(b *booted) {
+	b.Status.Report(status.CodeAdminSocket, "", !hasCondition(b.Status, status.CodeAdminSocket), nil)
 }

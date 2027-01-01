@@ -598,8 +598,7 @@ func TestSignInWithACode(t *testing.T) {
 		t.Helper()
 		return sendAPI(t, b, http.MethodPost, path, "", fmt.Sprintf(`{"ticket":%q,"code":%q}`, ticket, totp.Code(secret, step)))
 	}
-	now := totp.Step(time.Now())
-	if code, doc := send("/api/auth/totp/finish", begun["ticket"], now); code != http.StatusOK || doc["recovery_code"] == nil {
+	if code, doc := send("/api/auth/totp/finish", begun["ticket"], totp.Step(time.Now())); code != http.StatusOK || doc["recovery_code"] == nil {
 		t.Fatalf("adding the app = %d %v", code, doc)
 	}
 	browser()
@@ -611,10 +610,13 @@ func TestSignInWithACode(t *testing.T) {
 	if code, _ := askAPI(t, b, "/api/library/roots", ""); code != http.StatusUnauthorized {
 		t.Errorf("before the code the library answers %d", code)
 	}
-	if code, doc := send("/api/auth/login/code", pending["ticket"], now-100); code == http.StatusOK {
+	if code, doc := send("/api/auth/login/code", "made-up-sentinel", totp.Step(time.Now())+1); code == http.StatusOK {
+		t.Errorf("the code alone signs in: %v", doc)
+	}
+	if code, doc := send("/api/auth/login/code", pending["ticket"], totp.Step(time.Now())-100); code == http.StatusOK {
 		t.Errorf("an old code signs in: %v", doc)
 	}
-	if code, doc := send("/api/auth/login/code", pending["ticket"], now+1); code != http.StatusOK || doc["signed_in"] == nil {
+	if code, doc := send("/api/auth/login/code", pending["ticket"], totp.Step(time.Now())+1); code != http.StatusOK || doc["signed_in"] == nil {
 		t.Fatalf("the code = %d %v", code, doc)
 	}
 	if code, doc := askAPI(t, b, "/api/library/roots", ""); code != http.StatusOK {
