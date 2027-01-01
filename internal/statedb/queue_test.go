@@ -2,6 +2,7 @@ package statedb
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -13,13 +14,12 @@ func TestEnqueueAll(t *testing.T) {
 	l := newLibrary(t, "sonarr")
 	l.report("sonarr", series("x", 1), ep("1", 1, a), ep("2", 2, b))
 	work, err := l.NextWork(ctx, 10)
-	if l.must(errors.Join(err, l.AckWork(ctx, work))); len(work) != 2 {
+	if l.must(err); len(work) != 2 {
 		t.Fatalf("%d videos wait after the report, want both", len(work))
 	}
-	l.must(l.EnqueueWork(ctx, []InstanceID{l.video(b)}, Item))
-	wished, err := l.NextWork(ctx, 10)
-	l.must(errors.Join(err, l.RepeatWork(ctx, wished[0], time.Now().Add(6*time.Hour))))
-	if work, err = l.NextWork(ctx, 10); err != nil || len(work) != 0 {
+	first := slices.IndexFunc(work, func(w Work) bool { return w.Inst == l.video(a) })
+	l.must(errors.Join(l.RepeatWork(ctx, work[first], time.Now().Add(6*time.Hour)), l.EnqueueWork(ctx, []InstanceID{l.video(b)}, Item)))
+	if work, err = l.NextWork(ctx, 10); err != nil || len(work) != 1 {
 		t.Fatalf("%+v are due, %v; want the one put off to wait", work, err)
 	}
 	l.must(l.EnqueueAll(ctx))
