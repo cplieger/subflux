@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -146,6 +148,22 @@ func TestKeyFileAway(t *testing.T) {
 	}
 	if !eventually(func() bool { return hasCondition(b.Status, status.CodeSource, "tv") }) {
 		t.Error("nobody is asked for the source's key")
+	}
+}
+
+// TestDamagedKeyFile: a key file that cannot be read is said to be damaged, and stays as it
+// is.
+func TestDamagedKeyFile(t *testing.T) {
+	paths := testPaths(t, t.TempDir())
+	if err := errors.Join(openAll(t, paths).close(), os.WriteFile(paths.Keys, []byte("rubbish"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := openStores(t.Context(), &paths, nil, false)
+	if err == nil || !strings.Contains(errtext.Line(err), "it is damaged") {
+		t.Errorf("openStores = %v, want it to say what is wrong", err)
+	}
+	if now, err := os.ReadFile(paths.Keys); string(now) != "rubbish" {
+		t.Errorf("the file holds %q, %v", now, err)
 	}
 }
 

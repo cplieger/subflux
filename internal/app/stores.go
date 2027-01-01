@@ -215,9 +215,20 @@ func openKeys(ctx context.Context, path string) (*sealed.KeyFile, error) {
 		return nil, errRunning
 	}
 	if err != nil {
-		return nil, errtext.Errorf("could not open the key file: %w", err)
+		return nil, errtext.Errorf("could not open the key file: %w", errtext.Wrap(err, keyWords))
 	}
 	return keys, nil
+}
+
+// keyWords are what a person reads for a key file that is there and cannot be used.
+func keyWords(err error) (errtext.Said, bool) {
+	switch {
+	case errors.Is(err, sealed.ErrKeyFileFormat):
+		return errtext.Say("it is damaged, so put a copy of it in its place"), true
+	case errors.Is(err, sealed.ErrUnsafeKeyFile):
+		return errtext.Say("it is a link or belongs to another user than subflux runs as"), true
+	}
+	return errtext.Said{}, false
 }
 
 // AllowHosts puts names in the place of the further names subflux answers for. The

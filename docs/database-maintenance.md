@@ -138,6 +138,7 @@ You do not need this when somebody has forgotten a password: `docker exec subflu
 
 - **You have a copy, or its disk comes back:** put the file in its place. subflux starts again by itself within half a minute, and everything works as before.
 - **The file belongs to another subflux,** which the condition `key_file_foreign` says: put the right one in its place in the same way.
+- **The file is there and damaged:** then subflux answers every call with that reason and looks again every 30 seconds. Put a copy in its place, or move the file away to go on without it.
 - **The file is lost for good:**
   1. If a file of another subflux lies there, move it away.
   2. Run `docker exec subflux /subflux admin new-key`. It says how many stored values no longer open, and subflux starts again by itself.
