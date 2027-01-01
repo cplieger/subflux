@@ -239,20 +239,21 @@ func TestSetCarriesJoinEvidence(t *testing.T) {
 	}
 }
 
-// TestSetJoinNotOK: an episode the key order lacks is kept under its number in an order a
-// key can name, and under none in any other.
+// TestSetJoinNotOK: an episode the key order lacks is kept by its own id, whatever order the
+// source shows, and not at all without one.
 func TestSetJoinNotOK(t *testing.T) {
-	inDVD, _ := numbering(1, 3).InOrder("dvd")
-	t.Run("the DVD order", func(t *testing.T) { joinNotOK(t, dvd, inDVD, mediasource.ReasonNone) })
-	t.Run("an order of its own", func(t *testing.T) {
-		joinNotOK(t, mediasource.Order{ID: "alt", Catalogue: "group-7"}, media.Numbering{}, mediasource.ReasonNotInCatalogue)
+	byID, _ := media.ByID(media.TVDB, 4711)
+	t.Run("the DVD order", func(t *testing.T) { joinNotOK(t, dvd, 4711, byID, mediasource.ReasonNone) })
+	t.Run("an alternate order", func(t *testing.T) {
+		joinNotOK(t, mediasource.Order{ID: "alt", Catalogue: "group-7"}, 4711, byID, mediasource.ReasonNone)
 	})
+	t.Run("no id", func(t *testing.T) { joinNotOK(t, dvd, 0, media.Numbering{}, mediasource.ReasonNotInCatalogue) })
 }
 
-func joinNotOK(t *testing.T, order mediasource.Order, want media.Numbering, why mediasource.Reason) {
+func joinNotOK(t *testing.T, order mediasource.Order, id uint64, want media.Numbering, why mediasource.Reason) {
 	var l sourcetest.Library
 	it := episode("1", 1, 3)
-	it.Absolute, it.Numbering = 3, numbering(1, 3)
+	it.Absolute, it.Numbering, it.SchemeEpisodeID = 3, numbering(1, 3), id
 	l.Put(show("office", 73244, order, it))
 	set := fakeSet(t, sourcetest.NewFake(&l, allCaps), &fakeJoin{answer: func(mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 		return []mediasource.Joined{{}}, nil, nil

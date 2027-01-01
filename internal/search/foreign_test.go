@@ -3,7 +3,6 @@ package search_test
 import (
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
@@ -16,22 +15,32 @@ import (
 	"github.com/cplieger/subflux/internal/timing"
 )
 
-// foreign seeds Firefly in its DVD order with one episode more, of number own there, that
-// the aired list lacks, and answers its video and key.
-func (r *rig) foreign(own int) (statedb.InstanceID, media.Key) {
+// discs seeds a series of three aired episodes, Ashes, Bridges and Castles, which its source
+// shows in the DVD order: Prologue, which the aired list lacks, then Ashes and Bridges. It
+// answers their videos, and Prologue's key. Prologue is in the video called in.
+func (r *rig) discs(in string) ([]statedb.InstanceID, media.Key) {
 	r.t.Helper()
-	s := firefly14(true)
-	r.seedSeries(&s, fireflySerenity)
-	shown := media.Numbering{Scheme: media.TVDB, Season: 1, Episode: own}
-	kept, ok := shown.InOrder("dvd")
+	root := firefly
+	root.Title, root.Native.ID, root.External = "Embers", "embers", media.ExternalIDs{TVDB: 4242}
+	at := func(e int) media.Numbering { return media.Numbering{Scheme: media.TVDB, Season: 1, Episode: e} }
+	item := func(id, title string, n media.Numbering, own int) mediasource.Item {
+		return mediasource.Item{
+			Native: mediasource.NativeID(id), Title: title, VideoPath: filepath.Join("Embers", id+".mkv"), ReleaseName: "Embers." + title + ".1080p.BluRay.x264-DISC",
+			Numbering: n, SeriesNumbering: at(own),
+		}
+	}
+	byID, ok := media.ByID(media.TVDB, 900_001)
 	if !ok {
-		r.t.Fatal("no key for the DVD order")
+		r.t.Fatal("no key for the episode's own id")
 	}
-	it := mediasource.Item{
-		Native: "extra", Title: "Done the Impossible", VideoPath: filepath.Join("Firefly", "extra.mkv"), ReleaseName: "Firefly.Done.the.Impossible.1080p.BluRay.x264-DISC",
-		Numbering: kept, SeriesNumbering: shown,
-	}
-	return r.seed(s.root, textTrack, it)[0], keyOf(r.t, s.root, it)
+	a, b, c := item("a", "Ashes", at(1), 2), item("b", "Bridges", at(2), 3), item("c", "Castles", at(3), 0)
+	p := item("p", "Prologue", byID, 1)
+	p.VideoPath = filepath.Join("Embers", in+".mkv")
+	ev := airedReading([]mediasource.Item{a, b, c}, map[string][]media.Numbering{"dvd": {at(2), at(3)}})
+	ev.Catalogue.Orders[0].Places = append(ev.Catalogue.Orders[0].Places, mediasource.Place{})
+	ev.Catalogue.Orders[0].Extra = []mediasource.ExtraPlace{{Season: 1, Episode: 1}}
+	r.readings[evidenceKey{src: "sonarr", root: root.Native}] = &ev
+	return r.seed(root, textTrack, p, a, b), keyOf(r.t, root, p)
 }
 
 // TestForeignEpisodeByHand: an episode only the DVD order has is asked for under its number
@@ -40,14 +49,14 @@ func (r *rig) foreign(own int) (statedb.InstanceID, media.Key) {
 func TestForeignEpisodeByHand(t *testing.T) {
 	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
-		c := packCand("Firefly.S01E15.720p.HDTV.x264-OTHER")
-		c.Covers = []media.Numbering{{Scheme: media.TVDB, Season: 1, Episode: 15}}
-		p := r.provider("p", "en").answer(nil, c).serve(c.Ref.Token(), nil, srtBytes)
-		inst, key := r.foreign(15)
+		c := packCand("Embers.S01E01.720p.HDTV.x264-OTHER")
+		c.Covers = []media.Numbering{{Scheme: media.TVDB, Season: 1, Episode: 1}}
+		p := r.provider("p", "en").answer(nil, c).serve(c.Ref.Token(), nil, zipOf(t, "Embers.S01E01.srt"))
+		insts, key := r.discs("p")
 		e := r.engine()
-		got := r.candidates(e, inst, "en")
-		if q := p.lastQuery(); q.Numbering != c.Covers[0] {
-			t.Errorf("the site is asked for %+v, want the number of the disc", q.Numbering)
+		got := r.candidates(e, insts[0], "en")
+		if q := p.lastQuery(); q.Numbering != c.Covers[0] || !q.Foreign {
+			t.Errorf("the site is asked for %+v, foreign %v; want the number on the disc, and that it is foreign", q.Numbering, q.Foreign)
 		}
 		if len(got.Candidates) != 1 || got.Candidates[0].Automatic || got.Candidates[0].WhyNot != search.IdentityUnconfirmed {
 			t.Fatalf("%+v, want the result shown as unconfirmed", got.Candidates)
@@ -63,30 +72,84 @@ func TestForeignEpisodeByHand(t *testing.T) {
 }
 
 // TestForeignEpisodeByItself: a scan takes a name with the episode's own title. A number
-// alone, which another episode has in the aired order, has to be verified.
+// alone, which is another episode's in the aired order, has to be verified, and so has a file
+// of a season pack.
 func TestForeignEpisodeByItself(t *testing.T) {
 	t.Parallel()
+	aired := []string{"Embers.S01E01.srt", "Embers.S01E02.srt", "Embers.S01E03.srt"}
 	for name, c := range map[string]struct {
 		release string
+		pack    []string
 		verdict timing.Verdict
 		saved   bool
 	}{
-		"its title":                      {"Firefly.S01E05.Done.the.Impossible.720p.HDTV.x264-OTHER", timing.Unverified, true},
-		"another's number, not verified": {"Firefly.S01E05.720p.HDTV.x264-OTHER", timing.Unverified, false},
-		"another's number, verified":     {"Firefly.S01E05.720p.HDTV.x264-OTHER", timing.Verified, true},
-		"another's title":                {"Firefly.S01E05.Out.of.Gas.720p.HDTV.x264-OTHER", timing.Verified, false},
+		"its title":                      {"Embers.S01E01.Prologue.720p.HDTV.x264-OTHER", nil, timing.Unverified, true},
+		"another's number, not verified": {"Embers.S01E01.720p.HDTV.x264-OTHER", nil, timing.Unverified, false},
+		"another's number, verified":     {"Embers.S01E01.720p.HDTV.x264-OTHER", nil, timing.Verified, true},
+		"another's title":                {"Embers.S01E01.Ashes.720p.HDTV.x264-OTHER", nil, timing.Verified, false},
+		"a pack, not verified":           {"Embers.S01.720p.HDTV.x264-OTHER", aired, timing.Unverified, false},
+		"a pack, verified":               {"Embers.S01.720p.HDTV.x264-OTHER", aired, timing.Verified, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			inRig(t, "en", func(t *testing.T, r *rig) {
+				payload := srtBytes
+				if c.pack != nil {
+					payload = zipOf(t, c.pack...)
+				}
 				cand := provider.Candidate{Ref: provider.NewRef("a"), Lang: mustTag("en"), Release: c.release, MatchedBy: rank.ID, MatchedID: media.TVDB}
-				r.provider("p", "en").answer(nil, cand).serve("a", nil, srtBytes)
-				inst, _ := r.foreign(5)
+				r.provider("p", "en").answer(nil, cand).serve("a", nil, payload)
+				insts, _ := r.discs("p")
 				r.timing = timing.Config{Sync: true}
-				r.script(alignedAs(t, c.verdict))
-				time.Sleep(time.Hour)
-				r.mustRun(inst, statedb.Scan)
-				if got := r.subtitles(inst); (len(got) == 1) != c.saved {
+				res := alignedAs(t, c.verdict)
+				r.script(res, res, res)
+				r.mustRun(insts[0], statedb.Scan)
+				if got := r.subtitles(insts[0]); (len(got) == 1) != c.saved {
+					t.Errorf("saved %q, want saved %v", got, c.saved)
+				}
+			})
+		})
+	}
+}
+
+// TestBesideAForeignEpisode: Ashes is found as if Prologue were not there: with Prologue in the
+// same video, and in a pack of the aired order that holds as many episodes of it as the source
+// lists. A pack as long as the DVD's season may be one of the aired order, so its numbers
+// have to be verified.
+func TestBesideAForeignEpisode(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		in, release string
+		pack        []string
+		verdict     timing.Verdict
+		saved       bool
+	}{
+		"both in one video":               {"a", "Embers.S01E01.Ashes.720p.HDTV.x264-OTHER", nil, timing.Unverified, true},
+		"both, by Prologue's title alone": {"a", "Embers.S01E01.Prologue.720p.HDTV.x264-OTHER", nil, timing.Unverified, false},
+		"a pack of the aired order":       {"p", "Embers.S01.720p.HDTV.x264-OTHER", []string{"Embers.S01E01.srt", "Embers.S01E02.srt"}, timing.Unverified, true},
+		"a pack with titles":              {"p", "Embers.S01.720p.BluRay.x264-OTHER", []string{"Embers.S01E01.Prologue.srt", "Embers.S01E02.Ashes.srt", "Embers.S01E03.Bridges.srt"}, timing.Unverified, true},
+		"a pack of numbers, not verified": {"p", "Embers.S01.720p.BluRay.x264-OTHER", []string{"Embers.S01E01.srt", "Embers.S01E02.srt", "Embers.S01E03.srt"}, timing.Unverified, false},
+		"a pack of numbers, verified":     {"p", "Embers.S01.720p.BluRay.x264-OTHER", []string{"Embers.S01E01.srt", "Embers.S01E02.srt", "Embers.S01E03.srt"}, timing.Verified, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				payload := srtBytes
+				if c.pack != nil {
+					payload = zipOf(t, c.pack...)
+				}
+				cand := provider.Candidate{Ref: provider.NewRef("a"), Lang: mustTag("en"), Release: c.release, MatchedBy: rank.ID, MatchedID: media.TVDB}
+				r.provider("p", "en").answer(nil, cand).serve("a", nil, payload)
+				insts, _ := r.discs(c.in)
+				ashes := insts[0]
+				if c.in == "p" {
+					ashes = insts[1]
+				}
+				r.timing = timing.Config{Sync: true}
+				res := alignedAs(t, c.verdict)
+				r.script(res, res, res)
+				r.mustRun(ashes, statedb.Scan)
+				if got := r.subtitles(ashes); (len(got) == 1) != c.saved {
 					t.Errorf("saved %q, want saved %v", got, c.saved)
 				}
 			})

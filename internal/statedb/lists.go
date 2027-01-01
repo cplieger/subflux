@@ -401,7 +401,7 @@ func (s *Store) SeasonItems(ctx context.Context, root media.RootKey, season *int
 	l := list{from: itemsFrom, args: []any{root.String()}, order: []string{"e.season", "e.episode", "coalesce(e.video, 0)"}}
 	if season != nil {
 		l.from += " and " + inSeason
-		l.args = append(l.args, *season, media.OrderStep, *season)
+		l.args = append(l.args, seasonArgs(*season)...)
 	}
 	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]ItemRow, error) {
 		first, err := cells[[3]int64](places[0])
@@ -412,20 +412,25 @@ func (s *Store) SeasonItems(ctx context.Context, root media.RootKey, season *int
 		if err != nil {
 			return nil, err
 		}
-		return s.itemRows(ctx, tx, root.String(), "and (e.season, e.episode, coalesce(e.video, 0)) between (?, ?, ?) and (?, ?, ?)", len(places),
-			first[0], first[1], first[2], last[0], last[1], last[2])
+		where, args := "and (e.season, e.episode, coalesce(e.video, 0)) between (?, ?, ?) and (?, ?, ?)", []any{first[0], first[1], first[2], last[0], last[1], last[2]}
+		if season != nil {
+			where, args = where+" and "+inSeason, append(args, seasonArgs(*season)...)
+		}
+		return s.itemRows(ctx, tx, root.String(), where, len(places), args...)
 	})
 }
 
-// inSeason holds an entry of another order to the season its source shows.
+// inSeason holds an entry kept by its own id to the season its source shows.
 const inSeason = "(e.season = ? or e.season >= ? and e.own_season = ?)"
+
+func seasonArgs(season int) []any { return []any{season, media.ForeignSeason, season} }
 
 // Lacking are the videos of root, of season alone when that is not nil, in which a
 // subtitle is missing that no person has locked.
 func (s *Store) Lacking(ctx context.Context, root media.RootKey, season *int) (out []InstanceID, err error) {
 	where, args := "", []any(nil)
 	if season != nil {
-		where, args = "and "+inSeason, []any{*season, media.OrderStep, *season}
+		where, args = "and "+inSeason, seasonArgs(*season)
 	}
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		rows, e := s.itemRows(ctx, tx, root.String(), where, -1, args...)
@@ -656,9 +661,9 @@ const (
 	doubled = "e.season >= 0 and exists (select 1 from entries o where o.title = e.title and o.native <> e.native and o.season = e.season and o.episode = e.episode and o.id <> e.id and o.video <> e.video)"
 	// disagreeing: another source gives the file of e a number or a place that no
 	// entry of t has with that file. One that knows no number or place contradicts
-	// nobody.
-	disagreeing = `t.name is not null and (e.season >= 0 or t.kind = 2) and exists (select 1 from entries o join titles ot on ot.id = o.title
-		where o.video = e.video and ot.source <> t.source and ot.name is not null and (o.season >= 0 or ot.kind = 2)
+	// nobody, nor does an episode only the order of its source has (media.ForeignSeason).
+	disagreeing = `t.name is not null and (e.season between 0 and 32767 or t.kind = 2) and exists (select 1 from entries o join titles ot on ot.id = o.title
+		where o.video = e.video and ot.source <> t.source and ot.name is not null and (o.season between 0 and 32767 or ot.kind = 2)
 		and not exists (select 1 from entries m where m.title = t.id and m.video = e.video and ot.name = t.name and m.season = o.season and m.episode = o.episode))`
 	unplacedFrom = "entries e join titles t on t.id = e.title left join videos v on v.id = e.video where t.excluded = 0 and (t.name is null or t.kind = 1 and e.season < 0 or " +
 		clashing + " or (" + doubled + ") or (" + disagreeing + "))"

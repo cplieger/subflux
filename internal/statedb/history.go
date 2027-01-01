@@ -203,6 +203,10 @@ type HistoryFilter struct {
 	all    bool // of the title at names, whatever the episode
 }
 
+// triedIn is inSeason for a try, which knows no season but that of its key.
+const triedIn = `(e.season = ? or e.season >= ? and exists (select 1 from entries x join titles t on t.id = x.title
+	where t.name = e.name and x.season = e.season and x.episode = e.episode and x.own_season = ?))`
+
 func (f *HistoryFilter) list() *list {
 	l := &list{from: "history h where h.state <> ?", args: []any{stateLockEnded}, order: []string{"h.id"}, desc: true}
 	and := func(condition string, args ...any) {
@@ -231,9 +235,9 @@ func (f *HistoryFilter) list() *list {
 	switch {
 	case f.Season == nil:
 	case f.at.name != "":
-		and("h.id in (select try from history_episodes where name = ? and season = ?)", f.at.name, *f.Season)
+		and("h.id in (select e.try from history_episodes e where e.name = ? and "+triedIn+")", append([]any{f.at.name}, seasonArgs(*f.Season)...)...)
 	default:
-		and("h.id in (select try from history_episodes where season = ?)", *f.Season)
+		and("h.id in (select e.try from history_episodes e where "+triedIn+")", seasonArgs(*f.Season)...)
 	}
 	if state := map[TryResult]int{TryDelivered: stateDelivered, TryRefused: stateRefused}[f.Result]; state != 0 {
 		and("h.state = ?", state)

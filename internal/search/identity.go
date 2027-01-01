@@ -74,7 +74,7 @@ func identify(s *subject, c *provider.Candidate) (id identity, byNumber bool) {
 	}
 	id, byNumber = s.places(c)
 	switch {
-	case id == identityContradicted && s.foreign():
+	case id == identityContradicted && len(s.numbers) > 0 && s.numbers[0].Foreign():
 		return identityUnconfirmed, false // sites number by the order that lacks it
 	case id != identityContradicted && unchecked(s, c, fit):
 		return identityUnconfirmed, false
@@ -153,15 +153,20 @@ func (s *subject) places(c *provider.Candidate) (id identity, byNumber bool) {
 		return identityContradicted, false
 	case c.Unconfirmed:
 		return identityUnconfirmed, false
-	case covered < len(s.numbers):
+	case covered < len(s.named()):
 		return identityPartial, false
 	}
 	return identityOK, byNumber
 }
 
-// foreign reports whether one of s's items is in no list but that of another order.
-func (s *subject) foreign() bool {
-	return slices.ContainsFunc(s.numbers, media.Numbering.Foreign)
+// named are the items, as series.Items has them, that a name is held against. Names number by
+// the list every order shares, so an episode this lacks, which key order puts last, is none
+// beside one it has: the half of a double episode, say.
+func (s *subject) named() []int {
+	if n := slices.IndexFunc(s.numbers, media.Numbering.Foreign); n > 0 {
+		return s.index[:n]
+	}
+	return s.index
 }
 
 // readsCovers reports whether c's Covers place the file, so they are read
@@ -180,13 +185,14 @@ func (s *subject) readName(c *provider.Candidate) (fits, covered int, byNumber b
 	n := episodematch.ReadName(c.Release)
 	_, absolute := epmarker.Absolute(filepath.Base(c.Release))
 	states := len(n.Claims) > 0 || absolute
-	for _, i := range s.index {
+	items := s.named()
+	for _, i := range items {
 		id := episodematch.Identify(&ser, i, boundedBase(c.Release))
 		if id.Refuted {
 			continue
 		}
 		fits++
-		if len(s.index) == 1 || id.Titled || states {
+		if len(items) == 1 || id.Titled || states {
 			covered++
 			byNumber = byNumber || id.ByNumber
 		}
@@ -232,7 +238,18 @@ func otherSeason(s *subject, name string) bool {
 		first, ok = epmarker.Season(name)
 		last = first
 	}
-	return ok && !slices.ContainsFunc(s.numbers, func(n media.Numbering) bool { return first <= n.Season && n.Season <= last })
+	if !ok {
+		return false
+	}
+	for i, n := range s.numbers {
+		if n.Foreign() {
+			n = s.series.Items[s.index[i]].SeriesNumbering
+		}
+		if first <= n.Season && n.Season <= last {
+			return false
+		}
+	}
+	return true
 }
 
 // holds is how many episodes the video holds: its items, or as many as its

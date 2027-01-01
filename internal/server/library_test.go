@@ -75,8 +75,10 @@ func TestOtherOrder(t *testing.T) {
 	show.Order = mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"}
 	moved, extra := episode(2, "/tv/b.mkv"), episode(9, "/tv/c.mkv")
 	moved.SeriesNumbering.Episode = 1
-	extra.Numbering, _ = extra.SeriesNumbering.InOrder("dvd")
-	r.report(sonarr, show, moved, extra)
+	extra.Numbering, _ = media.ByID(media.TVDB, 900_001)
+	next := episode(3, "/tv/d.mkv")
+	next.Numbering.Season, next.SeriesNumbering.Season = 2, 2 // between the two of season 1
+	r.report(sonarr, show, moved, extra, next)
 	if got := get[wirespec.RootDoc](r, "library.root.get", "/api/library/roots/tvdb-1").Order; got == nil || *got != (wirespec.OrderDoc{ID: "dvd", Label: "DVD Order"}) {
 		t.Errorf("the order is %+v, want the DVD order", got)
 	}

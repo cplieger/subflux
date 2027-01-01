@@ -44,12 +44,12 @@ func Landings(x *mapread.Index, q *provider.Query) []mapread.Landing {
 func Keyed(q *provider.Query) bool { return KeyedBy(q) != media.None }
 
 // KeyedBy is the scheme of the id Keyed finds in q, None when none: what a
-// file the map places matched.
+// file the map places matched. The map knows its schemes' own orders alone.
 func KeyedBy(q *provider.Query) media.Scheme {
 	switch s := q.Numbering.Scheme; {
 	case q.Kind == media.Movie && media.ValidExternalID(q.External.TMDB):
 		return media.TMDB
-	case q.Kind == media.Episode && (s == media.TVDB || s == media.TMDB):
+	case q.Kind == media.Episode && !q.Foreign && (s == media.TVDB || s == media.TMDB):
 		if _, ok := q.External.Of(s); ok {
 			return s
 		}

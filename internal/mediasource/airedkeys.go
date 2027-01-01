@@ -65,7 +65,7 @@ func (a *answer) key(ctx context.Context, orders map[media.Scheme]OrderCatalogue
 }
 
 // placeByJoin gives an item of a root in another order its place in the key order, or, when
-// that lacks it, its number in its own.
+// that lacks it, the one its own id has.
 func placeByJoin(r *Root, it *Item, j Joined) {
 	it.Absolute = 0
 	if j.OK {
@@ -73,7 +73,7 @@ func placeByJoin(r *Root, it *Item, j Joined) {
 		return
 	}
 	it.Unidentified = ReasonNotInCatalogue
-	if n, ok := it.SeriesNumbering.InOrder(r.Order.Catalogue); ok {
+	if n, ok := media.ByID(r.Scheme, it.SchemeEpisodeID); ok {
 		it.Numbering, it.Unidentified = n, ReasonNone
 	}
 }

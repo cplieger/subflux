@@ -143,7 +143,7 @@ func TestOrderTextNeverLogged(t *testing.T) {
 	if strings.Contains(r.logs.String(), secret) {
 		t.Errorf("the order's text reached the log %s", r.logs)
 	}
-	if n := r.warns("stay unidentified"); n != 2 {
+	if n := r.warns("unidentified"); n != 2 {
 		t.Errorf("%d WARNs, want the unknown order's and the unplaced episodes'", n)
 	}
 	if n := r.warns("order.series.mismatched"); n != 1 {

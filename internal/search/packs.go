@@ -525,7 +525,7 @@ func (t *trial) single(c *provider.Candidate) episodematch.Choice {
 		return noMember
 	}
 	if readsCovers(c) {
-		if s.sharesScheme(c.Covers) && !holds(c.Covers, s.numbers[t.item]) {
+		if n := s.numbers[t.item]; !n.Foreign() && s.sharesScheme(c.Covers) && !holds(c.Covers, n) {
 			return noMember
 		}
 		return episodematch.Choice{Member: 0}

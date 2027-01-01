@@ -133,6 +133,10 @@ func TestDoubt(t *testing.T) {
 		{"two episodes at one place", func(l library) { l.report("sonarr", x, ep("1", 1, a), ep("2", 1, b)) }, 0},
 		{"two titles with one number", func(l library) { l.report("sonarr", series("y", 1), ep("9", 9, c)) }, 0},
 		{"two sources that disagree", func(l library) { l.report("anime", series("y", 1), ep("9", 7, a)) }, 0},
+		{"two that agree, one with an episode of its own order", func(l library) {
+			l.report("anime", series("y", 1), ep("9", 1, a), own(t, ep("10", 2, a)))
+		}, 2},
+		{"another episode, which only the other source's order has", func(l library) { l.report("anime", series("y", 1), own(t, ep("9", 7, a))) }, 2},
 		{"the other source without a number", func(l library) { l.report("anime", series("y", 0), ep("9", 1, a)) }, 1},
 		{"the other source without a place", func(l library) {
 			lost := ep("9", 1, a)
@@ -152,6 +156,17 @@ func TestDoubt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// own is it as an episode only its source's order has.
+func own(t *testing.T, it mediasource.Item) mediasource.Item {
+	t.Helper()
+	n, ok := media.ByID(media.TVDB, 900_001)
+	if !ok {
+		t.Fatal("no key for the episode's own id")
+	}
+	it.SeriesNumbering, it.Numbering = it.Numbering, n
+	return it
 }
 
 // unplaced says of each entry in the list of those with no place where it is, why, and

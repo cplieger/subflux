@@ -108,7 +108,7 @@ func TestJoinUnplacedEpisodeNotOK(t *testing.T) {
 	if ev == nil || len(ev.Bound.Catalogue.Orders) != 1 || len(ev.Bound.Catalogue.Orders[0].Extra) != 1 {
 		t.Fatalf("evidence %+v, want one order whose Extra holds the deleted scenes", ev)
 	}
-	if n := r.warns("stay unidentified"); n != 1 || !strings.Contains(r.logs.String(), "episodes=2") || strings.Contains(r.logs.String(), "order=") {
+	if n := r.warns("order.episodes.unplaced"); n != 1 || !strings.Contains(r.logs.String(), "episodes=2") || strings.Contains(r.logs.String(), "order=") {
 		t.Errorf("logged %d unplaced WARNs (%s), want one naming 2 episodes and not the order Sonarr chose", n, r.logs)
 	}
 }

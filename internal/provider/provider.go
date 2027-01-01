@@ -112,6 +112,9 @@ type Query struct {
 	Year         int
 	Absolute     int
 	Kind         media.Kind
+	// Foreign says that Numbering is of another order than its scheme's own, which lacks the
+	// episode: there it can be another one's number.
+	Foreign bool
 	// Identifying is the scheme whose id in External identifies the root; a
 	// site taking several ids tries that one first (IDOrder).
 	Identifying media.Scheme
