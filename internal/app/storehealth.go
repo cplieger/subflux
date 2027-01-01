@@ -8,7 +8,9 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -48,6 +50,30 @@ func storeHealth(st *status.Store, read ...func(context.Context) (sqlitestore.St
 			all = append(all, known[i].Fill(s.Conditions, s.Unasked...)...)
 		}
 		st.Take(sqlitestore.ConditionCodes(), all)
+	}
+}
+
+// settleLoss has store go on with nothing in the place of what is gone, once somebody has
+// confirmed the settings. Whoever brings a backup back settles it with that.
+func settleLoss(store *statedb.Store) func(context.Context) {
+	return func(ctx context.Context) {
+		if !store.Lost() {
+			return
+		}
+		confirmed := false
+		err := store.DB().Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+			confirmed, rerr = settingsapi.Confirmed(ctx, tx, settingsapi.Deletes)
+			return rerr
+		})
+		if err == nil && confirmed {
+			err = store.StartFresh(ctx)
+		}
+		switch {
+		case err != nil && ctx.Err() == nil:
+			slog.Warn("store.loss.unsettled", "detail", "could not note how to go on without the databases that are gone; subflux tries again", "error", errtext.Line(err), "", errtext.Detail(err))
+		case err == nil && confirmed:
+			slog.Info("store.loss.settled", "detail", "somebody has confirmed the settings, so subflux goes on with the empty databases and makes backups again")
+		}
 	}
 }
 

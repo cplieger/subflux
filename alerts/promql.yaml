@@ -133,7 +133,7 @@ groups:
             rule covers it. The event label is its name: look for it in the
             subflux log, which says what happened.
       - alert: SubfluxStoreWriteFailing
-        expr: max without (id) (subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
+        expr: max without (id) (subflux_condition{code=~"store|store_lost|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
         for: 3m
         labels:
           severity: critical
@@ -214,7 +214,7 @@ groups:
       - alert: SubfluxJobRecordsUnsaved
         expr: >
           subflux_condition{code="job_records"} == 1
-          unless on(job, instance) subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"} == 1
+          unless on(job, instance) subflux_condition{code=~"store|store_lost|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"} == 1
         for: 15m
         labels:
           severity: warning

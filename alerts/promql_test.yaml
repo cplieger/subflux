@@ -539,6 +539,10 @@ tests:
     input_series:
       - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
         values: '1x10'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_lost",id="subflux"}'
+        values: '1x10'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_lost",id="accounts"}'
+        values: '1x10'
       - series: 'subflux_condition{job="subflux",instance="a",code="store_end_unknown",id="accounts"}'
         values: '1x10'
       - series: 'subflux_condition{job="subflux",instance="a",code="store_gone",id="accounts"}'
@@ -552,6 +556,8 @@ tests:
         alertname: SubfluxStoreWriteFailing
         exp_alerts:
           - exp_labels: {severity: critical, job: subflux, instance: a, code: store}
+            exp_annotations: {summary: subflux cannot open or write its database, description: *store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store_lost}
             exp_annotations: {summary: subflux cannot open or write its database, description: *store}
           - exp_labels: {severity: critical, job: subflux, instance: a, code: store_end_unknown}
             exp_annotations: {summary: subflux cannot open or write its database, description: *store}

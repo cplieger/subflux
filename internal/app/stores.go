@@ -85,7 +85,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	if s.library.Lost() {
-		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so it begins empty; make the first account and bring a backup back, or stop subflux and use `subflux store restore`", "folder", paths.Store)
+		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so these are empty ones and no backup is made; bring a backup back, or confirm the settings to go on with nothing", "folder", paths.Store)
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)

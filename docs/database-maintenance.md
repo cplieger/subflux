@@ -148,6 +148,14 @@ You do not need this when somebody has forgotten a password: `docker exec subflu
   3. Give each source, media server and subtitle site its key again. Do the same for the TMDB token and the client secret of single sign-on if you use them.
   4. Let people with an authenticator app in with `docker exec subflux /subflux admin reset-second-factor <name>`, so that they set up a new one.
 
+## When the databases are gone
+
+If the folder of the databases is empty at a start, and the key file or a backup says that subflux ran here before, subflux makes empty databases and starts with its first setup. The condition `store_lost` says so, also after the next start. No backup is made meanwhile, so the good ones stay.
+
+1. Look first whether the right folder or disk is mounted at `/data`. If not, stop subflux, mount it and start again.
+2. Create the first account, as at [the first start](setup.md).
+3. [Bring a backup back](#bring-one-back). To go on with nothing instead, [say that the settings are right](#say-that-the-settings-are-right). Within a minute the condition ends, and backups are made again.
+
 ## When subflux stops by itself
 
 If the disk fails in the middle of a save, nobody can know whether that save is stored. subflux then logs `the state store does not know what it has stored` and ends, and the restart reads what is on the disk. With `restart: unless-stopped` in your `compose.yaml` this needs nothing from you. If it happens again, check the disk.
