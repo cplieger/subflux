@@ -112,7 +112,7 @@ func TestEndedJobs(t *testing.T) {
 	r.end(ended, status.Succeeded)
 	r.end(failed, status.Failed)
 	kind := ""
-	for query, want := range map[string][]status.JobID{"": {failed, ended}, "&outcome=failed": {failed}, "&kind=backup": nil, "&kind=backup&kind=%s": {failed, ended}, "&source=sonarr": {failed, ended}, "&source=radarr": nil} {
+	for query, want := range map[string][]status.JobID{"": {failed, ended}, "&outcome=failed": {failed}, "&kind=backup": nil, "&kind=backup&kind=%s": {failed, ended}, "&source=sonarr": {failed, ended}, "&source=radarr": nil, "&outcome=none": nil} {
 		if kind == "" {
 			j, _, err := r.status.Get(t.Context(), ended)
 			if err != nil {
@@ -124,6 +124,8 @@ func TestEndedJobs(t *testing.T) {
 		for _, j := range get[httpwire.List[wirespec.JobDoc]](r, "ended_jobs.list", "/api/ended-jobs?limit=10"+strings.ReplaceAll(query, "%s", kind)).Items {
 			got = append(got, j.ID)
 		}
+		slices.Sort(got) // both may have ended within one millisecond
+		slices.Sort(want)
 		if !slices.Equal(got, want) {
 			t.Errorf("%q: %v, want %v", query, got, want)
 		}

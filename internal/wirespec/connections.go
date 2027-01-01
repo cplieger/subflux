@@ -307,9 +307,9 @@ func connectionRows() []httpwire.Endpoint {
 	site := reflect.TypeFor[SiteParams]()
 	return []httpwire.Endpoint{
 		{
-			Name: "sites.list", Method: http.MethodGet, Path: "/sites", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus}, List: true,
+			Name: "sites.list", Method: http.MethodGet, Path: "/sites", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus, ListHistory}, List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[SiteDoc]](), Owners: connectionOwners(),
-			Summary: "Subtitle sites", Description: "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download: OpenSubtitles does. It is absent until the first download after a start or a save. A site that is on without its login is not searched.",
+			Summary: "Subtitle sites", Description: "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download: OpenSubtitles does. It is absent until the first download after a start or a save, and after one the site refused. A site that is on without its login is not searched.",
 		},
 		{
 			Name: "sites.get", Method: http.MethodGet, Path: "/sites/{site}", Access: Right(access.RightConnections), Changes: []string{ListSetup},

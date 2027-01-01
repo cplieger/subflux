@@ -245,3 +245,40 @@ func TestNewFailures(t *testing.T) {
 		t.Error("New that could not mark a record interrupted succeeded")
 	}
 }
+
+// TestChangedOnceStored: whoever follows the status hears of an ended job again when its record
+// can be read, since that is where the list of ended jobs has it from.
+func TestChangedOnceStored(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		mem := &heldPersister{MemPersister: statustest.NewMemPersister(), write: make(chan struct{})}
+		s := open(t, mem)
+		j, err := s.Begin(t.Context(), status.Job{Kind: status.Scan}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go s.Update(j.ID, func(j *status.Job) { j.State, j.Outcome = status.Done, status.Succeeded })
+		synctest.Wait()
+		changed := s.Changed()
+		close(mem.write)
+		synctest.Wait()
+		select {
+		case <-changed:
+		default:
+			t.Error("nobody was told once the record was stored")
+		}
+		if got := stored(t, mem, j.ID); got.State != status.Done {
+			t.Errorf("the record %+v, want it done", got)
+		}
+	})
+}
+
+// heldPersister stores a job's end once write is closed.
+type heldPersister struct {
+	*statustest.MemPersister
+	write chan struct{}
+}
+
+func (h *heldPersister) PutJob(ctx context.Context, j status.Job) error {
+	<-h.write
+	return h.MemPersister.PutJob(ctx, j)
+}

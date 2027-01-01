@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="25e3519109710afa">
+<meta name="document-digest" content="270eb7c47803351d">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -7016,7 +7016,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The background jobs that have ended, and how.</p>
 <h3 id="opEndedJobsList"><code>GET /api/ended-jobs</code> ended_jobs.list</h3>
 <p>List ended jobs</p>
-<p>The jobs that have ended, the last one first: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself.</p>
+<p>The jobs that have ended, the last one first: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself, and 10,000 of all people together.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -7808,7 +7808,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opInstancesNotify"><code>POST /api/instances/{instance}/notify</code> instances.notify</h3>
 <p>Tell the media servers again</p>
-<p>Tells each media server and the source of this video once more that its subtitles changed, as every write does: for a server that still shows the old ones, or that subflux has given up. It answers at once. A server that does not answer gets the message when it is back, and media_servers.list and sources.list say what is wrong with one.</p>
+<p>Tells each media server and the source of this video once more that its subtitles changed, as every write does: for a server that still shows the old ones, that failed for this video too often, or that was down when subflux restarted. It answers before they are asked. A server that does not answer is asked again until it is back, unless subflux restarts before; media_servers.list and sources.list say what is wrong with one.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>get_subtitles</code></dd>
@@ -8109,7 +8109,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opJobsFiles"><code>GET /api/jobs/{id}/files</code> jobs.files</h3>
 <p>The files of a sync of many</p>
-<p>What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.</p>
+<p>What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept, though a backup does not have it: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -12192,7 +12192,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSitesList"><code>GET /api/sites</code> sites.list</h3>
 <p>Subtitle sites</p>
-<p>Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download: OpenSubtitles does. It is absent until the first download after a start or a save. A site that is on without its login is not searched.</p>
+<p>Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download: OpenSubtitles does. It is absent until the first download after a start or a save, and after one the site refused. A site that is on without its login is not searched.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>

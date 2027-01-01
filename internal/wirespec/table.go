@@ -263,7 +263,7 @@ func libraryRows() []httpwire.Endpoint {
 		{
 			Name: "instances.notify", Method: http.MethodPost, Path: "/instances/{instance}/notify", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[InstanceParams](), Codes: []errcode.Code{noInstance}, Owners: storeOwners(),
-			Summary: "Tell the media servers again", Description: "Tells each media server and the source of this video once more that its subtitles changed, as every write does: for a server that still shows the old ones, or that subflux has given up. It answers at once. A server that does not answer gets the message when it is back, and media_servers.list and sources.list say what is wrong with one.",
+			Summary: "Tell the media servers again", Description: "Tells each media server and the source of this video once more that its subtitles changed, as every write does: for a server that still shows the old ones, that failed for this video too often, or that was down when subflux restarted. It answers before they are asked. A server that does not answer is asked again until it is back, unless subflux restarts before; media_servers.list and sources.list say what is wrong with one.",
 		},
 		{
 			Name: "instances.set_lock", Method: http.MethodPost, Path: "/instances/{instance}/locks/{target}/{variant}/set-lock", Access: Right(accounts.RightGetSubtitles),
@@ -392,12 +392,12 @@ func jobRows() []httpwire.Endpoint {
 		{
 			Name: "ended_jobs.list", Method: http.MethodGet, Path: "/ended-jobs", Access: Right(access.RightView), Changes: []string{ListStatus}, List: true,
 			Query: reflect.TypeFor[EndedJobsQuery](), Response: reflect.TypeFor[httpwire.List[JobDoc]](), Owners: storeOwners(),
-			Summary: "List ended jobs", Description: "The jobs that have ended, the last one first: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself.",
+			Summary: "List ended jobs", Description: "The jobs that have ended, the last one first: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself, and 10,000 of all people together.",
 		},
 		{
 			Name: "jobs.files", Method: http.MethodGet, Path: "/jobs/{id}/files", Access: Right(access.RightView), Changes: []string{ListStatus},
 			Params: reflect.TypeFor[JobParams](), Response: reflect.TypeFor[JobFilesDoc](), Owners: slices.Concat(statusOwners(), storeOwners()),
-			Summary: "The files of a sync of many", Description: "What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.",
+			Summary: "The files of a sync of many", Description: "What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept, though a backup does not have it: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.",
 		},
 		{
 			Name: "jobs.proposal", Method: http.MethodGet, Path: "/jobs/{id}/proposal", Access: Right(accounts.RightGetSubtitles),

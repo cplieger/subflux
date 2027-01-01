@@ -414,6 +414,7 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	var r downloadAnswer
 	err = a.call(ctx, http.MethodPost, apiHost, "/download", nil, body, s.token, maxAnswerBody, &r)
 	if err != nil {
+		a.left.Store(nil) // it may say that the day is used up
 		return nil, err
 	}
 	a.ration(&r)

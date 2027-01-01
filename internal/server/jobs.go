@@ -65,7 +65,7 @@ func (s *server) unfinished(ctx context.Context, c httpwire.Call[none, wirespec.
 }
 
 func (s *server) ended(ctx context.Context, c httpwire.Call[none, wirespec.EndedJobsQuery, none, none]) (httpwire.List[wirespec.JobDoc], error) {
-	f := statedb.JobFilter{Kinds: c.Query.Kind, Source: or(c.Query.Source), Outcome: or(c.Query.Outcome)}
+	f := statedb.JobFilter{Kinds: c.Query.Kind, Source: or(c.Query.Source), Outcome: c.Query.Outcome}
 	return page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[status.Job], error) {
 		return s.Store.EndedJobs(ctx, f, from, limit)
 	}, jobDoc)
