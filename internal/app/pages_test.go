@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"net/http/cookiejar"
@@ -90,29 +91,98 @@ func TestPagesHear(t *testing.T) {
 	}
 }
 
-// TestLiveLineEnds: a page that listens does not hold up the end of subflux.
-func TestLiveLineEnds(t *testing.T) {
-	b := sourcesBoot(t, nil)
-	owner(t, b)
+// listen opens the line of what changes, with key or else as the person of b, and reads
+// its first words.
+func listen(t *testing.T, b *booted, key string) *bufio.Scanner {
+	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+b.addr+strings.Replace(everyList, "now", "live", 1), http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+apiKey(t, b, access.RightView))
 	client := bundleClient(t, b)
 	client.Timeout = 0
+	if key != "" {
+		client.Jar = nil
+		req.Header.Set("Authorization", "Bearer "+key)
+	} else {
+		req.Header.Set("Account-Expect", b.hint)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	lines := bufio.NewScanner(resp.Body)
 	if !lines.Scan() || resp.StatusCode != http.StatusOK {
 		t.Fatalf("the line = %d %q, %v", resp.StatusCode, lines.Text(), lines.Err())
 	}
+	return lines
+}
+
+// TestLiveLineEnds: a page that listens does not hold up the end of subflux.
+func TestLiveLineEnds(t *testing.T) {
+	b := sourcesBoot(t, nil)
+	owner(t, b)
+	listen(t, b, apiKey(t, b, access.RightView))
 	begun := time.Now()
 	b.cancel()
 	if err := b.wait(t); err != nil || time.Since(begun) > httpGrace {
 		t.Errorf("Run = %v after %v, want an end well before the grace of %v", err, time.Since(begun), httpGrace)
 	}
+}
+
+// TestLiveLineEndsWithTheSignIn: an open line tells what changes until the sign-in or the
+// key behind it is taken away, and ends then.
+func TestLiveLineEndsWithTheSignIn(t *testing.T) {
+	b := sourcesBoot(t, nil)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.jar = jar
+	owner(t, b)
+	key := apiKey(t, b, access.RightView)
+	lines := map[string]*bufio.Scanner{"the person": listen(t, b, ""), "the key": listen(t, b, key)}
+	before := map[string]any{}
+	for who, line := range lines {
+		before[who] = statusAt(t, line)
+	}
+	b.Status.Report(status.CodeAdminSocket, "", true, nil)
+	for who, line := range lines {
+		line.Scan() // past what was read before
+		for statusAt(t, line) == before[who] {
+			line.Scan()
+		}
+	}
+	onServer(t, b, "temporary-password", "somebody@home") // ends the sign-ins and the keys
+	for who, line := range lines {
+		ended := make(chan struct{})
+		go func() {
+			for line.Scan() {
+			}
+			close(ended)
+		}()
+		select {
+		case <-ended:
+		case <-time.After(waitBudget):
+			t.Errorf("the line of %s is still open", who)
+		}
+	}
+}
+
+// statusAt reads line on until it names a version of the status, and answers that.
+func statusAt(t *testing.T, line *bufio.Scanner) any {
+	t.Helper()
+	for more := true; more; more = line.Scan() {
+		data, _ := strings.CutPrefix(line.Text(), "data:")
+		var doc struct {
+			At map[string]any `json:"at"`
+		}
+		if json.Unmarshal([]byte(data), &doc) == nil && doc.At[wirespec.ListStatus] != nil {
+			return doc.At[wirespec.ListStatus]
+		}
+	}
+	t.Fatalf("the line has ended by itself: %v", line.Err())
+	return nil
 }

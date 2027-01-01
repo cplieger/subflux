@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/access/totp"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
@@ -570,5 +572,54 @@ func TestDatabasesGone(t *testing.T) {
 				t.Errorf("the settings wait for a yes: %v, want %v", waits, gone)
 			}
 		})
+	}
+}
+
+// TestSignInWithACode: whoever has an authenticator app signs in with the password and its
+// code, and with neither alone.
+func TestSignInWithACode(t *testing.T) {
+	b := boot(t, nil, nil)
+	browser := func() {
+		t.Helper()
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.jar, b.hint = jar, ""
+	}
+	browser()
+	owner(t, b)
+	_, begun := sendAPI(t, b, http.MethodPost, "/api/auth/totp/begin", "", "")
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(fmt.Sprint(begun["text"]))
+	if err != nil {
+		t.Fatalf("%v: %v", begun, err)
+	}
+	send := func(path string, ticket any, step int64) (int, map[string]any) {
+		t.Helper()
+		return sendAPI(t, b, http.MethodPost, path, "", fmt.Sprintf(`{"ticket":%q,"code":%q}`, ticket, totp.Code(secret, step)))
+	}
+	if code, doc := send("/api/auth/totp/finish", begun["ticket"], totp.Step(time.Now())); code != http.StatusOK || doc["recovery_code"] == nil {
+		t.Fatalf("adding the app = %d %v", code, doc)
+	}
+	browser()
+	code, doc := sendAPI(t, b, http.MethodPost, "/api/auth/login/password", "", `{"username":"somebody@home","password":"a long enough sentence for a test"}`)
+	pending, _ := doc["pending"].(map[string]any)
+	if code != http.StatusOK || pending["next"] != "second_factor" {
+		t.Fatalf("the password alone = %d %v, want it to ask for the code", code, doc)
+	}
+	if code, _ := askAPI(t, b, "/api/library/roots", ""); code != http.StatusUnauthorized {
+		t.Errorf("before the code the library answers %d", code)
+	}
+	if code, doc := send("/api/auth/login/code", "made-up-sentinel", totp.Step(time.Now())+1); code == http.StatusOK {
+		t.Errorf("the code alone signs in: %v", doc)
+	}
+	if code, doc := send("/api/auth/login/code", pending["ticket"], totp.Step(time.Now())-100); code == http.StatusOK {
+		t.Errorf("an old code signs in: %v", doc)
+	}
+	if code, doc := send("/api/auth/login/code", pending["ticket"], totp.Step(time.Now())+1); code != http.StatusOK || doc["signed_in"] == nil {
+		t.Fatalf("the code = %d %v", code, doc)
+	}
+	if code, doc := askAPI(t, b, "/api/library/roots", ""); code != http.StatusOK {
+		t.Errorf("after the code the library answers %d %v", code, doc)
 	}
 }

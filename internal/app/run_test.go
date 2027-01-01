@@ -1096,3 +1096,43 @@ func TestConfiguredSecrets(t *testing.T) {
 		t.Errorf("secrets = %q, want every stored one", got)
 	}
 }
+
+// TestBesideOldFiles: beside the files of version 0.9 subflux starts as a new one and
+// leaves them as they are, since going back needs them.
+func TestBesideOldFiles(t *testing.T) {
+	dir := t.TempDir()
+	old := map[string]string{
+		"config.yaml": "sonarr:\n  api_key: made-up-sentinel\n", "subflux.bolt": "a file of bbolt", "subflux.bolt.lock": "", "subflux.bolt.old": "an older one",
+		"subflux.db": "SQLite format 3\x00", "subflux.db-wal": "the log of SQLite",
+	}
+	for name, text := range old {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil { //nolint:gosec // as 0.9 wrote its settings
+			t.Fatal(err)
+		}
+	}
+	rights, err := os.Stat(filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := &syncBuffer{}
+	b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = testPaths(t, dir), logs })
+	if b.Store.Lost() || hasCondition(b.Status, status.CodeUnconfirmed) {
+		t.Error("the files of version 0.9 count as what a lost subflux has left")
+	}
+	owner(t, b) // the first setup is open
+	b.cancel()
+	if err := b.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range old {
+		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != text {
+			t.Errorf("%s is now %q, %v", name, got, err)
+		}
+		if st, err := os.Stat(filepath.Join(dir, name)); err != nil || st.Mode() != rights.Mode() {
+			t.Errorf("the rights of %s have changed: %v", name, err)
+		}
+	}
+	if strings.Contains(logs.String(), "made-up-sentinel") {
+		t.Error("the log shows a key of the old settings")
+	}
+}

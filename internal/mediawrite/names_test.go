@@ -67,17 +67,15 @@ func TestUnavailableRootNamesNoPath(t *testing.T) {
 // cause reaches the log once per outage, naming the root by its id.
 func TestUnavailableRootLogsItsCause(t *testing.T) {
 	a := filepath.Join(t.TempDir(), "missing")
-	logs, store := &logRecords{}, openStore(t)
+	logs, store := &capture.Recorder{}, openStore(t)
 	seed(t, store, filepath.Join(a, "S01E01.mkv"))
 	w := newWriter(t, mediawrite.Deps{Store: store, Roots: rootsOf(a), Alerts: &fakeAlerts{}, Logger: slog.New(logs)}, nil)
 	run(t, w)
 	if mediawrite.ProbeNow(t.Context(), w, a) {
 		t.Fatal("a probe of the missing root found it available")
 	}
-	logs.mu.Lock()
-	defer logs.mu.Unlock()
 	var lines []slog.Record
-	for _, r := range logs.recs {
+	for _, r := range logs.Records() {
 		if r.Level == slog.LevelWarn && r.Message == "media_root.folder.unavailable" {
 			lines = append(lines, r)
 		}

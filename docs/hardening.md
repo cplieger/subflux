@@ -83,11 +83,11 @@ A save that would drop the name you are using at that moment is refused with `na
 
 ## When somebody cannot sign in
 
-`docker exec subflux /subflux admin temporary-password <name>` prints a password for them, an owner included. It works once, within a day. It only opens the step in which they choose a new password, and with that one they then sign in. If they have lost their authenticator app too, add `--reset-second-factor`.
+`docker exec subflux /subflux admin temporary-password <name>` prints a password for them, an owner included. It works once, within a day. It only opens the step in which they choose a new password, and with that one they then sign in. If they have lost their authenticator app too, add `--reset-second-factor`. For [the app alone](#when-the-phone-is-lost) there is a lighter way.
 
 Until the web page returns, that step is typed too. Prepare the shell as [Give subflux its address](#give-subflux-its-address) shows, and sign in there with the temporary password. The answer begins with `{"pending":` and holds a `ticket` and what comes `next`:
 
-- With `second_factor`, send a code from the authenticator app, and read the next answer: `person --json '{"ticket": "…", "code": "123456"}' "$url/auth/login/code"`
+- With `second_factor`, send a code from the authenticator app, and read the next answer: `person --json '{"ticket": "…", "code": "123456"}' "$url/auth/login/code"`. Each sign-in of somebody who has [such an app](#add-an-authenticator-app) asks for it.
 - With `set_credential`, choose the new password and sign in again with it:
 
 ```bash
@@ -99,6 +99,51 @@ person --json @- "$url/auth/login/set-password" <<END
 {"ticket": "the-ticket-from-the-answer", "password": $(json "$password")}
 END
 ```
+
+## Add an authenticator app
+
+With an authenticator app on their account, somebody who signs in with a password also needs the code that the app shows. Passkeys, single sign-on and API keys go on without one. Everybody adds the app to their own account.
+
+Until the web page returns, prepare the shell and sign in as [Give subflux its address](#give-subflux-its-address) shows, with your own name and password. Then ask for a new secret:
+
+```bash
+person -X POST "$url/auth/totp/begin"
+```
+
+1. In the authenticator app, add an account by hand, and type the `text` of the answer as its key. Leave the rest as it is: the code goes by the time and has 6 digits.
+2. Within 10 minutes, send the `ticket` of the answer and the code that the app shows:
+
+   ```bash
+   person --json '{"ticket": "…", "code": "123456"}' "$url/auth/totp/finish"
+   ```
+
+3. Keep the `recovery_code` of this answer, and not on the phone. subflux shows it only once. It takes the place of the app [when the phone is lost](#when-the-phone-is-lost).
+
+To remove the app again, send a code from it: `person --json '{"code": "123456"}' "$url/auth/totp/remove"`.
+
+### When the phone is lost
+
+Sign in with the password. The answer begins with `{"pending":` and holds a `ticket`. The recovery code then opens the step that adds the app on another phone:
+
+1. Send the recovery code. The answer has a new `ticket`, which the next two steps use:
+
+   ```bash
+   person --json '{"ticket": "…", "code": "XXXX-XXXX-XXXX-XXXX"}' "$url/auth/login/recovery-code"
+   ```
+
+2. Ask for a new secret, and type its `text` into the authenticator app:
+
+   ```bash
+   person --json '{"ticket": "…"}' "$url/auth/pending/totp/begin"
+   ```
+
+3. Send the code that the app shows. You are signed in then, the lost app and the used recovery code count no more, and the answer has a new `recovery_code`:
+
+   ```bash
+   person --json '{"ticket": "…", "code": "123456"}' "$url/auth/pending/totp/finish"
+   ```
+
+Without the recovery code, `docker exec subflux /subflux admin reset-second-factor <name>` takes the app off an account, an owner's too. The password, the passkeys and the API keys stay.
 
 ## Passkeys
 

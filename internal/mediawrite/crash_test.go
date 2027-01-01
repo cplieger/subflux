@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -44,7 +45,7 @@ type lib struct {
 	w         *mediawrite.Writer
 	alerts    *fakeAlerts
 	roots     *fakeRoots
-	logs      *logRecords
+	logs      *capture.Recorder
 	stop      func()
 	root      string
 	dir       string
@@ -63,7 +64,7 @@ func newLib(t *testing.T, videos ...string) *lib {
 func newLibIn(t *testing.T, sub string, videos ...string) *lib {
 	t.Helper()
 	tmp := t.TempDir()
-	l := &lib{t: t, root: filepath.Join(tmp, "media"), storePath: filepath.Join(tmp, "subflux.bolt"), alerts: &fakeAlerts{}, logs: &logRecords{}}
+	l := &lib{t: t, root: filepath.Join(tmp, "media"), storePath: filepath.Join(tmp, "subflux.bolt"), alerts: &fakeAlerts{}, logs: &capture.Recorder{}}
 	l.dir = filepath.Join(l.root, sub)
 	l.roots = rootsOf(l.root)
 	l.j = &journal{t: t, l: l, dir: l.dir}
