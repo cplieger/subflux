@@ -2,12 +2,18 @@ package testrig
 
 import (
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 )
 
 // TestSeriesOnThePage: docs/monitoring.md lists every series the code declares, and
@@ -30,6 +36,18 @@ func TestSeriesOnThePage(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	db := statedbtest.Open(t)
+	backups, err := statedb.Config{Dir: t.TempDir(), Keys: statedbtest.Keys(t)}.Backups(t.TempDir(), func() *statedb.Store { return db })
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraries := measure.NewRegistry("subflux")
+	libraries.MustRegister(db.Metrics(), backups.Metrics())
+	rec := httptest.NewRecorder()
+	libraries.Handler()(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for _, m := range regexp.MustCompile("(?m)^# TYPE (subflux_[a-z_]+)").FindAllStringSubmatch(rec.Body.String(), -1) {
+		code = append(code, m[1])
 	}
 	b, err := os.ReadFile(filepath.Join(root, "docs", "monitoring.md"))
 	if err != nil {

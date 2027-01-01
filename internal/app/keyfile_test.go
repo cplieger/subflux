@@ -16,7 +16,6 @@ import (
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore/settings"
-	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -121,7 +120,18 @@ func TestKeyFileAway(t *testing.T) {
 	}
 	b.cancel()
 	byItself(b)
+
+	must(os.WriteFile(paths.Keys, []byte("rubbish"), 0o600))
+	b = locked(status.CodeKeyFileUnusable, "store.key.unusable")
+	facts, _ := conditionFacts(b.Status, status.CodeKeyFileUnusable)
+	if why, _ := facts.Text(status.FactReason); why != "damaged" {
+		t.Errorf("the file cannot be used because %q, want damaged", why)
+	}
+	if now, err := os.ReadFile(paths.Keys); string(now) != "rubbish" {
+		t.Errorf("the damaged file holds %q, %v; want it left alone", now, err)
+	}
 	must(os.Remove(paths.Keys))
+	byItself(b)
 
 	b = locked(status.CodeKeyFileMissing, "store.key.missing")
 	if _, err := os.Lstat(paths.Keys); err == nil {
@@ -151,19 +161,51 @@ func TestKeyFileAway(t *testing.T) {
 	}
 }
 
-// TestDamagedKeyFile: a key file that cannot be read is said to be damaged, and stays as it
-// is.
-func TestDamagedKeyFile(t *testing.T) {
-	paths := testPaths(t, t.TempDir())
-	if err := errors.Join(openAll(t, paths).close(), os.WriteFile(paths.Keys, []byte("rubbish"), 0o600)); err != nil {
+// TestOlderKeyFile: a key file from before the one in use is told apart, and nothing is
+// sealed with it.
+func TestOlderKeyFile(t *testing.T) {
+	paths, older := testPaths(t, t.TempDir()), filepath.Join(t.TempDir(), "key")
+	s := openAll(t, paths)
+	addSource(t, s.library, "tv", "sonarr", "http://sonarr.invalid")
+	if err := errors.Join(s.close(), os.Rename(paths.Keys, older)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := openStores(t.Context(), &paths, nil, false)
-	if err == nil || !strings.Contains(errtext.Line(err), "it is damaged") {
-		t.Errorf("openStores = %v, want it to say what is wrong", err)
+	s = openAll(t, paths)
+	if _, err := s.newKey(t.Context(), paths.Keys); err != nil {
+		t.Fatal(err)
 	}
-	if now, err := os.ReadFile(paths.Keys); string(now) != "rubbish" {
-		t.Errorf("the file holds %q, %v", now, err)
+	if err := errors.Join(s.close(), openAll(t, paths).close(), os.Rename(older, paths.Keys)); err != nil {
+		t.Fatal(err)
+	}
+	s = openAll(t, paths)
+	defer func() { _ = s.close() }()
+	if s.locked != status.CodeKeyFileOlder || s.keys.Sealer().KeyIDs().Current != "" {
+		t.Errorf("with the key from before: locked by %q, holding the key %q; want it told apart", s.locked, s.keys.Sealer().KeyIDs().Current)
+	}
+	if later, _ := s.facts.Instant(status.FactLaterKeyAt); time.Since(later) > time.Hour {
+		t.Errorf("the later key is from %v, want today", later)
+	}
+}
+
+// TestKeyOfAnEmptyLibrary: a key file that is lost while nothing is sealed is made anew, and
+// what is sealed then opens after the next start.
+func TestKeyOfAnEmptyLibrary(t *testing.T) {
+	paths := testPaths(t, t.TempDir())
+	if err := errors.Join(openAll(t, paths).close(), openAll(t, paths).close(), os.Remove(paths.Keys)); err != nil {
+		t.Fatal(err)
+	}
+	s := openAll(t, paths)
+	if s.locked != "" {
+		t.Errorf("with nothing sealed and no key file: locked by %q, want a new one", s.locked)
+	}
+	addSource(t, s.library, "tv", "sonarr", "http://sonarr.invalid")
+	if err := s.close(); err != nil {
+		t.Fatal(err)
+	}
+	s = openAll(t, paths)
+	defer func() { _ = s.close() }()
+	if s.locked != "" {
+		t.Errorf("under the new key: locked by %q", s.locked)
 	}
 }
 

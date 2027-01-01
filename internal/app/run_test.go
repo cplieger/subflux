@@ -33,7 +33,6 @@ import (
 	"github.com/cplieger/subflux/internal/adminsock"
 	"github.com/cplieger/subflux/internal/backup"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/provider/providers"
 	"github.com/cplieger/subflux/internal/settings"
@@ -1015,12 +1014,11 @@ func TestPartsEndWhenTold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := obs.New()
 	accts, err := newAccounts(t.Context(), &process{stores: all}, noProxies)
 	if err != nil {
 		t.Fatal(err)
 	}
-	backups := backup.New(backup.Deps{Backups: all.backups, Status: st, Metrics: m, Settings: func() backupapi.Settings { return backupapi.Settings{} }, Zone: all.timeZone, SetUp: accts.SetUp})
+	backups := backup.New(backup.Deps{Backups: all.backups, Status: st, Settings: func() backupapi.Settings { return backupapi.Settings{} }, Zone: all.timeZone, SetUp: accts.SetUp})
 	sock := adminsock.New(adminsock.Deps{Accounts: http.NotFoundHandler(), Reach: all, Store: all.library})
 	ln, err := adminsock.Listen(paths.Socket, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -1031,7 +1029,7 @@ func TestPartsEndWhenTold(t *testing.T) {
 		{Name: "backups", Run: backups.Run},
 		{Name: "admin socket", Run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }},
 		{Name: "store health", Run: func(ctx context.Context) error {
-			return storeHealth(ctx, all.library.WriteHealth, all.accounts.State, st)
+			return watchHealth(ctx, storeHealth(st, all.library.State, all.accounts.State))
 		}},
 	} {
 		if err := p.Run(canceled(t.Context())); err != nil && !errors.Is(err, context.Canceled) {

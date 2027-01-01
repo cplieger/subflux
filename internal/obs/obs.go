@@ -7,7 +7,6 @@ package obs
 import (
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
@@ -25,14 +24,6 @@ type Metrics struct {
 	httpRequests *measure.LabeledCounter
 	httpDuration *measure.Histogram
 	panics       *measure.Counter
-	backup       backupSeries
-}
-
-// backupSeries are whether backups are made, their last success and failures.
-type backupSeries struct {
-	enabled     *measure.Gauge
-	lastSuccess *measure.Gauge
-	failures    *measure.Counter
 }
 
 // New builds the registry, prefix subflux, with the platform series
@@ -44,15 +35,9 @@ func New() *Metrics {
 		httpRequests: measure.NewLabeledCounter("http_requests_total", "HTTP requests by method, route and status.", measure.UnitCount, []string{"method", "path", "status"}),
 		httpDuration: measure.NewHistogram("http_request_duration_seconds", "HTTP request latency.", measure.UnitSeconds, measure.WithBuckets(measure.APIBuckets())),
 		panics:       measure.NewCounter("panics_total", "HTTP handler panics recovered.", measure.UnitCount),
-		backup: backupSeries{
-			enabled:     measure.NewGauge("backup_enabled", "1 while nightly backups are on, else 0.", measure.UnitNone),
-			lastSuccess: measure.NewGauge("backup_last_success_timestamp_seconds", "When the newest backup was made, 0 before any.", measure.UnitSeconds),
-			failures:    measure.NewCounter("backup_failures_total", "Nightly backups that failed.", measure.UnitCount),
-		},
 	}
 	buildInfo := measure.NewInfo("build_info", "The running version.", []string{"version"})
-	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.panics,
-		m.backup.enabled, m.backup.lastSuccess, m.backup.failures, buildInfo)
+	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.panics, buildInfo)
 	buildInfo.Set(buildinfo.Version())
 	return m
 }
@@ -82,25 +67,3 @@ func (m *Metrics) RecordHTTP(r httpserver.RequestMetric) {
 
 // RecordPanic counts one recovered handler panic.
 func (m *Metrics) RecordPanic() { m.panics.Inc() }
-
-// SetBackupEnabled sets backup_enabled.
-func (m *Metrics) SetBackupEnabled(enabled bool) {
-	v := 0.0
-	if enabled {
-		v = 1
-	}
-	m.backup.enabled.Set(v)
-}
-
-// SetBackupLastSuccess sets backup_last_success_timestamp_seconds to at, 0
-// for the zero time.
-func (m *Metrics) SetBackupLastSuccess(at time.Time) {
-	v := 0.0
-	if !at.IsZero() {
-		v = float64(at.Unix())
-	}
-	m.backup.lastSuccess.Set(v)
-}
-
-// IncBackupFailure counts one failed backup run.
-func (m *Metrics) IncBackupFailure() { m.backup.failures.Inc() }

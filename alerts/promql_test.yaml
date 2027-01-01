@@ -5,7 +5,7 @@ tests:
   # Each condition rule pages once its code has stood for 15m.
   - interval: 1m
     input_series:
-      - series: 'subflux_condition{job="subflux",instance="a",code="config"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="settings_invalid",id="search"}'
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="admin_socket"}'
         values: '1x30'
@@ -21,6 +21,10 @@ tests:
         values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="b",code="key_file_foreign"}'
         values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="c",code="key_file_unusable"}'
+        values: '1x30'
+      - series: 'subflux_condition{job="subflux",instance="d",code="key_file_older"}'
+        values: '1x30'
       - series: 'subflux_condition{job="subflux",instance="a",code="trusted_proxies_unverifiable"}'
         values: '1x30'
     alert_rule_test:
@@ -32,12 +36,16 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, job: subflux, instance: a, code: key_file_missing}
             exp_annotations: &keyfile
-              summary: subflux does not have its key file
+              summary: subflux cannot use its key file
               description: >
                 No stored password or API key opens, so sources, media servers and
-                subtitle sites rest. Put the key file back, and subflux starts again
-                by itself. The status names its path.
+                subtitle sites rest. The status names the file and what is wrong.
+                Once that is put right, subflux starts again by itself.
           - exp_labels: {severity: critical, job: subflux, instance: b, code: key_file_foreign}
+            exp_annotations: *keyfile
+          - exp_labels: {severity: critical, job: subflux, instance: c, code: key_file_unusable}
+            exp_annotations: *keyfile
+          - exp_labels: {severity: critical, job: subflux, instance: d, code: key_file_older}
             exp_annotations: *keyfile
       - eval_time: 14m
         alertname: SubfluxLoginServiceSilent
@@ -71,7 +79,7 @@ tests:
       - eval_time: 15m
         alertname: SubfluxSettingRefused
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, code: config}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: settings_invalid}
             exp_annotations:
               summary: subflux no longer takes one of its saved settings
               description: &config >
@@ -186,7 +194,7 @@ tests:
     input_series:
       - series: 'subflux_condition{job="subflux",instance="a",code="job_records"}'
         values: '1x30'
-      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_saves_failing",id="subflux"}'
         values: '0x30'
       - series: 'subflux_condition{job="subflux",instance="b",code="pending_writes"}'
         values: '1x30'
@@ -220,7 +228,7 @@ tests:
                 container user.
   - interval: 1m
     input_series:
-      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_saves_failing",id="subflux"}'
         values: '1x60'
       - series: 'subflux_condition{job="subflux",instance="a",code="job_records"}'
         values: '1x60'
@@ -239,9 +247,9 @@ tests:
   # A cause on one instance never silences another instance's alert.
   - interval: 1m
     input_series:
-      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_saves_failing",id="subflux"}'
         values: '1x30'
-      - series: 'subflux_condition{job="subflux",instance="b",code="store"}'
+      - series: 'subflux_condition{job="subflux",instance="b",code="store_saves_failing",id="subflux"}'
         values: '0x30'
       - series: 'subflux_condition{job="subflux",instance="b",code="job_records"}'
         values: '1x30'
@@ -320,9 +328,9 @@ tests:
         values: '1x70'
       - series: 'subflux_source_reachable{job="subflux",instance="a",id="sonarr"}'
         values: '0x70'
-      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_saves_failing",id="subflux"}'
         values: '1x70'
-      - series: 'subflux_condition{job="subflux",instance="a",code="config"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="settings_invalid",id="search"}'
         values: '1x70'
       - series: 'subflux_condition{job="subflux",instance="a",code="job_records"}'
         values: '1x70'
@@ -353,19 +361,19 @@ tests:
               description: >
                 subflux has not reached this media source for 15m.
                 Check its address, its credentials and the network.
-      - eval_time: 4m
+      - eval_time: 2m
         alertname: SubfluxStoreWriteFailing
         exp_alerts: []
-      - eval_time: 5m
+      - eval_time: 3m
         alertname: SubfluxStoreWriteFailing
         exp_alerts:
-          - exp_labels: {severity: critical, job: subflux, instance: a, code: store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store_saves_failing}
             exp_annotations:
               summary: subflux cannot open or write its database
-              description: >
-                A database in /data does not open, or the last write to one
-                failed and none has succeeded since. The /data volume may be
-                full, read-only or failing. The log names the error.
+              description: &store >
+                A database in /data does not open, is damaged or has gone, or nothing
+                can be saved in it. The /data volume may be full, read-only or
+                failing. The status and the log name the file.
       - eval_time: 65m
         alertname: SubfluxProviderUnusable
         exp_alerts:
@@ -379,7 +387,7 @@ tests:
       - eval_time: 65m
         alertname: SubfluxSettingRefused
         exp_alerts:
-          - exp_labels: {severity: warning, job: subflux, instance: a, code: config}
+          - exp_labels: {severity: warning, job: subflux, instance: a, code: settings_invalid}
             exp_annotations: {summary: subflux no longer takes one of its saved settings, description: *config}
       - eval_time: 65m
         alertname: SubfluxJobRecordsUnsaved
@@ -526,25 +534,53 @@ tests:
           - exp_labels: {severity: warning, job: subflux, instance: b, source: tv}
             exp_annotations: {summary: subflux has not completed a full scan of tv, description: *stalled}
 
+  # Each problem of a database pages, whatever it is.
+  - interval: 1m
+    input_series:
+      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
+        values: '1x10'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_end_unknown",id="accounts"}'
+        values: '1x10'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_gone",id="accounts"}'
+        values: '1x10'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_damaged",id="accounts"}'
+        values: '1x10'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_limit_reached",id="accounts"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: SubfluxStoreWriteFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store}
+            exp_annotations: {summary: subflux cannot open or write its database, description: *store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store_end_unknown}
+            exp_annotations: {summary: subflux cannot open or write its database, description: *store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store_gone}
+            exp_annotations: {summary: subflux cannot open or write its database, description: *store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store_damaged}
+            exp_annotations: {summary: subflux cannot open or write its database, description: *store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store_limit_reached}
+            exp_annotations: {summary: subflux cannot open or write its database, description: *store}
+
   # SubfluxBackupStale: an instance that never backed up pages once it has
   # run an hour; one whose backups succeed, or are off, stays silent.
   - interval: 1m
     input_series:
-      - series: 'subflux_backup_enabled{job="subflux",instance="a"}'
+      - series: 'subflux_backup_deadline_timestamp_seconds{job="subflux",instance="a"}'
         values: '1x3100'
-      - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="a"}'
+      - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="a",file="subflux"}'
         values: '0x3100'
       - series: 'process_start_time_seconds{job="subflux",instance="a"}'
         values: '36000x3100'
-      - series: 'subflux_backup_enabled{job="subflux",instance="b"}'
+      - series: 'subflux_backup_deadline_timestamp_seconds{job="subflux",instance="b"}'
         values: '1x3100'
-      - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="b"}'
+      - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="b",file="subflux"}'
         values: '0+60x3100'
       - series: 'process_start_time_seconds{job="subflux",instance="b"}'
         values: '0x3100'
-      - series: 'subflux_backup_enabled{job="subflux",instance="c"}'
+      - series: 'subflux_backup_deadline_timestamp_seconds{job="subflux",instance="c"}'
         values: '0x3100'
-      - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="c"}'
+      - series: 'subflux_backup_last_success_timestamp_seconds{job="subflux",instance="c",file="subflux"}'
         values: '0x3100'
       - series: 'process_start_time_seconds{job="subflux",instance="c"}'
         values: '0x3100'

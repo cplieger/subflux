@@ -4,16 +4,15 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"maps"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
-	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
+	storesettings "github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/subflux/internal/accounts"
@@ -31,8 +30,8 @@ type stored struct {
 	signIn  accounts.Values
 	sources []statedb.SourceRow
 	servers []statedb.ServerRow
-	// invalid are the sections this version no longer takes.
-	invalid []string
+	// invalid says which sections this version no longer takes.
+	invalid []health.Condition
 	// unconfirmed says what waits until somebody has confirmed the settings.
 	unconfirmed []health.Condition
 }
@@ -81,7 +80,7 @@ func (s *stores) read(ctx context.Context) (*stored, error) {
 
 // readSignIn reads the settings of the sign-in, which lie beside the accounts, and adds
 // to invalid, unless it is nil, the sections nobody can read.
-func (s *stores) readSignIn(ctx context.Context, into *accounts.Values, invalid *[]string) error {
+func (s *stores) readSignIn(ctx context.Context, into *accounts.Values, invalid *[]health.Condition) error {
 	err := s.accounts.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
 		if *into, err = s.signIn.Read(ctx, tx); err != nil {
 			return err
@@ -95,14 +94,14 @@ func (s *stores) readSignIn(ctx context.Context, into *accounts.Values, invalid 
 }
 
 func addInvalid(ctx context.Context, tx *sqlitestore.Tx, all interface {
-	Invalid(ctx context.Context, q sqlitestore.Queryer) (map[string]errcode.FieldErrors, error)
-}, to *[]string,
+	Conditions(ctx context.Context, q sqlitestore.Queryer) ([]health.Condition, error)
+}, to *[]health.Condition,
 ) error {
 	if to == nil {
 		return nil
 	}
-	wrong, err := all.Invalid(ctx, tx)
-	*to = append(*to, slices.Sorted(maps.Keys(wrong))...)
+	wrong, err := all.Conditions(ctx, tx)
+	*to = append(*to, wrong...)
 	return err
 }
 
@@ -248,9 +247,13 @@ func (e *enforcer) languages(ctx context.Context, next *stored) error {
 // report raises what a person has to look at in what is stored.
 func (e *enforcer) report(next *stored) {
 	if len(next.invalid) > 0 {
-		slog.Warn("settings.section.refused", "detail", "this version no longer takes some stored settings; what needs them is paused", "sections", strings.Join(next.invalid, ", "))
+		sections := make([]string, len(next.invalid))
+		for i := range next.invalid {
+			sections[i] = next.invalid[i].ID
+		}
+		slog.Warn("settings.section.refused", "detail", "this version no longer takes some stored settings; what needs them is paused", "sections", strings.Join(sections, ", "))
 	}
-	e.alerts.Report(status.CodeConfig, "", len(next.invalid) > 0, nil)
+	e.alerts.Take(storesettings.ConditionCodes(), next.invalid)
 	var waits health.Facts
 	for _, c := range next.unconfirmed {
 		waits = c.Facts

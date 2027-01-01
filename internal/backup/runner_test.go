@@ -3,9 +3,12 @@ package backup_test
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,7 +19,9 @@ import (
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
+	library "github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
@@ -28,46 +33,13 @@ import (
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-// gauges records what the runner sets on its metrics.
-type gauges struct {
-	last     time.Time
-	failures int
-	mu       sync.Mutex
-	enabled  bool
-}
-
-func (g *gauges) SetBackupEnabled(enabled bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.enabled = enabled
-}
-
-func (g *gauges) SetBackupLastSuccess(at time.Time) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.last = at
-}
-
-func (g *gauges) IncBackupFailure() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.failures++
-}
-
-// read answers the last success, the failures counted and whether backups are on.
-func (g *gauges) read() (last time.Time, failures int, enabled bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.last, g.failures, g.enabled
-}
-
 // rig is a runner's world inside a synctest bubble, whose clock begins at midnight
 // UTC: a real store and the section the runner reads.
 type rig struct {
 	t       *testing.T
 	backups *statedb.Backups
 	st      *status.Store
-	m       *gauges
+	m       *measure.Registry
 	logs    []*capture.Recorder
 	mu      sync.Mutex
 	set     backupapi.Settings
@@ -86,7 +58,7 @@ type rig struct {
 func newRig(t *testing.T, set backupapi.Settings) *rig {
 	t.Helper()
 	dir := t.TempDir()
-	r := &rig{t: t, m: &gauges{}, dir: filepath.Join(dir, "backups"), zone: time.UTC, section: backupapi.Section()}
+	r := &rig{t: t, m: measure.NewRegistry("subflux"), dir: filepath.Join(dir, "backups"), zone: time.UTC, section: backupapi.Section()}
 	c := statedb.Config{Dir: filepath.Join(dir, "sqlite-live"), Version: "test", Keys: statedbtest.Keys(t)}
 	all, err := settings.New("subflux", c.Keys, httpwire.FieldsRefused, r.section)
 	if err != nil {
@@ -97,6 +69,7 @@ func newRig(t *testing.T, set backupapi.Settings) *rig {
 	if r.backups, err = c.Backups(r.dir, func() *statedb.Store { return r.db }); err != nil {
 		t.Fatal(err)
 	}
+	r.m.MustRegister(r.backups.Metrics())
 	r.calls, err = settingscalls.NewBackups(&settingscalls.Backups{
 		Of: r.backups, Section: r.section, Who: func(context.Context) string { return "" }, Restart: func() {},
 	})
@@ -155,7 +128,7 @@ func (r *rig) start() {
 	logger, rec := capture.New()
 	r.logs = append(r.logs, rec)
 	run := backup.New(backup.Deps{
-		Backups: r.backups, Status: r.st, Metrics: r.m, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool {
+		Backups: r.backups, Status: r.st, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool {
 			if r.hangs != nil {
 				<-r.hangs
 			}
@@ -191,16 +164,33 @@ func (r *rig) copies(dir string) int {
 	return len(made)
 }
 
-// wrong is the state the condition backup holds, "" while it is not raised.
+// wrong is the condition of the backups that stands, "" for none.
 func (r *rig) wrong() string {
 	snap, _ := r.st.Snapshot()
 	for _, c := range snap.Conditions {
-		if c.Code == string(status.CodeBackup) {
-			state, _ := c.Facts.Text(status.FactState)
-			return state
+		if slices.Contains(library.ConditionCodes().Names(), c.Code) {
+			return c.Code
 		}
 	}
 	return ""
+}
+
+// figure is the first sample of name.
+func (r *rig) figure(name string) float64 {
+	r.t.Helper()
+	rec := httptest.NewRecorder()
+	r.m.Handler()(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for line := range strings.Lines(rec.Body.String()) {
+		if strings.HasPrefix(line, "subflux_"+name) {
+			v, err := strconv.ParseFloat(strings.TrimSpace(line[strings.LastIndex(line, " "):]), 64)
+			if err != nil {
+				r.t.Fatal(err)
+			}
+			return v
+		}
+	}
+	r.t.Fatalf("no figure %s", name)
+	return 0
 }
 
 // outcomes are how the backups ended, oldest first, by the log: status keeps the
@@ -235,8 +225,8 @@ func TestOneEveryNight(t *testing.T) {
 		r := newRig(t, nightly)
 		r.start()
 		r.want("the first start, with none of last night", "", ok)
-		if last, _, on := r.m.read(); r.copies(r.dir) != 1 || last.IsZero() || !on {
-			t.Errorf("%d backups, the last %v, on %v", r.copies(r.dir), last, on)
+		if n := r.copies(r.dir); n != 1 || r.figure("backup_last_success_timestamp_seconds") == 0 || r.figure("backup_deadline_timestamp_seconds") == 0 {
+			t.Errorf("%d backups, want one, and the figures of when and of the next", n)
 		}
 		after(24 * time.Hour)
 		r.want("a day later", "", ok, ok)
@@ -283,6 +273,9 @@ func TestNothingToKeepYet(t *testing.T) {
 		if n := r.copies(r.dir); n != 0 {
 			t.Errorf("%d backups of nothing", n)
 		}
+		if due := r.figure("backup_deadline_timestamp_seconds"); due != 0 {
+			t.Errorf("a backup is due by %v, which an alert would miss", due)
+		}
 		r.unused.Store(false)
 		after(time.Minute)
 		r.want("the minute somebody came", "", ok)
@@ -296,9 +289,8 @@ func TestTurnedOff(t *testing.T) {
 		r.start()
 		after(48 * time.Hour)
 		r.want("turned off", "")
-		_, _, on := r.m.read()
-		if _, err := os.Stat(r.dir); !os.IsNotExist(err) || on {
-			t.Errorf("the folder is there: %v; the gauge says on: %v", err, on)
+		if _, err := os.Stat(r.dir); !os.IsNotExist(err) || r.figure("backup_deadline_timestamp_seconds") != 0 {
+			t.Errorf("the folder is there: %v; the next backup is due by %v, want none", err, r.figure("backup_deadline_timestamp_seconds"))
 		}
 		r.save(nightly)
 		after(time.Minute)
@@ -317,11 +309,11 @@ func TestFailure(t *testing.T) {
 		}
 		r.start()
 		defer r.stop()
-		r.want("no folder", status.StateFailed, bad)
+		r.want("no folder", library.CondFailed, bad)
 		after(14 * time.Minute)
-		r.want("14 minutes later", status.StateFailed, bad)
-		if _, failures, on := r.m.read(); failures != 1 || !on || r.failures(filepath.Dir(r.dir)) != 1 {
-			t.Errorf("%d failures counted, on %v", failures, on)
+		r.want("14 minutes later", library.CondFailed, bad)
+		if n := r.figure("backup_failures_total"); n != 1 || r.failures(filepath.Dir(r.dir)) != 1 {
+			t.Errorf("%v failures counted, want one and one line", n)
 		}
 		if err := os.Remove(r.dir); err != nil {
 			t.Fatal(err)

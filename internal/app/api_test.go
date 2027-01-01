@@ -460,7 +460,7 @@ func TestAStoredSectionThisVersionNoLongerTakes(t *testing.T) {
 	key := apiKey(t, b, access.RightView, access.RightSettings)
 	raised := func() bool {
 		_, doc := askAPI(t, b, "/api/status", key)
-		return strings.Contains(fmt.Sprint(doc["conditions"]), "code:config")
+		return strings.Contains(fmt.Sprint(doc["conditions"]), "code:settings_invalid")
 	}
 	if !raised() || !strings.Contains(logs.String(), `"sections":"scan"`) {
 		t.Errorf("the condition is raised: %v; the log names the section: %v", raised(), strings.Contains(logs.String(), `"sections":"scan"`))

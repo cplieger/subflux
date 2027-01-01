@@ -51,7 +51,7 @@ The answer names the attempt. `api "$url/backups/attempts/<attempt>"` has `ended
    person --json '{"folder": "nas"}' "$url/backups/move"
    ```
 
-The backups that are there already stay where they are. subflux remembers the folder in `/data/backups` and not in its database, so it still finds your backups after the database is lost. When the share is away, no backup is made anywhere else, and the condition `backup` says so.
+The backups that are there already stay where they are. subflux remembers the folder in `/data/backups` and not in its database, so it still finds your backups after the database is lost. When the share is away, no backup is made anywhere else, and the condition `backup_folder_gone` says so.
 
 ### Bring one back
 
@@ -138,9 +138,10 @@ You do not need this when somebody has forgotten a password: `docker exec subflu
 
 - **You have a copy, or its disk comes back:** put the file in its place. subflux starts again by itself within half a minute, and everything works as before.
 - **The file belongs to another subflux,** which the condition `key_file_foreign` says: put the right one in its place in the same way.
-- **The file is there and damaged:** then subflux answers every call with that reason and looks again every 30 seconds. Put a copy in its place, or move the file away to go on without it.
+- **An older copy of the key file lies there,** which the condition `key_file_older` says: what was stored since the day in `later_key_at` does not open. Put the later file in its place.
+- **The file is there and cannot be used,** which the condition `key_file_unusable` says with its `reason`: for `damaged`, put a copy in its place. For `wrong_owner`, give the folder and all in it to the user subflux runs as, such as `sudo chown -R 1000:1000 /opt/appdata/subflux/keys`. For `no_access`, look at the permissions of both, and for `other` at the log.
 - **The file is lost for good:**
-  1. If a file of another subflux lies there, move it away.
+  1. If another file lies there, such as an older or a damaged one, move it away.
   2. Run `docker exec subflux /subflux admin new-key`. It says how many stored values no longer open, and subflux starts again by itself.
   3. Give each source, media server and subtitle site its key again. Do the same for the TMDB token and the client secret of single sign-on if you use them.
   4. Let people with an authenticator app in with `docker exec subflux /subflux admin reset-second-factor <name>`, so that they set up a new one.

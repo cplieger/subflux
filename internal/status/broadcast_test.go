@@ -20,7 +20,7 @@ func TestChangedWakesEveryObserver(t *testing.T) {
 			}()
 		}
 		synctest.Wait()
-		s.Report(CodeStore, "", true, nil)
+		s.Report(CodePendingWrites, "", true, nil)
 		synctest.Wait()
 		if len(seen) != 2 {
 			t.Fatalf("%d of 2 observers woke", len(seen))
@@ -44,11 +44,11 @@ func TestMutationsBumpSeqOnlyOnChange(t *testing.T) {
 		act    func()
 		change bool
 	}{
-		{"a raise", func() { s.Report(CodeStore, "", true, failed(1)) }, true},
-		{"a re-assert with the same facts", func() { s.Report(CodeStore, "", true, failed(1)) }, false},
-		{"a re-assert with new facts", func() { s.Report(CodeStore, "", true, failed(2)) }, true},
-		{"a clear", func() { s.Report(CodeStore, "", false, nil) }, true},
-		{"a clear of nothing", func() { s.Report(CodeStore, "", false, nil) }, false},
+		{"a raise", func() { s.Report(CodePendingWrites, "", true, failed(1)) }, true},
+		{"a re-assert with the same facts", func() { s.Report(CodePendingWrites, "", true, failed(1)) }, false},
+		{"a re-assert with new facts", func() { s.Report(CodePendingWrites, "", true, failed(2)) }, true},
+		{"a clear", func() { s.Report(CodePendingWrites, "", false, nil) }, true},
+		{"a clear of nothing", func() { s.Report(CodePendingWrites, "", false, nil) }, false},
 		{"a provider", func() { s.SetProvider(ProviderState{ID: "b", Health: Degraded, Reason: "429"}) }, true},
 		{"the same provider state", func() { s.SetProvider(ProviderState{ID: "b", Health: Degraded, Reason: "429"}) }, false},
 		{"another provider", func() { s.SetProvider(ProviderState{ID: "a", Health: OK, Until: time.Unix(5, 0)}) }, true},
