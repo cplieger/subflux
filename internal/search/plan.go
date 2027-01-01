@@ -543,11 +543,11 @@ type heldEvidence struct {
 	inv     mediawrite.Inventory
 }
 
-// supersedableRecord reports whether rec is a file a run may replace: managed, delivered
-// automatically or only until a better one comes, not locked and not timed by a person.
+// supersedableRecord reports whether rec is a file a run may replace:
+// managed, delivered automatically, not locked and not timed by a person.
 func supersedableRecord(rec *statedb.FileRecord) bool {
 	p := rec.Provenance
-	return p != nil && (!p.Manual || p.KeepLooking) && !rec.Locked && (p.Timing.Method != timing.MethodNone || p.Timing.Verdict != timing.Verified)
+	return p != nil && !p.Manual && !rec.Locked && (p.Timing.Method != timing.MethodNone || p.Timing.Verdict != timing.Verified)
 }
 
 // serves grades tag for p's target when flags serve p's variant, and

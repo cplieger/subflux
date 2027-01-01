@@ -195,7 +195,7 @@ Send the same text to `sites/<name>/test` with `api --json @-` to try a site wit
 | --- | --- | --- |
 | `min_fit` | `other` | The lowest fit class downloaded automatically: `other`, `same_source`, `same_release` or `exact`. [How subflux works](how-it-works.md#search-and-fit) explains each |
 | `min_fit_by_target` | `{}` | Another lowest fit for one language, such as `{"ja": "same_release"}`. The language has to be one you asked for |
-| `upgrades` | `true` | Whether subflux replaces a subtitle it saved by a better one. With `false` each one stays, unless another video takes the place of its video and it does not fit that one. A search you start yourself can still replace it |
+| `upgrades` | `true` | Whether subflux replaces a subtitle it saved by a better one. With `false` each one stays, unless it no longer fits, such as after another video took the place of its own. A search you start yourself can still replace it, and so can the one after `files.never_again` |
 | `upgrade_window_days` | `7` | For how many days after a download a better fitting subtitle replaces it, from 0 to 365. `0` turns this off |
 | `longest_wait_days` | `90` | How long subflux leaves a site alone at most when it has had nothing for an episode again and again, from 1 to 365 days. `7` asks each site about once a week, `1` once a day. [Backing off](how-it-works.md#backing-off) has the steps before |
 | `scan_delay_ms` | `5000` | The least time between two automatic searches or downloads on one site, from 5 seconds to 10 minutes. YIFY Subtitles, SubX, TVsubtitles.net and MovieSubtitles.org always wait at least 10 seconds |

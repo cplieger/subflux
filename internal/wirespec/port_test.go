@@ -172,7 +172,7 @@ var ownerCodes = []struct {
 	}},
 	{timing.Owner, map[error]errcode.Code{timing.ErrTimingInvalid: "timing_invalid", timing.ErrFormatUnsupported: "format_unsupported"}},
 	{search.Owner, map[error]errcode.Code{
-		search.ErrVariantUnserved: "variant_unserved", search.ErrCandidateUnknown: "candidate_unknown", search.ErrSearchCapacity: "search_capacity",
+		search.ErrVariantUnserved: "variant_unserved", search.ErrNotAutomatic: "not_automatic", search.ErrCandidateUnknown: "candidate_unknown", search.ErrSearchCapacity: "search_capacity",
 		search.ErrInstanceUnknown: "instance_unknown", search.ErrTargetUnconfigured: "target_unconfigured", search.ErrOrderUnavailable: "order_unavailable",
 	}},
 	{scan.Owner, map[error]errcode.Code{scan.ErrScanCapacity: "scan_capacity", scan.ErrReloading: "source_reloading"}},

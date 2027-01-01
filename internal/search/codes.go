@@ -8,6 +8,7 @@ var Owner = &httpwire.Owner{
 	Name: "search",
 	Sentinels: map[string]error{
 		"ErrVariantUnserved":    ErrVariantUnserved,
+		"ErrNotAutomatic":       ErrNotAutomatic,
 		"ErrCandidateUnknown":   ErrCandidateUnknown,
 		"ErrSearchCapacity":     ErrSearchCapacity,
 		"ErrInstanceUnknown":    ErrInstanceUnknown,
@@ -16,6 +17,7 @@ var Owner = &httpwire.Owner{
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrVariantUnserved, Code: "variant_unserved"},
+		{Err: ErrNotAutomatic, Code: "not_automatic"},
 		{Err: ErrCandidateUnknown, Code: "candidate_unknown"},
 		{Err: ErrSearchCapacity, Code: "search_capacity"},
 		{Err: ErrInstanceUnknown, Code: "instance_unknown"},

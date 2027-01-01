@@ -379,12 +379,12 @@ func TestDownloadDuringDrainNeverCallsGo(t *testing.T) {
 }
 
 // TestDownloadForNow: what a person takes for now lies in the place of the automatic file,
-// locks nothing, and is replaced once a better one is there.
+// locks nothing, and a scan replaces it once a better one is there.
 func TestDownloadForNow(t *testing.T) {
 	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("now"))).serve("now", nil, srtBytes).
-			answer(nil, cand(1, "en", sameRelease, withRef("better")))
+			answer(nil, cand(1, "en", sameRelease, withRef("better"))).serve("better", nil, srtBytes)
 		inst := r.seedHeld(textTrack, verified(rank.Other), time.Now().Add(-30*day))
 		e := r.engine()
 		h := handleOf(t, r.candidates(e, inst, "en"))
@@ -396,13 +396,57 @@ func TestDownloadForNow(t *testing.T) {
 		if j = r.settled(j.ID); j.Outcome != status.Succeeded {
 			t.Fatalf("job %+v, want Succeeded", j)
 		}
-		if rec := r.record(inst); rec.Locked || rec.Ordinal != 0 || !rec.Provenance.Manual || !rec.Provenance.KeepLooking {
-			t.Errorf("record %+v, want one unlocked file without a number, by hand and for now", rec)
+		if rec := r.record(inst); rec.Locked || rec.Ordinal != 0 || rec.Provenance.Manual {
+			t.Errorf("record %+v, want one unlocked file without a number", rec)
 		}
-		if got := pickOf(t, r.pick(inst, statedb.Scan), "en", language.Standard); !got.Upgrade || len(got.Ranked) != 1 {
-			t.Errorf("a scan once a better one is there: %+v, want it taken", got)
+		r.script(alignedAs(t, timing.Verified))
+		if err := r.run(inst, statedb.Scan); err != nil {
+			t.Fatal(err)
+		}
+		if rec, files := r.record(inst), r.subtitles(inst); rec.Provenance.Fit != rank.SameRelease || len(files) != 1 {
+			t.Errorf("after a scan: fit %v, files %q; want the better one alone", rec.Provenance.Fit, files)
 		}
 	})
+}
+
+// TestDownloadForNowRefused: nothing a scan would not take replaces a file, and nothing
+// replaces one in a language somebody has locked.
+func TestDownloadForNowRefused(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		cand   provider.Candidate
+		locked bool
+	}{
+		"half of two episodes": {cand: cand(1, "en", withRef("a"))},
+		"a locked language":    {cand: cand(1, "en", withRef("a")), locked: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, c.cand).serve("a", nil, srtBytes)
+				var inst statedb.InstanceID
+				if !c.locked {
+					one, two := episode(1), episode(2)
+					two.VideoPath = one.VideoPath
+					inst = r.seed(show, textTrack, one, two)[0]
+				} else {
+					inst = r.seedHeld(textTrack, verified(rank.Other), time.Now().Add(-day))
+					if err := r.db.SetLock(t.Context(), inst, mustTag("en"), language.Standard, true); err != nil {
+						t.Fatal(err)
+					}
+				}
+				e := r.engine()
+				h := handleOf(t, r.candidates(e, inst, "en"))
+				if _, err := e.DownloadForNow(t.Context(), owner, h, language.Standard); !errors.Is(err, search.ErrNotAutomatic) {
+					t.Errorf("for now = %v, want it refused", err)
+				}
+				r.script(alignedAs(t, timing.Verified))
+				if j := r.downloaded(e, h, language.Standard); j.Outcome != status.Succeeded {
+					t.Errorf("to stay: %+v, want it saved with the same handle", j)
+				}
+			})
+		})
+	}
 }
 
 func TestManualDownloadDrainRecordsFailed(t *testing.T) {

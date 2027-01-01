@@ -38,8 +38,12 @@ func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language
 	return e.download(ctx, owner, h, v, false)
 }
 
-// DownloadForNow is Download for a file that takes the place of the automatic one, and
-// that a better one may replace.
+// ErrNotAutomatic is a candidate automation would not take, or a pair somebody has locked.
+var ErrNotAutomatic = errtext.New("subflux would not take this candidate by itself")
+
+// DownloadForNow is Download as if a scan had found h's candidate: its file takes the place
+// of the automatic one, by the checks of a scan, and a better one may replace it.
+// ErrNotAutomatic is for what no scan would take.
 func (e *Engine) DownloadForNow(ctx context.Context, owner int64, h Handle, v language.Variant) (status.Job, error) {
 	return e.download(ctx, owner, h, v, true)
 }
@@ -53,6 +57,12 @@ func (e *Engine) download(ctx context.Context, owner int64, h Handle, v language
 		e.handles.giveBack(c)
 		return status.Job{}, ErrVariantUnserved
 	}
+	if keepLooking {
+		if err := e.automatic(ctx, c, v); err != nil {
+			e.handles.giveBack(c)
+			return status.Job{}, err
+		}
+	}
 	job := status.Job{Kind: status.Download, Owner: owner, Scope: strconv.FormatUint(uint64(c.inst), 10)}
 	j, err := e.begin(ctx, job, nil)
 	if err != nil {
@@ -64,6 +74,23 @@ func (e *Engine) download(ctx context.Context, owner int64, h Handle, v language
 		return e.downloadOnce(ctx, c, v, keepLooking)
 	})
 	return j, nil
+}
+
+// automatic refuses what no scan takes as v.
+func (e *Engine) automatic(ctx context.Context, c *held, v language.Variant) error {
+	if c.why != None {
+		return ErrNotAutomatic
+	}
+	for _, k := range c.items {
+		rows, err := e.deps.Store.Coverage(ctx, c.inst, k)
+		if err != nil {
+			return errtext.Errorf("could not read %s's coverage: %w", errtext.Own(k.String()), err)
+		}
+		if slices.ContainsFunc(rows, func(r statedb.CoverageRow) bool { return r.Locked && r.Target == c.target && r.Variant == v }) {
+			return ErrNotAutomatic
+		}
+	}
+	return nil
 }
 
 // queue runs job id as a drainer-owned goroutine of the Item group, under
@@ -137,7 +164,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant, 
 	case !slices.Equal(r.inst.Items, c.items):
 		return status.Failed, causeInstanceUnknown
 	}
-	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: true, keepLooking: keepLooking}
+	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: !keepLooking}
 	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}
 	end, err := e.try(ctx, t, j)
 	switch {

@@ -20,7 +20,7 @@ type RunID [16]byte
 
 // Provenance is where a file of ours came from and how its timing was decided. A
 // person's upload is Manual and Uploaded with no Provider, and is matched and
-// fitted by nothing. KeepLooking is a download by hand that a better one may replace.
+// fitted by nothing.
 type Provenance struct {
 	Provider, Release string
 	Timing            timing.Outcome
@@ -28,7 +28,6 @@ type Provenance struct {
 	MatchedBy         rank.MatchedBy
 	Fit               rank.Fit
 	Manual            bool
-	KeepLooking       bool
 	Uploaded          bool
 	MachineTranslated bool
 }
@@ -69,7 +68,6 @@ type origin struct {
 	Provider, Release             string `json:",omitempty"`
 	MatchedBy, Fit                uint8  `json:",omitempty"`
 	Manual, Uploaded, Machine     bool   `json:",omitempty"`
-	KeepLooking                   bool   `json:",omitempty"`
 	Source, Group, Service        uint8  `json:",omitempty"`
 	Cut, Rate                     uint8  `json:",omitempty"`
 	Hash, Early, Pack, ByNumber   bool   `json:",omitempty"`
@@ -81,7 +79,7 @@ type origin struct {
 func originOf(p *Provenance) origin {
 	f, o := &p.Facts, &p.Timing
 	return origin{
-		Provider: p.Provider, Release: p.Release, MatchedBy: uint8(p.MatchedBy), Fit: uint8(p.Fit), Manual: p.Manual, KeepLooking: p.KeepLooking, Uploaded: p.Uploaded, Machine: p.MachineTranslated,
+		Provider: p.Provider, Release: p.Release, MatchedBy: uint8(p.MatchedBy), Fit: uint8(p.Fit), Manual: p.Manual, Uploaded: p.Uploaded, Machine: p.MachineTranslated,
 		Source: uint8(f.Source), Group: uint8(f.Group), Service: uint8(f.Service), Cut: uint8(f.Cut), Rate: uint8(f.Rate),
 		Hash: f.Hash, Early: f.PreRelease, Pack: f.SeasonPack, ByNumber: f.EpisodeByNumber,
 		Confidence: o.Confidence, OffsetMs: o.OffsetMs, Action: uint8(o.Decision.Action), Skip: uint8(o.Decision.Skip), Method: uint8(o.Method), Verdict: uint8(o.Verdict),
@@ -90,7 +88,7 @@ func originOf(p *Provenance) origin {
 
 func (o *origin) provenance() Provenance {
 	return Provenance{
-		Provider: o.Provider, Release: o.Release, MatchedBy: rank.MatchedBy(o.MatchedBy), Fit: rank.Fit(o.Fit), Manual: o.Manual, KeepLooking: o.KeepLooking, Uploaded: o.Uploaded, MachineTranslated: o.Machine,
+		Provider: o.Provider, Release: o.Release, MatchedBy: rank.MatchedBy(o.MatchedBy), Fit: rank.Fit(o.Fit), Manual: o.Manual, Uploaded: o.Uploaded, MachineTranslated: o.Machine,
 		Facts: rank.Facts{
 			Source: rank.Tri(o.Source), Group: rank.Tri(o.Group), Service: rank.Tri(o.Service), Cut: rank.Tri(o.Cut), Rate: rank.Tri(o.Rate),
 			Hash: o.Hash, PreRelease: o.Early, SeasonPack: o.Pack, EpisodeByNumber: o.ByNumber,

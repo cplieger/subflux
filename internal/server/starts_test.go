@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/rank"
+	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -130,11 +132,16 @@ func TestStartRefusals(t *testing.T) {
 		}
 		return s
 	}
+	rows, err := r.db.Copies(t.Context(), keyOf(t, "tvdb-1-s01e01"))
+	r.must(err)
+	r.must(r.db.PutExternal(t.Context(), rows[0].Inst, []statedb.LocalFile{{Name: "Ex.S01E01.1080p.WEB-DL-GRP.en.srt", Tag: english(t)}}))
+	r.must(r.db.SetLock(t.Context(), rows[0].Inst, english(t), language.Standard, true))
 	for n, c := range []struct {
 		start
 		want string
 		code int
 	}{
+		{other("candidates.download", "", ""), "not_automatic", http.StatusUnprocessableEntity},
 		{other("candidates.download", "", `{"handle":"AAAAAAAAAAAAAAAAAAAAAA","variant":"standard"}`), "candidate_unknown", http.StatusNotFound},
 		{other("files.upload", "/api/instances/99/files/upload", ""), "instance_unknown", http.StatusNotFound},
 		{other("files.sync", "", `{"version":"0000000000000000.0","method":"reference"}`), "stale_version", http.StatusPreconditionFailed},
@@ -152,6 +159,10 @@ func TestStartRefusals(t *testing.T) {
 	}
 	if n := r.recorded(); n != 0 {
 		t.Errorf("%d jobs are recorded, want none", n)
+	}
+	stays := other("candidates.download", "", strings.Replace(starts["candidates.download"].body, `,"keep_looking":true`, "", 1))
+	if _, code, e := r.send(stays, key(99)); code != http.StatusAccepted {
+		t.Errorf("the same subtitle to stay = %d %s, want 202", code, e.Code)
 	}
 }
 

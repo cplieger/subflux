@@ -5255,9 +5255,6 @@
           "fit": {
             "$ref": "#/components/schemas/Fit"
           },
-          "keep_looking": {
-            "type": "boolean"
-          },
           "machine_translated": {
             "type": "boolean"
           },
@@ -5284,7 +5281,6 @@
           "provider",
           "release",
           "manual",
-          "keep_looking",
           "uploaded",
           "machine_translated",
           "facts"
@@ -44124,7 +44120,7 @@
     },
     "/api/candidates/download": {
       "post": {
-        "description": "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. It stays until you say otherwise: its language and variant are locked. With keep_looking it takes the place of the automatic file instead, and subflux replaces it once it finds a better one. A resend with the same Idempotency-Key and body answers the same job.",
+        "description": "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. It stays until you say otherwise: its language and variant are locked. With keep_looking it counts as found by subflux itself: it takes the place of the automatic file, has to pass the checks of a scan, and is replaced once a better one is there. That is for a candidate with automatic true whose language is not locked. A resend with the same Idempotency-Key and body answers the same job.",
         "operationId": "candidates.download",
         "parameters": [
           {
@@ -44395,6 +44391,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured",
                         "idempotency_key_reused"
                       ]
@@ -44409,6 +44406,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured",
               "idempotency_key_reused"
             ]
@@ -46091,6 +46089,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured"
                       ]
                     },
@@ -46104,6 +46103,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured"
             ]
           },
@@ -46496,6 +46496,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured",
                         "idempotency_key_reused"
                       ]
@@ -46510,6 +46511,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured",
               "idempotency_key_reused"
             ]
@@ -51163,6 +51165,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured",
                         "idempotency_key_reused"
                       ]
@@ -51177,6 +51180,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured",
               "idempotency_key_reused"
             ]
@@ -56732,6 +56736,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured",
                         "idempotency_key_reused"
                       ]
@@ -56746,6 +56751,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured",
               "idempotency_key_reused"
             ]
@@ -88032,6 +88038,11 @@
       "pre_lookup": true,
       "remediation": "Resend the path exactly as the API documents it, with no empty, \".\" or \"..\" segment, written or percent-encoded, no percent-encoded \"/\" or \"\\\" inside a segment, and every byte but a letter, a digit and -._~!$&'()*+,;=:@ percent-encoded.",
       "status": 400
+    },
+    "not_automatic": {
+      "no_effect": true,
+      "remediation": "Take it to stay, without keep_looking: subflux would not take this subtitle by itself, or its language is locked.",
+      "status": 422
     },
     "not_barred": {
       "no_effect": true,
