@@ -95,6 +95,24 @@ func TestOtherOrder(t *testing.T) {
 	}
 }
 
+// TestNotifyAgain: whoever hears of a written subtitle hears of its video once more.
+func TestNotifyAgain(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/a.mkv"))
+	inst := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", "/api/library/roots/tvdb-1/items").Items[0].Instance
+	told := make(chan string, 1)
+	t.Cleanup(r.db.OnWritten(func(roots []media.RootKey, videos []string) { told <- fmt.Sprint(roots, videos) }))
+	if status, e := r.call("instances.notify", http.MethodPost, fmt.Sprintf("/api/instances/%d/notify", inst), "", nil); status != http.StatusNoContent {
+		t.Fatalf("%d %s", status, e.Code)
+	}
+	if got := <-told; got != "[tvdb-1] [/tv/a.mkv]" {
+		t.Errorf("told of %s, want the video and its series", got)
+	}
+	if status, e := r.call("instances.notify", http.MethodPost, "/api/instances/99/notify", "", nil); status != http.StatusNotFound || e.Code != "instance_unknown" {
+		t.Errorf("a video nobody has: %d %s", status, e.Code)
+	}
+}
+
 func TestFindTitles(t *testing.T) {
 	r := newRig(t)
 	ex := series("7", "Exposé", 1)

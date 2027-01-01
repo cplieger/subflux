@@ -165,9 +165,9 @@ func (s *Store) OnListed(do func(library, history bool)) (stop func()) {
 	})
 }
 
-// Renamed says that a file beside inst has another name now, as a write of it would.
-func (s *Store) Renamed(ctx context.Context, inst InstanceID) error {
-	return s.save(ctx, "tell of a new name", func(ctx context.Context, tx *sqlitestore.Tx) error {
+// Announce says once more that the subtitles beside inst changed, as a write would.
+func (s *Store) Announce(ctx context.Context, inst InstanceID) error {
+	return s.save(ctx, "tell of a changed subtitle", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		path, found, err := sqlitestore.One(ctx, tx, scanText, "select path from videos where id = ?", inst)
 		if err != nil || !found {
 			return err

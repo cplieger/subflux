@@ -38,6 +38,8 @@ Version\: `1.0`
   - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget) - Read the API document
   - [`GET /api/reference` document.reference](#get-apireference-documentreference) - Read the API reference
   - [`GET /api/version` document.version](#get-apiversion-documentversion) - Read the API version
+- [Area `ended_jobs`](#area-ended_jobs)
+  - [`GET /api/ended-jobs` ended\_jobs.list](#get-apiended-jobs-ended_jobslist) - List ended jobs
 - [Area `files`](#area-files)
   - [`GET /api/instances/{instance}/files/{name}/content` files.content](#get-apiinstancesinstancefilesnamecontent-filescontent) - A subtitle file itself
   - [`POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name](#post-apiinstancesinstancefilesnamecorrect-name-filescorrect_name) - Correct a file's name
@@ -55,6 +57,7 @@ Version\: `1.0`
 - [Area `instances`](#area-instances)
   - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates) - Manual search for one target
   - [`GET /api/instances/{instance}/labels` instances.labels](#get-apiinstancesinstancelabels-instanceslabels) - How the media servers label a video's subtitles
+  - [`POST /api/instances/{instance}/notify` instances.notify](#post-apiinstancesinstancenotify-instancesnotify) - Tell the media servers again
   - [`GET /api/instances/{instance}/preview` instances.preview](#get-apiinstancesinstancepreview-instancespreview) - Video preview
   - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch) - Search this video's missing subtitles now
   - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock) - Lock or unlock a target
@@ -281,6 +284,7 @@ Version\: `1.0`
   - [Shape `List_HistoryDoc`](#shape-list_historydoc)
   - [Shape `List_ItemFilesDoc`](#shape-list_itemfilesdoc)
   - [Shape `List_ItemRowDoc`](#shape-list_itemrowdoc)
+  - [Shape `List_JobDoc`](#shape-list_jobdoc)
   - [Shape `List_MediaServerDoc`](#shape-list_mediaserverdoc)
   - [Shape `List_SiteDoc`](#shape-list_sitedoc)
   - [Shape `List_SourceDoc`](#shape-list_sourcedoc)
@@ -367,6 +371,7 @@ Version\: `1.0`
   - [Shape `SingleSignOnSettings`](#shape-singlesignonsettings)
   - [Shape `SingleSignOnSettingsInput`](#shape-singlesignonsettingsinput)
   - [Shape `SiteDoc`](#shape-sitedoc)
+  - [Shape `SiteDownloadsDoc`](#shape-sitedownloadsdoc)
   - [Shape `SiteLogin`](#shape-sitelogin)
   - [Shape `SiteSecrets`](#shape-sitesecrets)
   - [Shape `SiteSettings`](#shape-sitesettings)
@@ -1285,6 +1290,49 @@ Errors of document.version
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
+## Area `ended_jobs`
+
+The background jobs that have ended, and how.
+
+### `GET /api/ended-jobs` ended\_jobs.list
+
+List ended jobs
+
+The jobs that have ended, the last one first\: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself, and 10,000 of all people together.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of ended\_jobs.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `kind` | query | no | array of [`JobKind`](#shape-jobkind) | `0` to `16` items; one name=value per element | |
+| `source` | query | no | string | | |
+| `outcome` | query | no | [`JobOutcome`](#shape-joboutcome) | | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of ended\_jobs.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_JobDoc`](#shape-list_jobdoc) |
+
+Errors of ended\_jobs.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
 ## Area `files`
 
 Subtitle files beside a video\: upload, timing, sync and deletion.
@@ -1837,7 +1885,7 @@ Errors of history.list
 
 ## Area `instances`
 
-One video file\: its searches, candidates, preview and manual locks.
+One video file\: its searches, candidates, preview, manual locks and notices to the media servers.
 
 ### `POST /api/instances/{instance}/candidates` instances.candidates
 
@@ -1917,6 +1965,44 @@ Errors of instances.labels
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors) |
+
+### `POST /api/instances/{instance}/notify` instances.notify
+
+Tell the media servers again
+
+Tells each media server and the source of this video once more that its subtitles changed, as every write does\: for a server that still shows the old ones, that failed for this video too often, or that was down when subflux restarted. It answers before they are asked. A server that does not answer is asked again until it is back, unless subflux restarts before; media\_servers.list and sources.list say what is wrong with one.
+
+Access\: an API key with scope `get_subtitles`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of instances.notify
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of instances.notify
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of instances.notify
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/instances/{instance}/preview` instances.preview
 
@@ -2137,7 +2223,7 @@ Errors of jobs.cancel
 
 The files of a sync of many
 
-What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept\: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.
+What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept, though a backup does not have it\: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.
 
 Access\: an API key with scope `view`
 
@@ -2172,7 +2258,7 @@ Errors of jobs.files
 
 One job
 
-A job's state, progress and outcome, live or from its record, kept 24 hours after the job ends.
+A job's state, progress and outcome, live or from its record, kept as ended\_jobs.list says.
 
 Access\: an API key with scope `view`
 
@@ -2207,7 +2293,7 @@ Errors of jobs.get
 
 List unfinished jobs
 
-Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.
+Every unfinished job, or those of each kind named, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.
 
 Access\: an API key with scope `view`
 
@@ -2217,6 +2303,7 @@ Parameters of jobs.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `kind` | query | no | array of [`JobKind`](#shape-jobkind) | `0` to `16` items; one name=value per element | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -5612,7 +5699,7 @@ Errors of sites.get
 
 Subtitle sites
 
-Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.
+Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download\: OpenSubtitles does. It is absent until the first download after a start or a save, and after one the site refused. A site that is on without its login is not searched.
 
 Access\: an API key with scope `view`
 
@@ -6242,7 +6329,7 @@ Every error code
 | `job_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Wait for running jobs to finish\: every stored job record in your bound is unfinished. |
 | `job_not_cancellable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | The job has ended or cannot stop; read its outcome instead. |
 | `job_not_owned` | 403 | yes | no | | [the error envelope](#the-error-envelope) | Only the job's starter or an admin can cancel it. |
-| `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List jobs at /api/jobs; records are kept 24 hours after a job ends, or until you have 1,000 newer ones. |
+| `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List jobs at /api/jobs and /api/ended-jobs; a job is kept for 30 days after it ends, or until you have 1,000 newer ones. |
 | `job_unrecorded` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry after the Retry-After delay; the job record could not be stored, so nothing started. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `media_denied` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give the user subflux runs as the right to read and write the media folder, then retry. |
@@ -7640,6 +7727,20 @@ Members of List\_ItemRowDoc
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_JobDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_JobDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`JobDoc`](#shape-jobdoc) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_MediaServerDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8602,12 +8703,25 @@ Members of SiteDoc
 | `condition` | [`Condition`](#shape-condition) or null | yes | |
 | `credit_text` | string | no | |
 | `credit_url` | string | no | |
+| `downloads` | [`SiteDownloadsDoc`](#shape-sitedownloadsdoc) | no | |
 | `enabled` | boolean | yes | |
 | `has_options` | boolean | yes | |
 | `id` | string | yes | `1` to `32` bytes |
 | `login` | [`SiteLogin`](#shape-sitelogin) | yes | |
 | `priority` | integer | yes | `0` to `9007199254740991` |
 | `summary` | string | yes | |
+
+### Shape `SiteDownloadsDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SiteDownloadsDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `left` | integer | yes | `0` to `9007199254740991` |
+| `of` | integer | yes | `0` to `9007199254740991` |
+| `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `SiteLogin`
 

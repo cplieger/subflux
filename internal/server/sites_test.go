@@ -20,6 +20,9 @@ func TestSites(t *testing.T) {
 	if len(all) != 1 || all[0].ID != "asite" || all[0].Login != wirespec.SitePassword || all[0].Enabled {
 		t.Fatalf("the sites = %+v, want the one, off", all)
 	}
+	if want := (wirespec.SiteDownloadsDoc{Left: 3, Of: 20, Until: nextDay}); all[0].Downloads == nil || *all[0].Downloads != want {
+		t.Errorf("its downloads = %+v, want %+v", all[0].Downloads, want)
+	}
 	got := get[wirespec.SiteSettingsDoc](r, "sites.get", "/api/sites/asite")
 	if got.Value.Enabled || got.Secrets["password"] != "not_set" || got.Tag == "" {
 		t.Errorf("one nobody has set up = %+v", got)

@@ -29,6 +29,7 @@ func (s *server) jobs() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("jobs.list", s.unfinished),
 		httpwire.Bind("jobs.get", s.job),
+		httpwire.Bind("ended_jobs.list", s.ended),
 		httpwire.Bind("jobs.files", s.jobFiles),
 		httpwire.Bind("jobs.proposal", s.proposal),
 		httpwire.Bind("jobs.apply_proposal", s.applyProposal),
@@ -50,14 +51,24 @@ func (*server) codes(context.Context, httpwire.Call[none, none, none, none]) (he
 	return status.Codes, nil
 }
 
-func (s *server) unfinished(ctx context.Context, c httpwire.Call[none, wirespec.ListQuery, none, none]) (doc wirespec.JobPage, err error) {
+func (s *server) unfinished(ctx context.Context, c httpwire.Call[none, wirespec.JobsQuery, none, none]) (doc wirespec.JobPage, err error) {
 	snap, seq := s.Status.Snapshot()
 	doc.Seq, doc.Boot = serial(seq), snap.Boot
 	jobs := s.Status.Unfinished()
+	if kinds := c.Query.Kind; len(kinds) > 0 {
+		jobs = slices.DeleteFunc(jobs, func(j status.Job) bool { return !slices.Contains(kinds, j.Kind) })
+	}
 	doc.List, err = page(ctx, &c, func(_ context.Context, from statedb.From, limit int) (statedb.Page[status.Job], error) {
 		return cut(jobs, jobPlace, from, limit), nil
 	}, jobDoc)
 	return doc, err
+}
+
+func (s *server) ended(ctx context.Context, c httpwire.Call[none, wirespec.EndedJobsQuery, none, none]) (httpwire.List[wirespec.JobDoc], error) {
+	f := statedb.JobFilter{Kinds: c.Query.Kind, Source: or(c.Query.Source), Outcome: c.Query.Outcome}
+	return page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[status.Job], error) {
+		return s.Store.EndedJobs(ctx, f, from, limit)
+	}, jobDoc)
 }
 
 // jobPlace sorts as Unfinished lists: newest started first, ties by id.

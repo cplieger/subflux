@@ -157,24 +157,25 @@ func TestRunSweepsOldRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		const month = 30 * 24 * time.Hour
 		const old, newer = status.JobID("00000000000000000000000000000001"), status.JobID("00000000000000000000000000000002")
-		ins(old, now.Add(-25*time.Hour))
-		ins(newer, now.Add(-23*time.Hour))
+		ins(old, now.Add(-month-time.Hour))
+		ins(newer, now.Add(-month+time.Hour))
 		s := open(t, mem)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error)
 		go func() { done <- s.Run(ctx) }()
 		synctest.Wait()
 		if _, ok, _ := mem.GetJob(t.Context(), old); ok {
-			t.Error("Run's first sweep kept a record ended 25 h ago")
+			t.Error("Run's first sweep kept a record that ended over 30 days ago")
 		}
 		if _, ok, _ := mem.GetJob(t.Context(), newer); !ok {
-			t.Error("the sweep deleted a record ended 23 h ago")
+			t.Error("the sweep deleted a record that ended less than 30 days ago")
 		}
 		time.Sleep(2*time.Hour + time.Second)
 		synctest.Wait()
 		if _, ok, _ := mem.GetJob(t.Context(), newer); ok {
-			t.Error("the hourly sweep kept a record ended over 24 h ago")
+			t.Error("the hourly sweep kept a record once it was 30 days old")
 		}
 		if n := rec.CountLevel(slog.LevelInfo, "job.sweep.finished"); n != 3 {
 			t.Errorf("%d sweep completions logged, want 3 (start and two hours)", n)
@@ -243,4 +244,41 @@ func TestNewFailures(t *testing.T) {
 	if _, err := status.New(t.Context(), failingOpen{MemPersister: mem, write: true}); err == nil {
 		t.Error("New that could not mark a record interrupted succeeded")
 	}
+}
+
+// TestChangedOnceStored: whoever follows the status hears of an ended job again when its record
+// can be read, since that is where the list of ended jobs has it from.
+func TestChangedOnceStored(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		mem := &heldPersister{MemPersister: statustest.NewMemPersister(), write: make(chan struct{})}
+		s := open(t, mem)
+		j, err := s.Begin(t.Context(), status.Job{Kind: status.Scan}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go s.Update(j.ID, func(j *status.Job) { j.State, j.Outcome = status.Done, status.Succeeded })
+		synctest.Wait()
+		changed := s.Changed()
+		close(mem.write)
+		synctest.Wait()
+		select {
+		case <-changed:
+		default:
+			t.Error("nobody was told once the record was stored")
+		}
+		if got := stored(t, mem, j.ID); got.State != status.Done {
+			t.Errorf("the record %+v, want it done", got)
+		}
+	})
+}
+
+// heldPersister stores a job's end once write is closed.
+type heldPersister struct {
+	*statustest.MemPersister
+	write chan struct{}
+}
+
+func (h *heldPersister) PutJob(ctx context.Context, j status.Job) error {
+	<-h.write
+	return h.MemPersister.PutJob(ctx, j)
 }

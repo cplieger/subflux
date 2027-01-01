@@ -94,6 +94,19 @@ type Closer interface {
 	Close(ctx context.Context) error
 }
 
+// Allowance is how many of Of downloads a site still gives until Until, the
+// zero value while it has not said.
+type Allowance struct {
+	Until    time.Time
+	Left, Of int
+}
+
+// Rationed is implemented by an adapter whose site says what it still gives,
+// and by every adapter Build returns.
+type Rationed interface {
+	Allowance() Allowance
+}
+
 // Query is built once per run. For an episode External holds the series'
 // ids; Year is the root's (0 unknown); Titles are the root's title then its
 // alternative titles; Langs are this provider's tags from the query union;

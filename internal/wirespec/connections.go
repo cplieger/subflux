@@ -236,16 +236,24 @@ func (SiteLogin) Values() []string {
 // SiteDoc is one subtitle site. Complete says that it has all of its Login, and
 // HasOptions that it takes the options of a search.
 type SiteDoc struct {
-	Condition  *Condition `json:"condition"`
-	ID         SiteID     `json:"id"`
-	Summary    string     `json:"summary"`
-	Login      SiteLogin  `json:"login"`
-	CreditText string     `json:"credit_text,omitempty"`
-	CreditURL  string     `json:"credit_url,omitempty"`
-	Priority   Count      `json:"priority"`
-	Enabled    bool       `json:"enabled"`
-	Complete   bool       `json:"complete"`
-	HasOptions bool       `json:"has_options"`
+	Condition  *Condition        `json:"condition"`
+	Downloads  *SiteDownloadsDoc `json:"downloads,omitempty"` // absent until the site has said it
+	ID         SiteID            `json:"id"`
+	Summary    string            `json:"summary"`
+	Login      SiteLogin         `json:"login"`
+	CreditText string            `json:"credit_text,omitempty"`
+	CreditURL  string            `json:"credit_url,omitempty"`
+	Priority   Count             `json:"priority"`
+	Enabled    bool              `json:"enabled"`
+	Complete   bool              `json:"complete"`
+	HasOptions bool              `json:"has_options"`
+}
+
+// SiteDownloadsDoc is how many downloads of a day a site still gives.
+type SiteDownloadsDoc struct {
+	Until time.Time `json:"until"` // when a new day begins there
+	Left  Count     `json:"left"`
+	Of    Count     `json:"of"`
 }
 
 // SiteSecrets are the secrets of a site; which of them it takes says its Login.
@@ -299,9 +307,9 @@ func connectionRows() []httpwire.Endpoint {
 	site := reflect.TypeFor[SiteParams]()
 	return []httpwire.Endpoint{
 		{
-			Name: "sites.list", Method: http.MethodGet, Path: "/sites", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus}, List: true,
+			Name: "sites.list", Method: http.MethodGet, Path: "/sites", Access: Right(access.RightView), Changes: []string{ListSetup, ListStatus, ListHistory}, List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[SiteDoc]](), Owners: connectionOwners(),
-			Summary: "Subtitle sites", Description: "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.",
+			Summary: "Subtitle sites", Description: "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download: OpenSubtitles does. It is absent until the first download after a start or a save, and after one the site refused. A site that is on without its login is not searched.",
 		},
 		{
 			Name: "sites.get", Method: http.MethodGet, Path: "/sites/{site}", Access: Right(access.RightConnections), Changes: []string{ListSetup},

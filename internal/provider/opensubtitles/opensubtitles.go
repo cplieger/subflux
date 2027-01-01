@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/httpclient/v2"
@@ -125,6 +126,7 @@ type adapter struct {
 	c         provider.Client
 	pace      *rate.Limiter
 	sess      session
+	left      atomic.Pointer[provider.Allowance] // as the last download said
 	user      string
 	password  string
 	key       string
@@ -365,9 +367,28 @@ func (a *adapter) Test(ctx context.Context) error {
 }
 
 type downloadAnswer struct {
+	Reset     string `json:"reset_time_utc"`
 	Link      string `json:"link"`
 	Requests  int    `json:"requests"`
 	Remaining int    `json:"remaining"`
+}
+
+// Allowance is what the last download said of the account's day.
+func (a *adapter) Allowance() provider.Allowance {
+	if left := a.left.Load(); left != nil {
+		return *left
+	}
+	return provider.Allowance{}
+}
+
+// ration keeps what r says of the day, and warns once less than three tenths are left.
+func (a *adapter) ration(r *downloadAnswer) {
+	if r.Remaining*10 < (r.Requests+r.Remaining)*3 {
+		slog.Warn("provider.quota.low", "remaining", r.Remaining, "used", r.Requests)
+	}
+	if until, err := time.Parse(time.RFC3339, r.Reset); err == nil && r.Requests >= 0 && r.Remaining >= 0 {
+		a.left.Store(&provider.Allowance{Left: r.Remaining, Of: r.Requests + r.Remaining, Until: until})
+	}
 }
 
 // Fetch asks the API host for the file's link, which spends a quota unit and
@@ -393,11 +414,10 @@ func (a *adapter) Fetch(ctx context.Context, ref provider.Ref) ([]byte, error) {
 	var r downloadAnswer
 	err = a.call(ctx, http.MethodPost, apiHost, "/download", nil, body, s.token, maxAnswerBody, &r)
 	if err != nil {
+		a.left.Store(nil) // it may say that the day is used up
 		return nil, err
 	}
-	if r.Remaining*10 < (r.Requests+r.Remaining)*3 {
-		slog.Warn("provider.quota.low", "remaining", r.Remaining, "used", r.Requests)
-	}
+	a.ration(&r)
 	link, err := url.Parse(r.Link)
 	if err != nil || r.Link == "" {
 		return nil, provider.Fail(provider.Permanent, errtext.Say("OpenSubtitles answered a download with no link"))

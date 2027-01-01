@@ -21,7 +21,7 @@ var subfluxCodes = map[errcode.Code]struct {
 	"not_configured":         {http.StatusServiceUnavailable, "Finish setup in Settings, then retry."},
 	"job_unrecorded":         {http.StatusServiceUnavailable, "Retry after the Retry-After delay; the job record could not be stored, so nothing started."},
 	"job_capacity":           {http.StatusTooManyRequests, "Wait for running jobs to finish: every stored job record in your bound is unfinished."},
-	"job_unknown":            {http.StatusNotFound, "List jobs at /api/jobs; records are kept 24 hours after a job ends, or until you have 1,000 newer ones."},
+	"job_unknown":            {http.StatusNotFound, "List jobs at /api/jobs and /api/ended-jobs; a job is kept for 30 days after it ends, or until you have 1,000 newer ones."},
 	"job_not_cancellable":    {http.StatusConflict, "The job has ended or cannot stop; read its outcome instead."},
 	"job_not_owned":          {http.StatusForbidden, "Only the job's starter or an admin can cancel it."},
 	"root_unknown":           {http.StatusNotFound, "List roots at /api/library/roots."},
