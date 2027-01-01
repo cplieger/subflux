@@ -12,6 +12,9 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/settingsapi"
 )
 
@@ -20,10 +23,8 @@ type ConditionCode string
 
 // The condition codes, each declared once in Codes.
 const (
-	CodeConfig         ConditionCode = "config"
 	CodeStore          ConditionCode = "store"
 	CodeJobRecords     ConditionCode = "job_records"
-	CodeBackup         ConditionCode = "backup"
 	CodeAdminSocket    ConditionCode = "admin_socket"
 	CodeRestartPending ConditionCode = "restart_pending"
 	CodePendingWrites  ConditionCode = "pending_writes"
@@ -61,8 +62,6 @@ const (
 
 // Fact names and closed text values the reporters set.
 const (
-	FactFailedCount      = "failed_count"
-	FactLastOKAt         = "last_ok_at"
 	FactLogFormat        = "log_format"
 	FactWaitingCount     = "waiting_count"
 	FactRemovedRootCount = "removed_root_count"
@@ -102,10 +101,6 @@ const (
 	StateSetupFailed   = "setup_failed"
 	StateUnreachable   = "unreachable"
 	StateKeyRefused    = CauseCredentials
-	StateLate          = "late"
-	StateFailed        = "failed"
-	StateFolderGone    = "folder_gone"
-	StateOldStay       = "old_stay"
 	StateUnusable      = "unusable"
 	StateRefreshFailed = "refresh_failed"
 )
@@ -123,31 +118,12 @@ func (ConditionCode) Bytes() (lo, hi int) { return 1, 64 }
 // libraries.
 var Codes = slices.Concat(health.Codes{
 	{
-		Name: string(CodeConfig), Level: health.LevelWarning,
-		Meaning: "This version no longer takes a stored setting, so what needs it is paused. Save that part of the settings again.",
-	},
-	{
 		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,
-		Facts: []health.FactSpec{
-			{Name: FactFailedCount, Kind: health.FactNumber, Optional: true, Reading: true, Meaning: "Writes to the two databases that failed since start; absent when one of them does not open."},
-			{Name: FactLastOKAt, Kind: health.FactInstant, Optional: true, Reading: true, Meaning: "The newest write of the library that succeeded; absent when none has since start."},
-		},
-		Meaning: "One of the two databases does not open, or the latest write to one failed and none has succeeded since.",
+		Meaning: "One of the two databases does not open.",
 	},
 	{
 		Name: string(CodeJobRecords), Level: health.LevelWarning,
 		Meaning: "Finished jobs are not yet stored; subflux keeps retrying.",
-	},
-	{
-		Name: string(CodeBackup), Level: health.LevelProblem,
-		Facts: []health.FactSpec{
-			{
-				Name: FactState, Kind: health.FactText,
-				Values:  []string{StateFolderGone, StateFailed, StateLate, StateOldStay},
-				Meaning: "The folder chosen for backups is not there, the latest backup failed, the nightly one is more than two hours late, or an old one cannot be removed, so the folder grows.",
-			},
-		},
-		Meaning: "Something is wrong with the nightly backups.",
 	},
 	{
 		Name: string(CodeAdminSocket), Level: health.LevelWarning,
@@ -248,7 +224,15 @@ var Codes = slices.Concat(health.Codes{
 		},
 		Meaning: "A folder with videos lets subflux save no subtitle, though the rest of its share does. Nothing is searched for its videos by itself. subflux tries it again every 5 minutes.",
 	},
-}, health.Codes{health.KeyFileMissing(), health.KeyFileForeign(), health.KeyFileUnusable(), health.KeyFileOlder()}, settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
+}, health.Codes{health.KeyFileMissing(), health.KeyFileForeign(), health.KeyFileUnusable(), health.KeyFileOlder()}, sqlitestore.ConditionCodes(), backup.ConditionCodes(), settings.ConditionCodes(), settingsapi.ConditionCodes(), httpserver.ConditionCodes(), accesswire.ConditionCodes())
+
+// Detail is what code means, for the log.
+func Detail(code string) string {
+	if c := codeOf(ConditionCode(code)); c != nil {
+		return c.Meaning
+	}
+	return ""
+}
 
 type condKey struct {
 	code ConditionCode
@@ -293,6 +277,42 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 	}
 	s.conds[k] = health.Condition{Code: string(code), ID: id, Level: spec.Level, Since: since, Facts: maps.Clone(facts)}
 	s.bump()
+}
+
+// Take puts active, all that a library says of its codes, in the place of what it said
+// before. What it could not ask now, unasked, stays as it was.
+func (s *Store) Take(codes health.Codes, active []health.Condition, unasked ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := false
+	for k := range s.conds {
+		if name := string(k.code); slices.Contains(codes.Names(), name) && !slices.Contains(unasked, name) &&
+			!slices.ContainsFunc(active, func(c health.Condition) bool { return c.Code == name && c.ID == k.id }) {
+			delete(s.conds, k)
+			changed = true
+		}
+	}
+	for _, c := range active {
+		k := condKey{ConditionCode(c.Code), c.ID}
+		cur, stands := s.conds[k]
+		c.Facts = maps.Clone(c.Facts)
+		s.conds[k] = c
+		changed = changed || !stands || !sameState(codeOf(k.code), cur.Facts, c.Facts)
+	}
+	if changed {
+		s.bump()
+	}
+}
+
+// sameState reports whether a and b differ at most in readings, which move while a
+// condition stands.
+func sameState(code *health.Code, a, b health.Facts) bool {
+	for _, f := range code.Facts {
+		if !f.Reading && !bytes.Equal(a[f.Name], b[f.Name]) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Store) keyFileAwayLocked() bool {

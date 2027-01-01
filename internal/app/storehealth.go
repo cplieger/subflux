@@ -2,25 +2,23 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 )
 
-// storeHealthTick is how often storeHealth reads the store's write outcomes.
-const storeHealthTick = 30 * time.Second
+// healthTick is how often what the libraries know is asked.
+const healthTick = 30 * time.Second
 
-// storeHealth reports the store condition on each tick until ctx ends: from read for
-// the library and from accounts for the people's database.
-func storeHealth(ctx context.Context, read func() statedb.WriteHealth, accounts func(context.Context) (sqlitestore.State, error), st *status.Store) error {
-	t := time.NewTicker(storeHealthTick)
+// watchHealth calls each on each tick until ctx ends. One that fails has said nothing new.
+func watchHealth(ctx context.Context, each ...func(context.Context) error) error {
+	t := time.NewTicker(healthTick)
 	defer t.Stop()
 	for {
 		select {
@@ -28,45 +26,55 @@ func storeHealth(ctx context.Context, read func() statedb.WriteHealth, accounts 
 			return nil
 		case <-t.C:
 		}
-		w := read()
-		a, err := accounts(ctx) // one that cannot be read has refused no save
-		if err != nil && ctx.Err() == nil {
-			slog.Warn("store.state.unread", "detail", "could not read how the accounts' database is", "error", errtext.Line(err), "", errtext.Detail(err))
+		for _, look := range each {
+			if err := look(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("status.condition.unread", "detail", "could not read whether something is wrong, so the status keeps what it said before", "error", errtext.Line(err), "", errtext.Detail(err))
+			}
 		}
-		var facts health.Facts
-		facts.SetNumber(status.FactFailedCount, float64(w.Failures+a.Failed))
-		if !w.LastOK.IsZero() {
-			facts.SetInstant(status.FactLastOKAt, w.LastOK)
-		}
-		st.Report(status.CodeStore, "", w.Failing() || !a.FailingSince.IsZero(), facts)
 	}
 }
 
-// signInHealth says on each tick until ctx ends what an admin has to know about the login
-// service, from read. While nobody can tell, all of it stays as it was.
-func signInHealth(ctx context.Context, read func(context.Context) ([]health.Condition, error), st *status.Store) error {
-	t := time.NewTicker(storeHealthTick)
-	defer t.Stop()
+// storeHealth says what is wrong with the two databases, as each of read tells. One that
+// cannot tell everything says what it knows, and the rest stays as it was.
+func storeHealth(st *status.Store, read ...func(context.Context) (sqlitestore.State, error)) func(context.Context) error {
+	return func(ctx context.Context) error {
+		var all []health.Condition
+		var unasked []string
+		var errs error
+		for _, state := range read {
+			s, err := state(ctx)
+			all, unasked, errs = append(all, s.Conditions...), append(unasked, s.Unasked...), errors.Join(errs, err)
+		}
+		st.Take(sqlitestore.ConditionCodes(), all, unasked...)
+		return errs
+	}
+}
+
+// signInHealth says what an admin has to know about the login service, from read.
+func signInHealth(st *status.Store, read func(context.Context) ([]health.Condition, error)) func(context.Context) error {
+	return func(ctx context.Context) error {
+		active, err := read(ctx)
+		if err == nil {
+			st.Take(accesswire.ConditionCodes(), active)
+		}
+		return err
+	}
+}
+
+// logConditions writes each condition of st that begins, changes or ends into the log.
+func logConditions(ctx context.Context, st *status.Store) error {
+	said, err := health.NewConditionLog(status.Codes, health.ConditionLogOptions{Detail: status.Detail})
+	if err != nil {
+		return errtext.Errorf("could not log what is wrong: %w", err)
+	}
 	for {
+		changed := st.Changed()
+		active, _ := st.Conditions()
+		said.Record(active)
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-t.C:
-		}
-		active, err := read(ctx)
-		if err != nil {
-			if ctx.Err() == nil {
-				slog.Warn("auth.conditions.unread", "detail", "could not read whether the login service answers", "error", errtext.Line(err), "", errtext.Detail(err))
-			}
-			continue
-		}
-		for _, code := range accesswire.ConditionCodes() {
-			var facts health.Facts
-			i := slices.IndexFunc(active, func(c health.Condition) bool { return c.Code == code.Name })
-			if i >= 0 {
-				facts = active[i].Facts
-			}
-			st.Report(status.ConditionCode(code.Name), "", i >= 0, facts)
+		case <-changed:
 		}
 	}
 }

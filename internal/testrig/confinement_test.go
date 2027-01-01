@@ -36,8 +36,8 @@ var importRules = []importrules.Rule{
 		Because("raw system calls stay in the one writer of files beside videos, whose publish chain owns their errno fallbacks"),
 	importrules.OnlyFrom("modernc.org/sqlite/...", "github.com/cplieger/go/sqlitestore/...").InDependencies(),
 	importrules.OnlyFrom("github.com/cplieger/go/sqlitestore", "./internal/statedb/...", "./internal/accounts", "./internal/settings", "./internal/provider", "./internal/settingscalls",
-		"./internal/server", "./internal/wirespec/accountcalls", "./internal/app").Production().
-		Because("the statements stand in statedb and in access's own part; the others open a save around them"),
+		"./internal/server", "./internal/wirespec/accountcalls", "./internal/app", "./internal/status").Production().
+		Because("the statements stand in statedb and in access's own part; the others open a save around them, and status lists the codes"),
 	importrules.OnlyFrom("github.com/cplieger/plexapi/...", "./internal/mediaserver/plex").
 		Because("the Plex adapter turns plexapi's errors into the media server set's words"),
 	importrules.OnlyFrom("github.com/cplieger/jellyapi/...", "./internal/mediaserver/jellyfin").

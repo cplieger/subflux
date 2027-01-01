@@ -67,8 +67,6 @@ type Store struct {
 	mu    sync.Mutex
 	// ready is WorkReady's one wake.
 	ready chan struct{}
-	// health is guarded by mu.
-	health WriteHealth
 }
 
 // Config is where the store lies and which version of subflux opens it. Answer
@@ -194,7 +192,7 @@ func (s *Store) Close(ctx context.Context) error { return said(s.set.Close(ctx))
 func (s *Store) save(ctx context.Context, what string, do func(context.Context, *sqlitestore.Tx) error) error {
 	err := s.db.Save(ctx, do)
 	switch {
-	case s.noteSave(what, err):
+	case notStored(what, err):
 		return errtext.Errorf("could not %s: %w: %w", errtext.Own(what), ErrCommit, err)
 	case err != nil:
 		return errtext.Errorf("could not %s: %w", errtext.Own(what), err)

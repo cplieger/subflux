@@ -67,12 +67,12 @@ func TestConditionFamilyFollowsStatus(t *testing.T) {
 	if got := conditionLines(m); len(got) != unsubjected {
 		t.Errorf("before any subject is configured: %q, want one series at 0 per code with no subject", got)
 	}
-	shows(series(status.CodeConfig, "", false), series(status.CodeStore, "", false))
+	shows(series(status.CodeAdminSocket, "", false), series(status.CodeStore, "", false))
 
 	st.Configure(status.SubjectProvider, []string{"a", "b"})
-	st.Report(status.CodeConfig, "", true, nil)
+	st.Report(status.CodeAdminSocket, "", true, nil)
 	st.Report(status.CodeProvider, "a", true, nil)
-	shows(series(status.CodeConfig, "", true),
+	shows(series(status.CodeAdminSocket, "", true),
 		series(status.CodeProvider, "a", true), series(status.CodeProvider, "b", false),
 		series(status.CodeProviderData, "a", false), series(status.CodeProviderData, "b", false))
 

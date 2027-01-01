@@ -51,7 +51,7 @@ The answer names the attempt. `api "$url/backups/attempts/<attempt>"` has `ended
    person --json '{"folder": "nas"}' "$url/backups/move"
    ```
 
-The backups that are there already stay where they are. subflux remembers the folder in `/data/backups` and not in its database, so it still finds your backups after the database is lost. When the share is away, no backup is made anywhere else, and the condition `backup` says so.
+The backups that are there already stay where they are. subflux remembers the folder in `/data/backups` and not in its database, so it still finds your backups after the database is lost. When the share is away, no backup is made anywhere else, and the condition `backup_folder_gone` says so.
 
 ### Bring one back
 

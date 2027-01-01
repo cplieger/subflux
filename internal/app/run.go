@@ -326,11 +326,11 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return nil, err
 	}
 	accessadmin.LogSetup(ctx, slog.Default(), accts.Account(), "docker exec subflux /subflux", openAt(&first.signIn.Reach))
-	err = m.Register(w.collectors()...)
+	err = m.Register(append(w.collectors(), store.Metrics(), p.stores.backups.Metrics())...)
 	if err != nil {
 		return nil, err
 	}
-	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Metrics: m, Logger: slog.Default(), Settings: enforcer.backups, Zone: p.stores.timeZone, SetUp: accts.SetUp})
+	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Logger: slog.Default(), Settings: enforcer.backups, Zone: p.stores.timeZone, SetUp: accts.SetUp})
 	api, err := newAPI(p, accts, st, w, enforcer, det, sets)
 	if err != nil {
 		return nil, err
@@ -358,10 +358,10 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		{Name: "databases", Run: func(ctx context.Context) error {
 			return untilStopped(ctx, store.Stopped(), p.stores.accounts.Stopped())
 		}},
-		{Name: "store health", Run: func(ctx context.Context) error {
-			return storeHealth(ctx, store.WriteHealth, p.stores.accounts.State, st)
+		{Name: "what is wrong", Run: func(ctx context.Context) error {
+			return watchHealth(ctx, storeHealth(st, store.State, p.stores.accounts.State), signInHealth(st, accts.Conditions))
 		}},
-		{Name: "sign-in health", Run: func(ctx context.Context) error { return signInHealth(ctx, accts.Conditions, st) }},
+		{Name: "condition log", Run: func(ctx context.Context) error { return logConditions(ctx, st) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {
 			return proxies.run(ctx, func(blind bool) { st.Report(status.CodeTrustedProxiesUnverifiable, "", blind, nil) })
 		}},

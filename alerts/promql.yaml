@@ -117,16 +117,16 @@ groups:
             scan intervals. The source may be failing every scan, or a scan
             may be stuck. The subflux log names the error.
       - alert: SubfluxStoreWriteFailing
-        expr: subflux_condition{code="store"} == 1
-        for: 5m
+        expr: max by (job, instance, code) (subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
+        for: 3m
         labels:
           severity: critical
         annotations:
           summary: "subflux cannot open or write its database"
           description: >
-            A database in /data does not open, or the last write to one
-            failed and none has succeeded since. The /data volume may be
-            full, read-only or failing. The log names the error.
+            A database in /data does not open, is damaged or has gone, or nothing
+            can be saved in it. The /data volume may be full, read-only or
+            failing. The status and the log name the file.
       - alert: SubfluxKeyFileMissing
         expr: subflux_condition{code=~"key_file_missing|key_file_foreign|key_file_unusable|key_file_older"} == 1
         for: 5m
@@ -155,7 +155,7 @@ groups:
       # for its first backup.
       - alert: SubfluxBackupStale
         expr: >
-          subflux_backup_enabled == 1
+          subflux_backup_deadline_timestamp_seconds > 0
           and on(job, instance) (time() - subflux_backup_last_success_timestamp_seconds)
           > 50 * 3600
           and on(job, instance) (time() - process_start_time_seconds) > 3600
@@ -168,10 +168,10 @@ groups:
             Nightly backups are on, but none has succeeded for 50 hours. The
             subflux log names the error of each failed one; check that the
             backup folder is there, is writable and has space.
-      # backup is left to SubfluxBackupStale above, and restart_pending, a restart
+      # The backup codes are left to SubfluxBackupStale above, and restart_pending, a restart
       # request, pages nobody.
       - alert: SubfluxSettingRefused
-        expr: subflux_condition{code="config"} == 1
+        expr: max by (job, instance, code) (subflux_condition{code="settings_invalid"}) == 1
         for: 15m
         labels:
           severity: warning
@@ -198,7 +198,7 @@ groups:
       - alert: SubfluxJobRecordsUnsaved
         expr: >
           subflux_condition{code="job_records"} == 1
-          unless on(job, instance) subflux_condition{code="store"} == 1
+          unless on(job, instance) subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"} == 1
         for: 15m
         labels:
           severity: warning

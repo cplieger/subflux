@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -22,18 +22,11 @@ const (
 	lookAgain = time.Hour
 )
 
-type metrics interface {
-	SetBackupEnabled(bool)
-	SetBackupLastSuccess(time.Time)
-	IncBackupFailure()
-}
-
 // Deps is what a Runner works over. Every field but Logger is required;
 // a nil Logger is slog.Default().
 type Deps struct {
 	Backups *statedb.Backups
 	Status  *status.Store
-	Metrics metrics
 	// Settings are those in force, read once per tick.
 	Settings func() backupapi.Settings
 	// Zone is the time zone that the hour in Settings is in, read once per tick.
@@ -90,7 +83,6 @@ func (r *Runner) Run(ctx context.Context) error {
 func (r *Runner) check(ctx context.Context) {
 	now, set, used := time.Now().In(r.d.Zone(ctx)), r.d.Settings(), r.d.SetUp(ctx)
 	on := used && set.Nightly > 0
-	r.d.Metrics.SetBackupEnabled(on)
 	if !used {
 		return
 	}
@@ -108,17 +100,7 @@ func (r *Runner) check(ctx context.Context) {
 			r.ask = due
 		}
 	}
-	last, wrong := r.d.Backups.Standing(time.Now())
-	r.d.Metrics.SetBackupLastSuccess(last)
-	r.report(wrong)
-}
-
-func (r *Runner) report(wrong string) {
-	var facts health.Facts
-	if wrong != "" {
-		facts.SetText(status.FactState, health.Text(wrong))
-	}
-	r.d.Status.Report(status.CodeBackup, "", wrong != "", facts)
+	r.d.Status.Take(backup.ConditionCodes(), r.d.Backups.Conditions(time.Now()))
 }
 
 // night makes the backup. With the backups off it is the nightly look at the databases
@@ -153,7 +135,6 @@ func (r *Runner) make(ctx context.Context) {
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome = status.Done, status.Cancelled })
 		r.d.Logger.Info("backup.run.cancelled", "job_id", string(j.ID))
 	default:
-		r.d.Metrics.IncBackupFailure()
 		r.d.Status.Update(j.ID, func(j *status.Job) { j.State, j.Outcome, j.Cause = status.Done, status.Failed, errtext.Of(err) })
 		r.d.Logger.Error("backup.run.failed", "detail", "the backup failed; it is tried again in 15 minutes", "job_id", string(j.ID), "error", errtext.Line(err), "", errtext.Detail(err))
 	}

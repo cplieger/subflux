@@ -3,118 +3,120 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-// fakeHealth stands in for statedb's write outcomes, whose write fault is
-// internal to statedb (its TestWriteHealth covers the counting).
-type fakeHealth struct {
-	w      statedb.WriteHealth
-	people sqlitestore.State
-	err    error
-	mu     sync.Mutex
-}
-
-// State is how the accounts' database is.
-func (f *fakeHealth) State(context.Context) (sqlitestore.State, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.people, f.err
-}
-
-func (f *fakeHealth) setPeople(s sqlitestore.State, err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.people, f.err = s, err
-}
-
-func (f *fakeHealth) WriteHealth() statedb.WriteHealth {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.w
-}
-
-func (f *fakeHealth) set(w statedb.WriteHealth) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.w = w
-}
-
-func TestStoreAlertClears(t *testing.T) {
+// TestStoreHealth: what either database says is in the status on the next tick, and goes
+// with the next that no longer says so. What a database cannot tell stays as it was.
+func TestStoreHealth(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		st, err := status.New(t.Context(), statustest.NewMemPersister())
 		if err != nil {
 			t.Fatal(err)
 		}
 		m := conditionMetrics(t, st)
-		h := &fakeHealth{}
+		since := time.Now().UTC().Truncate(time.Second)
+		is := func(code, file string) sqlitestore.State {
+			return sqlitestore.State{Conditions: []health.Condition{{Code: code, ID: file, Level: health.LevelProblem, Since: since}}}
+		}
+		var library, accounts sqlitestore.State
+		var unread error
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = storeHealth(ctx, h.WriteHealth, h.State, st) }()
-		raised, cleared := `subflux_condition{code="store",id=""} 1`, `subflux_condition{code="store",id=""} 0`
-		tick := func(w statedb.WriteHealth) {
-			h.set(w)
-			time.Sleep(storeHealthTick)
+		go func() {
+			_ = watchHealth(ctx, storeHealth(st,
+				func(context.Context) (sqlitestore.State, error) { return library, unread },
+				func(context.Context) (sqlitestore.State, error) { return accounts, nil }))
+		}()
+		tick := func(what string, want ...string) {
+			t.Helper()
+			time.Sleep(healthTick)
 			synctest.Wait()
-		}
-		start := time.Now()
-
-		tick(statedb.WriteHealth{LastOK: start})
-		if hasCondition(st, status.CodeStore) {
-			t.Error("store raised while every write committed")
-		}
-		h.set(statedb.WriteHealth{Failures: 3, LastFailed: start.Add(time.Second), LastOK: start})
-		time.Sleep(storeHealthTick / 2)
-		synctest.Wait()
-		if hasCondition(st, status.CodeStore) {
-			t.Error("store raised before the tick read the failure")
-		}
-		time.Sleep(storeHealthTick / 2)
-		synctest.Wait()
-		if !hasCondition(st, status.CodeStore) || !slices.Contains(conditionLines(m), raised) {
-			t.Errorf("a failure newer than the last commit: store %v, subflux_condition %q; want %s", hasCondition(st, status.CodeStore), conditionLines(m), raised)
-		}
-		snap, _ := st.Snapshot()
-		i := slices.IndexFunc(snap.Conditions, func(c health.Condition) bool { return c.Code == string(status.CodeStore) })
-		if i < 0 {
-			t.Fatal("no store condition in the snapshot")
-		}
-		n, _ := snap.Conditions[i].Facts.Number(status.FactFailedCount)
-		ok, _ := snap.Conditions[i].Facts.Instant(status.FactLastOKAt)
-		if n != 3 || !ok.Equal(start.UTC().Truncate(time.Second)) {
-			t.Errorf("store facts %s; want failed_count 3 and last_ok_at %v", snap.Conditions[i].Facts, start)
-		}
-		tick(statedb.WriteHealth{Failures: 1, LastFailed: start.Add(time.Second), LastOK: start.Add(2 * time.Second)})
-		if hasCondition(st, status.CodeStore) || !slices.Contains(conditionLines(m), cleared) {
-			t.Errorf("a commit after the failure: store %v, subflux_condition %q; want cleared and the series at 0", hasCondition(st, status.CodeStore), conditionLines(m))
-		}
-		for _, c := range []struct {
-			name  string
-			state sqlitestore.State
-			err   error
-			want  bool
-		}{
-			{"the accounts refuse a save", sqlitestore.State{Failed: 2, FailingSince: start}, nil, true},
-			{"they take one again", sqlitestore.State{Failed: 2}, nil, false},
-			{"nobody can say how they are", sqlitestore.State{}, errors.New("the folder is gone"), false},
-		} {
-			h.setPeople(c.state, c.err)
-			time.Sleep(storeHealthTick)
-			synctest.Wait()
-			if got := hasCondition(st, status.CodeStore); got != c.want {
-				t.Errorf("%s: store %v, want %v", c.name, got, c.want)
+			active, _ := st.Conditions()
+			var got []string
+			for _, c := range active {
+				got = append(got, c.Code+" "+c.ID)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %q, want %q", what, got, want)
 			}
 		}
+		synctest.Wait()
+		tick("all is well")
+		library = is(sqlitestore.CondFailing, "subflux")
+		tick("the library takes no save", "store_saves_failing subflux")
+		if got, want := conditionLines(m), `subflux_condition{code="store_saves_failing",id="subflux"} 1`; !slices.Contains(got, want) {
+			t.Errorf("%q lacks %s", got, want)
+		}
+		if active, _ := st.Conditions(); !active[0].Since.Equal(since) {
+			t.Errorf("since %v, want what the library says, %v", active[0].Since, since)
+		}
+		accounts = is(sqlitestore.CondFailing, "accounts")
+		tick("nor do the accounts", "store_saves_failing accounts", "store_saves_failing subflux")
+		library, accounts = is(sqlitestore.CondGone, "subflux"), sqlitestore.State{}
+		library.Unasked, unread = []string{sqlitestore.CondFailing}, errors.New("the folder is gone")
+		tick("the folder has gone, and nobody can ask", "store_gone subflux", "store_saves_failing accounts", "store_saves_failing subflux")
+		library, unread = sqlitestore.State{}, nil
+		tick("all is well again")
+	})
+}
+
+// TestSignInHealth: while nobody can tell how the login service is, the status stays.
+func TestSignInHealth(t *testing.T) {
+	st, err := status.New(t.Context(), statustest.NewMemPersister())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := accesswire.ConditionCodes()[0]
+	said, unread := []health.Condition{{Code: code.Name, Level: code.Level, Since: time.Now()}}, error(nil)
+	look := signInHealth(st, func(context.Context) ([]health.Condition, error) { return said, unread })
+	for _, c := range []struct {
+		what  string
+		said  []health.Condition
+		fails error
+		want  int
+	}{{"it is silent", said, nil, 1}, {"nobody can tell", nil, errors.New("unread"), 1}, {"it answers", nil, nil, 0}} {
+		said, unread = c.said, c.fails
+		if err := look(t.Context()); !errors.Is(err, c.fails) {
+			t.Errorf("%s: %v", c.what, err)
+		}
+		if active, _ := st.Conditions(); len(active) != c.want {
+			t.Errorf("%s: %+v, want %d", c.what, active, c.want)
+		}
+	}
+}
+
+// TestConditionLog: a condition is in the log once when it begins and once when it ends,
+// with what it means.
+func TestConditionLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rec := capture.Default(t)
+		st, err := status.New(t.Context(), statustest.NewMemPersister())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		go func() { _ = logConditions(ctx, st) }()
+		synctest.Wait()
+		for _, on := range []bool{true, true, false} {
+			st.Report(status.CodeAdminSocket, "", on, nil)
+			synctest.Wait()
+		}
 		cancel()
+		synctest.Wait()
+		if b, e := rec.CountLevel(slog.LevelWarn, "condition.state.began")+rec.CountLevel(slog.LevelError, "condition.state.began"), rec.CountLevel(slog.LevelInfo, "condition.state.ended"); b != 1 || e != 1 {
+			t.Errorf("%d begins and %d ends, want one of each: %q", b, e, rec.Messages())
+		}
 	})
 }

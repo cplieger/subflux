@@ -21,8 +21,14 @@ These are the series of subflux itself.
 | `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
 | `subflux_scan_whole_interval_seconds` | scan | the time between two full scans of a media source, as saved |
 | `subflux_backup_enabled` | backup | 1 while the nightly backups are on, else 0 |
-| `subflux_backup_last_success_timestamp_seconds` | backup | when the newest good backup was made; 0 before any |
-| `subflux_backup_failures_total` | backup | nightly backups that failed |
+| `subflux_backup_last_success_timestamp_seconds{file}` | backup | when the newest good backup of each database was made; 0 before any |
+| `subflux_backup_failures_total{file}` | backup | backups that failed since subflux started, those you asked for too |
+| `subflux_backup_deadline_timestamp_seconds` | backup | by when the next nightly backup has to have ended; 0 while there are none |
+| `subflux_store_file_bytes{file}` | database | the size of each database with its log. `file` is `subflux` or `accounts` |
+| `subflux_store_unused_bytes{file}` | database | the room of deleted rows in it, which new rows use again |
+| `subflux_store_log_bytes{file}` | database | the size of its log |
+| `subflux_store_disk_free_bytes` | database | the room left on the disk of the databases |
+| `subflux_store_saves_total{file,result}` | database | saves since subflux started: `saved`, `failed` when the disk refused one, or `refused` when subflux did |
 | `subflux_provider_calls_total{provider,op,result}` | subtitle sites | calls to each subtitle site: a `search`, a `fetch` of a subtitle or a `test`, by how it ended, such as `ok`, `auth` for refused credentials or `rate_limited` |
 | `subflux_provider_call_duration_seconds{provider,op}` | subtitle sites | how long such a call took |
 | `subflux_provider_health{provider,health}` | subtitle sites | 1 for the state a site is in, `ok`, `degraded` while it rests, or `disabled` after it has refused its credentials three times, and 0 for the others |
@@ -42,6 +48,8 @@ The `id` label of `subflux_condition` names what a condition is about: a subtitl
 subflux writes structured logs to the container log, with UTC timestamps. The message of each line is a fixed name of three words, such as `search.subtitle.delivered` or `backup.run.failed`, so a filter or an alert of yours can rely on it. What a person should know beside the name stands in `detail`, what went wrong in `error`, and the ids in fields such as `source_id`, `instance_id` and `job_id`. A sign-in or a change of an account is a line that begins with `auth.`, such as `auth.sign_in.refused`, with `username`, `user_id` and `client_ip`. A name that nobody has is left out, since it can be a password in the wrong field.
 
 When your container has a memory limit, subflux keeps to it. The line `memlimit.limit.near` says that it needs more memory than that. It comes at most once for each start.
+
+Everything in the table of [condition codes](#condition-codes) is in the log too: `condition.state.began` when it begins, at ERROR for a problem and WARN for a warning, `condition.state.changed`, and `condition.state.ended`. Each line has the `code`, the `id` and what it means in `detail`.
 
 The saved log format is JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. A saved log level takes effect at once.
 
@@ -63,7 +71,7 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxMediaUnwritable` | a folder has refused subtitle files for 5m, though the rest of its share takes them | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
-| `SubfluxStoreWriteFailing` | for 5m, a database has not opened, or writes to the library or the accounts have failed | critical |
+| `SubfluxStoreWriteFailing` | for 3m, a database has not opened, is damaged or has gone, or nothing could be saved in it for 5m | critical |
 | `SubfluxKeyFileMissing` | for 5m, the key file is gone, belongs to another subflux, is an older copy or cannot be used, so no stored password or key opens | critical |
 | `SubfluxLoginServiceSilent` | for 15m, the single sign-on provider has not said for three days whether people are still there | warning |
 | `SubfluxBackupStale` | backups are on and none has succeeded for 50 hours, on an instance that has run for an hour, for 15m | warning |
@@ -89,17 +97,27 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 
 | Code | What it means | Rule |
 | --- | --- | --- |
-| `config` | this version of subflux no longer takes a saved setting, so what needs it is paused. The log names the part of the settings; save it again | `SubfluxSettingRefused` |
+| `settings_invalid` | this version of subflux no longer takes a value of a section of the settings, so what needs it is paused. The `id` names the section; save it again | `SubfluxSettingRefused` |
 | `restart_pending` | a saved log format waits for a restart | none |
-| `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless `store` is active on the same instance |
-| `store` | a database does not open, or a write to the library or to the accounts failed | `SubfluxStoreWriteFailing` |
+| `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless a database has a problem on the same instance |
+| `store` | a database does not open | `SubfluxStoreWriteFailing` |
+| `store_saves_failing` | for two minutes, the disk has refused every save in the database its `id` names, `subflux` for the library or `accounts` | `SubfluxStoreWriteFailing` |
+| `store_gone` | the file of the database, or its disk, went away while subflux ran. Nothing is saved until it is back | `SubfluxStoreWriteFailing` |
+| `store_damaged` | the nightly look through the database has found damage. [Bring back a backup](database-maintenance.md#bring-one-back) | `SubfluxStoreWriteFailing` |
+| `store_end_unknown` | nobody knows whether the last save is on the disk. subflux ends, and its next start reads what is there | `SubfluxStoreWriteFailing` |
+| `store_disk_low` | the disk has less room than the database is large, or less than 256 MB, so an update or a backup may not fit | none |
+| `store_log_long` | the log of the database does not get shorter, because the disk is slow or a read stays open | none |
+| `store_limit_near`, `store_limit_reached` | never raised: subflux gives its databases no limit | none |
 | `key_file_missing` | the key file is gone while something is sealed with its key, so no stored password or key opens. No source, site or media server asks for its key again meanwhile. The `path` fact says where the file has to be, and [When the key file is gone](database-maintenance.md#when-the-key-file-is-gone) what to do | `SubfluxKeyFileMissing` |
 | `key_file_foreign` | the key file belongs to another subflux, such as after a mix-up of two folders | `SubfluxKeyFileMissing` |
 | `key_file_unusable` | the key file is there, and subflux cannot read a key out of it. The `reason` fact says why: `damaged`, `wrong_owner`, `no_access` or `other` | `SubfluxKeyFileMissing` |
 | `key_file_older` | the key file is a copy from before the key was changed. The `later_key_at` fact says since when subflux has had the key that is needed | `SubfluxKeyFileMissing` |
 | `login_service_silent` | the single sign-on provider has not said for three days whether people are still there. The `signed_out_at` fact says when the first of the `people_count` people are signed out | `SubfluxLoginServiceSilent` |
 | `login_service_not_asked` | the provider does not let subflux ask whether people are still there, so they sign in through it again once a week. [Single sign-on](hardening.md#single-sign-on) says what to set there | none |
-| `backup` | something is wrong with the nightly backups. The `state` fact says what: `folder_gone` when the folder you chose for them is not there, such as a share that is not mounted, `failed`, `late` by more than two hours, or `old_stay` when an old backup cannot be removed, so the folder grows | none; `SubfluxBackupStale` pages when no backup succeeds for 50 hours |
+| `backup_folder_gone` | the folder you chose for the backups is not there, such as a share that is not mounted | none; `SubfluxBackupStale` pages when no backup succeeds for 50 hours |
+| `backup_failed` | the last try to make a backup has failed. The next one comes after 15 minutes | as above |
+| `backup_late` | a nightly backup is more than two hours late | as above |
+| `backup_old_stay` | an old backup cannot be removed, so the folder grows | none |
 | `admin_socket` | the admin socket could not be opened, such as in a `/data` that is a folder of macOS or Windows | `SubfluxAdminSocketFailed` |
 | `pending_writes` | subtitle changes wait to be written | `SubfluxSubtitleWritesWaiting`, unless `media_root` is active on the same instance |
 | `provider` | a subtitle site rejected its credentials or cannot be reached | `SubfluxProviderUnusable` |
@@ -120,4 +138,4 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `host_list_empty` | never raised: subflux with no host name is reached by its IP address | none |
 | `host_setting_refused` | never raised: subflux checks each host name when you save it | none |
 
-`restart_pending` pages nobody, since it is a restart request, and `login_service_not_asked` neither, since some providers cannot be asked. `tls_leaf_file_unwritten` and `tls_candidate_root_invalid` page nobody either, since the certificate in use still serves and the status header shows both. `backup` pages nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed backup that the next try repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once.
+`restart_pending` pages nobody, since it is a restart request, and `login_service_not_asked` neither, since some providers cannot be asked. `tls_leaf_file_unwritten` and `tls_candidate_root_invalid` page nobody either, since the certificate in use still serves and the status header shows both. The codes of the backups page nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed backup that the next try repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once.

@@ -10,12 +10,14 @@ import (
 
 	"github.com/cplieger/go/core/slogx/capture"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/health/v2/healthtest"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 func failed(n float64) health.Facts {
 	var f health.Facts
-	f.SetNumber(FactFailedCount, n)
+	f.SetNumber(FactWaitingCount, n)
 	return f
 }
 
@@ -39,13 +41,12 @@ func TestReadingFacts(t *testing.T) {
 	var got []string
 	for _, c := range Codes {
 		for _, f := range c.Facts {
-			if f.Reading {
+			if f.Reading && !slices.Contains(sqlitestore.ConditionCodes().Names(), c.Name) {
 				got = append(got, c.Name+"/"+f.Name)
 			}
 		}
 	}
 	want := []string{
-		"store/failed_count", "store/last_ok_at",
 		"pending_writes/waiting_count", "pending_writes/removed_root_count",
 		"provider_data/refreshed_at", "source/other_count", "series_order/other_count", "media_folder/other_count",
 	}
@@ -112,8 +113,8 @@ func TestReportKeepsSince(t *testing.T) {
 		first := active(s)[condKey{CodeMediaRoot, "0"}].Since
 		time.Sleep(time.Hour)
 		for range 3 {
-			s.Report(CodeStore, "", true, failed(1))
-			s.Report(CodeStore, "", true, failed(2))
+			s.Report(CodePendingWrites, "", true, failed(1))
+			s.Report(CodePendingWrites, "", true, failed(2))
 			for i := range n {
 				s.Report(CodeMediaRoot, fmt.Sprint(i), true, nil)
 			}
@@ -125,8 +126,8 @@ func TestReportKeepsSince(t *testing.T) {
 		if c := got[condKey{CodeMediaRoot, "0"}]; !c.Since.Equal(first) {
 			t.Errorf("re-asserted condition since %v; want %v kept", c.Since, first)
 		}
-		if v, _ := got[condKey{CodeStore, ""}].Facts.Number(FactFailedCount); v != 2 {
-			t.Errorf("failed_count %v, want the newest facts", v)
+		if v, _ := got[condKey{CodePendingWrites, ""}].Facts.Number(FactWaitingCount); v != 2 {
+			t.Errorf("waiting_count %v, want the newest facts", v)
 		}
 		s.Report(CodeMediaRoot, "7", false, nil)
 		if _, ok := active(s)[condKey{CodeMediaRoot, "7"}]; ok || len(active(s)) != n {
@@ -168,14 +169,14 @@ func TestConfigureDropsLaterRaise(t *testing.T) {
 		{"configuring an unknown subject", func(s *Store) { s.Configure("bogus", nil) }},
 		{"configuring no subject", func(s *Store) { s.Configure("", nil) }},
 		{"reporting an unknown code", func(s *Store) { s.Report("bogus", "", true, nil) }},
-		{"reporting an id on a code with no subject", func(s *Store) { s.Report(CodeConfig, "x", true, nil) }},
+		{"reporting an id on a code with no subject", func(s *Store) { s.Report(CodeJobRecords, "x", true, nil) }},
 		{"reporting no id on a code with a subject", func(s *Store) { s.Report(CodeSource, "", true, nil) }},
 	}
 	for _, f := range faults {
 		t.Run(f.name, func(t *testing.T) {
 			rec := capture.Default(t)
 			s := newStore()
-			s.Report(CodeConfig, "", true, nil)
+			s.Report(CodeJobRecords, "", true, nil)
 			s.Report(CodeProvider, "gone", true, nil)
 			before, seq := s.Snapshot()
 			f.act(s)
@@ -193,13 +194,13 @@ func TestConfigureDropsLaterRaise(t *testing.T) {
 func TestConditionsAreCopies(t *testing.T) {
 	s := newStore()
 	s.Configure(SubjectSource, []string{"tv"})
-	s.Report(CodeStore, "", true, failed(1))
+	s.Report(CodePendingWrites, "", true, failed(1))
 	conds, configured := s.Conditions()
-	conds[0].Facts.SetNumber(FactFailedCount, 9)
+	conds[0].Facts.SetNumber(FactWaitingCount, 9)
 	configured[string(SubjectSource)][0] = "movies"
 	again, configuredAgain := s.Conditions()
-	if v, _ := again[0].Facts.Number(FactFailedCount); v != 1 || configuredAgain[string(SubjectSource)][0] != "tv" {
-		t.Errorf("a caller's edit reached the store: failed_count %v, configured %v", v, configuredAgain)
+	if v, _ := again[0].Facts.Number(FactWaitingCount); v != 1 || configuredAgain[string(SubjectSource)][0] != "tv" {
+		t.Errorf("a caller's edit reached the store: waiting_count %v, configured %v", v, configuredAgain)
 	}
 }
 
@@ -219,3 +220,33 @@ func TestCodesHoldHTTPServerConditions(t *testing.T) {
 		t.Errorf("tls_root_expiring's facts %v, want %s and %s", c.Facts, FactNotAfterAt, FactRootFingerprint)
 	}
 }
+
+// TestTake: what a library says takes the place of what it said before, and of no other's. A
+// reading that moves is there and wakes nobody.
+func TestTake(t *testing.T) {
+	s := newStore()
+	s.Report(CodeJobRecords, "", true, nil)
+	low := func(free float64) []health.Condition {
+		c := health.Condition{Code: sqlitestore.CondDiskLow, ID: "subflux", Level: health.LevelWarning, Since: time.Now()}
+		c.Facts.SetNumber("disk_free_bytes", free)
+		return []health.Condition{c}
+	}
+	moved := func(what string, want bool, conditions int, act func()) {
+		t.Helper()
+		_, before := s.Snapshot()
+		act()
+		if _, after := s.Snapshot(); (after != before) != want || len(active(s)) != conditions {
+			t.Errorf("%s: told %v, %d conditions; want %v, %d", what, after != before, len(active(s)), want, conditions)
+		}
+	}
+	codes := sqlitestore.ConditionCodes()
+	moved("it begins", true, 2, func() { s.Take(codes, low(10)) })
+	moved("its reading moves", false, 2, func() { s.Take(codes, low(5)) })
+	if n, _ := active(s)[condKey{sqlitestore.CondDiskLow, "subflux"}].Facts.Number("disk_free_bytes"); n != 5 {
+		t.Errorf("the reading is %v, want the newest", n)
+	}
+	moved("nobody can ask", false, 2, func() { s.Take(codes, nil, sqlitestore.CondDiskLow) })
+	moved("it ends", true, 1, func() { s.Take(codes, nil) })
+}
+
+func TestEachCodeHasASentence(t *testing.T) { healthtest.CheckDetail(t, Codes, Detail) }

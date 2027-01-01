@@ -5,45 +5,31 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
-	"time"
 
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// WriteHealth is how the saves have gone since the store was opened: how many the
-// disk or the store failed, and when one last failed and last was stored.
-type WriteHealth struct {
-	LastFailed, LastOK time.Time
-	Failures           uint64
+// State is how the library's database is.
+func (s *Store) State(ctx context.Context) (sqlitestore.State, error) {
+	st, err := s.db.State(ctx)
+	return st, said(err)
 }
 
-// Failing reports whether the newest failure is newer than the newest save.
-func (w WriteHealth) Failing() bool { return w.LastFailed.After(w.LastOK) }
-
-// WriteHealth answers it. A refusal is no failure.
-func (s *Store) WriteHealth() WriteHealth {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.health
+// Metrics are the figures of both databases.
+func (s *Store) Metrics() *measure.Collector {
+	return sqlitestore.Metrics(func() *sqlitestore.Set { return s.set })
 }
 
 // failed are the ends of a save that are the store's fault or the disk's.
 var failed = []error{sqlitestore.ErrFull, sqlitestore.ErrUnknown, sqlitestore.ErrDamaged, sqlitestore.ErrBusy}
 
-// noteSave counts a save's end and answers whether the store or the disk failed it.
-func (s *Store) noteSave(what string, err error) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err == nil {
-		s.health.LastOK = s.now()
-		return false
-	}
+// notStored answers whether the store or the disk failed a save, and logs it.
+func notStored(what string, err error) bool {
 	for _, f := range failed {
 		if errors.Is(err, f) {
-			s.health.LastFailed = s.now()
-			s.health.Failures++
 			slog.Error("store.write.failed", "op", what, "error", errtext.Line(err), "", errtext.Detail(err))
 			return true
 		}

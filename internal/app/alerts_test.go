@@ -8,9 +8,10 @@ import (
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/scan"
-	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
@@ -27,22 +28,26 @@ func TestAlertRules(t *testing.T) {
 	var reason health.Facts
 	reason.SetText(status.FactReason, status.ReasonDNS)
 	st.Report(status.CodeProvider, "a", true, reason)
-	st.Report(status.CodeConfig, "", true, nil)
+	st.Report(status.CodeAdminSocket, "", true, nil)
 
+	const stale = "SubfluxBackupStale reads the backup series, which also catch a backup that never runs"
 	alertrules.CheckPromQL(t, filepath.Join("..", "..", "alerts"), alertrules.PromQL{
-		Build: func(t testing.TB, read alertrules.ConditionRead) *measure.Registry {
+		Build: func(tb testing.TB, read alertrules.ConditionRead) *measure.Registry {
+			tb.Helper()
 			m, err := newMetrics(read, time.Now)
 			if err != nil {
 				t.Fatal(err)
 			}
-			db := statedbtest.Open(t)
+			all := openAll(t, testPaths(t, t.TempDir()))
+			t.Cleanup(func() { _ = all.close() })
+			db := all.library
 			set, err := mediasource.NewSet(nil, nil, mediasource.Deps{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(set.Close)
 			sc := scan.New(scan.Deps{Store: scan.Library{Store: db}, Status: st, Schedule: rigSchedule}, set)
-			if err := m.Register(sc.Collectors()...); err != nil {
+			if err := m.Register(append(sc.Collectors(), db.Metrics(), all.backups.Metrics())...); err != nil {
 				t.Fatal(err)
 			}
 			return m.Registry()
@@ -51,7 +56,13 @@ func TestAlertRules(t *testing.T) {
 		Codes: status.Codes,
 		NoRule: map[string]string{
 			string(status.CodeRestartPending):          "a requested restart, which the operator makes when convenient",
-			string(status.CodeBackup):                  "SubfluxBackupStale reads the backup series, which also catch a backup that never runs",
+			backup.CondFolderGone:                      stale,
+			backup.CondFailed:                          stale,
+			backup.CondLate:                            stale,
+			backup.CondOldStay:                         stale,
+			sqlitestore.CondNearFull:                   "subflux gives its databases no limit",
+			sqlitestore.CondDiskLow:                    "subflux still works, and the status shows it",
+			sqlitestore.CondLogLong:                    "subflux still works, and the status shows it",
 			string(status.CodeTLSLeafFileUnwritten):    "the serving certificate in use still serves, and the status header shows the condition",
 			string(status.CodeTLSCandidateRootInvalid): "the live root keeps signing, stage-root and activate-root refuse the candidate in words, and the status header shows it",
 			string(status.CodeUnconfirmed):             "only old backups stay longer meanwhile, and the status shows it",

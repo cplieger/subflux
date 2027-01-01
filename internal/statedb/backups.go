@@ -6,12 +6,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/subflux/internal/errtext"
-	"github.com/cplieger/subflux/internal/status"
 )
 
 // backups describes the backups of the store of c. dir is the app's own folder for
@@ -88,19 +89,11 @@ func (b *Backups) Make(ctx context.Context) error {
 	return nil
 }
 
-var standings = map[string]string{
-	backup.CondFolderGone: status.StateFolderGone, backup.CondFailed: status.StateFailed, backup.CondLate: status.StateLate, backup.CondOldStay: status.StateOldStay,
-}
+// Conditions are what is wrong with the backups now. It reads no disk.
+func (b *Backups) Conditions(now time.Time) []health.Condition { return b.b.State(now).Conditions }
 
-// Standing is when the newest good backup was made, zero for never, and which state
-// of the condition backup holds, "" for none. It reads no disk.
-func (b *Backups) Standing(now time.Time) (last time.Time, wrong string) {
-	st := b.b.State(now)
-	if len(st.Conditions) > 0 { // the first says most
-		wrong = standings[st.Conditions[0].Code]
-	}
-	return st.Files[file].LastGood, wrong
-}
+// Metrics are the figures of the backups.
+func (b *Backups) Metrics() *measure.Collector { return b.b.Metrics() }
 
 // Command runs what a person asks of the store of c while subflux is stopped: check
 // it, make a backup, or bring one back. dir is the backups' own folder.
