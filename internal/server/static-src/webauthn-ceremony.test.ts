@@ -526,6 +526,13 @@ describe("probeAvailability", () => {
     expect(client.availabilityCalls).toBe(0);
   });
 
+  it("names plain HTTP, and not the browser, where the page is no secure one", async () => {
+    vi.stubGlobal("PublicKeyCredential", undefined);
+    vi.stubGlobal("isSecureContext", false);
+
+    expect(await probeAvailability()).toEqual(unavailable("insecure_scheme"));
+  });
+
   it("answers available from the server's answer", async () => {
     expect(await probeAvailability()).toEqual({ available: true });
   });

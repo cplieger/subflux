@@ -24,6 +24,7 @@ import {
   type Subject,
   type TabAttachment,
 } from "@cplieger/sse";
+import { provideRandomUUID } from "./random-uuid.js";
 import * as notify from "./notify.js";
 import { healFromCoverageEvent, resetCoverageHeal, subsumeDirtyRoots } from "./coverage-heal.js";
 import { noteHistoryMutation } from "./history.js";
@@ -200,6 +201,7 @@ export function connect(): void {
   const headers = { "SSE-Client": tag };
   digest = createDigestClient({ url: PATH_EVENTS_SYNC, headers, fetch: authFetch });
   unbind = bindListener(versionMap(), onBind);
+  provideRandomUUID();
   attachment = attachToWorker({
     spawn: spawnWorker,
     // The fallback shares the digest's headers record, so the tag the tab
