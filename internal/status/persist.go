@@ -174,9 +174,8 @@ func (s *Store) persist(id JobID) {
 	l.durable = true
 	delete(s.unsaved, id)
 	empty := len(s.unsaved) == 0
-	if s.evictLocked(time.Now()) {
-		s.bump()
-	}
+	s.evictLocked(time.Now())
+	s.bump() // the list of ended jobs has it only now
 	s.mu.Unlock()
 	if empty {
 		s.Report(CodeJobRecords, "", false, nil)

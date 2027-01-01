@@ -651,10 +651,14 @@ func TestFetchRecorded(t *testing.T) {
 // TestAllowance: a download says what is left of the day, and that holds until the day ends.
 func TestAllowance(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		end := time.Now().Add(time.Hour).UTC()
+		end, spent := time.Now().Add(time.Hour).UTC(), false
 		rec := &recorded{}
 		ctx := providertest.Serve(t, t.Context(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/api/v1/download" {
+				if spent {
+					w.WriteHeader(http.StatusNotAcceptable)
+					return
+				}
 				_, _ = fmt.Fprintf(w, `{"link":"https://%s/download/x","requests":17,"remaining":3,"reset_time_utc":%q}`, linkHost, end.Format(time.RFC3339Nano))
 				return
 			}
@@ -674,6 +678,14 @@ func TestAllowance(t *testing.T) {
 		time.Sleep(time.Hour)
 		if got := left.Allowance(); got != (provider.Allowance{}) {
 			t.Errorf("on the next day %+v, want nothing known", got)
+		}
+		end = time.Now().Add(time.Hour).UTC()
+		if _, err := a.Fetch(ctx, provider.NewRef("12835077")); err != nil || left.Allowance().Left != 3 {
+			t.Fatalf("%v, %+v; want 3 left again", err, left.Allowance())
+		}
+		spent = true // by another program with the same account
+		if _, err := a.Fetch(ctx, provider.NewRef("12835077")); err == nil || left.Allowance() != (provider.Allowance{}) {
+			t.Errorf("once the day is used up: %v, %+v; want nothing known", err, left.Allowance())
 		}
 	})
 }

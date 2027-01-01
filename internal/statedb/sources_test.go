@@ -375,7 +375,7 @@ func TestEndedJobs(t *testing.T) {
 	}
 	for want, f := range map[string]JobFilter{
 		"1342": {}, "12": {Kinds: []status.Kind{status.Scan}}, "132": {Kinds: []status.Kind{status.Scan, status.Backup}},
-		"14": {Source: "sonarr"}, "42": {Outcome: status.Failed}, "4": {Source: "sonarr", Outcome: status.Failed}, "": {Source: "whisparr"},
+		"14": {Source: "sonarr"}, "42": {Outcome: new(status.Failed)}, "4": {Source: "sonarr", Outcome: new(status.Failed)}, "": {Outcome: new(status.None)},
 	} {
 		if got, _ := list(f, From{}, 10); got != want {
 			t.Errorf("%+v: %q, want %q", f, got, want)

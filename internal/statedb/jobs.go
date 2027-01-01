@@ -162,9 +162,9 @@ func (s *Store) oneJob(ctx context.Context, query string, args ...any) (j status
 
 // JobFilter picks ended jobs; an empty field picks them all.
 type JobFilter struct {
+	Outcome *status.Outcome
 	Source  media.SourceID
 	Kinds   []status.Kind
-	Outcome status.Outcome
 }
 
 // EndedJobs answers up to limit of the ended jobs f picks, the last to end first.
@@ -180,9 +180,9 @@ func (s *Store) EndedJobs(ctx context.Context, f JobFilter, from From, limit int
 		l.from += " and job ->> '$.Source' = ?"
 		l.args = append(l.args, string(f.Source))
 	}
-	if f.Outcome != status.None {
+	if f.Outcome != nil {
 		l.from += " and job ->> '$.Outcome' = ?"
-		l.args = append(l.args, int(f.Outcome))
+		l.args = append(l.args, int(*f.Outcome))
 	}
 	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]status.Job, error) {
 		return eachPlace(places, func(at [2]any) (status.Job, error) {

@@ -1298,7 +1298,7 @@ The background jobs that have ended, and how.
 
 List ended jobs
 
-The jobs that have ended, the last one first\: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself.
+The jobs that have ended, the last one first\: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself, and 10,000 of all people together.
 
 Access\: an API key with scope `view`
 
@@ -1970,7 +1970,7 @@ Errors of instances.labels
 
 Tell the media servers again
 
-Tells each media server and the source of this video once more that its subtitles changed, as every write does\: for a server that still shows the old ones, or that subflux has given up. It answers at once. A server that does not answer gets the message when it is back, and media\_servers.list and sources.list say what is wrong with one.
+Tells each media server and the source of this video once more that its subtitles changed, as every write does\: for a server that still shows the old ones, that failed for this video too often, or that was down when subflux restarted. It answers before they are asked. A server that does not answer is asked again until it is back, unless subflux restarts before; media\_servers.list and sources.list say what is wrong with one.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -2223,7 +2223,7 @@ Errors of jobs.cancel
 
 The files of a sync of many
 
-What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept\: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.
+What a files.resync job did with each of its files, in their order, while it runs and for as long as its record is kept, though a backup does not have it\: synced with the offset it moved the subtitle by, unverified with the offset it did not trust, stopped, waiting, continued when a new job has gone on with it, or the code of what went wrong. Any other job has no files.
 
 Access\: an API key with scope `view`
 
@@ -5699,7 +5699,7 @@ Errors of sites.get
 
 Subtitle sites
 
-Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download\: OpenSubtitles does. It is absent until the first download after a start or a save. A site that is on without its login is not searched.
+Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download\: OpenSubtitles does. It is absent until the first download after a start or a save, and after one the site refused. A site that is on without its login is not searched.
 
 Access\: an API key with scope `view`
 
