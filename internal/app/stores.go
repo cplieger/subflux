@@ -211,6 +211,7 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 	return statedb.Config{
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
 		Settings: []sqlitestore.Part{s.settings.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
+		Chosen: s.settings.All, SignIn: s.signIn.All,
 	}, nil
 }
 

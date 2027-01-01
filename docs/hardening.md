@@ -165,7 +165,7 @@ An API key may do only what you name when you make it, on the server with `admin
 | `watch` | Play pieces of your films and episodes, for fitting a subtitle |
 | `get_subtitles` | Search the sites, download, upload a file, correct the timing and lock a subtitle. It uses up the daily numbers of the sites |
 | `delete_subtitles` | Remove subtitle files from the disk for good, also files subflux did not write |
-| `settings` | The languages, the timetable, the timing and the other settings beside the connections, and starting a full scan or a backup |
+| `settings` | The languages, the timetable, the timing and the other settings beside the connections, starting a full scan or a backup, and where, when and how many backups are made |
 | `connections` | The addresses and keys of the media sources, the media servers and the subtitle sites |
 
 Two more are for programs that manage people or API keys. Give them to an API key only for that, through the API, since `admin create-key` refuses them:

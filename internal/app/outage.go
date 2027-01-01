@@ -177,7 +177,7 @@ func (o *outage) serve(ctx context.Context, cfg *Config, p *process) (*outagePor
 	}
 	proxies := newProxySet(ctx, nil)
 	end := func(err error) error { return errors.Join(err, certs.Close(), proxies.close()) }
-	m, err := newMetrics(func(context.Context) ([]health.Condition, map[string][]string, error) {
+	m, err := newMetrics(p.failures, func(context.Context) ([]health.Condition, map[string][]string, error) {
 		return []health.Condition{{Code: string(status.CodeStore)}}, nil, nil
 	}, certs.RootExpiry)
 	if err != nil {

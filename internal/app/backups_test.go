@@ -6,6 +6,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,11 +44,15 @@ func TestBackupCalls(t *testing.T) {
 	if _, now := askAPI(t, b, "/api/status", key); now["time_zone"] != "Europe/Paris" {
 		t.Errorf("the status says the zone %v, want the one just saved", now["time_zone"])
 	}
-	for path, body := range map[string]string{"PUT /api/settings/backups": `{"value":{"hour":3,"nightly":8,"by_hand":7,"by_key":3}}`, "POST /api/backups/move": `{"folder":""}`} {
-		method, path, _ := strings.Cut(path, " ")
-		if code, doc := sendAPI(t, b, method, path, key, body, "If-Match", `"0"`); code != http.StatusForbidden || doc["code"] != "person_required" {
-			t.Errorf("a key at %s = %d %v, want 403 person_required", path, code, doc["code"])
+	saveSection(t, b, "/api/settings/backups", key, `{"hour":4,"nightly":8,"by_hand":7,"by_key":3}`)
+	for _, folder := range []string{"", "nas"} {
+		if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/move", key, `{"folder":"`+folder+`"}`); code/100 != 2 {
+			t.Errorf("a key that chooses the folder %q = %d %v, want it taken", folder, code, doc)
 		}
+	}
+	_, now := askAPI(t, b, "/api/settings/backups", key)
+	if code, doc := sendAPI(t, b, http.MethodPut, "/api/settings/backups", key, `{"value":{"hour":4,"nightly":2,"by_hand":7,"by_key":3}}`, "If-Match", fmt.Sprintf("%q", now["tag"])); code != http.StatusForbidden || doc["code"] != "person_required" {
+		t.Errorf("a key that keeps fewer = %d %v, want 403 person_required, since some would be deleted", code, doc["code"])
 	}
 	code, made := sendAPI(t, b, http.MethodPost, "/api/backups/make", key, "")
 	attempt, _ := made["attempt"].(string)
@@ -106,5 +111,49 @@ func TestBackupCalls(t *testing.T) {
 	}
 	if hasCondition(again.Status, status.CodeStore) {
 		t.Error("a share that is away counts as a fault of the database")
+	}
+}
+
+// TestRestoreShowsSettings: a backup brought back on the command line ends with the
+// settings that count from then on, and with no secret.
+func TestRestoreShowsSettings(t *testing.T) {
+	b := sourcesBoot(t, nil)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.jar = jar
+	owner(t, b)
+	sendAPI(t, b, http.MethodPost, "/api/sources", "", `{"id":"tv","api_key":"made-up-sentinel","type":"sonarr","path_mappings":[],"enabled":false,"url":"http://one.invalid"}`)
+	saveSection(t, b, "/api/settings/general", "", `{"time_zone":"Europe/Paris"}`)
+	stop := func(b *booted) {
+		t.Helper()
+		b.cancel()
+		if err := b.wait(t); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop(b)
+	command := func(args ...string) string {
+		t.Helper()
+		var out, said strings.Builder
+		if code := StoreCommand(t.Context(), &b.paths, args, &out, &said); code != 0 {
+			t.Fatalf("store %q = %d: %s", args, code, said.String())
+		}
+		return out.String()
+	}
+	command("backup")
+	again := boot(t, nil, func(c *Config) { c.Paths, c.Orders = b.paths, tvdbOnly })
+	again.jar, again.hint = jar, b.hint
+	saveSection(t, again, "/api/settings/general", "", `{"time_zone":"Asia/Tokyo"}`)
+	stop(again)
+	made := copies(t, b.paths.Backups)
+	i := slices.IndexFunc(made, func(name string) bool { return !strings.Contains(filepath.Base(name), "accounts") })
+	if i < 0 {
+		t.Fatalf("no backup of the library among %q", made)
+	}
+	said := command("restore", filepath.Base(made[i]))
+	if !strings.Contains(said, "Europe/Paris") || strings.Contains(said, "Asia/Tokyo") || !strings.Contains(said, "reach") || strings.Contains(said, "made-up-sentinel") {
+		t.Errorf("the command ends with %s\nwant the time zone of the backup, how subflux is reached, and no key", said)
 	}
 }

@@ -86,11 +86,8 @@ type Calls struct {
 
 // New builds the calls.
 func New(c *Config) (*Calls, error) {
-	backups, err := backupsRow(c.Backups)
-	if err != nil {
-		return nil, err
-	}
-	calls := &Calls{library: c.library(backups)}
+	calls := &Calls{library: c.library(c.Backups.Row())}
+	var err error
 	if calls.Adapter, err = settingsapi.Adapter(calls.library, c.security()); err != nil {
 		return nil, errtext.Errorf("could not build the calls of the settings: %w", err)
 	}

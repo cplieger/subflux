@@ -23,6 +23,8 @@ A backup holds the locks, the download history, the subtitles subflux manages an
 
 **No backup holds a password, a key or a token,** of you or of a service. So keep a copy of `/data/keys` and of `/data/tls/root.pem` in another safe place. [When the key file is gone](#when-the-key-file-is-gone) says what happens without the first.
 
+Whoever has the right `settings` chooses the folder, the hour and the number, an API key too. To bring a backup back, to delete one and to keep fewer is for a person who may manage users and has just signed in.
+
 The calls below come from two pages. `api` and its key are those of [Set up subflux with commands](setup.md), and `person` is somebody signed in who may manage users, as in [Give subflux its address](hardening.md#give-subflux-its-address).
 
 ### Make one now
@@ -45,10 +47,10 @@ The answer names the attempt. `api "$url/backups/attempts/<attempt>"` has `ended
    ```
 
 2. Start the container again with `docker compose up -d subflux`.
-3. Choose the folder by its name. `person "$url/backups/folders"` lists the names.
+3. Choose the folder by its name. `api "$url/backups/folders"` lists the names.
 
    ```bash
-   person --json '{"folder": "nas"}' "$url/backups/move"
+   api --json '{"folder": "nas"}' "$url/backups/move"
    ```
 
 The backups that are there already stay where they are. subflux remembers the folder in `/data/backups` and not in its database, so it still finds your backups after the database is lost. When the share is away, no backup is made anywhere else, and the condition `backup_folder_gone` says so.
@@ -84,7 +86,7 @@ Use these commands when a database does not open, or when nobody can sign in:
 
 1. Stop the container with `docker compose stop subflux`.
 2. List the backups with `docker compose run --rm subflux store backups`.
-3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too. If the file of today is damaged, the command says so and names what to add, such as `--without-today=accounts`.
+3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too. If the file of today is damaged, the command says so and names what to add, such as `--without-today=accounts`. It ends with the settings that count from the next start on, so you see what has changed back. No password or key is among them.
 4. Start the container with `docker compose start subflux`. It reads each media source again with a full scan.
 5. [Say that the settings are right](#say-that-the-settings-are-right). Until then no old backup is deleted.
 

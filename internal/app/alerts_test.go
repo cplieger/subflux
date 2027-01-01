@@ -34,7 +34,7 @@ func TestAlertRules(t *testing.T) {
 	alertrules.CheckPromQL(t, filepath.Join("..", "..", "alerts"), alertrules.PromQL{
 		Build: func(tb testing.TB, read alertrules.ConditionRead) *measure.Registry {
 			tb.Helper()
-			m, err := newMetrics(read, time.Now)
+			m, err := newMetrics(measure.NewErrorsLogged(), read, time.Now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +75,26 @@ func TestAlertRules(t *testing.T) {
 			"host_setting_refused":                     "never raised: a save and a start check every name",
 			"trusted_proxies_refused":                  "never raised: a save and a start check every entry",
 		},
+		QuietErrors: map[string]string{
+			"condition.state.began":    "the alert of its condition rings",
+			"condition.state.changed":  "the alert of its condition rings",
+			"condition.state.stands":   "the alert of its condition rings",
+			"store.file.open_failed":   "SubfluxStoreWriteFailing rings",
+			"store.write.failed":       "the next save is most often good, and SubfluxStoreWriteFailing rings once none is",
+			"store.key.missing":        "SubfluxKeyFileMissing rings",
+			"store.key.foreign":        "SubfluxKeyFileMissing rings",
+			"store.key.unusable":       "SubfluxKeyFileMissing rings",
+			"store.key.older":          "SubfluxKeyFileMissing rings",
+			"write.folder.refused":     "SubfluxMediaUnwritable rings",
+			"provider.state.changed":   "SubfluxProviderUnusable rings",
+			"job.record.failed":        "SubfluxJobRecordsUnsaved rings",
+			"backup.run.failed":        "the next try is most often good, and SubfluxBackupStale rings once none is",
+			"admin.socket.unavailable": "SubfluxAdminSocketFailed rings",
+			"admin.command.failed":     "whoever typed the command reads it there",
+		},
 		Released: map[string]string{
+			"SubfluxErrorLogged":                "",
+			"SubfluxRestarting":                 "",
 			"SubfluxTargetDown":                 "",
 			"SubfluxTargetAbsent":               "",
 			"SubfluxHTTP5xx":                    "",
