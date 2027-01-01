@@ -40,7 +40,7 @@ func newWork(p *process, st *status.Store, h *accounts.Hasher, deps mediasource.
 	store, log := p.stores.library, slog.Default()
 	deps.Keys = keygate.New(&keyStore{store, h}, log)
 	w := &work{refresher: mediarefresh.New(mediarefresh.Deps{Store: store, Logger: log}), funnel: providercalls.NewFunnel(store, h, st, p.proxy)}
-	w.live = newLiveSources(w.refresher, mediawrite.Deps{Store: store, Alerts: st, Policy: store.Policy, Logger: log})
+	w.live = newLiveSources(w.refresher, mediawrite.Deps{Store: store, Alerts: st, Policy: store.Policy, Logger: log, StateDir: deps.StateDir})
 	var err error
 	if w.posters, err = posters.Open(p.posters, w.live.load); err != nil {
 		return nil, err

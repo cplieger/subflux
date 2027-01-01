@@ -187,7 +187,7 @@ func TestMediaServersFollowSaves(t *testing.T) {
 	off := rows[0].Config
 	off.Enabled = false
 	if err := e.stores.library.Change(t.Context(), "turn it off", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := e.stores.library.SaveMediaServer(ctx, tx, statedb.Seen{Tag: rows[0].Tag}, &off)
+		_, err := e.stores.library.SaveMediaServer(ctx, tx, statedb.Seen{Tag: rows[0].Tag}, &off, nil)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestSavedMediaServerIsAsked(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := e.stores.library.Change(t.Context(), "save it as it was", func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := e.stores.library.SaveMediaServer(ctx, tx, statedb.Seen{Tag: rows[0].Tag}, &rows[0].Config)
+			_, err := e.stores.library.SaveMediaServer(ctx, tx, statedb.Seen{Tag: rows[0].Tag}, &rows[0].Config, nil)
 			return err
 		}); err != nil {
 			t.Fatal(err)

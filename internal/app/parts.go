@@ -25,7 +25,6 @@ type parts struct {
 	loops *health.Loops
 	of    []part
 	beats []*health.Loop
-	tick  time.Duration
 }
 
 func newParts(of ...part) (*parts, error) {
@@ -45,7 +44,7 @@ func newParts(of ...part) (*parts, error) {
 	for _, b := range beats {
 		b.Beat()
 	}
-	return &parts{loops: loops, of: of, beats: beats, tick: partsTick}, nil
+	return &parts{loops: loops, of: of, beats: beats}, nil
 }
 
 // checks are one for each part.
@@ -67,7 +66,7 @@ func (p *parts) run(ctx context.Context) error {
 }
 
 func (p *parts) watch(ctx context.Context, i int) {
-	tick := time.NewTicker(p.tick)
+	tick := time.NewTicker(partsTick)
 	defer tick.Stop()
 	for {
 		if !p.of[i].late() {

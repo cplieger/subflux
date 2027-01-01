@@ -55,7 +55,18 @@ The saved log format is JSON, the default, or text, and takes effect at the next
 
 ## Knowing the app is alive
 
-The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on the ops port. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs, and otherwise `503` with a fixed reason: "subflux is starting or shutting down", "the database of the library does not open", "a database does not open" when people cannot sign in either, or `key_file_missing`, `key_file_foreign`, `key_file_unusable` or `key_file_older` while [the key file](database-maintenance.md#when-the-key-file-is-gone) is not in its place. It also names a part that has stopped while the others go on: reading a media source, the search for subtitles, a backup, or putting the settings in force. The log then has `health.loop.stalled` with the same part. A restart of the container helps, unless a share or a disk no longer answers. An open page still works until then. No alert rule covers a stopped search or stopped settings, so ask `/healthz` for those. `GET /readyz` on the same port, also without a login, answers `200` once people can sign in on ports 8373 and 8374, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins.
+The container's healthcheck runs `subflux health`, which asks `GET /healthz` on the ops port over loopback, at `OPS_LISTEN_ADDR`'s port, so Docker marks the container unhealthy when subflux stops answering or reports itself unhealthy. Docker's health state notifies nobody. To be told when subflux is down, load the alert rules below, whose `SubfluxTargetDown` and `SubfluxTargetAbsent` fire when Prometheus cannot scrape it, or point an uptime prober at `GET /healthz` on the ops port. That endpoint answers without a login: `200` with `{"status":"ok"}` while subflux runs, and otherwise `503` with a fixed reason:
+
+- "subflux is starting or shutting down", or "a database does not open" when people cannot sign in either.
+- The name of a [condition](#condition-codes) about a folder that you mounted for subflux: `media_root` or `media_folder` while a folder with videos is away, full or takes no subtitles. subflux goes on meanwhile, and the answer is `200` again once the folder is back. A folder that nobody has mounted, such as in a wrong path mapping, is a setting and changes nothing here.
+- The name of a condition about its own data: `store` while the database of the library does not open, and `key_file_missing`, `key_file_foreign`, `key_file_unusable` or `key_file_older` while [the key file](database-maintenance.md#when-the-key-file-is-gone) is not in its place.
+- A part that has stopped while the others go on: reading a media source, the search for subtitles, a backup, or putting the settings in force.
+
+A source, a media server or a site that is away leaves it at `200`. When a part has stopped, the log has `health.loop.stalled` with the same part. A restart of the container helps, unless a share or a disk no longer answers. An open page still works until then. No alert rule covers a stopped search or stopped settings, so ask `/healthz` for those.
+
+Traefik's Docker provider sends nobody to a container that is unhealthy. While subflux is, open it by its own port to see what is wrong.
+
+`GET /readyz` on the same port, also without a login, answers `200` once people can sign in on ports 8373 and 8374, and `503` with the reason "subflux is starting or shutting down" before that and from the moment a shutdown begins.
 
 ## Alerting
 
@@ -67,8 +78,8 @@ Load the rules in [`alerts/promql.yaml`](../alerts/promql.yaml) into Prometheus 
 | `SubfluxTargetAbsent` | there is no `up` series at all, so subflux is no longer a configured target | warning |
 | `SubfluxHTTP5xx` | more than 5 server errors in 10m on one instance | warning |
 | `SubfluxProviderUnusable` | a subtitle site's problem has stood for 65m, longer than one cooldown and the retry after it | warning |
-| `SubfluxMediaUnavailable` | a media root could not be read for 5m | warning |
-| `SubfluxMediaUnwritable` | a folder has refused subtitle files for 5m, though the rest of its share takes them | warning |
+| `SubfluxMediaUnavailable` | a media root could not be read or written for 5m | warning |
+| `SubfluxMediaUnwritable` | a folder has taken no subtitle file for 5m, or its disk is full | warning |
 | `SubfluxSourceUnreachable` | a media source could not be reached, refused subflux's credentials or did not answer as its API for 15m | warning |
 | `SubfluxScanStalled` | a media source has gone two full scan intervals with no completed full scan, for 2h | warning |
 | `SubfluxStoreWriteFailing` | for 3m, a database has not opened, is damaged or has gone, or nothing could be saved in it for 5m | critical |
@@ -126,8 +137,8 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `source` | a media source cannot be reached or needs attention. When a catalogue refused its token in subflux's settings, the condition's `catalogue` fact names it, so you know which token to fix, and its `series` fact names a series that waits for it. | `SubfluxSourceUnreachable` while `subflux_source_reachable` is 0, else `SubfluxSourceDegraded` |
 | `series_order` | the episode list of a series in this media source cannot be read. subflux goes on with the episodes it knows, and the new and renumbered ones wait. The `series` fact names one such series, `other_count` says how many more there are, and `held` in `sources.list` names them. Refreshing the series in its source brings most of them back | `SubfluxSeriesOrderUnread` |
 | `media_server` | a media server cannot be reached or refuses subflux | `SubfluxMediaServerUnusable` |
-| `media_root` | a media root cannot be read | `SubfluxMediaUnavailable` |
-| `media_folder` | a folder lets subflux save no subtitle, though the rest of its media root does. Its `folder` fact names the first such folder and `other_count` says how many more there are. subflux tries each again every 5 minutes, and searches for their videos once they take files | `SubfluxMediaUnwritable` |
+| `media_root` | a media root cannot be read or written. The `reason` fact says why: `not_mounted`, `missing`, `empty`, `full`, `denied`, `silent` or `failed`. [Missing and unmounted media](how-it-works.md#missing-and-unmounted-media) explains them | `SubfluxMediaUnavailable` |
+| `media_folder` | a folder takes no subtitle. The `reason` fact says why: `full` when its disk has no room, or `denied` when subflux may not write there, although it may in the rest of the media root. The `folder` fact names the first such folder and `other_count` says how many more there are. subflux tries each again every 5 minutes, and searches for their videos once they take files | `SubfluxMediaUnwritable` |
 | `settings_unconfirmed` | a backup was brought back, or subflux goes by a value nobody has saved, so no old backup is deleted until somebody has confirmed the settings. The `effects` fact says `deletes` | none |
 | `trusted_proxies_refused` | never raised: subflux checks each trusted proxy when you save it | none |
 | `trusted_proxies_unverifiable` | the host's default gateway addresses cannot be read or watched while `trusted_proxies` lists a network, so no listed network is trusted. A proxy listed by its address is | `SubfluxTrustedProxiesUnverifiable` |

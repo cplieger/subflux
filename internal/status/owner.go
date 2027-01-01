@@ -15,6 +15,8 @@ const (
 type Caller struct {
 	Owner int64
 	Admin bool
+	// Heads is for an owner in a session of their own, and for no key.
+	Heads bool
 }
 
 // OwnerOf is the one mapping from a principal to Job.Owner: BypassOwner for

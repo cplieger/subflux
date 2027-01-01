@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
@@ -19,7 +20,9 @@ import (
 var (
 	errRelativeRoot = errtext.New("not an absolute path")
 	errEmptyRoot    = errtext.New("the directory is empty; the share may not be mounted")
+	errNothingYet   = errtext.New("the directory is empty or missing, and no source lists a video in it")
 	errNotDir       = errtext.New("not a directory")
+	errNotMounted   = errtext.New("no such folder is mounted; mount it, or correct the path mapping of its source")
 	errOverdue      = errtext.Errorf("no answer within %s; the mount may be hung", rootProbeTimeout)
 )
 
@@ -85,15 +88,12 @@ func (w *Writer) startProbeLocked(ctx context.Context, rs *rootState, write bool
 // through log.
 func (w *Writer) probeRoot(ctx context.Context, rs *rootState, cur *rootHandle, write bool, log *slog.Logger) probeResult {
 	path := rs.path
-	if !filepath.IsAbs(path) {
-		return probeResult{err: errRelativeRoot}
+	info, err := w.isFolder(path)
+	if isErrno(err, syscall.ENOENT, syscall.ENOTDIR) && !w.expected(ctx, path) {
+		err = errNothingYet
 	}
-	info, err := w.fs.Stat(path)
 	if err != nil {
 		return probeResult{err: err}
-	}
-	if !info.IsDir() {
-		return probeResult{err: errNotDir}
 	}
 	res := probeResult{info: info}
 	var root *os.Root
@@ -105,7 +105,11 @@ func (w *Writer) probeRoot(ctx context.Context, rs *rootState, cur *rootHandle, 
 		}
 		res.root = root
 	}
-	if err := w.listsEntry(root); err != nil {
+	err = w.listsEntry(root)
+	if errors.Is(err, errEmptyRoot) && !w.expected(ctx, path) {
+		err = errNothingYet
+	}
+	if err != nil {
 		return res.failed(err)
 	}
 	if write {
@@ -114,6 +118,54 @@ func (w *Writer) probeRoot(ctx context.Context, rs *rootState, cur *rootHandle, 
 		}
 	}
 	return res
+}
+
+func (w *Writer) isFolder(path string) (fs.FileInfo, error) {
+	if !filepath.IsAbs(path) {
+		return nil, errRelativeRoot
+	}
+	info, err := w.fs.Stat(path)
+	switch {
+	case isErrno(err, syscall.ENOENT, syscall.ENOTDIR) && !w.mounted(path):
+		return nil, errtext.Errorf("%w: %w", errNotMounted, err)
+	case err != nil:
+		return nil, err
+	case !info.IsDir():
+		return nil, errNotDir
+	}
+	return info, nil
+}
+
+// mounted reports whether path, which is not there, lies below a folder that somebody has
+// mounted for videos: its nearest folder that is there is on another device than the
+// container's own, and is not subflux's.
+func (w *Writer) mounted(path string) bool {
+	own, err := w.fs.Stat("/")
+	if err != nil {
+		return false
+	}
+	for path != "/" {
+		path = filepath.Dir(path)
+		if info, err := w.fs.Stat(path); err == nil {
+			return device(info) != device(own) && path != w.stateDir
+		}
+	}
+	return false
+}
+
+func device(info fs.FileInfo) uint64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return st.Dev
+	}
+	return 0
+}
+
+// expected reports whether a source lists videos below the root path, so that an empty one
+// or missing one is a share that is away. A new library has none yet, and a folder that a
+// source still names may be long gone.
+func (w *Writer) expected(ctx context.Context, path string) bool {
+	known, err := w.store.VideosBelow(ctx, path)
+	return known || err != nil
 }
 
 func (res probeResult) failed(err error) probeResult {
@@ -198,11 +250,37 @@ func (w *Writer) unavailableLocked(rs *rootState, cause error) {
 		rs.cur.retireLocked()
 		rs.cur = nil
 	}
+	if errors.Is(cause, errNothingYet) { // a new library, or a share whose videos nobody knows yet
+		rs.down = false
+		w.alerts.Report(status.CodeMediaRoot, rs.id, false, nil)
+		return
+	}
 	if !rs.down {
 		rs.down = true
 		w.log.Warn("media_root.folder.unavailable", append(rs.logAttrsLocked(), "error", errtext.Line(cause), "", errtext.Detail(cause))...)
 	}
-	w.alerts.Report(status.CodeMediaRoot, rs.id, true, nil)
+	var facts health.Facts
+	facts.SetText(status.FactReason, reasonOf(cause))
+	w.alerts.Report(status.CodeMediaRoot, rs.id, true, facts)
+}
+
+// reasonOf is the word of media_root for cause.
+func reasonOf(cause error) health.Text {
+	switch {
+	case errors.Is(cause, errNotMounted), errors.Is(cause, errRelativeRoot):
+		return status.ReasonNotMounted
+	case isErrno(cause, syscall.ENOENT, syscall.ENOTDIR), errors.Is(cause, errNotDir):
+		return status.ReasonMissing
+	case errors.Is(cause, errEmptyRoot):
+		return status.ReasonEmpty
+	case full(cause):
+		return status.ReasonFull
+	case denied(cause):
+		return status.ReasonDenied
+	case errors.Is(cause, errOverdue):
+		return status.ReasonSilent
+	}
+	return status.ReasonFailed
 }
 
 func (w *Writer) availableLocked(rs *rootState, res probeResult) {
@@ -266,7 +344,7 @@ func (w *Writer) Away(ctx context.Context, inst statedb.InstanceID) bool {
 // writeErr classifies err from a write under b's root: EROFS or EACCES runs
 // the write probe, and only a failing probe makes it the root's fault.
 func (w *Writer) writeErr(ctx context.Context, b *borrowed, err error) error {
-	if !errors.Is(err, syscall.EROFS) && !errors.Is(err, syscall.EACCES) {
+	if !denied(err) {
 		return err
 	}
 	if w.probeAndWait(ctx, b.state, true) {

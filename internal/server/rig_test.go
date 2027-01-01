@@ -58,12 +58,18 @@ const sonarr, radarr media.SourceID = "sonarr", "radarr"
 
 func TestMain(m *testing.M) { ffmpegtest.Main(m) } // the test binary stands in for ffmpeg
 
-// everyone admits each request as an API key, the one it names or else key-1.
+// everyone admits each request as an API key, the one it names or else key-1, and one with
+// X-Session as a person who has just signed in.
 type everyone struct{}
 
 func (everyone) Admit(r *http.Request, _ string, _ httpwire.Access, _ bool) httpwire.Admission {
+	if id := r.Header.Get("X-Session"); id != "" {
+		return httpwire.Admitted(r.Context(), httpwire.SessionPrincipal(id, ownersHint, nil), accesswire.SchemeSession)
+	}
 	return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal(cmp.Or(r.Header.Get("X-Caller"), "key-1"), nil), accesswire.SchemeKey)
 }
+
+const ownersHint = "AAAAAAAAAAAAAAAAAAAAAA"
 
 func (everyone) Codes(httpwire.Access) []errcode.Code { return nil }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/enumtext"
@@ -747,4 +748,14 @@ func (s *Store) RootTargets(ctx context.Context, root media.RootKey) (out []Root
 			where t.name = ? and t.other_install = 0 and s.pending = 0 and s.read_whole is not null order by t.source, t.native, v.path`, root.String())
 	})
 	return out, err
+}
+
+// VideosBelow reports whether a source lists a video below folder.
+func (s *Store) VideosBelow(ctx context.Context, folder string) (found bool, err error) {
+	below := strings.TrimSuffix(folder, "/")
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		found, rerr = exists(ctx, tx, "select 1 from videos where path > ? and path < ?", below+"/", below+"0") // "0" comes after "/"
+		return rerr
+	})
+	return found, err
 }

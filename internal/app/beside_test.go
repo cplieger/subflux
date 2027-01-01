@@ -166,7 +166,7 @@ func TestDamagedLibrary(t *testing.T) {
 		{"https://" + hurt.addr + "/library", "bring a backup back", http.StatusServiceUnavailable},
 		{"https://" + hurt.addr + "/api/version", "", http.StatusOK},
 		{"https://" + hurt.addr + "/api/openapi.json", "backups.restore", http.StatusOK},
-		{"http://" + opsAt + "/healthz", "the database of the library does not open", http.StatusServiceUnavailable},
+		{"http://" + opsAt + "/healthz", `"reasons":["store"]`, http.StatusServiceUnavailable},
 		{"http://" + opsAt + "/readyz", "", http.StatusOK},
 		{"http://" + opsAt + "/metrics", `subflux_condition{code="store",id=""} 1`, http.StatusOK},
 	} {

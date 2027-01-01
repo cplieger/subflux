@@ -118,7 +118,7 @@ func (c *connection) open(s *Store, table string) (st Stored, key masked.Secret,
 		return st, key, nil, corrupt("the paths of a source or media server", err)
 	}
 	st = Stored{Tag: c.tag, Key: settings.Again, from: c.from, attempt: c.attempt}
-	if key, err = settings.OpenSealed(s.config.Keys, table, c.id, c.keyNumber, c.key.String); err == nil {
+	if key, err = settings.OpenSealed(s.config.Keys, table, sealedFor(c.id, c.url), c.keyNumber, c.key.String); err == nil {
 		st.Key = settings.Usable
 	} else if !errors.Is(err, settings.ErrDoesNotOpen) {
 		return st, key, nil, err
@@ -231,7 +231,7 @@ func (s *Store) addSource(ctx context.Context, tx *sqlitestore.Tx, c *mediasourc
 	if err != nil {
 		return SourceRow{}, err
 	}
-	key, paths, err := s.seal(sourcesTable, string(c.ID), n, c.APIKey, c.PathMappings)
+	key, paths, err := s.seal(sourcesTable, string(c.ID), c.URL, n, c.APIKey, c.PathMappings)
 	if err != nil {
 		return SourceRow{}, err
 	}
@@ -265,7 +265,7 @@ func (s *Store) addServer(ctx context.Context, tx *sqlitestore.Tx, c *mediaserve
 	if err != nil {
 		return ServerRow{}, err
 	}
-	key, paths, err := s.seal(serversTable, c.ID, n, c.APIKey, c.PathMappings)
+	key, paths, err := s.seal(serversTable, c.ID, c.URL, n, c.APIKey, c.PathMappings)
 	if err != nil {
 		return ServerRow{}, err
 	}
@@ -279,10 +279,14 @@ func (s *Store) addServer(ctx context.Context, tx *sqlitestore.Tx, c *mediaserve
 	return r, err
 }
 
-func (s *Store) seal(table, id string, number int64, key masked.Secret, ms []mediasource.PathMapping) (sealed sql.NullString, paths string, err error) {
+// sealedFor is what a key is sealed for, so that it opens nowhere else: who it is of, and the
+// address it is sent to.
+func sealedFor(id, url string) string { return id + " at " + url }
+
+func (s *Store) seal(table, id, url string, number int64, key masked.Secret, ms []mediasource.PathMapping) (sealed sql.NullString, paths string, err error) {
 	if !key.IsZero() {
 		sealed.Valid = true
-		sealed.String, err = settings.Seal(s.config.Keys, table, id, number, key)
+		sealed.String, err = settings.Seal(s.config.Keys, table, sealedFor(id, url), number, key)
 	}
 	if err != nil {
 		return sealed, "", err
@@ -308,12 +312,13 @@ func tagsText(tags []string) (sql.NullString, error) {
 }
 
 // SaveSource stores c, checked, in the place of the source of its id, which
-// keeps its key when c has none.
+// keeps its key when c has none. Before the key goes to another address mayMove is
+// asked, and what it refuses with is the answer.
 //
 // Under another address or key it may be another install: while nobody knows,
 // nothing is written for its titles, and where it never told which one it is,
 // it counts as another. Other paths or tags ask for a whole read.
-func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *mediasource.Config) (r SourceRow, only int, err error) {
+func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *mediasource.Config, mayMove func() error) (r SourceRow, only int, err error) {
 	was, repeated, err := s.source(ctx, tx, c.ID, by)
 	if err != nil {
 		return was, 0, err
@@ -321,23 +326,36 @@ func (s *Store) SaveSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *
 	if only, err = onlyHere(ctx, tx, c.ID); err != nil || repeated {
 		return was, only, err
 	}
-	next := *c
-	if next.APIKey.IsZero() {
-		next.APIKey = was.APIKey
-	}
-	switch edit := mediasource.Compare(&was.Config, &next); {
+	next, moved := *c, c.URL != was.URL
+	switch {
 	case next.Type != was.Type:
 		return was, only, errcode.FieldErrors{{Path: "type", Code: errcode.FieldEnum}}
-	case next.URL != was.URL && !slices.Equal(next.PathMappings, was.PathMappings):
+	case moved && !slices.Equal(next.PathMappings, was.PathMappings):
 		return was, only, errcode.FieldErrors{{Path: "path_mappings", Code: FieldAddressFirst}}
-	default:
-		err = s.putSource(ctx, tx, by, &was, &next, edit)
 	}
+	if next.APIKey, err = keyFor(c.APIKey, was.APIKey, moved, mayMove); err != nil {
+		return was, only, err
+	}
+	err = s.putSource(ctx, tx, by, &was, &next, mediasource.Compare(&was.Config, &next))
 	if err != nil {
 		return was, only, err
 	}
 	r, err = first(s.sourceRows(ctx, tx, c.ID))
 	return r, only, err
+}
+
+// keyFor is the key of a connection after a save: given, or the stored one where that may
+// go to the address.
+func keyFor(given, stored masked.Secret, moved bool, mayMove func() error) (masked.Secret, error) {
+	if !given.IsZero() || stored.IsZero() {
+		return given, nil
+	}
+	if moved {
+		if err := mayMove(); err != nil {
+			return given, err
+		}
+	}
+	return stored, nil
 }
 
 func (s *Store) putSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, was *SourceRow, next *mediasource.Config, edit mediasource.Edit) error {
@@ -356,14 +374,14 @@ func (s *Store) putSource(ctx context.Context, tx *sqlitestore.Tx, by Seen, was 
 		err = exec(ctx, tx, "update sources set url = ?, public_url = ?, enabled = ?, paths = ?, exclude_tags = ?, tag = ?, tag_from = ?, attempt = ?, number = ? where id = ?",
 			next.URL, next.PublicURL, next.Enabled, paths, tags, rand.Text(), by.Tag, by.Attempt, number, id)
 	}
-	newKey := !next.APIKey.Equal(was.APIKey)
-	if err == nil && newKey {
-		err = s.putKey(ctx, tx, sourcesTable, id, number, next.APIKey)
+	newKey, moved := !next.APIKey.Equal(was.APIKey), next.URL != was.URL
+	if err == nil && (newKey || moved) && !next.APIKey.IsZero() {
+		err = s.putKey(ctx, tx, sourcesTable, id, next.URL, number, next.APIKey)
 	}
 	if err == nil && edit == mediasource.EditContent {
 		err = dropCursor(ctx, tx, next.ID)
 	}
-	if err == nil && (newKey || next.URL != was.URL) {
+	if err == nil && (newKey || moved) {
 		err = doubt(ctx, tx, next.ID)
 	}
 	return err
@@ -382,8 +400,8 @@ func doubt(ctx context.Context, tx *sqlitestore.Tx, src media.SourceID) error {
 	return exec(ctx, tx, "update sources set pending = 1 where id = ?", string(src))
 }
 
-func (s *Store) putKey(ctx context.Context, tx *sqlitestore.Tx, table, id string, number int64, key masked.Secret) error {
-	sealed, err := settings.Seal(s.config.Keys, table, id, number, key)
+func (s *Store) putKey(ctx context.Context, tx *sqlitestore.Tx, table, id, url string, number int64, key masked.Secret) error {
+	sealed, err := settings.Seal(s.config.Keys, table, sealedFor(id, url), number, key)
 	if err != nil {
 		return err
 	}
@@ -391,14 +409,19 @@ func (s *Store) putKey(ctx context.Context, tx *sqlitestore.Tx, table, id string
 }
 
 // SaveMediaServer stores c, checked, in the place of the media server of its
-// id, which keeps its key when c has none.
-func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *mediaserver.Config) (ServerRow, error) {
+// id, which keeps its key when c has none. mayMove is as for a source.
+func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, by Seen, c *mediaserver.Config, mayMove func() error) (ServerRow, error) {
 	was, repeated, err := s.server(ctx, tx, c.ID, by)
 	if err != nil || repeated {
 		return was, err
 	}
 	if c.Type != was.Type {
 		return was, errcode.FieldErrors{{Path: "type", Code: errcode.FieldEnum}}
+	}
+	moved := c.URL != was.URL
+	key, err := keyFor(c.APIKey, was.APIKey, moved, mayMove)
+	if err != nil {
+		return was, err
 	}
 	paths, err := pathsText(c.PathMappings)
 	if err != nil {
@@ -409,12 +432,12 @@ func (s *Store) SaveMediaServer(ctx context.Context, tx *sqlitestore.Tx, by Seen
 	if err != nil {
 		return was, err
 	}
-	if !c.APIKey.IsZero() && !c.APIKey.Equal(was.APIKey) {
+	if !key.IsZero() && (moved || !key.Equal(was.APIKey)) {
 		n, nerr := nextNumber(ctx, tx)
 		if nerr != nil {
 			return was, nerr
 		}
-		err = s.putKey(ctx, tx, serversTable, c.ID, n, c.APIKey)
+		err = s.putKey(ctx, tx, serversTable, c.ID, c.URL, n, key)
 		if err != nil {
 			return was, err
 		}
