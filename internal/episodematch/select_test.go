@@ -2,10 +2,12 @@ package episodematch
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 )
 
@@ -137,6 +139,21 @@ func TestSelectSteps(t *testing.T) {
 			if got.Doubtful != c.want {
 				t.Errorf("%s: doubtful %v, want %v", name, got.Doubtful, c.want)
 			}
+		}
+	})
+
+	t.Run("an episode another source has in its own order is none of the aired season", func(t *testing.T) {
+		aired := recorded(t, 78874, "official")
+		item := itemAt(t, &aired, 1, 1)
+		want := choose(aired, item, language.Standard, untitled...)
+		both := aired
+		own, ok := media.ByID(media.TVDB, 900_001)
+		if !ok {
+			t.Fatal("no key for the episode's own id")
+		}
+		both.Items = append(slices.Clone(aired.Items), mediasource.Item{Numbering: own, SeriesNumbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: 15}})
+		if got := choose(both, item, language.Standard, untitled...); want.Refusal != 0 || !reflect.DeepEqual(got, want) {
+			t.Errorf("with it %+v, without %+v; want the same", got, want)
 		}
 	})
 

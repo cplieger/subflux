@@ -197,3 +197,28 @@ func TestHistoryFilter(t *testing.T) {
 		}
 	}
 }
+
+// TestHistoryOfItsOwnOrder: what was tried for an episode only its source's order has is
+// found under the season the source shows, in all titles and in its own.
+func TestHistoryOfItsOwnOrder(t *testing.T) {
+	l := writing(t)
+	first, second := own(t, ep("5", 9, "/tv/5.mkv")), ep("6", 1, "/tv/6.mkv")
+	second.Numbering.Season, second.SeriesNumbering.Season = 2, 2
+	x := series("x", 1)
+	l.report("sonarr", x, first, second)
+	root := key(t, "tvdb-1", 1).Root()
+	for i, it := range []mediasource.Item{first, second} {
+		k, ok := root.At(it.Numbering.Season, it.Numbering.Episode)
+		if !ok {
+			t.Fatalf("no key for %+v", it.Numbering)
+		}
+		l.tried(i+1, k)
+	}
+	for season, want := range map[int][]int{1: {1}, 2: {2}, 3: nil} {
+		one := RootHistory(root)
+		one.Season = new(season)
+		if got, of := l.tries(HistoryFilter{Season: new(season)}), l.tries(one); !slices.Equal(got, want) || !slices.Equal(of, want) {
+			t.Errorf("season %d: %v, of the title %v, want %v", season, got, of, want)
+		}
+	}
+}

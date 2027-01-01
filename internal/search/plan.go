@@ -393,9 +393,9 @@ func (r *run) readItems(ctx context.Context, e *Engine) error {
 // run wants: every configured pair no item has locked that some item misses
 // or that is upgradable (8.2 step 3).
 func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory, probe statedb.VideoProbe) error {
-	records, err := e.deps.Store.Files(ctx, r.inst.ID)
+	err := r.readHeld(ctx, e, inv, probe.Tracks)
 	if err != nil {
-		return errtext.Errorf("could not read instance %d's files: %w", r.inst.ID, err)
+		return err
 	}
 	horizon := max(attemptMemory, e.upgradeWindow())
 	var cov coverage
@@ -410,7 +410,6 @@ func (r *run) planWants(ctx context.Context, e *Engine, inv mediawrite.Inventory
 			return err
 		}
 	}
-	r.held = heldEvidence{policy: e.policy, records: records, inv: inv, tracks: probe.Tracks}
 	// No text track to align against and no audio fallback: an Unverified
 	// file timed by nothing stays unverified whatever a scan fetches.
 	noReference := !e.timing.AudioFallback && !slices.ContainsFunc(probe.Tracks, func(t statedb.EmbeddedTrack) bool {
@@ -475,6 +474,10 @@ func (r *run) wantOf(e *Engine, p pair, c statedb.Coverage, held *heldEvidence, 
 	w := &want{pair: p, cur: &cur}
 	substitute := c == statedb.Substitute
 	if rec := held.supersedable(p); rec != nil {
+		fits := rec.Rejudged.IsZero() || rec.Provenance.Timing.Verdict != timing.Unverified
+		if fits && !e.cfg.Upgrades && r.cause != statedb.Item {
+			return nil, false
+		}
 		return w, r.upgradable(e, w, rec, substitute, noReference)
 	}
 	return w, substitute
@@ -519,6 +522,16 @@ func (r *run) withinWindow(e *Engine, p pair) bool {
 		}
 	}
 	return false
+}
+
+// readHeld reads what the instance holds.
+func (r *run) readHeld(ctx context.Context, e *Engine, inv mediawrite.Inventory, tracks []statedb.EmbeddedTrack) error {
+	records, err := e.deps.Store.Files(ctx, r.inst.ID)
+	if err != nil {
+		return errtext.Errorf("could not read instance %d's files: %w", r.inst.ID, err)
+	}
+	r.held = heldEvidence{policy: e.policy, records: records, inv: inv, tracks: tracks}
+	return nil
 }
 
 // heldEvidence is what the instance holds that may serve a pair: its file
@@ -641,9 +654,13 @@ func (r *run) planQuery(probe statedb.VideoProbe) {
 		episodeTitle = first.Title
 	}
 	r.planSubject()
+	asked := first.Numbering
+	if asked.Foreign() {
+		asked = first.SeriesNumbering // as a release can have it
+	}
 	r.query = provider.Query{
-		Kind: kind, Year: r.root.Year, External: ext, Numbering: first.Numbering, Absolute: first.Absolute,
-		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle, Identifying: r.root.Scheme,
+		Kind: kind, Year: r.root.Year, External: ext, Numbering: asked, Absolute: first.Absolute,
+		Titles: r.subject.titles, Video: video, EpisodeTitle: episodeTitle, Identifying: r.root.Scheme, Foreign: first.Numbering.Foreign(),
 	}
 }
 

@@ -18,12 +18,13 @@ import (
 type scanSeries struct {
 	lastComplete map[media.SourceID]float64
 	reachable    map[media.SourceID]float64
+	scans        map[media.SourceID]float64
 	interval     float64
 	families     int
 }
 
 // gatherer registers s's collectors in a registry prefixed as obs's is and
-// answers a reader of its three families.
+// answers a reader of its four families.
 func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 	t.Helper()
 	reg := measure.NewRegistry("subflux")
@@ -34,7 +35,7 @@ func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := scanSeries{lastComplete: map[media.SourceID]float64{}, reachable: map[media.SourceID]float64{}}
+		out := scanSeries{lastComplete: map[media.SourceID]float64{}, reachable: map[media.SourceID]float64{}, scans: map[media.SourceID]float64{}}
 		for _, f := range fams {
 			switch f.Name {
 			case "subflux_scan_last_complete_timestamp_seconds":
@@ -45,6 +46,11 @@ func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 			case "subflux_scan_whole_interval_seconds":
 				out.families++
 				out.interval = f.Samples[0].Value
+			case "subflux_scans_total":
+				out.families++
+				for _, s := range f.Samples {
+					out.scans[media.SourceID(s.Labels[0].Value)] = s.Value
+				}
 			case "subflux_source_reachable":
 				out.families++
 				for _, s := range f.Samples {
@@ -52,8 +58,8 @@ func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 				}
 			}
 		}
-		if out.families != 3 {
-			t.Fatalf("gathered %d of the three scan families", out.families)
+		if out.families != 4 {
+			t.Fatalf("gathered %d of the four scan families", out.families)
 		}
 		return out
 	}
@@ -69,8 +75,8 @@ func TestLastCompleteMovesOnCompletePassOnly(t *testing.T) {
 		r.start(t)
 		advance(30 * time.Second)
 		booted := unix(time.Now())
-		if got := read().lastComplete[src]; got != booted {
-			t.Fatalf("after the boot pass the series reads %v, want its end %v", got, booted)
+		if got := read(); got.lastComplete[src] != booted || got.scans[src] != 1 {
+			t.Fatalf("after the boot pass the series reads %v and counts %v, want its end %v and 1", got.lastComplete[src], got.scans[src], booted)
 		}
 		advance(time.Hour)
 
@@ -99,14 +105,14 @@ func TestLastCompleteMovesOnCompletePassOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if got := read().lastComplete[src]; got != booted {
-			t.Errorf("a failed pass moved the series to %v, want %v", got, booted)
+		if got := read(); got.lastComplete[src] != booted || got.scans[src] != 1 {
+			t.Errorf("a cancelled and a failed pass moved the series to %v and the count to %v, want %v and 1", got.lastComplete[src], got.scans[src], booted)
 		}
 
 		r.ad.setItems(nil)
 		advance(time.Minute)
-		if got, want := read().lastComplete[src], unix(time.Now()); got != want {
-			t.Errorf("after the retry completed the series reads %v, want its end %v", got, want)
+		if got, want := read(), unix(time.Now()); got.lastComplete[src] != want || got.scans[src] != 2 {
+			t.Errorf("after the retry completed the series reads %v and counts %v, want its end %v and 2", got.lastComplete[src], got.scans[src], want)
 		}
 	})
 }
@@ -120,8 +126,12 @@ func TestLastCompleteSeededAtLoopStart(t *testing.T) {
 			t.Errorf("before Run the series are %v, want none", got)
 		}
 		r.start(t)
-		if got, want := read().lastComplete[src], unix(time.Now()); got != want {
-			t.Errorf("before any pass the series reads %v, want the loop's start %v", got, want)
+		got := read()
+		if want := unix(time.Now()); got.lastComplete[src] != want {
+			t.Errorf("before any pass the series reads %v, want the loop's start %v", got.lastComplete[src], want)
+		}
+		if n, there := got.scans[src]; !there || n != 0 {
+			t.Errorf("before any pass the count is there: %v, and %v; want 0", there, n)
 		}
 		advance(30 * time.Second)
 		advance(time.Hour)
@@ -151,8 +161,8 @@ func TestRemovedSourceSeriesDeleted(t *testing.T) {
 
 		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: r.ad}), nil, nil, nil)
 		got := read().lastComplete
-		if _, ok := got[other]; ok {
-			t.Errorf("the removed source still has a series: %v", got)
+		if _, counted := read().scans[other]; counted || got[other] != 0 {
+			t.Errorf("the removed source still has a series: %v, and a count: %v", got, counted)
 		}
 		if got[src] != booted {
 			t.Errorf("the kept source's series reads %v after the removal, want %v", got[src], booted)

@@ -195,7 +195,7 @@ func TestRights(t *testing.T) {
 	delete(want, "sites.delete")
 	for _, name := range []string{
 		"instances.search", "instances.candidates", "candidates.download", "files.upload", "files.timing.save", "files.sync", "files.resync",
-		"jobs.proposal", "jobs.apply_proposal", "jobs.cancel", "instances.set_lock", "library.rescan", "library.search",
+		"jobs.proposal", "jobs.apply_proposal", "jobs.cancel", "instances.set_lock", "instances.notify", "library.rescan", "library.search",
 	} {
 		want[name] = accounts.RightGetSubtitles
 	}

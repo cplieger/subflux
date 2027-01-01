@@ -339,6 +339,55 @@ func TestDoubtOutlivesAStart(t *testing.T) {
 	}
 }
 
+// TestEndedJobs: the last to end comes first, each condition narrows the list, and a page
+// goes on where the one before stopped.
+func TestEndedJobs(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	at := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	put := func(id string, kind status.Kind, src media.SourceID, outcome status.Outcome, minute int) {
+		j := status.Job{ID: status.JobID(id), Rev: 1, Kind: kind, State: status.Queued, Started: at, Source: src}
+		if err := s.InsertJob(ctx, j, status.DefaultLimits); err != nil {
+			t.Fatal(err)
+		}
+		if outcome == status.None {
+			return
+		}
+		j.Rev, j.State, j.Outcome, j.Ended = 2, status.Done, outcome, at.Add(time.Duration(minute)*time.Minute)
+		if err := s.PutJob(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("1", status.Scan, "sonarr", status.Succeeded, 5)
+	put("2", status.Scan, "radarr", status.Failed, 2)
+	put("3", status.Backup, "", status.Succeeded, 3)
+	put("4", status.Import, "sonarr", status.Failed, 2)
+	put("5", status.Scan, "sonarr", status.None, 0)
+	list := func(f JobFilter, from From, limit int) (ids string, p Page[status.Job]) {
+		p, err := s.EndedJobs(ctx, f, from, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range p.Rows {
+			ids += string(p.Rows[i].ID)
+		}
+		return ids, p
+	}
+	for want, f := range map[string]JobFilter{
+		"1342": {}, "12": {Kinds: []status.Kind{status.Scan}}, "132": {Kinds: []status.Kind{status.Scan, status.Backup}},
+		"14": {Source: "sonarr"}, "42": {Outcome: status.Failed}, "4": {Source: "sonarr", Outcome: status.Failed}, "": {Source: "whisparr"},
+	} {
+		if got, _ := list(f, From{}, 10); got != want {
+			t.Errorf("%+v: %q, want %q", f, got, want)
+		}
+	}
+	first, p := list(JobFilter{}, From{}, 3)
+	next, _ := p.Next()
+	if second, _ := list(JobFilter{}, next, 3); first+"/"+second != "134/2" || p.Total != 4 {
+		t.Errorf("two pages: %s/%s of %d, want 134/2 of 4", first, second, p.Total)
+	}
+}
+
 // TestJobsAtTheirEdges: a job that has made room or was cleared away does not come back by
 // a late report of it. Of the ended ones the one that ended first makes room, whenever it
 // began, and a clearing keeps the one that ended at that very moment.

@@ -86,7 +86,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	if s.library.Lost() {
-		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so it begins empty; bring a backup back in the first setup, or stop subflux and use `subflux store restore`", "folder", paths.Store)
+		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so it begins empty; make the first account and bring a backup back, or stop subflux and use `subflux store restore`", "folder", paths.Store)
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
@@ -118,10 +118,11 @@ func (s *stores) checkKey(ctx context.Context, path string) error {
 	case there:
 		return nil
 	case err == nil && k.Sealed == 0:
-		if err := s.keys.Create(ctx); err != nil {
+		if err = s.keys.Create(ctx); err != nil {
 			return errtext.Errorf("could not make the key file: %w", err)
 		}
-		return s.library.NewKey(ctx, keys) // before anything is sealed with it
+		_, err = s.library.CheckKey(ctx, keys) // notes it before anything is sealed with it
+		return err
 	default:
 		s.locked = status.CodeKeyFileMissing
 		slog.Error("store.key.missing", "detail", "the key file is gone, so no stored password or key opens and subflux goes on without them; put the file back, and subflux starts again by itself, or give it up with `subflux admin new-key`", "file", path)

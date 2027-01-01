@@ -84,7 +84,7 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 		e.log.Info("search.upload.refused", "instance_id", inst, "bytes", len(f.Bytes), "code", RefusalFormatUnsupported)
 		return status.Failed, RefusalFormatUnsupported
 	}
-	r, ok := e.downloadRun(ctx, inst)
+	r, ok := e.downloadRun(ctx, inst, false)
 	item := -1
 	if ok {
 		item = slices.IndexFunc(r.items, func(it runItem) bool { return it.key == f.Item })
@@ -97,7 +97,7 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	case r.unplaced():
 		return status.Failed, causeOrderUnavailable
 	}
-	t := &trial{r: r, want: &want{target: f.Target, variant: f.Variant}, item: item, id: newRunID(), manual: true}
+	t := &trial{r: r, want: &want{target: f.Target, variant: f.Variant}, item: item, id: newRunID(), manual: true, timing: e.timing}
 	j := &judged{offer: &offer{cand: &provider.Candidate{Lang: f.Target, Release: f.Name, Flags: f.Variant.Flags()}}}
 	var a aligned
 	p := e.open(ctx, f.Bytes)

@@ -248,6 +248,13 @@ func (s site) Search(context.Context, provider.Query) ([]provider.Candidate, err
 
 func (site) Fetch(context.Context, provider.Ref) ([]byte, error) { return nil, nil }
 
+func (site) Allowance() provider.Allowance {
+	return provider.Allowance{Left: 3, Of: 20, Until: nextDay}
+}
+
+// nextDay is when the site gives its downloads anew.
+var nextDay = time.Date(2100, 1, 2, 0, 0, 0, 0, time.UTC)
+
 // entry is the one site there is.
 func (r *rig) entry() provider.Entry {
 	return provider.Entry{

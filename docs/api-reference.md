@@ -38,6 +38,8 @@ Version\: `1.0`
   - [`GET /api/openapi.json` document.get](#get-apiopenapijson-documentget) - Read the API document
   - [`GET /api/reference` document.reference](#get-apireference-documentreference) - Read the API reference
   - [`GET /api/version` document.version](#get-apiversion-documentversion) - Read the API version
+- [Area `ended_jobs`](#area-ended_jobs)
+  - [`GET /api/ended-jobs` ended\_jobs.list](#get-apiended-jobs-ended_jobslist) - List ended jobs
 - [Area `files`](#area-files)
   - [`GET /api/instances/{instance}/files/{name}/content` files.content](#get-apiinstancesinstancefilesnamecontent-filescontent) - A subtitle file itself
   - [`POST /api/instances/{instance}/files/{name}/correct-name` files.correct\_name](#post-apiinstancesinstancefilesnamecorrect-name-filescorrect_name) - Correct a file's name
@@ -55,6 +57,7 @@ Version\: `1.0`
 - [Area `instances`](#area-instances)
   - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates) - Manual search for one target
   - [`GET /api/instances/{instance}/labels` instances.labels](#get-apiinstancesinstancelabels-instanceslabels) - How the media servers label a video's subtitles
+  - [`POST /api/instances/{instance}/notify` instances.notify](#post-apiinstancesinstancenotify-instancesnotify) - Tell the media servers again
   - [`GET /api/instances/{instance}/preview` instances.preview](#get-apiinstancesinstancepreview-instancespreview) - Video preview
   - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch) - Search this video's missing subtitles now
   - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock) - Lock or unlock a target
@@ -171,6 +174,7 @@ Version\: `1.0`
 - [Shapes](#shapes)
   - [Shape `AddedDoc`](#shape-addeddoc)
   - [Shape `Agreement`](#shape-agreement)
+  - [Shape `AttemptRefusal`](#shape-attemptrefusal)
   - [Shape `BackupAsked`](#shape-backupasked)
   - [Shape `BackupAttempt`](#shape-backupattempt)
   - [Shape `BackupBack`](#shape-backupback)
@@ -280,12 +284,15 @@ Version\: `1.0`
   - [Shape `List_HistoryDoc`](#shape-list_historydoc)
   - [Shape `List_ItemFilesDoc`](#shape-list_itemfilesdoc)
   - [Shape `List_ItemRowDoc`](#shape-list_itemrowdoc)
+  - [Shape `List_JobDoc`](#shape-list_jobdoc)
   - [Shape `List_MediaServerDoc`](#shape-list_mediaserverdoc)
   - [Shape `List_SiteDoc`](#shape-list_sitedoc)
   - [Shape `List_SourceDoc`](#shape-list_sourcedoc)
   - [Shape `List_UnidentifiedDoc`](#shape-list_unidentifieddoc)
   - [Shape `ListsWord`](#shape-listsword)
   - [Shape `LockRequest`](#shape-lockrequest)
+  - [Shape `LogFormat`](#shape-logformat)
+  - [Shape `LogLevel`](#shape-loglevel)
   - [Shape `LogOrder`](#shape-logorder)
   - [Shape `LogSettings`](#shape-logsettings)
   - [Shape `LogSettingsInput`](#shape-logsettingsinput)
@@ -300,6 +307,7 @@ Version\: `1.0`
   - [Shape `NumberingScheme`](#shape-numberingscheme)
   - [Shape `Options`](#shape-options)
   - [Shape `OptionsInput`](#shape-optionsinput)
+  - [Shape `OrderDoc`](#shape-orderdoc)
   - [Shape `OutcomeDoc`](#shape-outcomedoc)
   - [Shape `PathMappingDoc`](#shape-pathmappingdoc)
   - [Shape `PathMappingDocInput`](#shape-pathmappingdocinput)
@@ -363,6 +371,7 @@ Version\: `1.0`
   - [Shape `SingleSignOnSettings`](#shape-singlesignonsettings)
   - [Shape `SingleSignOnSettingsInput`](#shape-singlesignonsettingsinput)
   - [Shape `SiteDoc`](#shape-sitedoc)
+  - [Shape `SiteDownloadsDoc`](#shape-sitedownloadsdoc)
   - [Shape `SiteLogin`](#shape-sitelogin)
   - [Shape `SiteSecrets`](#shape-sitesecrets)
   - [Shape `SiteSettings`](#shape-sitesettings)
@@ -1126,7 +1135,7 @@ Subtitles a manual search found, downloaded by handle.
 
 Download a candidate
 
-Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. A resend with the same Idempotency-Key and body answers the same job.
+Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different\_cut. It stays until you say otherwise\: its language and variant are locked. With keep\_looking it counts as found by subflux itself\: it takes the place of the automatic file, has to pass the checks of a scan, and is replaced once a better one is there. That is for a candidate with automatic true whose language is not locked. A resend with the same Idempotency-Key and body answers the same job.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -1163,7 +1172,7 @@ Errors of candidates.download
 | 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -1280,6 +1289,49 @@ Errors of document.version
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+## Area `ended_jobs`
+
+The background jobs that have ended, and how.
+
+### `GET /api/ended-jobs` ended\_jobs.list
+
+List ended jobs
+
+The jobs that have ended, the last one first\: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of ended\_jobs.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `kind` | query | no | array of [`JobKind`](#shape-jobkind) | `0` to `16` items; one name=value per element | |
+| `source` | query | no | string | | |
+| `outcome` | query | no | [`JobOutcome`](#shape-joboutcome) | | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of ended\_jobs.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_JobDoc`](#shape-list_jobdoc) |
+
+Errors of ended\_jobs.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
 
 ## Area `files`
 
@@ -1774,7 +1826,7 @@ Errors of files.upload
 | 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -1833,7 +1885,7 @@ Errors of history.list
 
 ## Area `instances`
 
-One video file\: its searches, candidates, preview and manual locks.
+One video file\: its searches, candidates, preview, manual locks and notices to the media servers.
 
 ### `POST /api/instances/{instance}/candidates` instances.candidates
 
@@ -1874,7 +1926,7 @@ Errors of instances.candidates
 | 409 Conflict | [`job_not_cancellable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors) |
@@ -1913,6 +1965,44 @@ Errors of instances.labels
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors) |
+
+### `POST /api/instances/{instance}/notify` instances.notify
+
+Tell the media servers again
+
+Tells each media server and the source of this video once more that its subtitles changed, as every write does\: for a server that still shows the old ones, or that subflux has given up. It answers at once. A server that does not answer gets the message when it is back, and media\_servers.list and sources.list say what is wrong with one.
+
+Access\: an API key with scope `get_subtitles`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of instances.notify
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of instances.notify
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of instances.notify
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/instances/{instance}/preview` instances.preview
 
@@ -1991,7 +2081,7 @@ Errors of instances.search
 | 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -2168,7 +2258,7 @@ Errors of jobs.files
 
 One job
 
-A job's state, progress and outcome, live or from its record, kept 24 hours after the job ends.
+A job's state, progress and outcome, live or from its record, kept as ended\_jobs.list says.
 
 Access\: an API key with scope `view`
 
@@ -2203,7 +2293,7 @@ Errors of jobs.get
 
 List unfinished jobs
 
-Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.
+Every unfinished job, or those of each kind named, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.
 
 Access\: an API key with scope `view`
 
@@ -2213,6 +2303,7 @@ Parameters of jobs.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `kind` | query | no | array of [`JobKind`](#shape-jobkind) | `0` to `16` items; one name=value per element | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -2461,7 +2552,7 @@ Errors of library.lacking
 
 A root's poster
 
-The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.
+The picture its media source has of a series or movie\: the upright one, or with wide the one for a background. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.
 
 Access\: an API key with scope `view`
 
@@ -2472,6 +2563,7 @@ Parameters of library.poster
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `root` | path | yes | string | | |
+| `wide` | query | no | boolean | | |
 | `If-None-Match` | header | no | string | pattern `"^[\\x20-\\x7E]*$"` | |
 
 Answers of library.poster
@@ -2485,7 +2577,7 @@ Errors of library.poster
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`root_unknown`](#errors), [`image_not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -2499,7 +2591,7 @@ Errors of library.poster
 
 Refetch this root from its source
 
-Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source\_ambiguous lists them in its detail.
+Starts a scan job for this root. What its videos lack is searched after that, as for a download the source has just told of. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source\_ambiguous lists them in its detail.
 
 Access\: an API key with scope `get_subtitles`
 
@@ -2696,7 +2788,7 @@ Errors of library.search
 | 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
-| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -5607,7 +5699,7 @@ Errors of sites.get
 
 Subtitle sites
 
-Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.
+Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download\: OpenSubtitles does. It is absent until the first download after a start or a save. A site that is on without its login is not searched.
 
 Access\: an API key with scope `view`
 
@@ -6035,7 +6127,7 @@ Errors of sources.save
 
 Scan a source
 
-Starts a full scan job of one source.
+Starts a full scan job of one source. Its videos are then looked at one after the other, and what they lack is searched.
 
 Access\: an API key with scope `settings`
 
@@ -6237,7 +6329,7 @@ Every error code
 | `job_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Wait for running jobs to finish\: every stored job record in your bound is unfinished. |
 | `job_not_cancellable` | 409 | yes | no | | [the error envelope](#the-error-envelope) | The job has ended or cannot stop; read its outcome instead. |
 | `job_not_owned` | 403 | yes | no | | [the error envelope](#the-error-envelope) | Only the job's starter or an admin can cancel it. |
-| `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List jobs at /api/jobs; records are kept 24 hours after a job ends, or until you have 1,000 newer ones. |
+| `job_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List jobs at /api/jobs and /api/ended-jobs; a job is kept for 30 days after it ends, or until you have 1,000 newer ones. |
 | `job_unrecorded` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry after the Retry-After delay; the job record could not be stored, so nothing started. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `media_denied` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Give the user subflux runs as the right to read and write the media folder, then retry. |
@@ -6248,6 +6340,7 @@ Every error code
 | `name_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Open subflux by a name that stays, then save this again\: you are using one that would go. |
 | `name_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Look at both files and delete the one you do not want\: another file has the better name already. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
+| `not_automatic` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Take it to stay, without keep\_looking\: subflux would not take this subtitle by itself, or its language is locked. |
 | `not_barred` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Read the item document\: never\_again lists what is barred and its ids. |
 | `not_configured` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Finish setup in Settings, then retry. |
 | `not_fetched` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Delete the file instead\: subflux did not fetch it from a site, so there is nothing to bar. |
@@ -6313,6 +6406,10 @@ Members of AddedDoc
 ### Shape `Agreement`
 
 Type\: one of `"unknown"`, `"same"`, `"differs"`
+
+### Shape `AttemptRefusal`
+
+Type\: one of `""`, `"different_cut"`, `"format_unsupported"`, `"different_episode"`, `"episode_count"`, `"order_undetermined"`, `"file_undetermined"`, `"identity_unconfirmed"`, `"reference_unread"`, `"fetch_gone"`, `"fetch_failed"`, `"write_failed"`
 
 ### Shape `BackupAsked`
 
@@ -6930,6 +7027,7 @@ Members of DownloadRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `handle` | string | yes | |
+| `keep_looking` | boolean | no | |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |
 
 ### Shape `Effect`
@@ -7332,7 +7430,7 @@ Members of HistoryDoc
 | `instance` | string | no | |
 | `items` | array of string or null | yes | |
 | `provenance` | [`ProvenanceDoc`](#shape-provenancedoc) | yes | |
-| `refusal` | string | yes | |
+| `refusal` | [`AttemptRefusal`](#shape-attemptrefusal) | yes | |
 | `run` | string | yes | |
 | `target` | string | yes | |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |
@@ -7407,7 +7505,8 @@ Members of ItemRowDoc
 | `has_history` | boolean | yes | |
 | `instance` | string | no | |
 | `key` | string | yes | |
-| `numbering` | [`NumberingDoc`](#shape-numberingdoc) | yes | |
+| `numbering` | [`NumberingDoc`](#shape-numberingdoc) or null | yes | |
+| `source_numbering` | [`NumberingDoc`](#shape-numberingdoc) | no | |
 | `title` | string | yes | |
 
 ### Shape `JobDoc`
@@ -7628,6 +7727,20 @@ Members of List\_ItemRowDoc
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_JobDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_JobDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`JobDoc`](#shape-jobdoc) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_MediaServerDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7704,6 +7817,14 @@ Members of LockRequest
 | --- | --- | --- | --- |
 | `locked` | boolean | yes | |
 
+### Shape `LogFormat`
+
+Type\: one of `"json"`, `"text"`
+
+### Shape `LogLevel`
+
+Type\: one of `"debug"`, `"info"`, `"warn"`, `"error"`
+
 ### Shape `LogOrder`
 
 Type\: one of `"-seq"`, `"seq"`
@@ -7716,8 +7837,8 @@ Members of LogSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `format` | string | yes | |
-| `level` | string | yes | |
+| `format` | [`LogFormat`](#shape-logformat) | yes | |
+| `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `LogSettingsInput`
 
@@ -7727,8 +7848,8 @@ Members of LogSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `format` | string | yes | |
-| `level` | string | yes | |
+| `format` | [`LogFormat`](#shape-logformat) | yes | |
+| `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `MatchedBy`
 
@@ -7814,6 +7935,18 @@ Members of OptionsInput
 | `include_ai_translated` | boolean | yes | |
 | `include_machine_translated` | boolean | yes | |
 | `use_hash` | boolean | yes | |
+
+### Shape `OrderDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of OrderDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `default` | boolean | yes | |
+| `id` | string | yes | |
+| `label` | string | yes | |
 
 ### Shape `OutcomeDoc`
 
@@ -8026,6 +8159,7 @@ Members of RootDoc
 | `key` | string | yes | |
 | `kind` | [`MediaKind`](#shape-mediakind) | yes | |
 | `link` | string | no | |
+| `order` | [`OrderDoc`](#shape-orderdoc) | no | |
 | `original_lang` | string | no | |
 | `own_languages` | array of [`Wanted`](#shape-wanted) or null | yes | |
 | `source` | string | yes | |
@@ -8285,8 +8419,8 @@ Members of ScanSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `change_interval_ms` | integer | yes | `0` to `9007199254740991` |
-| `whole_interval_ms` | integer | yes | `0` to `9007199254740991` |
+| `change_interval_ms` | integer | yes | `10000` to `3600000` |
+| `whole_interval_ms` | integer | yes | `3600000` to `2592000000` |
 
 ### Shape `ScanSettingsInput`
 
@@ -8296,8 +8430,8 @@ Members of ScanSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `change_interval_ms` | integer | yes | `0` to `9007199254740991` |
-| `whole_interval_ms` | integer | yes | `0` to `9007199254740991` |
+| `change_interval_ms` | integer | yes | `10000` to `3600000` |
+| `whole_interval_ms` | integer | yes | `3600000` to `2592000000` |
 
 ### Shape `SearchSettings`
 
@@ -8307,11 +8441,12 @@ Members of SearchSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `longest_wait_days` | integer | yes | `0` to `9007199254740991` |
+| `longest_wait_days` | integer | yes | `1` to `365` |
 | `min_fit` | [`Fit`](#shape-fit) | yes | |
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
-| `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
-| `upgrade_window_days` | integer | yes | `0` to `9007199254740991` |
+| `scan_delay_ms` | integer | yes | `5000` to `600000` |
+| `upgrade_window_days` | integer | yes | `0` to `365` |
+| `upgrades` | boolean | yes | |
 
 ### Shape `SearchSettingsInput`
 
@@ -8321,11 +8456,12 @@ Members of SearchSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `longest_wait_days` | integer | yes | `0` to `9007199254740991` |
+| `longest_wait_days` | integer | yes | `1` to `365` |
 | `min_fit` | [`Fit`](#shape-fit) | yes | |
 | `min_fit_by_target` | map of string to [`Fit`](#shape-fit) or null | yes | |
-| `scan_delay_ms` | integer | yes | `0` to `9007199254740991` |
-| `upgrade_window_days` | integer | yes | `0` to `9007199254740991` |
+| `scan_delay_ms` | integer | yes | `5000` to `600000` |
+| `upgrade_window_days` | integer | yes | `0` to `365` |
+| `upgrades` | boolean | yes | |
 
 ### Shape `SecretState`
 
@@ -8508,8 +8644,8 @@ Members of SignInSettings
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `check_breached_passwords` | boolean | yes | |
-| `idle_ms` | integer | yes | `0` to `9007199254740991` |
-| `trusted_idle_ms` | integer | yes | `0` to `9007199254740991` |
+| `idle_ms` | integer | yes | `300000` to `86400000` |
+| `trusted_idle_ms` | integer | yes | `3600000` to `7776000000` |
 
 ### Shape `SignInSettingsInput`
 
@@ -8520,8 +8656,8 @@ Members of SignInSettingsInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `check_breached_passwords` | boolean | yes | |
-| `idle_ms` | integer | yes | `0` to `9007199254740991` |
-| `trusted_idle_ms` | integer | yes | `0` to `9007199254740991` |
+| `idle_ms` | integer | yes | `300000` to `86400000` |
+| `trusted_idle_ms` | integer | yes | `3600000` to `7776000000` |
 
 ### Shape `SingleSignOnSettings`
 
@@ -8567,12 +8703,25 @@ Members of SiteDoc
 | `condition` | [`Condition`](#shape-condition) or null | yes | |
 | `credit_text` | string | no | |
 | `credit_url` | string | no | |
+| `downloads` | [`SiteDownloadsDoc`](#shape-sitedownloadsdoc) | no | |
 | `enabled` | boolean | yes | |
 | `has_options` | boolean | yes | |
 | `id` | string | yes | `1` to `32` bytes |
 | `login` | [`SiteLogin`](#shape-sitelogin) | yes | |
 | `priority` | integer | yes | `0` to `9007199254740991` |
 | `summary` | string | yes | |
+
+### Shape `SiteDownloadsDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SiteDownloadsDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `left` | integer | yes | `0` to `9007199254740991` |
+| `of` | integer | yes | `0` to `9007199254740991` |
+| `until` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
 ### Shape `SiteLogin`
 
@@ -8600,7 +8749,7 @@ Members of SiteSettings
 | `enabled` | boolean | yes | |
 | `languages` | array of string or null | yes | |
 | `options` | [`Options`](#shape-options) | yes | |
-| `priority` | integer | yes | `0` to `9007199254740991` |
+| `priority` | integer | yes | `0` to `100` |
 | `username` | string | yes | |
 
 ### Shape `SiteSettingsInput`
@@ -8614,7 +8763,7 @@ Members of SiteSettingsInput
 | `enabled` | boolean | yes | |
 | `languages` | array of string or null | yes | |
 | `options` | [`OptionsInput`](#shape-optionsinput) | yes | |
-| `priority` | integer | yes | `0` to `9007199254740991` |
+| `priority` | integer | yes | `0` to `100` |
 | `username` | string | yes | |
 
 ### Shape `SourceAddRequest`

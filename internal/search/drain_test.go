@@ -17,7 +17,6 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/number"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -940,7 +939,7 @@ func TestLongSearchIsNotLate(t *testing.T) {
 			return r.seedSeries(&s, fireflySerenity), keyOf(r.t, s.root, mediasource.Item{Numbering: media.Numbering{Scheme: media.TVDB, Season: 1, Episode: fireflySerenity}})
 		}},
 		"waits between calls": {want: []string{"fetch_failed", "fetch_failed", "fetch_failed"}, setUp: func(r *rig) (statedb.InstanceID, media.Key) {
-			r.cfg.ScanDelayMs = number.Of(5 * time.Hour)
+			r.cfg.ScanDelayMs = search.ScanDelay((5 * time.Hour).Milliseconds())
 			p, inst, k := one(r)
 			p.onFetch = func(context.Context) error { return errors.New("no answer") }
 			return inst, k

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -157,6 +158,38 @@ func (s *Store) oneJob(ctx context.Context, query string, args ...any) (j status
 		return rerr
 	})
 	return j, found, err
+}
+
+// JobFilter picks ended jobs; an empty field picks them all.
+type JobFilter struct {
+	Source  media.SourceID
+	Kinds   []status.Kind
+	Outcome status.Outcome
+}
+
+// EndedJobs answers up to limit of the ended jobs f picks, the last to end first.
+func (s *Store) EndedJobs(ctx context.Context, f JobFilter, from From, limit int) (Page[status.Job], error) {
+	l := list{from: "jobs where done = 1", order: []string{"ended", "id"}, desc: true}
+	if len(f.Kinds) > 0 {
+		l.from += " and job ->> '$.Kind' in (?" + strings.Repeat(", ?", len(f.Kinds)-1) + ")"
+		for _, k := range f.Kinds {
+			l.args = append(l.args, int(k))
+		}
+	}
+	if f.Source != "" {
+		l.from += " and job ->> '$.Source' = ?"
+		l.args = append(l.args, string(f.Source))
+	}
+	if f.Outcome != status.None {
+		l.from += " and job ->> '$.Outcome' = ?"
+		l.args = append(l.args, int(f.Outcome))
+	}
+	return pageOf(ctx, s, &l, from, limit, func(ctx context.Context, tx *sqlitestore.Tx, places []string) ([]status.Job, error) {
+		return eachPlace(places, func(at [2]any) (status.Job, error) {
+			j, _, err := sqlitestore.One(ctx, tx, scanJob, "select id, job from jobs where id = ?", at[1])
+			return j, err
+		})
+	})
 }
 
 // UnfinishedJobs implements status.Persister.

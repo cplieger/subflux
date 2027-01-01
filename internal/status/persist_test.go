@@ -157,24 +157,25 @@ func TestRunSweepsOldRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		const month = 30 * 24 * time.Hour
 		const old, newer = status.JobID("00000000000000000000000000000001"), status.JobID("00000000000000000000000000000002")
-		ins(old, now.Add(-25*time.Hour))
-		ins(newer, now.Add(-23*time.Hour))
+		ins(old, now.Add(-month-time.Hour))
+		ins(newer, now.Add(-month+time.Hour))
 		s := open(t, mem)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error)
 		go func() { done <- s.Run(ctx) }()
 		synctest.Wait()
 		if _, ok, _ := mem.GetJob(t.Context(), old); ok {
-			t.Error("Run's first sweep kept a record ended 25 h ago")
+			t.Error("Run's first sweep kept a record that ended over 30 days ago")
 		}
 		if _, ok, _ := mem.GetJob(t.Context(), newer); !ok {
-			t.Error("the sweep deleted a record ended 23 h ago")
+			t.Error("the sweep deleted a record that ended less than 30 days ago")
 		}
 		time.Sleep(2*time.Hour + time.Second)
 		synctest.Wait()
 		if _, ok, _ := mem.GetJob(t.Context(), newer); ok {
-			t.Error("the hourly sweep kept a record ended over 24 h ago")
+			t.Error("the hourly sweep kept a record once it was 30 days old")
 		}
 		if n := rec.CountLevel(slog.LevelInfo, "job.sweep.finished"); n != 3 {
 			t.Errorf("%d sweep completions logged, want 3 (start and two hours)", n)

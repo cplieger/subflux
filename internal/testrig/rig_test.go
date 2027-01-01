@@ -37,7 +37,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
-	"github.com/cplieger/subflux/internal/number"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 	"github.com/cplieger/subflux/internal/status"
@@ -257,7 +256,7 @@ func sourceRig(t *testing.T, url, root string) *Rig {
 	t.Helper()
 	r := Start(t, Options{Mutate: func(c *app.Config) { c.Orders = tvdbOnly }})
 	english(t, r)
-	put(t, r, r.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.ChangeMs = number.Of(10 * time.Second) })
+	put(t, r, r.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.ChangeMs = 10_000 })
 	addTV(t, r, url, root)
 	return r
 }
@@ -598,16 +597,16 @@ func TestRigSaveAppliesToNextDelivery(t *testing.T) {
 		}
 		return string(b)
 	}
-	if got := read(m.deliver(t, inst, "<i>Hello</i>")); strings.Contains(got, "<i>") || !strings.Contains(got, "Hello") {
-		t.Errorf("under the default section the delivery reads %q, want its tags stripped", got)
+	if got := read(m.deliver(t, inst, "<i>Hello</i>")); !strings.Contains(got, "<i>Hello</i>") {
+		t.Errorf("under the default section the delivery reads %q, want its tags kept", got)
 	}
-	put(t, m.Rig, m.Settings.PostProcessing, func(o *timing.CleanOptions) { o.StripTags = false })
+	put(t, m.Rig, m.Settings.PostProcessing, func(o *timing.CleanOptions) { o.StripTags = true })
 	var got string
 	if !eventually(func() bool {
 		got = read(m.deliver(t, inst, "<i>Hello again</i>"))
-		return strings.Contains(got, "<i>Hello again</i>")
+		return strings.Contains(got, "Hello again") && !strings.Contains(got, "<i>")
 	}) {
-		t.Errorf("after a save that keeps the tags a delivery reads %q", got)
+		t.Errorf("after a save that strips the tags a delivery reads %q", got)
 	}
 }
 

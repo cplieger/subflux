@@ -43,7 +43,7 @@ const (
 	retryFloor     = time.Second
 	retryMax       = time.Minute
 	sweepEvery     = time.Hour
-	recordMaxAge   = 24 * time.Hour
+	recordMaxAge   = 30 * 24 * time.Hour
 )
 
 // New opens the store over p, first rewriting every unfinished record as
@@ -74,7 +74,7 @@ func New(ctx context.Context, p Persister) (*Store, error) {
 }
 
 // Run retries every terminal record not yet stored, with backoff from 1 s
-// to 60 s, and deletes records ended over 24 h ago at start and hourly. It
+// to 60 s, and deletes records ended over 30 days ago at start and hourly. It
 // returns nil when ctx ends, after one last attempt at the unstored records.
 func (s *Store) Run(ctx context.Context) error {
 	sweep := time.NewTicker(sweepEvery)

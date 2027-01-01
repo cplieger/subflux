@@ -239,7 +239,7 @@ func TestRoundTwoReadFails(t *testing.T) {
 	f.setLibs("/data/Movies", "/data/TV")
 	s := e.active(t, map[string]*fake{"plex": f}, nil, cfg("plex", "http://a"))
 
-	if err := s.Refresh(t.Context(), "plex", video); serverErr(t, err).Cause != mediaserver.CauseUncertain {
+	if err := s.Refresh(t.Context(), "plex", b+"/Show/E01.mkv"); serverErr(t, err).Cause != mediaserver.CauseUncertain {
 		t.Fatalf("Refresh over an empty root = %v, want uncertain", err)
 	}
 	if text, raised := alert(e.st, "plex"); !raised || text != status.StateUnusable {
@@ -316,7 +316,7 @@ func TestRoundTwoReadFails(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			prepare(t)
-			if err := s.Refresh(t.Context(), "plex", video); serverErr(t, err).Cause != mediaserver.CauseUncertain {
+			if err := s.Refresh(t.Context(), "plex", b+"/Show/E01.mkv"); serverErr(t, err).Cause != mediaserver.CauseUncertain {
 				t.Errorf("Refresh = %v, want uncertain, never roots unknown", err)
 			}
 		})

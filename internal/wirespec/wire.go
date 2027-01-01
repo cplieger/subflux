@@ -101,6 +101,11 @@ type SourceParams struct {
 	Source media.SourceID `json:"source"`
 }
 
+// PosterQuery asks for the wide picture in the place of the poster.
+type PosterQuery struct {
+	Wide bool `json:"wide,omitempty"`
+}
+
 // PreviewQuery starts a preview FromMs into the video.
 type PreviewQuery struct {
 	FromMs AtMs `json:"from_ms,omitempty"`
@@ -122,10 +127,12 @@ type CandidatesRequest struct {
 	Target language.Tag `json:"target"`
 }
 
-// DownloadRequest takes one held candidate as Variant.
+// DownloadRequest takes one held candidate as Variant, with KeepLooking as if a scan had
+// found it.
 type DownloadRequest struct {
-	Handle  search.Handle    `json:"handle"`
-	Variant language.Variant `json:"variant"`
+	Handle      search.Handle    `json:"handle"`
+	Variant     language.Variant `json:"variant"`
+	KeepLooking bool             `json:"keep_looking,omitempty"`
 }
 
 // UploadRequest is files.upload's body: Bytes is the file or archive in
@@ -307,6 +314,16 @@ type RootDoc struct {
 	// TagLabels are the labels of its tags in every source that lists it, in lower
 	// case.
 	TagLabels []string `json:"tag_labels"`
+	// Order is the one its source lists a series' episodes in; absent for a movie.
+	Order *OrderDoc `json:"order,omitempty"`
+}
+
+// OrderDoc is an order of episodes. ID and Label are the source's own, empty when it names
+// none. Default is the order that every key goes by.
+type OrderDoc struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Default bool   `json:"default"`
 }
 
 // TitleLanguagesRequest is what one title wants in place of the rules.
@@ -343,15 +360,17 @@ type CoverageDoc struct {
 
 // ItemRowDoc is one episode or movie in a list.
 type ItemRowDoc struct {
-	Title      string             `json:"title"`
-	Coverage   []CoverageDoc      `json:"coverage"`
-	Key        media.Key          `json:"key"`
-	Numbering  NumberingDoc       `json:"numbering"`
-	AirDate    string             `json:"air_date,omitempty"` // as the source lists it, YYYY-MM-DD
-	Absolute   Count              `json:"absolute,omitempty"`
-	Instance   statedb.InstanceID `json:"instance,omitempty"` // 0: no video
-	Excluded   bool               `json:"excluded"`
-	HasHistory bool               `json:"has_history"`
+	Title     string        `json:"title"`
+	Coverage  []CoverageDoc `json:"coverage"`
+	Key       media.Key     `json:"key"`
+	Numbering *NumberingDoc `json:"numbering"` // null: only another order has the episode
+	// SourceNumbering is how the source shows it, absent when that is the same.
+	SourceNumbering *NumberingDoc      `json:"source_numbering,omitempty"`
+	AirDate         string             `json:"air_date,omitempty"` // as the source lists it, YYYY-MM-DD
+	Absolute        Count              `json:"absolute,omitempty"`
+	Instance        statedb.InstanceID `json:"instance,omitempty"` // 0: no video
+	Excluded        bool               `json:"excluded"`
+	HasHistory      bool               `json:"has_history"`
 }
 
 // FileRefDoc names one file beside one instance's video.
@@ -670,9 +689,12 @@ type CandidateList struct {
 	Total     Count               `json:"total"` // of what was found; items are the best 50 of it
 }
 
-// AttemptRefusal is a history row's refusal: search.WhyNot's spellings or
-// one of search's Refusal constants, "" for a delivered or staged attempt.
+// AttemptRefusal is why a try was not saved, "" for one that was, and for one that was
+// fetched and not chosen.
 type AttemptRefusal string
+
+// Values lists the words of search's tries.
+func (AttemptRefusal) Values() []string { return append([]string{""}, search.Refusals()...) }
 
 // CompareQuery names a video's release and a subtitle's.
 type CompareQuery struct {

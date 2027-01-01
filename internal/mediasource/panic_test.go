@@ -95,7 +95,7 @@ func TestAdapterPanicFailsTheCall(t *testing.T) {
 				}
 			},
 			call: func(ctx context.Context, set *mediasource.Set) error {
-				_, _, _, err := set.Poster(ctx, "src", ref)
+				_, _, _, err := set.Poster(ctx, "src", ref, false)
 				return err
 			},
 		},

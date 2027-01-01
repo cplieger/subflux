@@ -41,6 +41,7 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 	want := wirespec.RootDoc{
 		Key: key.Root(), Kind: media.Episode, Source: sonarr, Title: "Ex", Year: 2020, Link: "https://sonarr.example/series/7", AltTitles: []string{"X"},
 		External: wirespec.ExternalIDsDoc{TVDB: 1}, TagLabels: []string{}, Counts: []wirespec.CoverageCountDoc{{Target: english(t), TargetName: "English", Variant: language.Standard, Items: 1, Missing: 1, Unknown: 1}},
+		Order: &wirespec.OrderDoc{},
 	}
 	roots := get[wirespec.RootPage](r, "library.roots", "/api/library/roots")
 	if roots.Total != 2 || len(roots.Items) != 2 || roots.Items[1].Title != "Film" || !reflect.DeepEqual(roots.Items[0], want) {
@@ -51,8 +52,8 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 	}
 
 	items := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", "/api/library/roots/tvdb-1/items")
-	numbered := func(e wirespec.Count) wirespec.NumberingDoc {
-		return wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: e}
+	numbered := func(e wirespec.Count) *wirespec.NumberingDoc {
+		return &wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: e}
 	}
 	missing := wirespec.CoverageDoc{Target: english(t), TargetName: "English", Variant: language.Standard, Coverage: statedb.Missing}
 	refused := missing
@@ -63,6 +64,52 @@ func TestLibraryAnswersWhatTheStoreHolds(t *testing.T) {
 	}
 	if items.Total != 2 || !reflect.DeepEqual(items.Items, wantItems) {
 		t.Errorf("the episodes: %+v, want\n%+v", items, wantItems)
+	}
+}
+
+// TestOtherOrder: a series says which order its source shows it in, an episode how the source
+// numbers it, and one that only this order has is found under its season there.
+func TestOtherOrder(t *testing.T) {
+	r := newRig(t)
+	show := series("7", "Ex", 1)
+	show.Order = mediasource.Order{ID: "dvd", Label: "DVD Order", Catalogue: "dvd"}
+	moved, extra := episode(2, "/tv/b.mkv"), episode(9, "/tv/c.mkv")
+	moved.SeriesNumbering.Episode = 1
+	extra.Numbering, _ = media.ByID(media.TVDB, 900_001)
+	next := episode(3, "/tv/d.mkv")
+	next.Numbering.Season, next.SeriesNumbering.Season = 2, 2 // between the two of season 1
+	r.report(sonarr, show, moved, extra, next)
+	if got := get[wirespec.RootDoc](r, "library.root.get", "/api/library/roots/tvdb-1").Order; got == nil || *got != (wirespec.OrderDoc{ID: "dvd", Label: "DVD Order"}) {
+		t.Errorf("the order is %+v, want the DVD order", got)
+	}
+	numbered := func(e wirespec.Count) *wirespec.NumberingDoc {
+		return &wirespec.NumberingDoc{Scheme: media.TVDB, Season: 1, Episode: e}
+	}
+	items := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", "/api/library/roots/tvdb-1/items?season=1").Items
+	if len(items) != 2 || !reflect.DeepEqual(items[0].Numbering, numbered(2)) || !reflect.DeepEqual(items[0].SourceNumbering, numbered(1)) ||
+		items[1].Numbering != nil || !reflect.DeepEqual(items[1].SourceNumbering, numbered(9)) {
+		t.Errorf("season 1 is %+v, want the moved episode with both numbers and the other with its own", items)
+	}
+	if got := get[wirespec.LackingDoc](r, "library.lacking", "/api/library/roots/tvdb-1/lacking?season=1"); got.Videos != 2 {
+		t.Errorf("%d videos of season 1 lack a subtitle, want both", got.Videos)
+	}
+}
+
+// TestNotifyAgain: whoever hears of a written subtitle hears of its video once more.
+func TestNotifyAgain(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, "/tv/a.mkv"))
+	inst := get[httpwire.List[wirespec.ItemRowDoc]](r, "library.items", "/api/library/roots/tvdb-1/items").Items[0].Instance
+	told := make(chan string, 1)
+	t.Cleanup(r.db.OnWritten(func(roots []media.RootKey, videos []string) { told <- fmt.Sprint(roots, videos) }))
+	if status, e := r.call("instances.notify", http.MethodPost, fmt.Sprintf("/api/instances/%d/notify", inst), "", nil); status != http.StatusNoContent {
+		t.Fatalf("%d %s", status, e.Code)
+	}
+	if got := <-told; got != "[tvdb-1] [/tv/a.mkv]" {
+		t.Errorf("told of %s, want the video and its series", got)
+	}
+	if status, e := r.call("instances.notify", http.MethodPost, "/api/instances/99/notify", "", nil); status != http.StatusNotFound || e.Code != "instance_unknown" {
+		t.Errorf("a video nobody has: %d %s", status, e.Code)
 	}
 }
 
@@ -248,6 +295,9 @@ func TestPoster(t *testing.T) {
 	first := get(at)
 	if first.Code != http.StatusOK || first.Header().Get("Content-Type") != "image/jpeg" || !strings.HasSuffix(first.Body.String(), "poster:7") {
 		t.Fatalf("the picture: %d %s %q", first.Code, first.Header().Get("Content-Type"), first.Body)
+	}
+	if wide := get(at + "?wide=true"); wide.Code != http.StatusOK || !strings.HasSuffix(wide.Body.String(), "wide:7") {
+		t.Errorf("the wide picture: %d %q", wide.Code, wide.Body)
 	}
 	r.source.Fail("Poster", &mediasource.SourceError{Cause: mediasource.Unreachable, Err: errors.New("nobody may ask the source again")})
 	if again := get(at, "If-None-Match", first.Header().Get("ETag")); again.Code != http.StatusNotModified || again.Body.Len() != 0 {

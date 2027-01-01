@@ -62,7 +62,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 		Remediation: "Retry after the Retry-After delay; the job record could not be stored, so nothing started.",
 	},
 	"job_capacity":        full(30*time.Second, "Wait for running jobs to finish: every stored job record in your bound is unfinished."),
-	"job_unknown":         refused(http.StatusNotFound, "List jobs at /api/jobs; records are kept 24 hours after a job ends, or until you have 1,000 newer ones."),
+	"job_unknown":         refused(http.StatusNotFound, "List jobs at /api/jobs and /api/ended-jobs; a job is kept for 30 days after it ends, or until you have 1,000 newer ones."),
 	"job_not_cancellable": refused(http.StatusConflict, "The job has ended or cannot stop; read its outcome instead."),
 	"job_not_owned":       refused(http.StatusForbidden, "Only the job's starter or an admin can cancel it."),
 	// Library and files.
@@ -93,6 +93,7 @@ var codes = map[errcode.Code]httpwire.Spec{
 	// Search.
 	"target_unconfigured": refused(http.StatusUnprocessableEntity, "Pick a target listed at /api/languages."),
 	"variant_unserved":    refused(http.StatusUnprocessableEntity, "Pick a variant the target lists and the candidate's flags serve."),
+	"not_automatic":       refused(http.StatusUnprocessableEntity, "Take it to stay, without keep_looking: subflux would not take this subtitle by itself, or its language is locked."),
 	"candidate_unknown":   refused(http.StatusNotFound, "Search again: a candidate handle lives 15 minutes and starts one download."),
 	"search_capacity":     full(time.Minute, "Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held."),
 	"order_unavailable":   passing(http.StatusServiceUnavailable, 5*time.Minute, "Retry after the next scan: the episode order cannot be placed until then, because its series' episode list cannot be read now or the item names two series."),

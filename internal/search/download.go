@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/language"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/providercalls"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -35,6 +36,20 @@ const (
 // recorded. The job runs under the engine, never ctx, in the Item group under the instance's
 // gate, and on a drained engine it ends Interrupted at once.
 func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language.Variant) (status.Job, error) {
+	return e.download(ctx, owner, h, v, false)
+}
+
+// ErrNotAutomatic is a candidate automation would not take, or a pair somebody has locked.
+var ErrNotAutomatic = errtext.New("subflux would not take this candidate by itself")
+
+// DownloadForNow is Download as if a scan had found h's candidate: its file takes the place
+// of the automatic one, by the checks of a scan, and a better one may replace it.
+// ErrNotAutomatic is for what no scan would take.
+func (e *Engine) DownloadForNow(ctx context.Context, owner int64, h Handle, v language.Variant) (status.Job, error) {
+	return e.download(ctx, owner, h, v, true)
+}
+
+func (e *Engine) download(ctx context.Context, owner int64, h Handle, v language.Variant, keepLooking bool) (status.Job, error) {
 	c, ok := e.handles.take(owner, h, time.Now())
 	if !ok {
 		return status.Job{}, ErrCandidateUnknown
@@ -42,6 +57,12 @@ func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language
 	if !slices.Contains(c.variants, v) || !c.cand.Flags.Serves(v) {
 		e.handles.giveBack(c)
 		return status.Job{}, ErrVariantUnserved
+	}
+	if keepLooking {
+		if err := e.automatic(ctx, c, v); err != nil {
+			e.handles.giveBack(c)
+			return status.Job{}, err
+		}
 	}
 	job := status.Job{Kind: status.Download, Owner: owner, Scope: strconv.FormatUint(uint64(c.inst), 10)}
 	j, err := e.begin(ctx, job, nil)
@@ -51,9 +72,35 @@ func (e *Engine) Download(ctx context.Context, owner int64, h Handle, v language
 	}
 	e.handles.consume(h)
 	e.queue(ctx, j.ID, c.inst, "downloading", func(ctx context.Context) (status.Outcome, string) {
-		return e.downloadOnce(ctx, c, v)
+		return e.downloadOnce(ctx, c, v, keepLooking)
 	})
 	return j, nil
+}
+
+// automatic refuses what no scan takes as v.
+func (e *Engine) automatic(ctx context.Context, c *held, v language.Variant) error {
+	if c.why != None {
+		return ErrNotAutomatic
+	}
+	locked, err := e.locked(ctx, c.inst, c.items, pair{target: c.target, variant: v})
+	if err == nil && locked {
+		err = ErrNotAutomatic
+	}
+	return err
+}
+
+// locked reports whether a person has locked p for one of items, which inst holds.
+func (e *Engine) locked(ctx context.Context, inst statedb.InstanceID, items []media.Key, p pair) (bool, error) {
+	for _, k := range items {
+		rows, err := e.deps.Store.Coverage(ctx, inst, k)
+		if err != nil {
+			return false, errtext.Errorf("could not read %s's coverage: %w", errtext.Own(k.String()), err)
+		}
+		if slices.ContainsFunc(rows, func(r statedb.CoverageRow) bool { return r.Locked && r.Target == p.target && r.Variant == p.variant }) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // queue runs job id as a drainer-owned goroutine of the Item group, under
@@ -115,8 +162,8 @@ func (e *Engine) runJob(ctx context.Context, id status.JobID, inst statedb.Insta
 }
 
 // downloadOnce runs c's one attempt and answers the job's end.
-func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) (o status.Outcome, cause string) {
-	r, ok := e.downloadRun(ctx, c.inst)
+func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant, keepLooking bool) (o status.Outcome, cause string) {
+	r, ok := e.downloadRun(ctx, c.inst, keepLooking)
 	switch {
 	case ctx.Err() != nil:
 		return status.Interrupted, causeSettingsChanged
@@ -127,9 +174,9 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 	case !slices.Equal(r.inst.Items, c.items):
 		return status.Failed, causeInstanceUnknown
 	}
-	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: true}
+	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: !keepLooking, timing: e.timing}
 	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}
-	end, err := e.try(ctx, t, j)
+	end, err := e.tryOnly(ctx, t, j)
 	switch {
 	case err == nil && end == delivered:
 		return status.Succeeded, ""
@@ -148,24 +195,51 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant) 
 	return status.Failed, e.refusedCause(ctx, t)
 }
 
+// tryOnly is try for a trial with no other candidate.
+func (e *Engine) tryOnly(ctx context.Context, t *trial, j *judged) (outcome, error) {
+	if o, err := e.try(ctx, t, j); err != nil || o != staged {
+		return o, err
+	}
+	return e.deliverSpare(ctx, t)
+}
+
 // downloadRun reads the instance a download delivers for, its subject, and
-// for an episode its series as 8.11 reads it; false when it is gone or
-// cannot be read.
-func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID) (*run, bool) {
+// for an episode its series as 8.11 reads it, and with replaces the files it
+// holds; false when it is gone or cannot be read.
+func (e *Engine) downloadRun(ctx context.Context, inst statedb.InstanceID, replaces bool) (*run, bool) {
 	in, found, err := e.deps.Store.Instance(ctx, inst)
 	if err == nil && found && len(in.Items) > 0 {
 		r := e.newRun(&in, statedb.Item)
-		if err = r.readItems(ctx, e); err == nil && len(r.items) > 0 {
-			r.planSubject()
-			if err = r.readSeries(ctx, e); err == nil {
-				return r, true
-			}
+		if err = r.readDownload(ctx, e, replaces); err == nil && len(r.items) > 0 {
+			return r, true
 		}
 	}
 	if err != nil && ctx.Err() == nil {
 		e.log.Error("search.download.failed", "detail", "a download could not read its instance", "instance_id", inst, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 	return nil, false
+}
+
+// readDownload is downloadRun's reading; with no item left it reads no further.
+func (r *run) readDownload(ctx context.Context, e *Engine, replaces bool) error {
+	if err := r.readItems(ctx, e); err != nil || len(r.items) == 0 {
+		return err
+	}
+	r.planSubject()
+	if err := r.readSeries(ctx, e); err != nil || !replaces {
+		return err
+	}
+	video, err := e.deps.Writer.OpenVideo(ctx, r.inst.ID)
+	if err != nil {
+		return err
+	}
+	r.opened(video)
+	_ = video.Close()
+	inv, err := e.inventory(ctx, r.inst.ID)
+	if err != nil {
+		return err
+	}
+	return r.readHeld(ctx, e, inv, nil)
 }
 
 // refusedCause records a refused download's attempt and answers its cause:

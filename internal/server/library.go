@@ -34,6 +34,7 @@ func (s *server) library() []httpwire.Binding {
 		httpwire.Bind("library.files", s.titleFiles),
 		httpwire.Bind("library.lacking", s.lacking),
 		httpwire.Bind("instances.labels", s.labels),
+		httpwire.Bind("instances.notify", s.notify),
 		httpwire.Bind("instances.set_lock", s.setLock),
 	}
 }
@@ -107,7 +108,7 @@ func (s *server) rootOf(ctx context.Context, root media.RootKey) (wirespec.RootD
 
 // poster answers the picture of the first source that is read now and surely has
 // this root under the number that is stored.
-func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.RootParams, none, none, none]) error {
+func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[wirespec.RootParams, wirespec.PosterQuery, none, none]) error {
 	titles, err := s.Store.SourceTitles(r.Context(), c.Params.Root)
 	switch {
 	case err != nil:
@@ -120,7 +121,7 @@ func (s *server) poster(w http.ResponseWriter, r *http.Request, c httpwire.Call[
 	if i < 0 {
 		return refuse(w, r, &httpwire.Error{Code: "image_unavailable", Message: "no source that is read now is known to have this title", RetryAfter: time.Minute})
 	}
-	return s.Posters.Serve(w, r, &titles[i])
+	return s.Posters.Serve(w, r, &titles[i], c.Query.Wide)
 }
 
 func errRootUnknown() error { return refused("root_unknown", "no source has this title") }
@@ -215,6 +216,14 @@ func (*server) compare(_ context.Context, c httpwire.Call[none, wirespec.Compare
 	kind := cmp.Or(or(c.Query.Kind), media.Episode)
 	f := rank.Compare(rank.Read(string(c.Query.Video), kind), 0, rank.Read(string(c.Query.Subtitle), kind), 0, rank.Title, true)
 	return wirespec.CompareDoc{Fit: rank.FitOf(f), Facts: wirespec.FactsDoc(f)}, nil
+}
+
+func (s *server) notify(ctx context.Context, c httpwire.Call[wirespec.InstanceParams, none, none, none]) (none, error) {
+	i, err := s.instance(ctx, c.Params.Instance)
+	if err != nil {
+		return none{}, err
+	}
+	return none{}, s.Store.Announce(ctx, i.ID)
 }
 
 func (s *server) setLock(ctx context.Context, c httpwire.Call[wirespec.LockParams, none, wirespec.LockRequest, none]) (none, error) {

@@ -95,7 +95,7 @@ func registry() wiregen.Registry {
 			wiregen.TextEnum[status.Health](), wiregen.TextEnum[status.Kind](), wiregen.TextEnum[status.Outcome](), wiregen.TextEnum[status.State](),
 			wiregen.TextEnum[timing.Action](), wiregen.TextEnum[timing.Method](), wiregen.TextEnum[timing.SkipReason](), wiregen.TextEnum[timing.Verdict](),
 			wiregen.TextEnum[wirespec.Readiness](), wiregen.TextEnum[wirespec.SyncMethod](), wiregen.TextEnum[wirespec.Unread](), wiregen.TextEnum[language.WantedBy](), wiregen.StringEnum[wirespec.TimingKind](),
-			wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.RootSort](), wiregen.StringEnum[wirespec.SiteLogin](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[settingsapi.Effect](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
+			wiregen.StringEnum[wirespec.AttemptRefusal](), wiregen.StringEnum[settings.LogLevel](), wiregen.StringEnum[settings.LogFormat](), wiregen.StringEnum[wirespec.KeyState](), wiregen.StringEnum[wirespec.RootSort](), wiregen.StringEnum[wirespec.SiteLogin](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[settingsapi.Effect](), wiregen.StringEnum[wirespec.ServerType](), wiregen.StringEnum[wirespec.SourceType](), wiregen.StringEnum[wirespec.TestReason](),
 			wiregen.StringEnum[backupapi.Condition](), wiregen.StringEnum[backupapi.Outcome](), wiregen.StringEnum[backupapi.Refused](), wiregen.StringEnum[backupapi.Replacer](), wiregen.StringEnum[backupapi.Trouble](), wiregen.StringEnum[backupapi.Why](),
 		},
 		TSNames: map[wiregen.Type]string{

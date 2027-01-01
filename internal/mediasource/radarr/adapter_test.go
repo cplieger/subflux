@@ -219,29 +219,33 @@ func TestRescanSentAtMostOnce(t *testing.T) {
 }
 
 func TestPosterFetchesMediaCoverURL(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		jpeg := []byte("\xff\xd8\xff\xe0 poster")
-		srv := arrtest.Load(t, dir)
-		cover := "/api/v3/mediacover/" + itoa(totoro) + "/poster-500.jpg"
-		srv.Handle(cover, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("X-Application-Version", srv.Version())
-			w.Header().Set("Content-Type", "image/jpeg")
-			_, _ = w.Write(jpeg)
+	for file, wide := range map[string]bool{"poster-500.jpg": false, "fanart-360.jpg": true} {
+		t.Run(file, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				jpeg := []byte("\xff\xd8\xff\xe0 poster")
+				srv := arrtest.Load(t, dir)
+				cover := "/api/v3/mediacover/" + itoa(totoro) + "/" + file
+				srv.Handle(cover, func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("X-Application-Version", srv.Version())
+					w.Header().Set("Content-Type", "image/jpeg")
+					_, _ = w.Write(jpeg)
+				})
+				body, ct, found, err := first(adapter(t, srv, "")).Poster(t.Context(), ref(totoro), wide)
+				if err != nil || !found {
+					t.Fatalf("Poster = %v %v", found, err)
+				}
+				got, _ := io.ReadAll(body)
+				_ = body.Close()
+				if string(got) != string(jpeg) || ct != "image/jpeg" {
+					t.Errorf("Poster = %q %q, want the cover's bytes as image/jpeg", got, ct)
+				}
+				reqs := srv.Requests()
+				if last := reqs[len(reqs)-1]; last.Target != cover || last.Key != arrtest.Key {
+					t.Errorf("poster request %+v, want %s with the key", last, cover)
+				}
+			})
 		})
-		body, ct, found, err := first(adapter(t, srv, "")).Poster(t.Context(), ref(totoro))
-		if err != nil || !found {
-			t.Fatalf("Poster = %v %v", found, err)
-		}
-		got, _ := io.ReadAll(body)
-		_ = body.Close()
-		if string(got) != string(jpeg) || ct != "image/jpeg" {
-			t.Errorf("Poster = %q %q, want the cover's bytes as image/jpeg", got, ct)
-		}
-		reqs := srv.Requests()
-		if last := reqs[len(reqs)-1]; last.Target != cover || last.Key != arrtest.Key {
-			t.Errorf("poster request %+v, want %s with the key", last, cover)
-		}
-	})
+	}
 }
 
 func TestPosterAnswers(t *testing.T) {

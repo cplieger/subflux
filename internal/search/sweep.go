@@ -135,14 +135,16 @@ func (r *run) readNoResults(ctx context.Context, e *Engine) error {
 			}
 			read[s] = rows
 		}
-		it.keepRows(rows, r.now, r.root.Native.Kind == media.Episode && !r.isNew(it))
+		// Keys by an id share a season with any other.
+		siblings := r.root.Native.Kind == media.Episode && !it.item.Numbering.Foreign()
+		it.keepRows(rows, r.now, siblings && !r.isNew(it))
 	}
 	return nil
 }
 
-// keepRows keeps the item's own rows among its season's and, for an episode
-// that is not new, each provider and target seasonStop other episodes hold live at now.
-func (it *runItem) keepRows(rows []statedb.NoResult, now time.Time, episode bool) {
+// keepRows keeps the item's own rows among its season's and, where siblings
+// count, each provider and target seasonStop other episodes hold live at now.
+func (it *runItem) keepRows(rows []statedb.NoResult, now time.Time, siblings bool) {
 	it.noResults = map[noResultKey]statedb.NoResult{}
 	it.seasonStopped = map[noResultKey]bool{}
 	others := map[noResultKey]int{}
@@ -152,7 +154,7 @@ func (it *runItem) keepRows(rows []statedb.NoResult, now time.Time, episode bool
 		switch {
 		case row.Key == it.key:
 			it.noResults[k] = *row
-		case episode && row.Next.After(now):
+		case siblings && row.Next.After(now):
 			others[k]++
 			if others[k] == seasonStop {
 				it.seasonStopped[k] = true

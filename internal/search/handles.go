@@ -58,6 +58,7 @@ type held struct {
 	key   [32]byte
 	facts rank.Facts
 	fit   rank.Fit
+	why   WhyNot
 	taken bool
 }
 

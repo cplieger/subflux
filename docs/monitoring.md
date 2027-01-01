@@ -16,6 +16,7 @@ These are the series of subflux itself.
 | `subflux_condition{code,id}` | status | one series for each condition code and each subject it can be about, 1 while that condition is active and 0 otherwise; a code with no subject has no `id` label, and a removed subject's series goes away |
 | `subflux_build_info{version}` | build | always 1, labelled with the running version |
 | `subflux_tls_root_expiry_seconds` | web server | the seconds until the local TLS root in `/data/tls` expires, negative once it has; the root is created valid for ten years |
+| `subflux_scans_total{source}` | scan | full scans of the media source that completed since subflux started |
 | `subflux_scan_last_complete_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, or when its scan loop started before one has; a removed source's series goes away |
 | `subflux_source_reachable{id}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
 | `subflux_scan_whole_interval_seconds` | scan | the time between two full scans of a media source, as saved |

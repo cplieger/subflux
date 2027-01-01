@@ -27,7 +27,6 @@ import (
 	"github.com/cplieger/subflux/internal/mediasource/arr/arrtest"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
 	"github.com/cplieger/subflux/internal/mediawrite"
-	"github.com/cplieger/subflux/internal/number"
 	"github.com/cplieger/subflux/internal/settings"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
@@ -727,7 +726,7 @@ func TestSavedScheduleReachesScanner(t *testing.T) {
 	b := sourcesBoot(t, nil)
 	whole := func(d time.Duration) {
 		t.Helper()
-		put(t, b.stores.library.DB(), b.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.WholeMs = number.Of(d) })
+		put(t, b.stores.library.DB(), b.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.WholeMs = mediasource.WholeInterval(d.Milliseconds()) })
 		if !eventually(func() bool { return gathered(t, b.Gather, wholeInterval)[""] == d.Seconds() }) {
 			t.Fatalf("after a save of %v %s = %v", d, wholeInterval, gathered(t, b.Gather, wholeInterval))
 		}

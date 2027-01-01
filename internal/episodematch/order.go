@@ -65,8 +65,8 @@ type series struct {
 	items    []int
 	own      int
 	index    index
-	// partial: the catalogue left an order out, so any number may be another
-	// episode's in it.
+	// partial: an order is not known, or is not told apart by the count, so any
+	// number may be another episode's in it.
 	partial bool
 }
 
@@ -83,7 +83,7 @@ const (
 // newSeries reads s for Items[item].
 func newSeries(s *Series, item int) *series {
 	if s.Reading == nil {
-		return fromItems(s)
+		return fromItems(s, item)
 	}
 	c := &s.Reading.Catalogue
 	byAired := make(map[place]int, len(c.Episodes))
@@ -104,7 +104,7 @@ func newSeries(s *Series, item int) *series {
 		out.items[i] = e
 	}
 	if out.items[item] < 0 {
-		return fromItems(s)
+		return fromItems(s, item)
 	}
 	orders := slices.Clip(c.Orders)
 	out.own = slices.IndexFunc(orders, func(o mediasource.CatalogueOrder) bool { return o.ID == s.Order.Catalogue }) + 1
@@ -182,10 +182,11 @@ func (s *series) readTitles(src *Series, c *mediasource.Catalogue) {
 	}
 }
 
-// fromItems is a series with no reading: its episodes are the items, with
-// their own titles, and the series' own order is the only order known.
-func fromItems(s *Series) *series {
-	out := &series{episodes: make([]episode, len(s.Items)), items: make([]int, len(s.Items)), index: indexUnknown}
+// fromItems is a series with no reading for Items[item]: its episodes are the
+// items, with their own titles, and the series' own order is the only order
+// known. The number of one the aired order lacks is another's there.
+func fromItems(s *Series, item int) *series {
+	out := &series{episodes: make([]episode, len(s.Items)), items: make([]int, len(s.Items)), index: indexUnknown, partial: s.Items[item].Numbering.Foreign()}
 	places := make([]mediasource.Place, len(s.Items))
 	for i := range s.Items {
 		n := s.Items[i].SeriesNumbering
@@ -317,13 +318,18 @@ func (t *packCount) claim(p place) {
 	}
 }
 
-// seasonItems counts the root's items the series' own order places in season.
-func seasonItems(items []mediasource.Item, season int) int {
-	n := 0
-	for i := range items {
-		if items[i].SeriesNumbering.Season == season {
-			n++
+// seasonItems counts the root's items the series' own order places in season: those every
+// order has, and extra, those only its own has. An item another source lists in an order of
+// its own is none of a series in the aired order.
+func (s *Series) seasonItems(season int) (shared, extra int) {
+	for i := range s.Items {
+		switch {
+		case s.Items[i].SeriesNumbering.Season != season:
+		case !s.Items[i].Numbering.Foreign():
+			shared++
+		case !s.Order.KeyOrder:
+			extra++
 		}
 	}
-	return n
+	return shared, extra
 }

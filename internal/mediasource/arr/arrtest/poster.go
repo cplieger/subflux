@@ -84,7 +84,7 @@ func (r *posterRig) answer(t *testing.T, c posterCase) {
 		w.Header().Set("X-Application-Version", srv.Version())
 		c.h(w, req)
 	})
-	body, ct, found, err := r.open(t, srv.Client()).Poster(t.Context(), r.ref)
+	body, ct, found, err := r.open(t, srv.Client()).Poster(t.Context(), r.ref, false)
 	if found != c.found || causeOf(err) != c.cause {
 		t.Fatalf("Poster = %v %v, want found %v and cause %v", found, err, c.found, c.cause)
 	}
@@ -114,7 +114,7 @@ func (r *posterRig) hung(t *testing.T, budget time.Duration) time.Duration {
 	}
 	srv := Load(t, r.dir)
 	start := time.Now()
-	_, _, found, err := r.open(t, &http.Client{Transport: hangAt{next: srv.Client().Transport, path: r.cover}}).Poster(ctx, r.ref)
+	_, _, found, err := r.open(t, &http.Client{Transport: hangAt{next: srv.Client().Transport, path: r.cover}}).Poster(ctx, r.ref, false)
 	if found || causeOf(err) != mediasource.Unreachable {
 		t.Errorf("Poster = %v %v, want unreachable", found, err)
 	}

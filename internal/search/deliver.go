@@ -19,6 +19,12 @@ func (e *Engine) deliver(ctx context.Context, t *trial, j *judged, row *statedb.
 		Run: row.Run, Numbered: t.manual, Lock: t.manual, Video: t.r.version,
 	}
 	if !t.manual {
+		switch locked, err := e.locked(ctx, row.Inst, row.Items, t.want.pair); {
+		case err != nil:
+			return err
+		case locked: // since the run planned it
+			return errtext.Errorf("%w: a person has locked this language", mediawrite.ErrExpectation)
+		}
 		d.Supersedes = t.r.supersedes(t.want.pair)
 	}
 	_, err := e.deliverTo(ctx, d)

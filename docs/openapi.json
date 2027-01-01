@@ -196,6 +196,23 @@
         ],
         "type": "string"
       },
+      "AttemptRefusal": {
+        "enum": [
+          "",
+          "different_cut",
+          "format_unsupported",
+          "different_episode",
+          "episode_count",
+          "order_undetermined",
+          "file_undetermined",
+          "identity_unconfirmed",
+          "reference_unread",
+          "fetch_gone",
+          "fetch_failed",
+          "write_failed"
+        ],
+        "type": "string"
+      },
       "AuthenticationResponseJSON": {
         "additionalProperties": false,
         "properties": {
@@ -2012,6 +2029,9 @@
           "handle": {
             "type": "string"
           },
+          "keep_looking": {
+            "type": "boolean"
+          },
           "variant": {
             "$ref": "#/components/schemas/SubtitleVariant"
           }
@@ -2976,7 +2996,7 @@
             "$ref": "#/components/schemas/ProvenanceDoc"
           },
           "refusal": {
-            "type": "string"
+            "$ref": "#/components/schemas/AttemptRefusal"
           },
           "run": {
             "type": "string"
@@ -3315,6 +3335,16 @@
             "type": "string"
           },
           "numbering": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NumberingDoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_numbering": {
             "$ref": "#/components/schemas/NumberingDoc"
           },
           "title": {
@@ -4007,6 +4037,42 @@
         ],
         "type": "object"
       },
+      "List_JobDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
       "List_MediaServerDoc": {
         "additionalProperties": true,
         "properties": {
@@ -4346,6 +4412,22 @@
         ],
         "type": "object"
       },
+      "LogFormat": {
+        "enum": [
+          "json",
+          "text"
+        ],
+        "type": "string"
+      },
+      "LogLevel": {
+        "enum": [
+          "debug",
+          "info",
+          "warn",
+          "error"
+        ],
+        "type": "string"
+      },
       "LogOrder": {
         "enum": [
           "-seq",
@@ -4357,10 +4439,10 @@
         "additionalProperties": true,
         "properties": {
           "format": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogFormat"
           },
           "level": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogLevel"
           }
         },
         "required": [
@@ -4373,10 +4455,10 @@
         "additionalProperties": false,
         "properties": {
           "format": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogFormat"
           },
           "level": {
-            "type": "string"
+            "$ref": "#/components/schemas/LogLevel"
           }
         },
         "required": [
@@ -4755,6 +4837,26 @@
           "use_hash",
           "include_ai_translated",
           "include_machine_translated"
+        ],
+        "type": "object"
+      },
+      "OrderDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "default"
         ],
         "type": "object"
       },
@@ -5701,6 +5803,9 @@
           "link": {
             "type": "string"
           },
+          "order": {
+            "$ref": "#/components/schemas/OrderDoc"
+          },
           "original_lang": {
             "type": "string"
           },
@@ -6318,13 +6423,13 @@
         "additionalProperties": true,
         "properties": {
           "change_interval_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 3600000,
+            "minimum": 10000,
             "type": "integer"
           },
           "whole_interval_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 2592000000,
+            "minimum": 3600000,
             "type": "integer"
           }
         },
@@ -6338,13 +6443,13 @@
         "additionalProperties": false,
         "properties": {
           "change_interval_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 3600000,
+            "minimum": 10000,
             "type": "integer"
           },
           "whole_interval_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 2592000000,
+            "minimum": 3600000,
             "type": "integer"
           }
         },
@@ -6358,8 +6463,8 @@
         "additionalProperties": true,
         "properties": {
           "longest_wait_days": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "min_fit": {
@@ -6375,19 +6480,23 @@
             ]
           },
           "scan_delay_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 600000,
+            "minimum": 5000,
             "type": "integer"
           },
           "upgrade_window_days": {
-            "maximum": 9007199254740991,
+            "maximum": 365,
             "minimum": 0,
             "type": "integer"
+          },
+          "upgrades": {
+            "type": "boolean"
           }
         },
         "required": [
           "min_fit_by_target",
           "scan_delay_ms",
+          "upgrades",
           "upgrade_window_days",
           "longest_wait_days",
           "min_fit"
@@ -6398,8 +6507,8 @@
         "additionalProperties": false,
         "properties": {
           "longest_wait_days": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 365,
+            "minimum": 1,
             "type": "integer"
           },
           "min_fit": {
@@ -6415,19 +6524,23 @@
             ]
           },
           "scan_delay_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 600000,
+            "minimum": 5000,
             "type": "integer"
           },
           "upgrade_window_days": {
-            "maximum": 9007199254740991,
+            "maximum": 365,
             "minimum": 0,
             "type": "integer"
+          },
+          "upgrades": {
+            "type": "boolean"
           }
         },
         "required": [
           "min_fit_by_target",
           "scan_delay_ms",
+          "upgrades",
           "upgrade_window_days",
           "longest_wait_days",
           "min_fit"
@@ -7079,13 +7192,13 @@
             "type": "boolean"
           },
           "idle_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 86400000,
+            "minimum": 300000,
             "type": "integer"
           },
           "trusted_idle_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 7776000000,
+            "minimum": 3600000,
             "type": "integer"
           }
         },
@@ -7103,13 +7216,13 @@
             "type": "boolean"
           },
           "idle_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 86400000,
+            "minimum": 300000,
             "type": "integer"
           },
           "trusted_idle_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "maximum": 7776000000,
+            "minimum": 3600000,
             "type": "integer"
           }
         },
@@ -7277,6 +7390,9 @@
           "credit_url": {
             "type": "string"
           },
+          "downloads": {
+            "$ref": "#/components/schemas/SiteDownloadsDoc"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -7310,6 +7426,33 @@
           "enabled",
           "complete",
           "has_options"
+        ],
+        "type": "object"
+      },
+      "SiteDownloadsDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "left": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "of": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "until": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "left",
+          "of"
         ],
         "type": "object"
       },
@@ -7361,7 +7504,7 @@
             "$ref": "#/components/schemas/Options"
           },
           "priority": {
-            "maximum": 9007199254740991,
+            "maximum": 100,
             "minimum": 0,
             "type": "integer"
           },
@@ -7397,7 +7540,7 @@
             "$ref": "#/components/schemas/OptionsInput"
           },
           "priority": {
-            "maximum": 9007199254740991,
+            "maximum": 100,
             "minimum": 0,
             "type": "integer"
           },
@@ -44111,7 +44254,7 @@
     },
     "/api/candidates/download": {
       "post": {
-        "description": "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. A resend with the same Idempotency-Key and body answers the same job.",
+        "description": "Starts a download job for a handle from instances.candidates; a handle starts one download. What you pick is saved also when the timing check calls it another cut of the video; its verdict is then different_cut. It stays until you say otherwise: its language and variant are locked. With keep_looking it counts as found by subflux itself: it takes the place of the automatic file, has to pass the checks of a scan, and is replaced once a better one is there. That is for a candidate with automatic true whose language is not locked. A resend with the same Idempotency-Key and body answers the same job.",
         "operationId": "candidates.download",
         "parameters": [
           {
@@ -44382,6 +44525,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured",
                         "idempotency_key_reused"
                       ]
@@ -44396,6 +44540,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured",
               "idempotency_key_reused"
             ]
@@ -44559,6 +44704,319 @@
         "x-resend": {
           "by": "key"
         }
+      }
+    },
+    "/api/ended-jobs": {
+      "get": {
+        "description": "The jobs that have ended, the last one first: each with its cause where it failed. kind, once or more often, source and outcome narrow the list, so kind=scan with a source are the last scans of that source. A job is kept for 30 days, and at most the last 1,000 of each person and of subflux itself.",
+        "operationId": "ended_jobs.list",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/JobKind"
+              },
+              "maxItems": 16,
+              "minItems": 0,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/JobOutcome"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 1416,
+              "type": "string",
+              "x-max-bytes": 1416
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_JobDoc"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_query",
+                        "cursor_invalid",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "bad_query",
+              "cursor_invalid",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_barred",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_barred",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "sealing_key_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "sealing_key_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "view"
+            ]
+          },
+          {
+            "key": [
+              "view"
+            ]
+          }
+        ],
+        "summary": "List ended jobs",
+        "tags": [
+          "ended_jobs"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "view"
+        },
+        "x-changes": [
+          "status"
+        ]
       }
     },
     "/api/files/delete-many": {
@@ -46078,6 +46536,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured"
                       ]
                     },
@@ -46091,6 +46550,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured"
             ]
           },
@@ -46483,6 +46943,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured",
                         "idempotency_key_reused"
                       ]
@@ -46497,6 +46958,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured",
               "idempotency_key_reused"
             ]
@@ -50564,6 +51026,270 @@
         }
       }
     },
+    "/api/instances/{instance}/notify": {
+      "post": {
+        "description": "Tells each media server and the source of this video once more that its subtitles changed, as every write does: for a server that still shows the old ones, or that subflux has given up. It answers at once. A server that does not answer gets the message when it is back, and media_servers.list and sources.list say what is wrong with one.",
+        "operationId": "instances.notify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "instance_unknown",
+                        "not_barred",
+                        "invalid_path",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "instance_unknown",
+              "not_barred",
+              "invalid_path",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "get_subtitles"
+            ]
+          },
+          {
+            "key": [
+              "get_subtitles"
+            ]
+          }
+        ],
+        "summary": "Tell the media servers again",
+        "tags": [
+          "instances"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "get_subtitles"
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
     "/api/instances/{instance}/preview": {
       "get": {
         "description": "Ten minutes of the video as fragmented MP4 from from_ms, its timestamps starting at 0; ask again with a later from_ms for what follows. For the timing editor: send the same from_ms to files.render. Each user streams one preview at a time: opening another ends the previous one. A stream not read for 30 s ends: reopen it at the playback position.",
@@ -51150,6 +51876,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured",
                         "idempotency_key_reused"
                       ]
@@ -51164,6 +51891,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured",
               "idempotency_key_reused"
             ]
@@ -51330,9 +52058,24 @@
     },
     "/api/jobs": {
       "get": {
-        "description": "Every unfinished job, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.",
+        "description": "Every unfinished job, or those of each kind named, newest started first, a page at a time, at the published boot id and seq; status.get's unfinished counts them. A job that ends between pages drops out without shifting the rest; when nothing is left after a cursor, it answers the last page again.",
         "operationId": "jobs.list",
         "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/JobKind"
+              },
+              "maxItems": 16,
+              "minItems": 0,
+              "type": "array"
+            },
+            "style": "form"
+          },
           {
             "in": "query",
             "name": "cursor",
@@ -51606,7 +52349,7 @@
     },
     "/api/jobs/{id}": {
       "get": {
-        "description": "A job's state, progress and outcome, live or from its record, kept 24 hours after the job ends.",
+        "description": "A job's state, progress and outcome, live or from its record, kept as ended_jobs.list says.",
         "operationId": "jobs.get",
         "parameters": [
           {
@@ -55468,7 +56211,7 @@
     },
     "/api/library/roots/{root}/poster": {
       "get": {
-        "description": "The picture its media source has of a series or movie. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.",
+        "description": "The picture its media source has of a series or movie: the upright one, or with wide the one for a background. subflux keeps a copy and looks for a newer one after a week. An unchanged picture is not sent again to who sends the ETag of the last answer as If-None-Match.",
         "operationId": "library.poster",
         "parameters": [
           {
@@ -55477,6 +56220,14 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wide",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -55518,6 +56269,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "bad_query",
                         "idempotency_key_unsupported",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -55532,6 +56284,7 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "bad_query",
               "idempotency_key_unsupported",
               "non_canonical_path",
               "forwarded_proto_required"
@@ -55766,7 +56519,7 @@
     },
     "/api/library/roots/{root}/rescan": {
       "post": {
-        "description": "Starts a scan job for this root. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
+        "description": "Starts a scan job for this root. What its videos lack is searched after that, as for a download the source has just told of. A root with one owning source needs no source parameter; one owned by several needs source, else 409 source_ambiguous lists them in its detail.",
         "operationId": "library.rescan",
         "parameters": [
           {
@@ -56709,6 +57462,7 @@
                     "code": {
                       "enum": [
                         "variant_unserved",
+                        "not_automatic",
                         "target_unconfigured",
                         "idempotency_key_reused"
                       ]
@@ -56723,6 +57477,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "variant_unserved",
+              "not_automatic",
               "target_unconfigured",
               "idempotency_key_reused"
             ]
@@ -81795,7 +82550,7 @@
     },
     "/api/sites": {
       "get": {
-        "description": "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. A site that is on without its login is not searched.",
+        "description": "Every site subflux knows, switched on or off, what a login there takes, whether it has one, and its condition if it has one. downloads is how many it still gives until a new day begins there, for a site that says so with each download: OpenSubtitles does. It is absent until the first download after a start or a save. A site that is on without its login is not searched.",
         "operationId": "sites.list",
         "parameters": [
           {
@@ -86286,7 +87041,7 @@
     },
     "/api/sources/{source}/scan": {
       "post": {
-        "description": "Starts a full scan job of one source.",
+        "description": "Starts a full scan job of one source. Its videos are then looked at one after the other, and what they lack is searched.",
         "operationId": "sources.scan",
         "parameters": [
           {
@@ -87324,6 +88079,10 @@
       "name": "document"
     },
     {
+      "description": "The background jobs that have ended, and how.",
+      "name": "ended_jobs"
+    },
+    {
       "description": "Subtitle files beside a video: upload, timing, sync and deletion.",
       "name": "files"
     },
@@ -87332,7 +88091,7 @@
       "name": "history"
     },
     {
-      "description": "One video file: its searches, candidates, preview and manual locks.",
+      "description": "One video file: its searches, candidates, preview, manual locks and notices to the media servers.",
       "name": "instances"
     },
     {
@@ -87955,7 +88714,7 @@
     },
     "job_unknown": {
       "no_effect": true,
-      "remediation": "List jobs at /api/jobs; records are kept 24 hours after a job ends, or until you have 1,000 newer ones.",
+      "remediation": "List jobs at /api/jobs and /api/ended-jobs; a job is kept for 30 days after it ends, or until you have 1,000 newer ones.",
       "status": 404
     },
     "job_unrecorded": {
@@ -88009,6 +88768,11 @@
       "pre_lookup": true,
       "remediation": "Resend the path exactly as the API documents it, with no empty, \".\" or \"..\" segment, written or percent-encoded, no percent-encoded \"/\" or \"\\\" inside a segment, and every byte but a letter, a digit and -._~!$&'()*+,;=:@ percent-encoded.",
       "status": 400
+    },
+    "not_automatic": {
+      "no_effect": true,
+      "remediation": "Take it to stay, without keep_looking: subflux would not take this subtitle by itself, or its language is locked.",
+      "status": 422
     },
     "not_barred": {
       "no_effect": true,

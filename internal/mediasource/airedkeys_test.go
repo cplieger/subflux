@@ -239,11 +239,22 @@ func TestSetCarriesJoinEvidence(t *testing.T) {
 	}
 }
 
-func TestSetJoinNotOKUnidentified(t *testing.T) {
+// TestSetJoinNotOK: an episode the key order lacks is kept by its own id, whatever order the
+// source shows, and not at all without one.
+func TestSetJoinNotOK(t *testing.T) {
+	byID, _ := media.ByID(media.TVDB, 4711)
+	t.Run("the DVD order", func(t *testing.T) { joinNotOK(t, dvd, 4711, byID, mediasource.ReasonNone) })
+	t.Run("an alternate order", func(t *testing.T) {
+		joinNotOK(t, mediasource.Order{ID: "alt", Catalogue: "group-7"}, 4711, byID, mediasource.ReasonNone)
+	})
+	t.Run("no id", func(t *testing.T) { joinNotOK(t, dvd, 0, media.Numbering{}, mediasource.ReasonNotInCatalogue) })
+}
+
+func joinNotOK(t *testing.T, order mediasource.Order, id uint64, want media.Numbering, why mediasource.Reason) {
 	var l sourcetest.Library
 	it := episode("1", 1, 3)
-	it.Absolute, it.Numbering = 3, numbering(1, 3)
-	l.Put(show("office", 73244, dvd, it))
+	it.Absolute, it.Numbering, it.SchemeEpisodeID = 3, numbering(1, 3), id
+	l.Put(show("office", 73244, order, it))
 	set := fakeSet(t, sourcetest.NewFake(&l, allCaps), &fakeJoin{answer: func(mediasource.JoinQuery) ([]mediasource.Joined, *mediasource.RootEvidence, error) {
 		return []mediasource.Joined{{}}, nil, nil
 	}})
@@ -251,8 +262,8 @@ func TestSetJoinNotOKUnidentified(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := items["office"][0]; got.Numbering.Scheme != media.None || got.Absolute != 0 {
-		t.Errorf("an unplaced episode yielded %+v absolute %d, want no key", got.Numbering, got.Absolute)
+	if got := items["office"][0]; got.Numbering != want || got.Absolute != 0 || got.Unidentified != why {
+		t.Errorf("an unplaced episode yielded %+v absolute %d for %v, want %+v for %v", got.Numbering, got.Absolute, got.Unidentified, want, why)
 	}
 }
 

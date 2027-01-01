@@ -10,22 +10,22 @@ require (
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.104
 	github.com/cplieger/go/apptest v1.0.0-dev.33
 	github.com/cplieger/go/callgate v1.0.0-dev.86
-	github.com/cplieger/go/core v1.0.0-dev.24
+	github.com/cplieger/go/core v1.0.0-dev.25
 	github.com/cplieger/go/health/v2 v2.1.0-dev.28
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.98
-	github.com/cplieger/go/httpwire v1.0.0-dev.140
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100
+	github.com/cplieger/go/httpwire v1.0.0-dev.143
 	github.com/cplieger/go/keyenc v1.4.0-dev.4
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.52
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.54
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31
 	github.com/cplieger/go/storewire v1.0.0-dev.35
 	github.com/cplieger/go/textfold v1.0.0-dev.2
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.109
-	github.com/cplieger/jellyapi v1.0.0-dev.57
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.110
+	github.com/cplieger/jellyapi v1.0.0-dev.59
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
-	github.com/cplieger/plexapi/v4 v4.0.0-dev.71
+	github.com/cplieger/plexapi/v4 v4.0.0-dev.73
 	github.com/cplieger/releasename v1.0.0-dev.8
 	github.com/nwaples/rardecode/v2 v2.4.8
 	github.com/ulikunitz/xz v0.5.18
@@ -40,7 +40,7 @@ require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.5 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.55 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.56 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

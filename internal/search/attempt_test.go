@@ -595,26 +595,181 @@ func TestOneDeliveryPerPair(t *testing.T) {
 	})
 }
 
-func TestNoConfidenceRetryBeforeSE3(t *testing.T) {
+// unsure is an alignment with the video's text track that confirms nothing, at confidence c.
+func unsure(t *testing.T, c float64) searchtest.Result {
+	t.Helper()
+	r := alignedAs(t, timing.Unverified)
+	r.Aligned.Outcome.Confidence = c
+	return r
+}
+
+// TestFurtherTries: when the first subtitle does not fit for sure, up to two more are tried
+// in their order. The first that fits is saved, and when none does the first of them all.
+func TestFurtherTries(t *testing.T) {
+	t.Parallel()
+	short := unsure(t, 0) // of too few lines to be compared with anything
+	short.Aligned.Outcome.Method = timing.MethodNone
+	none := short
+	long, err := timing.ParseCues([]byte(strings.Repeat(srt+"\n", 6)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	none.Aligned.Cues = long
+	failed := short
+	failed.Err = syncsched.ErrSyncFailed
+	half := unsure(t, 0.3) // one of two tracks could be read
+	half.Err = syncsched.ErrSyncFailed
+	for name, c := range map[string]struct {
+		answers []searchtest.Result
+		fetched []string
+		saved   string
+		verdict timing.Verdict
+	}{
+		"the second fits":         {[]searchtest.Result{unsure(t, 0.3), alignedAs(t, timing.Verified)}, []string{"a", "b"}, "b", timing.Verified},
+		"none fits":               {[]searchtest.Result{unsure(t, 0.3), unsure(t, 0.5), unsure(t, 0.4)}, []string{"a", "b", "c"}, "a", timing.Unverified},
+		"the first is too short":  {[]searchtest.Result{short, alignedAs(t, timing.Verified)}, []string{"a", "b"}, "b", timing.Verified},
+		"nothing to compare with": {[]searchtest.Result{none}, []string{"a"}, "a", timing.Unverified},
+		"the comparison fails":    {[]searchtest.Result{failed}, []string{"a"}, "a", timing.Unverified},
+		"one track fails":         {[]searchtest.Result{half, alignedAs(t, timing.Verified)}, []string{"a", "b"}, "b", timing.Verified},
+		"the first is refused":    {[]searchtest.Result{refusedCut, unsure(t, 0.2), unsure(t, 0.1)}, []string{"a", "b", "c"}, "b", timing.Unverified},
+		"the first fits":          {[]searchtest.Result{alignedAs(t, timing.Verified)}, []string{"a"}, "a", timing.Verified},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				p := r.provider("p", "en")
+				var cands []provider.Candidate
+				for _, ref := range []string{"a", "b", "c", "d"} {
+					cands = append(cands, cand(1, "en", otherFit, withRef(ref)))
+					p.serve(ref, nil, srtBytes)
+				}
+				p.answer(nil, cands...)
+				inst := r.seed(show, textTrack, ep1)[0]
+				r.timing = timing.Config{Sync: true}
+				r.script(c.answers...)
+				r.mustRun(inst, statedb.Scan)
+				if got := p.fetches(); !slices.Equal(got, c.fetched) {
+					t.Errorf("fetched %q, want %q", got, c.fetched)
+				}
+				if got := r.record(inst).Provenance.Timing.Verdict; got != c.verdict {
+					t.Errorf("saved with the verdict %v, want %v", got, c.verdict)
+				}
+				for _, ref := range c.fetched {
+					if row := rowOf(t, r.history(keyOf(t, show, ep1)), "p", ref); row.Delivered != (ref == c.saved) {
+						t.Errorf("%s delivered %v, want %s alone", ref, row.Delivered, c.saved)
+					}
+				}
+			})
+		})
+	}
+}
+
+// TestAudioForTheOneSaved: with the audio on, each try is held against the text track alone,
+// and only the one to be saved against the audio. When that refuses it, the next has its turn.
+func TestAudioForTheOneSaved(t *testing.T) {
+	t.Parallel()
+	heard := alignedAs(t, timing.Verified)
+	heard.Aligned.Outcome.Method = timing.Audio
+	for name, c := range map[string]struct {
+		audio []searchtest.Result
+		saved string
+	}{
+		"the first is confirmed": {[]searchtest.Result{heard}, "a"},
+		"nothing is confirmed":   {[]searchtest.Result{unsure(t, 0.4)}, "a"},
+		"the first is refused":   {[]searchtest.Result{refusedCut, heard}, "b"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inRig(t, "en", func(t *testing.T, r *rig) {
+				r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("a")), cand(1, "en", otherFit, withRef("b"))).
+					serve("a", nil, srtBytes).serve("b", nil, srtBytes)
+				inst := r.seed(show, textTrack, ep1)[0]
+				r.timing = timing.Config{Sync: true, AudioFallback: true}
+				al := r.script(append([]searchtest.Result{unsure(t, 0.3), unsure(t, 0.4)}, c.audio...)...)
+				r.mustRun(inst, statedb.Scan)
+				var asked []timing.Action
+				for _, d := range al.Decisions() {
+					asked = append(asked, d.Action)
+				}
+				want := append([]timing.Action{timing.ActionReference, timing.ActionReference}, slices.Repeat([]timing.Action{timing.ReferenceThenAudio}, len(c.audio))...)
+				if !slices.Equal(asked, want) {
+					t.Errorf("aligned by %v, want %v", asked, want)
+				}
+				for _, ref := range []string{"a", "b"} {
+					if row := rowOf(t, r.history(keyOf(t, show, ep1)), "p", ref); row.Delivered != (ref == c.saved) {
+						t.Errorf("%s delivered %v, want %s alone", ref, row.Delivered, c.saved)
+					}
+				}
+			})
+		})
+	}
+}
+
+// TestAudioForAFileInDoubt: a file whose name leaves doubt is taken only when its timing is
+// verified, so the audio is asked at once.
+func TestAudioForAFileInDoubt(t *testing.T) {
 	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
-		p := r.provider("p", "en").answer(nil, cand(1, "en", withRef("a")), cand(1, "en", withRef("b"))).
-			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
+		c := cand(1, "en", withRef("a"), func(c *provider.Candidate) { c.Release = "Another.Series.S01E01.720p.HDTV.x264-OTHER" })
+		r.provider("p", "en").answer(nil, c).serve("a", nil, srtBytes)
 		inst := r.seed(show, nil, ep1)[0]
-		r.script(alignedAs(t, timing.Unverified), alignedAs(t, timing.Verified))
+		r.timing = timing.Config{Sync: true, AudioFallback: true}
+		al := r.script(alignedAs(t, timing.Verified))
 		r.mustRun(inst, statedb.Scan)
-		if got := p.fetches(); !slices.Equal(got, []string{"a"}) {
-			t.Errorf("fetches %q, want the unverified first attempt delivered with no retry", got)
-		}
-		if rec := r.record(inst); rec.Provenance.Timing.Verdict != timing.Unverified {
-			t.Errorf("delivered verdict %v, want Unverified", rec.Provenance.Timing.Verdict)
+		if got := al.Decisions(); len(got) != 1 || got[0].Action != timing.ReferenceThenAudio || len(r.subtitles(inst)) != 1 {
+			t.Errorf("aligned by %v, saved %q; want it held against the audio and saved", got, r.subtitles(inst))
 		}
 	})
 }
 
-func TestUnverifiedUpgradeNeedsVerifiedBeforeSE3(t *testing.T) {
+// TestTriesLeftForTheNextLanguage: what one language fetched and did not choose can still
+// serve the next one in the same run.
+func TestTriesLeftForTheNextLanguage(t *testing.T) {
+	t.Parallel()
+	inRig(t, "close pt-BR pt-PT", func(t *testing.T, r *rig) {
+		r.provider("p", "pt-BR", "pt-PT").answer(nil, cand(1, "pt-BR", otherFit, withRef("br")), cand(1, "pt-PT", otherFit, withRef("pt"))).
+			serve("br", nil, srtBytes).serve("pt", nil, srtBytes)
+		inst := r.seed(show, textTrack, ep1)[0]
+		r.timing = timing.Config{Sync: true}
+		r.script(unsure(t, 0.3), unsure(t, 0.3), unsure(t, 0.3), unsure(t, 0.3))
+		r.mustRun(inst, statedb.Scan)
+		if got := r.subtitles(inst); len(got) != 2 {
+			t.Errorf("saved %q, want one for each language", got)
+		}
+	})
+}
+
+// TestStoppedFurtherTries: a run that ends between its tries saves nothing, and the next one
+// can take each of them again.
+func TestStoppedFurtherTries(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en").answer(nil, cand(1, "en", otherFit, withRef("a")), cand(1, "en", otherFit, withRef("b")), cand(1, "en", otherFit, withRef("c"))).
+			serve("a", nil, srtBytes).serve("b", nil, srtBytes).serve("c", nil, srtBytes)
+		inst := r.seed(show, textTrack, ep1)[0]
+		r.timing = timing.Config{Sync: true}
+		ctx, stop := context.WithCancel(t.Context())
+		p.onFetch = func(context.Context) error {
+			if len(p.fetches()) == 3 {
+				stop()
+				return ctx.Err()
+			}
+			return nil
+		}
+		r.script(unsure(t, 0.3), unsure(t, 0.4))
+		if err := r.runCtx(ctx, inst, statedb.Scan); !errors.Is(err, context.Canceled) {
+			t.Fatalf("the run ended with %v, want it stopped", err)
+		}
+		if got := spellings(r.history(keyOf(t, show, ep1))); !slices.Equal(got, []string{"fetch_failed", "fetch_failed", "fetch_failed"}) {
+			t.Errorf("rows %q, want none remembered", got)
+		}
+	})
+}
+
+func TestUnverifiedUpgradeNeedsVerified(t *testing.T) {
 	t.Parallel()
 	two := func(r *rig) *scripted {
+		r.timing = timing.Config{Sync: true}
 		return r.provider("p", "en").answer(nil, cand(1, "en", sameRelease, withRef("a")), cand(1, "en", sameRelease, withRef("b"))).
 			serve("a", nil, srtBytes).serve("b", nil, srtBytes)
 	}
