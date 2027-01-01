@@ -18,8 +18,8 @@ These are the series of subflux itself.
 | `subflux_build_info{version}` | build | always 1, labelled with the running version |
 | `subflux_tls_root_expiry_seconds` | web server | the seconds until the local TLS root in `/data/tls` expires, negative once it has; the root is created valid for ten years |
 | `subflux_scans_total{source}` | scan | full scans of the media source that completed since subflux started |
-| `subflux_scan_last_success_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, 0 before one has; a removed source's series goes away |
-| `subflux_scan_deadline_timestamp_seconds{source}` | scan | by when the media source's next full scan has to have completed: two intervals after the last one, or after subflux began to read the source. A scan that fails does not move it |
+| `subflux_scan_last_success_timestamp_seconds{source}` | scan | when the media source's latest full scan completed, also before a restart, and 0 before one has; a removed source's series goes away |
+| `subflux_scan_deadline_timestamp_seconds{source}` | scan | by when the media source's next full scan has to have completed: two intervals after the last one, or after subflux began to read the source. Neither a scan that fails nor a restart moves it |
 | `subflux_source_reachable{source}` | scan | 1 when the media source's latest scan check reached its API, 0 when it got no answer, was refused, or got a 404 or a page that is not its API; absent until its first check ends, and a removed source's series goes away |
 | `subflux_backup_enabled` | backup | 1 while the nightly backups are on in the settings, also before anybody has set subflux up, else 0 |
 | `subflux_backup_last_success_timestamp_seconds{file}` | backup | when the newest good backup of each database was made; 0 before any |
@@ -62,7 +62,7 @@ The shared libraries write further lines, such as `auth.sign_in.refused`, `condi
 | --- | --- | --- |
 | admin | commands typed on the server | `admin.command.done`, `admin.command.failed`, `admin.command.refused`, `admin.peer.refused`, `admin.socket.unavailable` |
 | anime_map | the anime list of AnimeTosho's numbers | `anime_map.file.indexed`, `anime_map.refresh.failed`, `anime_map.refresh.panicked` |
-| app | the start and the end of subflux | `app.run.failed`, `app.server.started`, `app.start.failed`, `app.stop.failed` |
+| app | the start and the end of subflux | `app.outage.unclosed`, `app.run.failed`, `app.server.started`, `app.start.failed`, `app.stop.failed` |
 | auth | the sign-in, beside the lines of its library | `auth.conditions.unread`, `auth.passkeys.off`, `auth.provider.unavailable` |
 | backup | backups | `backup.check.failed`, `backup.job.unrecorded`, `backup.run.cancelled`, `backup.run.completed`, `backup.run.failed`, `backup.run.started` |
 | cache | answers kept for a while | `cache.fetch.panicked` |

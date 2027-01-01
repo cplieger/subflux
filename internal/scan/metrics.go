@@ -19,7 +19,7 @@ type metrics struct {
 
 	mu    sync.Mutex
 	whole time.Duration
-	// from is the end of each source's latest complete whole pass, or its loop's start.
+	// from is the end of each source's latest complete whole pass, or its loop's start before one.
 	from map[media.SourceID]time.Time
 }
 
@@ -29,7 +29,7 @@ func newMetrics() *metrics {
 		lastSuccess: measure.NewLabeledGauge("scan_last_success_timestamp_seconds",
 			"End of the source's latest complete whole pass, 0 before one, in Unix seconds.", measure.UnitSeconds, bySource),
 		deadline: measure.NewLabeledGauge("scan_deadline_timestamp_seconds",
-			"By when the source's next whole pass has to have completed, two intervals after the last one or its loop's start, in Unix seconds.", measure.UnitSeconds, bySource),
+			"By when the source's next whole pass has to have completed, two intervals after the last one or else its loop's first start, in Unix seconds.", measure.UnitSeconds, bySource),
 		reachable: measure.NewLabeledGauge("source_reachable",
 			"1 when the source's latest tick reached its API, 0 when it failed to.", measure.UnitCount, bySource),
 		scans: measure.NewLabeledCounter("scans_total", "Whole passes of the source that completed.", measure.UnitCount, bySource),
@@ -44,9 +44,14 @@ func (s *Scanner) Collectors() []measure.Metric {
 
 func unix(at time.Time) float64 { return float64(at.UnixMilli()) / 1e3 }
 
-// begun seeds the series of src, whose loop has started at at.
-func (m *metrics) begun(src media.SourceID, at time.Time) {
-	m.lastSuccess.Set(0, string(src))
+// begun seeds the series of src, whose loop has started at at and whose last whole pass
+// ended at last, zero for none. A restart moves no deadline.
+func (m *metrics) begun(src media.SourceID, at, last time.Time) {
+	success := 0.0
+	if !last.IsZero() {
+		success, at = unix(last), last
+	}
+	m.lastSuccess.Set(success, string(src))
 	m.scans.Add(0, string(src))
 	m.count(src, at)
 }

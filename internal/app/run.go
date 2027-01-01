@@ -208,6 +208,9 @@ func Run(ctx context.Context, cfg Config) error {
 	defer restart()
 	p := &process{restart: restart, failures: failures, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
+		if stageOf(err) == stagePorts { // the databases have said why by then
+			startFailed(err)
+		}
 		return err
 	}
 	var sv *supervision
@@ -217,7 +220,7 @@ func Run(ctx context.Context, cfg Config) error {
 		sv, err = serve(ctx, &cfg, p)
 	}
 	if err != nil {
-		slog.Error("app.start.failed", "stage", stageOf(err), "error", errtext.Line(err), "", errtext.Detail(err))
+		startFailed(err)
 		return errors.Join(err, p.stores.close())
 	}
 	p.health.Set(true)
@@ -247,7 +250,7 @@ type process struct {
 // a request that goes on they stay open: the end of the process ends it all.
 func (p *process) end(ctx context.Context) error {
 	if err := p.providers.Close(ctx); err != nil {
-		return errtext.Errorf("the providers' goroutines overran the drain budget: %w", err)
+		return errtext.Errorf("the subtitle sites took too long to stop: %w", err)
 	}
 	if p.overran.Load() {
 		return nil
@@ -562,12 +565,19 @@ type unboundError struct{ error }
 
 func (e *unboundError) Unwrap() error { return e.error }
 
+// stagePorts is that of a start that could not bind a port.
+const stagePorts = "ports"
+
 // stageOf names how far a start came that ended with err.
 func stageOf(err error) string {
 	if _, unbound := errors.AsType[*unboundError](err); unbound {
-		return "ports"
+		return stagePorts
 	}
 	return "parts"
+}
+
+func startFailed(err error) {
+	slog.Error("app.start.failed", "stage", stageOf(err), "error", errtext.Line(err), "", errtext.Detail(err))
 }
 
 // bindListeners binds the HTTPS port, the HTTP port, then the ops listener

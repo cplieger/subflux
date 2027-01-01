@@ -277,6 +277,6 @@ func closeAdapter(ctx context.Context, log *slog.Logger, e *provider.Entry, a pr
 		return
 	}
 	if err := c.Close(ctx); err != nil {
-		log.Warn("site.close.timed_out", "detail", "a provider's goroutines outlived its close", "site", e.ID, "error", errtext.Line(err), "", errtext.Detail(err))
+		log.Warn("site.close.timed_out", "detail", "a site took too long to stop", "site", e.ID, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }

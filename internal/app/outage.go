@@ -79,7 +79,7 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 	case ctx.Err() != nil:
 		return nil, errors.Join(ports.err, s.close())
 	case ports.err != nil: // such as a client that was too slow; the ports are closed
-		slog.Warn("app.stop.failed", "detail", "the ports that said why did not end well", "stage", "outage", "error", errtext.Line(ports.err), "", errtext.Detail(ports.err))
+		slog.Warn("app.outage.unclosed", "detail", "the ports that said why did not end well; subflux goes on", "error", errtext.Line(ports.err), "", errtext.Detail(ports.err))
 	}
 	return s, nil
 }

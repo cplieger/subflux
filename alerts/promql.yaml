@@ -2,7 +2,7 @@
 # Scrape subflux's /metrics endpoint and load this group into your ruler.
 # Thresholds, `for:` windows and severity labels are starting points.
 #
-# The two target rules read the synthetic `up` series, so they pin
+# SubfluxDown reads the synthetic `up` series, so it pins
 # job="subflux": set it to your scrape job name. The other rules carry no
 # job matcher and fire for each instance on its own.
 #
@@ -35,7 +35,7 @@ groups:
           description: >
             {{ $labels.instance }} returned more than 5 server errors in 10m. Its
             log names each failed request.
-      # A provider alert stands while a site's credentials are disabled, or
+      # This alert stands while a site's credentials are disabled, or
       # while its 1-hour cooldown follows a DNS, connection or TLS failure; the
       # next success clears it. 65m outlasts one cooldown, so an outage the
       # call after it cures stays quiet.
@@ -81,14 +81,13 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "subflux cannot reach the media source {{ $labels.id }}"
+          summary: "subflux cannot reach the media source {{ $labels.source }}"
           description: >
             subflux has not reached this media source for 15m.
             Check its address, its credentials and the network.
-      # Each source is compared with its own instance's full scan interval,
-      # so one Prometheus scraping several subflux instances judges each by
-      # its own setting. A source's series starts at its scan loop's start,
-      # so a source that never completes a full scan fires too.
+      # The deadline of each source is two of its full scan intervals after its
+      # last complete one, or after subflux began to read it. A failed scan does
+      # not move it, so a source whose every scan fails fires too.
       - alert: SubfluxScanStalled
         expr: time() > subflux_scan_deadline_timestamp_seconds
         for: 2h
@@ -236,7 +235,8 @@ groups:
       - alert: SubfluxSourceDegraded
         expr: >
           subflux_condition{code="source"} == 1
-          unless on(job, instance, id) subflux_source_reachable == 0
+          unless on(job, instance, id)
+          label_replace(subflux_source_reachable == 0, "id", "$1", "source", "(.*)")
         for: 15m
         labels:
           severity: warning

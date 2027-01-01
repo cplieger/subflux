@@ -98,12 +98,12 @@ var answerText = []string{Answered: "answered", Paused: "paused", Disabled: "dis
 
 // MarshalText is the answer's wire spelling, refusing any other value.
 func (a Answer) MarshalText() ([]byte, error) {
-	return enumtext.Marshal(answerText, "provider answer", a)
+	return enumtext.Marshal(answerText, "site answer", a)
 }
 
 // UnmarshalText reads an answer's wire spelling and refuses every other one.
 func (a *Answer) UnmarshalText(b []byte) error {
-	return enumtext.Unmarshal(answerText, "provider answer", b, a)
+	return enumtext.Unmarshal(answerText, "site answer", b, a)
 }
 
 // Values lists the words MarshalText writes.

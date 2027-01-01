@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -123,6 +124,19 @@ func (s *Store) SourceCursor(ctx context.Context, src media.SourceID) (c Cursor,
 		return rerr
 	})
 	return c, found, err
+}
+
+// ReadWhole is when src was last read whole, zero when not since it became what it is.
+func (s *Store) ReadWhole(ctx context.Context, src media.SourceID) (at time.Time, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		ms, found, rerr := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (ms int64, e error) { e = rs.Scan(&ms); return ms, e },
+			"select read_whole from sources where id = ? and read_whole is not null", string(src))
+		if found {
+			at = time.UnixMilli(ms)
+		}
+		return rerr
+	})
+	return at, err
 }
 
 // DropCursor makes src's next read a whole one.

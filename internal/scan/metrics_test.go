@@ -41,21 +41,33 @@ func gatherer(t *testing.T, s *scan.Scanner) func() scanSeries {
 			case "subflux_scan_last_success_timestamp_seconds":
 				out.families++
 				for _, s := range f.Samples {
+					if s.Labels[0].Name != "source" {
+						t.Fatalf("%s has the label %s, and the alerts read source", f.Name, s.Labels[0].Name)
+					}
 					out.lastComplete[media.SourceID(s.Labels[0].Value)] = s.Value
 				}
 			case "subflux_scan_deadline_timestamp_seconds":
 				out.families++
 				for _, s := range f.Samples {
+					if s.Labels[0].Name != "source" {
+						t.Fatalf("%s has the label %s, and the alerts read source", f.Name, s.Labels[0].Name)
+					}
 					out.deadline[media.SourceID(s.Labels[0].Value)] = s.Value
 				}
 			case "subflux_scans_total":
 				out.families++
 				for _, s := range f.Samples {
+					if s.Labels[0].Name != "source" {
+						t.Fatalf("%s has the label %s, and the alerts read source", f.Name, s.Labels[0].Name)
+					}
 					out.scans[media.SourceID(s.Labels[0].Value)] = s.Value
 				}
 			case "subflux_source_reachable":
 				out.families++
 				for _, s := range f.Samples {
+					if s.Labels[0].Name != "source" {
+						t.Fatalf("%s has the label %s, and the alerts read source", f.Name, s.Labels[0].Name)
+					}
 					out.reachable[media.SourceID(s.Labels[0].Value)] = s.Value
 				}
 			}
@@ -204,8 +216,8 @@ func TestRemovedSourceSeriesDeleted(t *testing.T) {
 		r.scanner.Reload(setOf(t, map[media.SourceID]*adapter{src: a2}), []media.SourceID{src}, nil, nil)
 		synctest.Wait()
 		walkStarted(t, started)
-		if got := read().deadline[src]; got != due(time.Now()) {
-			t.Errorf("the changed source's restarted loop's deadline reads %v, want %v", got, due(time.Now()))
+		if got := read(); got.lastComplete[src] != unix(booted) || got.deadline[src] != due(booted) {
+			t.Errorf("the changed source's restarted loop reads %v and %v, want its last scan %v and %v kept", got.lastComplete[src], got.deadline[src], unix(booted), due(booted))
 		}
 	})
 }

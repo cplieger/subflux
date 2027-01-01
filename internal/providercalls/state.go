@@ -118,7 +118,7 @@ func (p *providerState) setDisabled(digest *[32]byte, reason string) {
 func (f *Funnel) firstCall(ctx context.Context, p *providerState, c *credState, credential string) error {
 	rec, found, err := f.db.CredentialDisable(ctx, string(p.id))
 	if err != nil {
-		slog.Error("site.record.unread", "detail", "provider credential record unreadable", "site", p.id, "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("site.record.unread", "detail", "whether the site refused its credentials before could not be read", "site", p.id, "error", errtext.Line(err), "", errtext.Detail(err))
 		return &BackoffError{Provider: p.id, Until: time.Now().Add(busyWait)}
 	}
 	if !found {
@@ -138,7 +138,7 @@ func (f *Funnel) firstCall(ctx context.Context, p *providerState, c *credState, 
 		}
 	case c.digest == p.latest:
 		if err := f.db.DeleteCredentialDisable(ctx, string(p.id)); err != nil {
-			slog.Error("site.record.undeleted", "detail", "provider credential record delete failed", "site", p.id, "error", errtext.Line(err), "", errtext.Detail(err))
+			slog.Error("site.record.undeleted", "detail", "that the site refused its credentials is still stored, and could not be deleted", "site", p.id, "error", errtext.Line(err), "", errtext.Detail(err))
 			return nil
 		}
 		p.setDisabled(nil, "")
@@ -209,7 +209,7 @@ func (f *Funnel) writeRecord(ctx context.Context, p *providerState, credential, 
 		err = f.db.PutCredentialDisable(ctx, statedb.CredentialDisable{At: time.Now(), Provider: string(p.id), Fingerprint: fp, Reason: reason})
 	}
 	if err != nil {
-		slog.Error("site.record.unwritten", "detail", "provider credential record write failed", "site", p.id, "error", errtext.Line(err), "", errtext.Detail(err))
+		slog.Error("site.record.unwritten", "detail", "that the site refused its credentials could not be stored", "site", p.id, "error", errtext.Line(err), "", errtext.Detail(err))
 		return false
 	}
 	return true
@@ -257,7 +257,7 @@ func (f *Funnel) success(p *providerState, b *Binding) {
 func (p *providerState) healthReason() string {
 	host := p.host
 	if host == "" {
-		host = "the provider"
+		host = "the site"
 	}
 	switch {
 	case p.cause != httpclient.CauseUnknown:

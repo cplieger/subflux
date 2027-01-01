@@ -117,7 +117,7 @@ func (e *Engine) Allowance(id provider.ProviderID) provider.Allowance {
 
 // errRegistry is every New refusal: a fault in the provider registry, never a
 // user's value.
-var errRegistry = errtext.New("the provider registry has a fault")
+var errRegistry = errtext.New("the table of the sites has a fault")
 
 // New checks every entry's Summary, Credit and declarations, then binds each
 // enabled provider that has the login it needs to deps.Funnel, its Automatic
@@ -189,9 +189,9 @@ func build(entries []provider.Entry, cfgs []provider.Config, f *providercalls.Fu
 		j := slices.IndexFunc(entries, func(e provider.Entry) bool { return e.ID == c.ID })
 		switch {
 		case j < 0:
-			return nil, errtext.Errorf("%w: no entry for provider %q", errRegistry, errtext.Own(string(c.ID)))
+			return nil, errtext.Errorf("%w: no entry for site %q", errRegistry, errtext.Own(string(c.ID)))
 		case seen[c.ID]:
-			return nil, errtext.Errorf("%w: provider %q configured twice", errRegistry, errtext.Own(string(c.ID)))
+			return nil, errtext.Errorf("%w: site %q configured twice", errRegistry, errtext.Own(string(c.ID)))
 		}
 		seen[c.ID] = true
 		if !c.Enabled || !entries[j].Complete(&c.Account) {

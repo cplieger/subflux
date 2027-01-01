@@ -36,6 +36,7 @@ type sources interface {
 // store is scan's subset of *statedb.Store.
 type store interface {
 	SourceCursor(context.Context, media.SourceID) (statedb.Cursor, bool, error)
+	ReadWhole(context.Context, media.SourceID) (time.Time, error)
 	DropCursor(context.Context, media.SourceID) error
 	ConfirmScope(ctx context.Context, src media.SourceID, number int64, instance string) (bool, error)
 	BeginRead(media.SourceID, statedb.Scope) Read

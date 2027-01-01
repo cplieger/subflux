@@ -233,6 +233,33 @@ func (b *booted) wait(t *testing.T) error {
 // first.
 func (b *booted) healthy() bool { return b.Health.Healthy() }
 
+// saidOnce holds that one line of logs says that a port could not be bound.
+func saidOnce(t *testing.T, logs, setting string) {
+	t.Helper()
+	if strings.Count(logs, `"msg":"app.start.failed","stage":"ports"`) != 1 || strings.Count(logs, "app.start.failed") != 1 || !strings.Contains(logs, "("+setting+")") {
+		t.Errorf("logs = %q, want one line that the start failed at the port of %s", logs, setting)
+	}
+}
+
+// TestBindErrorWhileDatabasesAreAway: the ports that would say why the databases do not open
+// cannot be bound either, and the log says both.
+func TestBindErrorWhileDatabasesAreAway(t *testing.T) {
+	shorten(t, &httpsAddr, loopbackListener(t).Addr().String())
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	paths := testPaths(t, t.TempDir())
+	if err := os.MkdirAll(filepath.Join(paths.Store, "accounts.db"), 0o700); err != nil { // a folder is no database
+		t.Fatal(err)
+	}
+	var logs syncBuffer
+	if err := Run(t.Context(), Config{Paths: paths, LogOutput: &logs}); !errors.Is(err, syscall.EADDRINUSE) {
+		t.Errorf("Run = %v, want an error holding EADDRINUSE", err)
+	}
+	if saidOnce(t, logs.String(), ListenSetting); !strings.Contains(logs.String(), "store.file.open_failed") {
+		t.Errorf("logs = %q, want why the databases do not open", logs.String())
+	}
+}
+
 func TestRunReturnsBindError(t *testing.T) {
 	held, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -252,9 +279,7 @@ func TestRunReturnsBindError(t *testing.T) {
 	if err != nil && strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %q, want no address or port", err)
 	}
-	if !strings.Contains(logs.String(), "app.start.failed") {
-		t.Errorf("logs = %q, want the bind failure logged", logs.String())
-	}
+	saidOnce(t, logs.String(), ListenSetting)
 	if strings.Contains(logs.String(), port) {
 		t.Errorf("logs = %q, want no address or port", logs.String())
 	}
@@ -571,8 +596,8 @@ func TestRunReturnsOpsBindError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "OPS_LISTEN_ADDR") || !strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %v, want an error naming OPS_LISTEN_ADDR and the bind's errno, not port %s", err, port)
 	}
-	if !strings.Contains(logs.String(), "app.start.failed") || strings.Contains(logs.String(), port) {
-		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
+	if saidOnce(t, logs.String(), OpsAddrSetting); strings.Contains(logs.String(), port) {
+		t.Errorf("logs = %q, want no address or port", logs.String())
 	}
 	for name, l := range map[string]net.Listener{"HTTPS": ln, "HTTP": plain} {
 		if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", l.Addr().String()); dialErr == nil {
@@ -598,8 +623,8 @@ func TestRunReturnsHTTPPortBindError(t *testing.T) {
 	if !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), "could not bind the HTTP port") || strings.Contains(err.Error(), port) {
 		t.Errorf("Run = %v, want the HTTP port's bind error holding EADDRINUSE and no port", err)
 	}
-	if !strings.Contains(logs.String(), "app.start.failed") || strings.Contains(logs.String(), port) {
-		t.Errorf("logs = %q, want the bind failure logged with no address or port", logs.String())
+	if saidOnce(t, logs.String(), PlainListenSetting); strings.Contains(logs.String(), port) {
+		t.Errorf("logs = %q, want no address or port", logs.String())
 	}
 	if c, dialErr := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String()); dialErr == nil {
 		_ = c.Close()
