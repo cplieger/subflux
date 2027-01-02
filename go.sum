@@ -2,8 +2,8 @@ github.com/VictoriaMetrics/metrics v1.45.1 h1:zlvJwNG4P1IEHM0FafUzyVMC+lw/cl0lbf
 github.com/VictoriaMetrics/metrics v1.45.1/go.mod h1:xDM82ULLYCYdFRgQ2JBxi8Uf1+8En1So9YUwlGTOqTc=
 github.com/VictoriaMetrics/metricsql v0.87.6 h1:ntNG1DIPuodX4K/PA/fHHOW3ZyfIQBi/vjTldKxjpW8=
 github.com/VictoriaMetrics/metricsql v0.87.6/go.mod h1:d4EisFO6ONP/HIGDYTAtwrejJBBeKGQYiRl095bS4QQ=
-github.com/cplieger/access v1.0.0-dev.110 h1:+HlHSwM4tkhwAv7ADVeaXxhTcIkJgBqA6yWtglz2444=
-github.com/cplieger/access v1.0.0-dev.110/go.mod h1:vKETJQVx0pitEoH2PlQ0lCGHpQTa80R4P0kWvSyw2VM=
+github.com/cplieger/access v1.0.0-dev.111 h1:yZ6mznR1X/wvvxLAwM82hwVtIP7MjTndPgSoi3lMRp8=
+github.com/cplieger/access v1.0.0-dev.111/go.mod h1:No3rtKGWYL3Zd9DNOiaSWpHsSTiF5GZZr05Bm2PfoXY=
 github.com/cplieger/access/accessdb v1.0.0-dev.5 h1:KbltfWKJ1CTo4Ejr3T6hqnatDlxZgVj7SKFdTIQJcHk=
 github.com/cplieger/access/accessdb v1.0.0-dev.5/go.mod h1:xtkPzgbgS91ui0Ei7kPoAU6dXlWI+Hys8y78qoAUV94=
 github.com/cplieger/access/accesswire v1.0.0-dev.11 h1:J3N5wDrqrO/1tp6xMFwKD9/TG5oMTuHx39bA575rgfc=
