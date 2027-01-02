@@ -17,7 +17,7 @@ The `sqlite-live` folder has to be on a local disk. On a network share, NFS or S
 
 ## Backups
 
-subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. While nobody can sign in, every backup stays, and for 24 hours after that. That is so until somebody has made the first account, and while the accounts cannot be read. subflux notes that in `keep-all.json` beside the databases. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
+subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. While nobody can sign in or the [key file](#when-the-key-file-is-gone) is not in its place, every backup stays, and for 24 hours after that. Nobody can sign in until somebody has made the first account, and while the accounts cannot be read. subflux notes that in `keep-all.json` beside the databases. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
@@ -87,7 +87,7 @@ The databases of today stay for 30 days. `person "$url/backups/replaced"` lists 
 Use these commands when a database does not open, or when nobody can sign in:
 
 1. Look that `/data/keys/subflux.key` is in its place, or [the stop loses the key](#when-the-key-file-is-gone). Then stop the container with `docker compose stop subflux`.
-2. List the backups with `docker compose run --rm subflux store backups`.
+2. List the backups with `docker compose run --rm subflux store backups`. A new subflux backs up its own empty databases at its first start, so on a new installation take one from before that.
 3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too. If the file of today is damaged, the command says so and names what to add, such as `--without-today=accounts`. It ends with the settings that count from the next start on, so you see what has changed back. No password or key is among them, and neither are your sources and media servers: look at those after the start.
 4. Start the container with `docker compose start subflux`. It reads each media source again with a full scan.
 5. [Say that the settings are right](#say-that-the-settings-are-right). Until then no old backup is deleted.
