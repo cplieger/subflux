@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,6 +24,7 @@ import (
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/wirecodes"
+	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 // noProxies is a trusted set that trusts no proxy.
@@ -225,6 +228,49 @@ func TestEveryAnswerCarriesHeaders(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRequestLogShowsNames: each part of each route of the API is one whose value the log of
+// a request shows, and a part that shownParts does not name keeps its name there. Before a
+// route takes a key or a code in its path, this test has to learn to expect it hidden.
+func TestRequestLogShowsNames(t *testing.T) {
+	tbl, stop, err := accountcalls.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	want := map[string]string{"code": "{code}"}
+	for _, ep := range tbl.Endpoints {
+		for _, m := range regexp.MustCompile(`\{(\w+)`).FindAllStringSubmatch(ep.Path, -1) {
+			want[m[1]] = "tvdb-7-s01e02"
+		}
+	}
+	if len(want) < 10 {
+		t.Fatalf("the table's routes have the parts %v, want more", want)
+	}
+	logger, rec := capture.New()
+	capture.SwapDefault(t, logger)
+	h := gatedHandler(t, obs.New(), accounts.Reach{Names: []string{"nas.lan"}}, func(mux *http.ServeMux) {
+		for part := range want {
+			mux.HandleFunc("GET /api/"+part+"/{"+part+"}", func(http.ResponseWriter, *http.Request) {})
+		}
+	})
+	for part, shown := range want {
+		n := len(rec.Records())
+		h.ServeHTTP(httptest.NewRecorder(), tlsRequest(remotePeer, "nas.lan", "/api/"+part+"/tvdb-7-s01e02"))
+		var got []string
+		for _, r := range rec.Records()[n:] {
+			r.Attrs(func(a slog.Attr) bool {
+				if a.Key == "path" {
+					got = append(got, a.Value.String())
+				}
+				return true
+			})
+		}
+		if path := "/api/" + part + "/" + shown; !slices.Equal(got, []string{path}) {
+			t.Errorf("the log names %q, want %s", got, path)
+		}
 	}
 }
 
