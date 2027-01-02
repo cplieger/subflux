@@ -768,11 +768,21 @@ func TestSetUp(t *testing.T) {
 	if !r.SetUp(gone) {
 		t.Error("accounts that cannot be read count as none")
 	}
+	if r.Unread() {
+		t.Error("accounts that can be read count as unreadable")
+	}
 	if r.SetUp(t.Context()) {
 		t.Error("that is remembered once they can be read again")
 	}
 	r.owner()
 	if !r.SetUp(t.Context()) {
 		t.Error("nobody has an account after the setup")
+	}
+	r.must(r.db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, "alter table access_users rename to lost")
+		return err
+	}))
+	if !r.Unread() {
+		t.Error("nobody is told that the accounts cannot be read")
 	}
 }

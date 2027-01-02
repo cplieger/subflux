@@ -37,6 +37,8 @@ type stores struct {
 	settings *settings.Sections
 	signIn   *accounts.Settings
 	backups  *statedb.Backups
+	// unread reports whether the accounts cannot be read, nil until they are served.
+	unread func() bool
 	// locked is why nothing sealed opens, one of the codes of the key file with its facts.
 	// Then keys holds no key, so nothing is sealed under another one either.
 	locked status.ConditionCode
@@ -218,7 +220,7 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 	return statedb.Config{
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
 		Settings: []sqlitestore.Part{s.settings.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
-		Chosen: s.settings.All, SignIn: s.signIn.All,
+		Chosen: s.settings.All, SignIn: s.signIn.All, KeepAll: func() bool { return s.unread != nil && s.unread() },
 	}, nil
 }
 

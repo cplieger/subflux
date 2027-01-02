@@ -298,6 +298,17 @@ func (s *Service) SetUp(ctx context.Context) bool {
 	return !st.SetupRequired
 }
 
+// unreadFor is how long Unread waits for the accounts.
+const unreadFor = 10 * time.Second
+
+// Unread reports whether the accounts cannot be read, so that nobody can sign in.
+func (s *Service) Unread() bool {
+	ctx, stop := context.WithTimeout(context.Background(), unreadFor)
+	defer stop()
+	_, err := s.account.State(ctx, account.Client{})
+	return err != nil
+}
+
 // Conditions are what an admin has to know about the login service, none while single
 // sign-on is off. An error says that nobody can tell now.
 func (s *Service) Conditions(ctx context.Context) ([]health.Condition, error) {

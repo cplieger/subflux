@@ -93,6 +93,9 @@ func (r *Runner) check(ctx context.Context) {
 		due := r.d.Backups.Due(ctx, now, int(set.Hour))
 		if !due.After(now) {
 			r.night(ctx, on)
+			if ctx.Err() != nil { // the accounts close too, and nobody has to be told of that
+				return
+			}
 			due = r.d.Backups.Due(ctx, time.Now().In(now.Location()), int(set.Hour))
 		}
 		r.ask = now.Add(lookAgain)

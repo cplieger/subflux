@@ -85,8 +85,10 @@ type Config struct {
 	// Chosen and SignIn are what people set in the library's and in the accounts' file,
 	// which a restore on the command line shows at its end.
 	Chosen, SignIn *settings.Settings
-	Signs          []string
-	Kept           bool
+	// KeepAll reports that nobody can sign in, so that no backup goes, nil for never.
+	KeepAll func() bool
+	Signs   []string
+	Kept    bool
 }
 
 func (c Config) set() sqlitestore.Config {
