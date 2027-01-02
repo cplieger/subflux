@@ -742,9 +742,17 @@ func TestSavedScheduleReachesScanner(t *testing.T) {
 func TestSavedHourReachesWhatWaits(t *testing.T) {
 	b := sourcesBoot(t, func(s *stores) { addSource(t, s.library, "films", "radarr", "http://radarr.invalid") })
 	db := b.stores.library
+	at := func() float64 { return gathered(t, b.Gather, scanDeadline)["films"] }
+	if !eventually(func() bool { return at() != 0 }) {
+		t.Fatal("the source has no deadline")
+	}
+	first := at()
 	put(t, db.DB(), b.Settings.Scan, func(s *mediasource.ScheduleSettings) {
 		s.Hour, s.NewAtHour = httpwire.Null[mediasource.Hour]{V: 3, Valid: true}, true
 	})
+	if !eventually(func() bool { return at() != first }) {
+		t.Fatal("the hour is not in force")
+	}
 	root := mediasource.Root{Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}, Title: "Dune", Scheme: media.TMDB, External: media.ExternalIDs{TMDB: 438631}}
 	if _, err := db.BeginRead("films", statedb.Scope{Titles: []mediasource.NativeRef{root.Native}, NotBefore: time.Now().Add(20 * time.Hour)}).Report(t.Context(), &root, []mediasource.Item{{Native: "1", Title: "Dune", VideoPath: "/media/Dune.mkv"}}); err != nil {
 		t.Fatal(err)
