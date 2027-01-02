@@ -23,10 +23,8 @@ type ConditionCode string
 
 // The condition codes, each declared once in Codes.
 const (
-	CodeStore          ConditionCode = "store"
 	CodeJobRecords     ConditionCode = "job_records"
 	CodeAdminSocket    ConditionCode = "admin_socket"
-	CodeRestartPending ConditionCode = "restart_pending"
 	CodePendingWrites  ConditionCode = "pending_writes"
 	CodeProvider       ConditionCode = "site"
 	CodeProviderData   ConditionCode = "site_data"
@@ -67,7 +65,6 @@ const (
 
 // Fact names and closed text values the reporters set.
 const (
-	FactLogFormat        = "log_format"
 	FactWaitingCount     = "waiting_count"
 	FactRemovedRootCount = "removed_root_count"
 	FactNotAfterAt       = "not_after_at"
@@ -131,23 +128,12 @@ func (ConditionCode) Bytes() (lo, hi int) { return 1, 64 }
 // libraries.
 var Codes = slices.Concat(health.Codes{
 	{
-		Name: string(CodeStore), Level: health.LevelProblem, Urgent: true,
-		Meaning: "One of the two databases does not open.",
-	},
-	{
 		Name: string(CodeJobRecords), Level: health.LevelWarning,
 		Meaning: "Finished jobs are not yet stored; subflux keeps retrying.",
 	},
 	{
 		Name: string(CodeAdminSocket), Level: health.LevelWarning,
 		Meaning: "The admin socket could not be set up, so the local admin commands are unavailable.",
-	},
-	{
-		Name: string(CodeRestartPending), Level: health.LevelWarning,
-		Facts: []health.FactSpec{
-			{Name: FactLogFormat, Kind: health.FactText, Values: []string{"json", "text"}, Optional: true, Meaning: "The requested log format, which only a start applies."},
-		},
-		Meaning: "A requested setting differs from the one in force, and only a start applies it.",
 	},
 	{
 		Name: string(CodePendingWrites), Level: health.LevelWarning,
@@ -298,10 +284,10 @@ func (s *Store) Report(code ConditionCode, id string, active bool, facts health.
 }
 
 // unhealthy reports whether code turns the container red: a folder that somebody has mounted
-// takes nothing, or what is stored does not open. A folder nobody has mounted is a setting.
+// takes nothing. A folder nobody has mounted is a setting. The libraries say it of their own.
 func unhealthy(code ConditionCode, facts health.Facts) bool {
 	why, _ := facts.Text(FactReason)
-	return code == CodeStore || code == CodeMediaFolder || code == CodeMediaRoot && why != ReasonNotMounted
+	return code == CodeMediaFolder || code == CodeMediaRoot && why != ReasonNotMounted
 }
 
 // Take puts active, all that a library says of its codes, in the place of what it said

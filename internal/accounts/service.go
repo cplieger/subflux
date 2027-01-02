@@ -285,17 +285,28 @@ func (s *Service) Run(ctx context.Context) error {
 	return errors.Join(s.account.Shutdown(ctx), s.limiter.Shutdown(ctx))
 }
 
-// SetUp reports whether anybody has an account yet.
+// SetUp reports whether anybody has an account yet, and says so too while nobody can tell.
 func (s *Service) SetUp(ctx context.Context) bool {
 	if s.setUp.Load() {
 		return true
 	}
 	st, err := s.account.State(ctx, account.Client{})
-	if err != nil || st.SetupRequired {
-		return false
+	if err != nil {
+		return true
 	}
-	s.setUp.Store(true)
-	return true
+	s.setUp.Store(!st.SetupRequired)
+	return !st.SetupRequired
+}
+
+// unreadFor is how long Unread waits for the accounts.
+const unreadFor = 10 * time.Second
+
+// Unread reports whether the accounts cannot be read, so that nobody can sign in.
+func (s *Service) Unread() bool {
+	ctx, stop := context.WithTimeout(context.Background(), unreadFor)
+	defer stop()
+	_, err := s.account.State(ctx, account.Client{})
+	return err != nil
 }
 
 // Conditions are what an admin has to know about the login service, none while single

@@ -85,8 +85,10 @@ type Config struct {
 	// Chosen and SignIn are what people set in the library's and in the accounts' file,
 	// which a restore on the command line shows at its end.
 	Chosen, SignIn *settings.Settings
-	Signs          []string
-	Kept           bool
+	// KeepAll reports that nobody can sign in, so that no backup goes, nil for never.
+	KeepAll func() bool
+	Signs   []string
+	Kept    bool
 }
 
 func (c Config) set() sqlitestore.Config {
@@ -102,10 +104,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	set, err := sqlitestore.Open(ctx, c.set())
 	made := errors.Is(err, sqlitestore.ErrMissing) && !c.Kept
 	if made {
-		set, err = sqlitestore.Create(ctx, c.set())
-		if errors.Is(err, sqlitestore.ErrLost) { // the first setup offers the backups
-			set, err = sqlitestore.CreateAnew(ctx, c.set())
-		}
+		set, err = sqlitestore.CreateAnew(ctx, c.set()) // the first setup offers the backups
 	}
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", said(err))
@@ -114,11 +113,12 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		_, beside := set.DB(accountsFile)
 		if beside == nil && slices.ContainsFunc(mended, func(e error) bool { return errors.Is(err, e) }) {
-			s := &Store{set: set, config: c, broken: errtext.Errorf("could not open the state store: %w", said(err))}
+			s := &Store{set: set, config: c, broken: refused(ctx, set, errtext.Errorf("could not open the state store: %w", said(err)))}
 			s.found = s.files()
 			return s, nil
 		}
-		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
+		err = refused(ctx, set, errtext.Errorf("could not open the state store: %w", said(err)))
+		return nil, errors.Join(err, set.Close(ctx))
 	}
 	s := &Store{set: set, config: c, made: made, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
@@ -129,7 +129,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 var mended = []error{sqlitestore.ErrDamaged, sqlitestore.ErrMissing, sqlitestore.ErrLogAlone, sqlitestore.ErrLogMissing}
 
 // Broken is why the library cannot be read while the accounts can. Nothing but Broken,
-// Accounts, Inspect, Close and the backups may be asked of the store then.
+// PutRight, Conditions, Accounts, Inspect, Close and the backups may be asked of the store then.
 func (s *Store) Broken() error { return s.broken }
 
 // PutRight reports whether the files of a broken library are others than they were, so
@@ -182,7 +182,10 @@ func (s *Store) DB() *sqlitestore.DB { return s.db.DB }
 // Accounts is the database of the people who sign in.
 func (s *Store) Accounts() (*sqlitestore.DB, error) {
 	db, err := s.set.DB(accountsFile)
-	return db, said(err)
+	if err != nil {
+		return nil, refused(context.Background(), s.set, errtext.Errorf("could not open the accounts: %w", said(err)))
+	}
+	return db, nil
 }
 
 // CheckKey says how much is sealed in both databases, and whether keys holds another key

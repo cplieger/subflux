@@ -80,29 +80,29 @@ func (p *providers) build(ctx context.Context, v *Values) error {
 // keep puts the login service of the settings in force to work until ctx ends: at
 // once, after each Apply, and again and again while it does not answer.
 func (s *Service) keep(ctx context.Context) {
-	for failed := false; ctx.Err() == nil; {
-		err := s.use(ctx)
-		if err != nil && !failed && ctx.Err() == nil {
+	var told providerKey // the one the log has named since it last answered
+	for ctx.Err() == nil {
+		v := s.values.Load()
+		err := s.use(ctx, v)
+		if err != nil && keyOf(v) != told && ctx.Err() == nil {
 			s.deps.Logger.Warn("auth.provider.unavailable", "detail", "single sign-on is not ready; subflux goes on trying", "setting", "single_sign_on.issuer",
 				"retry_in", providerRetry, "error", errtext.Line(err), "", errtext.Detail(err))
 		}
 		var again <-chan time.Time
-		if failed = err != nil; failed {
-			again = time.After(providerRetry)
+		if told = (providerKey{}); err != nil {
+			told, again = keyOf(v), time.After(providerRetry)
 		}
 		select {
 		case <-ctx.Done():
 		case <-again:
 		case <-s.applied:
-			failed = false
 		}
 	}
 }
 
-// use builds the login service in force. It comes beside the other ways to sign in, until
+// use builds the login service of v. It comes beside the other ways to sign in, until
 // an owner chooses otherwise.
-func (s *Service) use(ctx context.Context) error {
-	v := s.values.Load()
+func (s *Service) use(ctx context.Context, v *Values) error {
 	if v.SSO.Enabled && v.secret.IsZero() && s.deps.Keys.KeyIDs().Current != "" {
 		return errtext.New("its client secret has to be given again")
 	}

@@ -112,3 +112,19 @@ func TestRestore(t *testing.T) {
 		t.Errorf("locks %q, want it under the number of today", got)
 	}
 }
+
+// TestEarlierWithTheSameRefusedKey: going back to an older file works also when that one
+// knows a key as refused that is refused today, and it then knows those of today alone.
+func TestEarlierWithTheSameRefusedKey(t *testing.T) {
+	old, now, ctx := newLibrary(t, "sonarr"), newLibrary(t, "sonarr"), t.Context()
+	for _, name := range []string{"server/source/sonarr", "server/source/gone"} {
+		old.must(old.PutDisable(ctx, name, callgate.Record{Fingerprint: "one", Reason: callgate.DisableRepeated}))
+	}
+	now.must(now.PutDisable(ctx, "server/source/sonarr", callgate.Record{Fingerprint: "one", Reason: callgate.DisableRepeated}))
+	old.must(now.db.Read(ctx, func(ctx context.Context, today *sqlitestore.Tx) error {
+		return old.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return earlier(ctx, today, tx) })
+	}))
+	if got := old.texts("select server from refused_keys"); !slices.Equal(got, []string{"server/source/sonarr"}) {
+		t.Errorf("refused: %q, want that of today", got)
+	}
+}

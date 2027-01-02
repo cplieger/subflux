@@ -38,7 +38,8 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	if err != nil {
 		return nil, errtext.Errorf("could not say what is wrong: %w", err)
 	}
-	st.Report(status.CodeStore, "", true, nil)
+	look := storeHealth(st, p.stores.library.Conditions)
+	look(ctx)
 	proxies, certs, err := openTransport(ctx, &cfg.Paths, &now.Reach)
 	if err != nil {
 		return nil, err
@@ -71,7 +72,7 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	if err != nil {
 		return nil, err
 	}
-	o, err := newOutage(httpwire.CodeStoreDamaged, "Sign in as an admin and bring a backup back, or "+repair)
+	o, err := newOutage(httpwire.CodeStoreDamaged, "Put the very file back if somebody has moved it, or sign in as an admin and bring a backup back, or "+repair)
 	if err != nil {
 		return nil, err
 	}
@@ -91,13 +92,13 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	if err != nil {
 		return nil, err
 	}
-	parts := append(append(localCommands(&cfg.Paths, p, accts, certs, st), p.stores.keyWatch(cfg.Paths.Keys, p.restart)...), []lifecycle.Part{
+	parts := append(append(localCommands(&cfg.Paths, p, accts, proxies, certs, st), p.stores.keyWatch(cfg.Paths.Keys, p.restart)...), []lifecycle.Part{
 		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "settings of the sign-in", Run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, apply) }},
 		{Name: "damaged library", Run: func(ctx context.Context) error { return putRight(ctx, p.stores.library.PutRight, p.restart) }},
 		{Name: "accounts' database", Run: func(ctx context.Context) error { return untilStopped(ctx, nil, p.stores.accounts.Stopped()) }},
 		{Name: "what is wrong", Run: func(ctx context.Context) error {
-			return watchHealth(ctx, storeHealth(st, p.stores.accounts.State), signInHealth(st, accts.Conditions))
+			return watchHealth(ctx, look, signInHealth(st, accts.Conditions))
 		}},
 		{Name: "condition log", Run: func(ctx context.Context) error { return logConditions(ctx, st, said) }},
 		{Name: "trusted proxies", Run: func(ctx context.Context) error {

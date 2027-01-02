@@ -134,7 +134,7 @@ func TestDamagedLibrary(t *testing.T) {
 			hurt.jar = nil
 		}
 		code, doc := askAPI(t, hurt, "/api/status", as)
-		if conditions, _ := doc["conditions"].([]any); code != http.StatusOK || !slices.ContainsFunc(conditions, func(c any) bool { return c.(map[string]any)["code"] == "store" }) {
+		if conditions, _ := doc["conditions"].([]any); code != http.StatusOK || !slices.ContainsFunc(conditions, func(c any) bool { return c.(map[string]any)["code"] == "store_unreadable" }) {
 			t.Errorf("GET /api/status = %d %v, want 200 with the condition of the store", code, doc)
 		}
 	}
@@ -166,9 +166,9 @@ func TestDamagedLibrary(t *testing.T) {
 		{"https://" + hurt.addr + "/library", "bring a backup back", http.StatusServiceUnavailable},
 		{"https://" + hurt.addr + "/api/version", "", http.StatusOK},
 		{"https://" + hurt.addr + "/api/openapi.json", "backups.restore", http.StatusOK},
-		{"http://" + opsAt + "/healthz", `"reasons":["store: `, http.StatusServiceUnavailable},
+		{"http://" + opsAt + "/healthz", `"reasons":["store_unreadable: `, http.StatusServiceUnavailable},
 		{"http://" + opsAt + "/readyz", "", http.StatusOK},
-		{"http://" + opsAt + "/metrics", `subflux_condition{code="store",id=""} 1`, http.StatusOK},
+		{"http://" + opsAt + "/metrics", `subflux_condition{code="store_unreadable",id="subflux"} 1`, http.StatusOK},
 	} {
 		if code, body := plain(c.url); code != c.code || !strings.Contains(body, c.says) || strings.Contains(body, b.paths.Store) {
 			t.Errorf("GET %s = %d %s, want %d with %q and no path", c.url, code, body, c.code, c.says)

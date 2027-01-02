@@ -64,7 +64,7 @@ func newEnforcer(t *testing.T) (*enforcer, *countedResets) {
 	proxies := newProxySet(t.Context(), nil)
 	resets := &countedResets{}
 	e := &enforcer{
-		stores: all, accounts: accts, level: new(slog.LevelVar), format: slogx.JSON, alerts: st, wake: make(chan struct{}, 1),
+		stores: all, accounts: accts, level: new(slog.LevelVar), form: new(slogx.FormatVar), alerts: st, wake: make(chan struct{}, 1),
 		hosts: newHostList(testCerts(t, t.TempDir(), &first.signIn.Reach), &first.signIn.Reach), proxies: proxies, exposure: resets,
 		writer: w.live.writer, sources: w.sources, servers: w.servers, engine: w.engine,
 	}

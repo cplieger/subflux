@@ -116,7 +116,7 @@ groups:
             rule covers it. The event label is its name: look for it in the
             subflux log, which says what happened.
       - alert: SubfluxStoreWriteFailing
-        expr: max without (id) (subflux_condition{code=~"store|store_lost|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
+        expr: max without (id) (subflux_condition{code=~"store_unreadable|store_lost|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"}) == 1
         for: 3m
         labels:
           severity: critical
@@ -170,8 +170,7 @@ groups:
             Nightly backups are on, but none has succeeded for 50 hours. The
             subflux log names the error of each failed one; check that the
             backup folder is there, is writable and has space.
-      # The backup codes are left to SubfluxBackupStale above, and restart_pending, a restart
-      # request, pages nobody.
+      # The backup codes are left to SubfluxBackupStale above.
       - alert: SubfluxSettingRefused
         expr: max without (id) (subflux_condition{code="settings_invalid"}) == 1
         for: 15m
@@ -194,13 +193,13 @@ groups:
             subflux could not set up the admin socket at start, so the local admin
             commands are unavailable. The subflux log names the error, and subflux
             tries again only at its next start.
-      # job_records and pending_writes follow from store and media_root on the
+      # job_records and pending_writes follow from a store_ code and media_root on the
       # same instance, and a source's problem from its outage, so each cause
       # pages once.
       - alert: SubfluxJobRecordsUnsaved
         expr: >
           subflux_condition{code="job_records"} == 1
-          unless on(job, instance) subflux_condition{code=~"store|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"} == 1
+          unless on(job, instance) subflux_condition{code=~"store_unreadable|store_end_unknown|store_gone|store_damaged|store_saves_failing|store_limit_reached"} == 1
         for: 15m
         labels:
           severity: warning

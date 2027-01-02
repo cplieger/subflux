@@ -117,7 +117,7 @@ func (r *rig) setReach(v Reach) (stranded int, against found) {
 func (r *rig) inForceNow() {
 	r.t.Helper()
 	r.must(r.read(r.t.Context()))
-	r.must(r.use(r.t.Context()))
+	r.must(r.use(r.t.Context(), r.values.Load()))
 }
 
 func (r *rig) setSingleSignOn(v SingleSignOn, secret string) (stranded int, against found) {
@@ -539,7 +539,14 @@ func TestALateLoginService(t *testing.T) {
 			}
 		}
 	}
-	wait("it is not asked again", func() bool { return tries.Load() > 2 })
+	asked := func() {
+		t.Helper()
+		was := tries.Load()
+		wait("it is not asked again", func() bool { return tries.Load() > was+2 })
+	}
+	asked()
+	r.Apply(&v) // a start puts the settings in force twice, and each save does so once
+	asked()
 	if n := rec.Count("auth.provider.unavailable"); n != 1 {
 		t.Errorf("the log says so %d times, want once for all tries", n)
 	}
@@ -601,7 +608,7 @@ func TestAskHourly(t *testing.T) {
 		t.Errorf("a login service that answers: %v, %v", all, err)
 	}
 	r.Apply(&Values{SSO: SingleSignOn{Enabled: true}, Reach: Reach{Address: home}})
-	if err := r.use(t.Context()); err == nil {
+	if err := r.use(t.Context(), r.values.Load()); err == nil {
 		t.Error("nobody is told that the client secret does not open")
 	}
 	if v := r.deps.Settings.SingleSignOn.Default(); !v.AskHourly {
@@ -746,5 +753,36 @@ func TestRightsAreAccepted(t *testing.T) {
 	want := []string{"view", "watch", "get_subtitles", "delete_subtitles", "settings", "connections", "users", "api_keys"}
 	if !slices.Equal(names, want) {
 		t.Errorf("the rights: %q, want %q", names, want)
+	}
+}
+
+// TestSetUp: nobody has an account before the first one, and when the accounts cannot be
+// read somebody is taken to have one, so that the nightly backups go on and say what fails.
+func TestSetUp(t *testing.T) {
+	r := newRig(t)
+	if r.SetUp(t.Context()) {
+		t.Error("somebody has an account before the setup")
+	}
+	gone, end := context.WithCancel(t.Context())
+	end()
+	if !r.SetUp(gone) {
+		t.Error("accounts that cannot be read count as none")
+	}
+	if r.Unread() {
+		t.Error("accounts that can be read count as unreadable")
+	}
+	if r.SetUp(t.Context()) {
+		t.Error("that is remembered once they can be read again")
+	}
+	r.owner()
+	if !r.SetUp(t.Context()) {
+		t.Error("nobody has an account after the setup")
+	}
+	r.must(r.db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, "alter table access_users rename to lost")
+		return err
+	}))
+	if !r.Unread() {
+		t.Error("nobody is told that the accounts cannot be read")
 	}
 }

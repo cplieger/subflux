@@ -420,9 +420,18 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 			if status, body := send(http.MethodGet, "http://other.example.org/", plainAddr); status != http.StatusForbidden {
 				t.Errorf("under a name nobody saved: %d %s, want 403", status, body)
 			}
-			const condition = `subflux_condition{code="store",id=""} 1`
+			const condition = `subflux_condition{code="store_unreadable",id="accounts"} 1`
+			library := `subflux_condition{code="store_unreadable",id="subflux"} 1`
 			if _, body := send(http.MethodGet, "http://"+name+"/metrics", opsAt); !strings.Contains(body, condition) {
 				t.Errorf("/metrics lacks %s:\n%s", condition, body)
+			} else if got := strings.Contains(body, library); got != (len(c.files) == 2) {
+				t.Errorf("/metrics names the library: %v, with %q broken", got, c.files)
+			}
+			if !strings.Contains(logs.String(), `accounts damaged"]`) {
+				t.Errorf("the log lacks the reason:\n%s", logs.String())
+			}
+			if !eventually(func() bool { _, err := os.Stat(filepath.Join(paths.Store, "keep-all.json")); return err == nil }) {
+				t.Error("old backups may go though nobody can sign in")
 			}
 
 			for at := range whole {
@@ -1054,7 +1063,7 @@ func TestPartsEndWhenTold(t *testing.T) {
 		{Name: "backups", Run: backups.Run},
 		{Name: "admin socket", Run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }},
 		{Name: "store health", Run: func(ctx context.Context) error {
-			return watchHealth(ctx, storeHealth(st, all.library.State, all.accounts.State))
+			return watchHealth(ctx, storeHealth(st, all.library.Conditions))
 		}},
 	} {
 		if err := p.Run(canceled(t.Context())); err != nil && !errors.Is(err, context.Canceled) {
@@ -1131,7 +1140,7 @@ func TestBesideOldFiles(t *testing.T) {
 		"subflux.db": "SQLite format 3\x00", "subflux.db-wal": "the log of SQLite",
 	}
 	for name, text := range old {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil { //nolint:gosec // as 0.9 wrote its settings
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
