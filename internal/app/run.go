@@ -718,7 +718,7 @@ func newAccounts(ctx context.Context, p *process, trusted func() []netip.Prefix)
 	if err != nil {
 		return nil, errtext.Errorf("could not build the account service: %w", err)
 	}
-	p.stores.unread = s.Unread
+	p.stores.shutOut = s.ShutOut
 	return s, nil
 }
 

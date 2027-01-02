@@ -173,6 +173,46 @@ func TestRestoreShowsSettings(t *testing.T) {
 	shows(command("back"), "Asia/Tokyo", "Europe/Paris")
 }
 
+// TestRestoredAccountsGetBackups: after the accounts came from a backup, where nobody can sign
+// in, the nightly backups go on and no older one is removed.
+func TestRestoredAccountsGetBackups(t *testing.T) {
+	b := boot(t, nil, nil)
+	owner(t, b)
+	if !b.Accounts.SetUp(t.Context()) || b.Accounts.ShutOut() {
+		t.Error("nobody can sign in after the setup")
+	}
+	b.cancel()
+	if err := b.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	command := func(args ...string) {
+		t.Helper()
+		var said strings.Builder
+		if code := StoreCommand(t.Context(), &b.paths, args, io.Discard, &said); code != 0 {
+			t.Fatalf("store %q = %d: %s", args, code, said.String())
+		}
+	}
+	command("backup")
+	lost, err := filepath.Glob(filepath.Join(b.paths.Store, "*accounts*.db*"))
+	if err != nil || len(lost) == 0 {
+		t.Fatalf("the files of the accounts are %q, %v", lost, err)
+	}
+	for _, file := range lost {
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	made := slices.DeleteFunc(copies(t, b.paths.Backups), func(name string) bool { return !strings.Contains(filepath.Base(name), "accounts") })
+	command("restore", filepath.Base(slices.Max(made)))
+	again := boot(t, nil, func(c *Config) { c.Paths = b.paths })
+	if !again.Accounts.SetUp(t.Context()) {
+		t.Error("the nightly backups wait until somebody sets subflux up")
+	}
+	if !again.Accounts.ShutOut() {
+		t.Error("the backups from before are removed by number, though nobody can sign in")
+	}
+}
+
 // TestLossUntilChosen: empty databases in the place of lost ones count as that over a
 // restart, and no backup is made, until somebody brings one back or confirms the settings.
 func TestLossUntilChosen(t *testing.T) {
