@@ -89,10 +89,15 @@ func TestStoreErrorsInOwnWords(t *testing.T) {
 	for err, want := range map[error]string{
 		sqlitestore.ErrFull: "the disk is full", sqlitestore.ErrBusy: "the database is busy",
 		sqlitestore.ErrDamaged: "the database is damaged", sqlitestore.ErrUnknown: "nobody knows whether the database stored this",
+		sqlitestore.ErrDisk: "the disk refuses to save", sqlitestore.ErrGone: "the data folder is not in its place",
 		errors.New("disk I/O error (made-up)"): "an unexpected error",
 	} {
 		undo := storetest.RefuseSaves(t, l.db.DB, raw(err))
-		says("a save", l.DropCursor(ctx, "sonarr"), want)
+		serr := l.DropCursor(ctx, "sonarr")
+		says("a save", serr, want)
+		if named := want != "an unexpected error"; errors.Is(serr, ErrCommit) != named {
+			t.Errorf("a save that ends with %q counts as one the store failed: %v, want %v", want, !named, named)
+		}
 		undo()
 		undo = storetest.FailReads(t, l.db.DB, raw(err))
 		_, rerr := l.Sources(ctx)
