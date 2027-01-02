@@ -79,8 +79,13 @@ func TestPagesHear(t *testing.T) {
 		}, wirespec.ListSetup},
 		{"a backup is made", func() {
 			firstBackup(t, b)
-			if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/make", "", ""); code != http.StatusAccepted {
-				t.Fatalf("a backup = %d %v", code, doc)
+			code, made := sendAPI(t, b, http.MethodPost, "/api/backups/make", "", "")
+			if code != http.StatusAccepted {
+				t.Fatalf("a backup = %d %v", code, made)
+			}
+			at := "/api/backups/attempts/" + made["attempt"].(string)
+			if !eventually(func() bool { _, made = askAPI(t, b, at, ""); return made["ended"] != nil }) {
+				t.Errorf("the backup does not end: %v", made)
 			}
 		}, wirespec.ListBackups},
 	} {
