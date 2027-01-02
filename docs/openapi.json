@@ -8385,6 +8385,44 @@
         ],
         "type": "string"
       },
+      "SpeechDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "spans"
+        ],
+        "type": "object"
+      },
+      "SpokenDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "end_ms": {
+            "maximum": 86400000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start_ms": {
+            "maximum": 86400000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms"
+        ],
+        "type": "object"
+      },
       "Standing": {
         "enum": [
           "missing",
@@ -46277,6 +46315,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "sound_unreadable",
                         "outside_root",
                         "format_unsupported",
                         "idempotency_key_reused"
@@ -46291,6 +46330,7 @@
             },
             "description": "Unprocessable Entity",
             "x-error-codes": [
+              "sound_unreadable",
               "outside_root",
               "format_unsupported",
               "idempotency_key_reused"
@@ -51533,6 +51573,7 @@
                     "code": {
                       "enum": [
                         "file_unreadable",
+                        "sound_unreadable",
                         "outside_root",
                         "format_unsupported",
                         "idempotency_key_reused"
@@ -51548,6 +51589,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "file_unreadable",
+              "sound_unreadable",
               "outside_root",
               "format_unsupported",
               "idempotency_key_reused"
@@ -53294,6 +53336,7 @@
                     "code": {
                       "enum": [
                         "video_unreadable",
+                        "sound_unreadable",
                         "outside_root",
                         "format_unsupported"
                       ]
@@ -53308,6 +53351,7 @@
             "description": "Unprocessable Entity",
             "x-error-codes": [
               "video_unreadable",
+              "sound_unreadable",
               "outside_root",
               "format_unsupported"
             ]
@@ -53847,6 +53891,369 @@
         },
         "x-resend": {
           "by": "key"
+        }
+      }
+    },
+    "/api/instances/{instance}/speech": {
+      "get": {
+        "description": "Listens to a piece of the video's first audio track, two minutes at most, and answers each stretch in which somebody speaks. For the timing editor, which draws it beside the lines of files.render. It takes some seconds for a large film on a slow disk, and nothing of it is kept.",
+        "operationId": "instances.speech",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_ms",
+            "required": false,
+            "schema": {
+              "maximum": 86400000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "length_ms",
+            "required": false,
+            "schema": {
+              "maximum": 120000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechDoc"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "preview_range",
+                        "timing_invalid",
+                        "bad_query",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "preview_range",
+              "timing_invalid",
+              "bad_query",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "instance_unknown",
+                        "job_unknown",
+                        "not_found",
+                        "invalid_path"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "instance_unknown",
+              "job_unknown",
+              "not_found",
+              "invalid_path"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "job_not_cancellable",
+                        "name_taken",
+                        "name_fine",
+                        "rename_unsafe",
+                        "video_gone",
+                        "media_denied",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "job_not_cancellable",
+              "name_taken",
+              "name_fine",
+              "rename_unsafe",
+              "video_gone",
+              "media_denied",
+              "account_mismatch"
+            ]
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "x-error-codes": [
+              "stale_version"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "sound_unreadable",
+                        "outside_root",
+                        "format_unsupported"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "sound_unreadable",
+              "outside_root",
+              "format_unsupported"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "sync_capacity",
+                        "preview_capacity",
+                        "job_capacity",
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "sync_capacity",
+              "preview_capacity",
+              "job_capacity",
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "job_unrecorded",
+                        "write_pending",
+                        "media_root_unavailable",
+                        "order_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "job_unrecorded",
+              "write_pending",
+              "media_root_unavailable",
+              "order_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "watch"
+            ]
+          },
+          {
+            "key": [
+              "watch"
+            ]
+          }
+        ],
+        "summary": "When somebody speaks",
+        "tags": [
+          "instances"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "watch"
         }
       }
     },
@@ -92178,6 +92585,11 @@
       "no_effect": true,
       "remediation": "List the subtitle sites at /api/sites.",
       "status": 404
+    },
+    "sound_unreadable": {
+      "no_effect": true,
+      "remediation": "Time the subtitle by the picture: this video has no sound, or ffmpeg cannot read it.",
+      "status": 422
     },
     "source_ambiguous": {
       "no_effect": true,

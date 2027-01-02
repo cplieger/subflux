@@ -166,7 +166,7 @@ func (a *Aligner) align(ctx context.Context, p *pass) (r result, err error) {
 	if !audio {
 		return r, nil
 	}
-	llr, err := a.speech(ctx, video)
+	llr, err := a.speech(ctx, video, 0, subsync.MaxAudioFrames)
 	switch {
 	case ctx.Err() != nil:
 		return result{}, ctx.Err()
@@ -271,12 +271,12 @@ func (a *Aligner) countFailure(ctx context.Context, s stage) {
 	}
 }
 
-// speech is one vad.Detector LLR per frame of video's first audio stream,
-// at most subsync.MaxAudioFrames.
-func (a *Aligner) speech(ctx context.Context, video *os.File) ([]float64, error) {
+// speech is one vad.Detector LLR per frame of video's first audio stream from from on,
+// at most frames.
+func (a *Aligner) speech(ctx context.Context, video *os.File, from time.Duration, frames int) ([]float64, error) {
 	d := vad.NewDetector()
 	var llr []float64
-	err := a.run.PCM(ctx, video, subsync.MaxAudioFrames, func(frame []int16) error {
+	err := a.run.PCM(ctx, video, from, frames, func(frame []int16) error {
 		llr = append(llr, d.LLR(frame))
 		return nil
 	})

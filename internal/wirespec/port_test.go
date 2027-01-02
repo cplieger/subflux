@@ -178,7 +178,7 @@ var ownerCodes = []struct {
 	}},
 	{scan.Owner, map[error]errcode.Code{scan.ErrScanCapacity: "scan_capacity", scan.ErrReloading: "source_reloading"}},
 	{syncsched.Owner, map[error]errcode.Code{
-		syncsched.ErrSyncCapacity: "sync_capacity", syncsched.ErrPreviewCapacity: "preview_capacity", syncsched.ErrPreviewRange: "preview_range",
+		syncsched.ErrSyncCapacity: "sync_capacity", syncsched.ErrPreviewCapacity: "preview_capacity", syncsched.ErrPreviewRange: "preview_range", syncsched.ErrNotHeard: "sound_unreadable",
 	}},
 }
 

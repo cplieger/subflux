@@ -344,6 +344,12 @@ func fileRows() []httpwire.Endpoint {
 			Codes: []errcode.Code{noInstance, "preview_replaced", "video_unreadable", notConfigured}, Owners: syncOwners(),
 			Summary: "Video preview", Description: "Ten minutes of the video as fragmented MP4 from from_ms, its timestamps starting at 0; ask again with a later from_ms for what follows. For the timing editor: send the same from_ms to files.render. Each user streams one preview at a time: opening another ends the previous one. A stream not read for 30 s ends: reopen it at the playback position.",
 		},
+		{
+			Name: "instances.speech", Method: http.MethodGet, Path: "/instances/{instance}/speech", Access: Right(accounts.RightWatch),
+			Params: reflect.TypeFor[InstanceParams](), Query: reflect.TypeFor[SpeechQuery](), Response: reflect.TypeFor[SpeechDoc](),
+			Codes: []errcode.Code{noInstance}, Owners: syncOwners(),
+			Summary: "When somebody speaks", Description: "Listens to a piece of the video's first audio track, two minutes at most, and answers each stretch in which somebody speaks. For the timing editor, which draws it beside the lines of files.render. It takes some seconds for a large film on a slow disk, and nothing of it is kept.",
+		},
 		jobStart(&httpwire.Endpoint{
 			Name: "candidates.download", Path: "/candidates/download", Access: Right(accounts.RightGetSubtitles),
 			Request: reflect.TypeFor[DownloadRequest](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),

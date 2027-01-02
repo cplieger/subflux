@@ -63,6 +63,7 @@ var subfluxCodes = map[errcode.Code]struct {
 	"not_automatic":          {http.StatusUnprocessableEntity, "Take it to stay, without keep_looking: subflux would not take this subtitle by itself, or its language is locked."},
 	"round_unknown":          {http.StatusNotFound, "List the rounds at /api/rounds."},
 	"try_unknown":            {http.StatusNotFound, "Name a line of /api/history that is delivered and not uploaded."},
+	"sound_unreadable":       {http.StatusUnprocessableEntity, "Time the subtitle by the picture: this video has no sound, or ffmpeg cannot read it."},
 	"site_off":               {http.StatusConflict, "Switch this site on first, or pick another subtitle with instances.candidates."},
 	"site_unknown":           {http.StatusNotFound, "List the subtitle sites at /api/sites."},
 	"single_sign_on_in_use":  {http.StatusUnprocessableEntity, "Let the people who are linked to the login service use their passwords and passkeys again first: send the mode alongside to /api/auth/sso/apply."},

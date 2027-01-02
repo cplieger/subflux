@@ -53,7 +53,8 @@ type Aligner struct {
 	slot    *slot
 	stopped chan struct{}
 	run     ffmpeg.Runner
-	ledger  ledger // guarded by mu
+	hearing chan struct{} // one for each piece Heard listens to
+	ledger  ledger        // guarded by mu
 	mu      sync.Mutex
 }
 
@@ -81,6 +82,7 @@ func New(d Deps) *Aligner {
 		spawn:   make(chan func(context.Context)),
 		stopped: make(chan struct{}),
 		ledger:  newLedger(),
+		hearing: make(chan struct{}, 2),
 	}
 }
 

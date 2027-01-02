@@ -186,3 +186,24 @@ func testReplaced(t *testing.T, http2 bool) {
 		t.Errorf("the first one ends with %+v, want 409 preview_replaced", got)
 	}
 }
+
+// TestSpeech: a page hears when somebody speaks in a piece of the video, and why not.
+func TestSpeech(t *testing.T) {
+	r := newRig(t)
+	r.report(sonarr, series("7", "Ex", 1), episode(1, r.file("1.mkv", "video")))
+	rows, err := r.db.Copies(t.Context(), keyOf(t, "tvdb-1-s01e01"))
+	r.must(err)
+	ffmpegtest.OnPath(t, "ffmpeg", "ffprobe")
+	ffmpegtest.UseSpeech(t, []subsync.Span{{StartMs: 1000, EndMs: 3000}}, 6000)
+	target := "/api/instances/" + rows[0].Inst.String() + "/speech"
+	got := get[wirespec.SpeechDoc](r, "instances.speech", target+"?from_ms=60000&length_ms=6000").Spans
+	if len(got) != 1 || got[0].StartMs < 60_700 || got[0].StartMs > 61_300 || got[0].EndMs < 62_700 || got[0].EndMs > 63_500 {
+		t.Errorf("%+v, want one stretch from about 61 to 63 s", got)
+	}
+	ffmpegtest.UseFor(t, ffmpegtest.PCM, "fail")
+	for target, want := range map[string]string{target: "sound_unreadable", target + "?from_ms=90000000": "preview_range", "/api/instances/99/speech": "instance_unknown"} {
+		if code, e := r.call("instances.speech", http.MethodGet, target, "", nil); string(e.Code) != want {
+			t.Errorf("%s = %d %s, want %s", target, code, e.Code, want)
+		}
+	}
+}

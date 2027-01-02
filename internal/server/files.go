@@ -32,6 +32,7 @@ func (s *server) files() []httpwire.Binding {
 		httpwire.Bind("files.correct_name", s.correctName),
 		httpwire.Bind("files.choose", s.chooseFile),
 		httpwire.BindProducer("instances.preview", s.preview),
+		httpwire.Bind("instances.speech", s.speech),
 	}
 }
 

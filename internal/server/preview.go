@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/mediawrite"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/syncsched"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
@@ -203,4 +205,19 @@ func refusalOf(err error, owners ...*httpwire.Owner) (*httpwire.Error, bool) {
 		}
 	}
 	return nil, false
+}
+
+func (s *server) speech(ctx context.Context, c httpwire.Call[wirespec.InstanceParams, wirespec.SpeechQuery, none, none]) (doc wirespec.SpeechDoc, err error) {
+	length := time.Duration(c.Query.LengthMs) * time.Millisecond
+	spans, found, err := s.Sync.Heard(ctx, c.Params.Instance, time.Duration(c.Query.FromMs)*time.Millisecond, cmp.Or(length, syncsched.MaxHeard))
+	switch {
+	case err != nil:
+		return doc, err
+	case !found:
+		return doc, refused(noInstance, "no source has this video")
+	}
+	doc.Spans = each(spans, func(x *subsync.Span) wirespec.SpokenDoc {
+		return wirespec.SpokenDoc{StartMs: wirespec.AtMs(x.StartMs), EndMs: wirespec.AtMs(x.EndMs)}
+	})
+	return doc, nil
 }

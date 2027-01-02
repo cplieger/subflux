@@ -100,7 +100,7 @@ func TestMissingBinaryUnavailable(t *testing.T) {
 			if _, err := r.ExtractSubtitle(t.Context(), v, 0, false); !errors.Is(err, ErrUnavailable) {
 				t.Errorf("ExtractSubtitle error = %v, want ErrUnavailable", err)
 			}
-			if err := r.PCM(t.Context(), v, 1, func([]int16) error { return nil }); !errors.Is(err, ErrUnavailable) {
+			if err := r.PCM(t.Context(), v, 0, 1, func([]int16) error { return nil }); !errors.Is(err, ErrUnavailable) {
 				t.Errorf("PCM error = %v, want ErrUnavailable", err)
 			}
 			if _, err := r.Preview(t.Context(), v, 0); !errors.Is(err, ErrUnavailable) {
@@ -145,7 +145,7 @@ func TestPCMFrameLimitEndsNormally(t *testing.T) {
 	r := fake(t, "pcm-forever")
 	frames := 0
 	start := time.Now()
-	err := r.PCM(bounded(t, time.Minute), video(t, ""), 1000, func(f []int16) error {
+	err := r.PCM(bounded(t, time.Minute), video(t, ""), 0, 1000, func(f []int16) error {
 		if len(f) != 80 || f[0] != int16(frames*80) {
 			t.Fatalf("frame %d = %d samples from %d, want 80 from %d", frames, len(f), f[0], frames*80)
 		}
@@ -166,7 +166,7 @@ func TestPCMFrameLimitEndsNormally(t *testing.T) {
 func TestPCMStreamEnd(t *testing.T) {
 	r := fake(t, "pcm:8050")
 	var got []int16
-	err := r.PCM(bounded(t, time.Minute), video(t, ""), 1000, func(f []int16) error {
+	err := r.PCM(bounded(t, time.Minute), video(t, ""), 0, 1000, func(f []int16) error {
 		got = append(got, f...)
 		return nil
 	})
@@ -187,7 +187,7 @@ func TestPCMCallbackErrorStops(t *testing.T) {
 	r := fake(t, "pcm-forever")
 	stop := errors.New("enough")
 	n := 0
-	err := r.PCM(bounded(t, time.Minute), video(t, ""), 1000, func([]int16) error {
+	err := r.PCM(bounded(t, time.Minute), video(t, ""), 0, 1000, func([]int16) error {
 		n++
 		if n == 3 {
 			return stop
@@ -388,7 +388,7 @@ func TestCallerBugsRefused(t *testing.T) {
 	if _, err := r.ExtractSubtitle(t.Context(), v, -1, false); err == nil {
 		t.Error("ExtractSubtitle(index -1) succeeded")
 	}
-	if err := r.PCM(t.Context(), v, 0, func([]int16) error { return nil }); err == nil {
+	if err := r.PCM(t.Context(), v, 0, 0, func([]int16) error { return nil }); err == nil {
 		t.Error("PCM(maxFrames 0) succeeded")
 	}
 	if _, err := r.Preview(t.Context(), v, -time.Second); err == nil {

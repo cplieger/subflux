@@ -64,6 +64,7 @@ Version\: `1.0`
   - [`GET /api/instances/{instance}/preview` instances.preview](#get-apiinstancesinstancepreview-instancespreview) - Video preview
   - [`POST /api/instances/{instance}/search` instances.search](#post-apiinstancesinstancesearch-instancessearch) - Search this video's missing subtitles now
   - [`POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock](#post-apiinstancesinstancelockstargetvariantset-lock-instancesset_lock) - Lock or unlock a target
+  - [`GET /api/instances/{instance}/speech` instances.speech](#get-apiinstancesinstancespeech-instancesspeech) - When somebody speaks
 - [Area `jobs`](#area-jobs)
   - [`POST /api/jobs/{id}/apply-proposal` jobs.apply\_proposal](#post-apijobsidapply-proposal-jobsapply_proposal) - Take a sync job's proposal
   - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel) - Cancel a job
@@ -404,6 +405,8 @@ Version\: `1.0`
   - [Shape `SourceSettingsDoc`](#shape-sourcesettingsdoc)
   - [Shape `SourceTestRequest`](#shape-sourcetestrequest)
   - [Shape `SourceType`](#shape-sourcetype)
+  - [Shape `SpeechDoc`](#shape-speechdoc)
+  - [Shape `SpokenDoc`](#shape-spokendoc)
   - [Shape `Standing`](#shape-standing)
   - [Shape `StatusDoc`](#shape-statusdoc)
   - [Shape `SubtitleVariant`](#shape-subtitlevariant)
@@ -1746,7 +1749,7 @@ Errors of files.resync
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`sound_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -1797,7 +1800,7 @@ Errors of files.sync
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
+| 422 Unprocessable Entity | [`file_unreadable`](#errors), [`sound_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -2196,7 +2199,7 @@ Errors of instances.preview
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`preview_replaced`](#errors), [`job_not_cancellable`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
-| 422 Unprocessable Entity | [`video_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 422 Unprocessable Entity | [`video_unreadable`](#errors), [`sound_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -2291,6 +2294,45 @@ Errors of instances.set\_lock
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`not_configured`](#errors) |
+
+### `GET /api/instances/{instance}/speech` instances.speech
+
+When somebody speaks
+
+Listens to a piece of the video's first audio track, two minutes at most, and answers each stretch in which somebody speaks. For the timing editor, which draws it beside the lines of files.render. It takes some seconds for a large film on a slow disk, and nothing of it is kept.
+
+Access\: an API key with scope `watch`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `watch` or `key` (HTTP bearer) with scope `watch`
+
+Parameters of instances.speech
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `instance` | path | yes | string | | |
+| `from_ms` | query | no | integer | `0` to `86400000` | |
+| `length_ms` | query | no | integer | `0` to `120000` | |
+
+Answers of instances.speech
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SpeechDoc`](#shape-speechdoc) |
+
+Errors of instances.speech
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`preview_range`](#errors), [`timing_invalid`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`job_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`sound_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors) |
+| 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`job_unrecorded`](#errors), [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors) |
 
 ## Area `jobs`
 
@@ -6724,6 +6766,7 @@ Every error code
 | `single_sign_on_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Let the people who are linked to the login service use their passwords and passkeys again first\: send the mode alongside to /api/auth/sso/apply. |
 | `site_off` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Switch this site on first, or pick another subtitle with instances.candidates. |
 | `site_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the subtitle sites at /api/sites. |
+| `sound_unreadable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Time the subtitle by the picture\: this video has no sound, or ffmpeg cannot read it. |
 | `source_ambiguous` | 409 | yes | no | | [`Envelope.source_ambiguous`](#shape-envelopesource_ambiguous) | Name one of the sources its detail lists in the source query parameter. |
 | `source_failed` | 502 | yes | no | | [the error envelope](#the-error-envelope) | Check the source's address and credentials; reason names the cause. |
 | `source_reloading` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry in a few seconds; new settings are being applied to this source. |
@@ -9382,6 +9425,27 @@ Members of SourceTestRequest
 ### Shape `SourceType`
 
 Type\: one of `"radarr"`, `"sonarr"`
+
+### Shape `SpeechDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SpeechDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `spans` | array of [`SpokenDoc`](#shape-spokendoc) or null | yes | |
+
+### Shape `SpokenDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SpokenDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `end_ms` | integer | yes | `0` to `86400000` |
+| `start_ms` | integer | yes | `0` to `86400000` |
 
 ### Shape `Standing`
 

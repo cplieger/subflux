@@ -20,6 +20,9 @@ type AtMs int64
 // LengthMs is how long a video is in milliseconds.
 type LengthMs int64
 
+// PieceMs is how long a piece of a video is in milliseconds.
+type PieceMs int64
+
 // ShiftMs moves a subtitle by milliseconds; a negative one shows it earlier.
 type ShiftMs int64
 
@@ -31,6 +34,9 @@ func (Owner) Range() (lo, hi int64) { return -1, maxSafe }
 
 // Range is one day, timing.Validate's bound on a segment.
 func (AtMs) Range() (lo, hi int64) { return 0, 86_400_000 }
+
+// Range is syncsched.MaxHeard, 0 for that.
+func (PieceMs) Range() (lo, hi int64) { return 0, 120_000 }
 
 // Range is what the prober takes for a length, 1,000 hours.
 func (LengthMs) Range() (lo, hi int64) { return 0, 3_600_000_000 }

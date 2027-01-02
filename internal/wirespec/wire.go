@@ -111,6 +111,23 @@ type PreviewQuery struct {
 	FromMs AtMs `json:"from_ms,omitempty"`
 }
 
+// SpeechQuery names a piece of a video, LengthMs 0 for two minutes.
+type SpeechQuery struct {
+	FromMs   AtMs    `json:"from_ms,omitempty"`
+	LengthMs PieceMs `json:"length_ms,omitempty"`
+}
+
+// SpeechDoc is when somebody speaks in a piece of a video, in milliseconds of the video.
+type SpeechDoc struct {
+	Spans []SpokenDoc `json:"spans"`
+}
+
+// SpokenDoc is one stretch of speech.
+type SpokenDoc struct {
+	StartMs AtMs `json:"start_ms"`
+	EndMs   AtMs `json:"end_ms"`
+}
+
 // RescanQuery names the scanning source; with one owning source it may
 // be absent.
 type RescanQuery struct {

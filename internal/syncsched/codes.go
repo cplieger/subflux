@@ -26,6 +26,8 @@ var (
 	ErrBatchTooLarge = errtext.New("the sync batch is too large")
 	// ErrPreviewCapacity is MaxPreviews previews streaming.
 	ErrPreviewCapacity = errtext.New("too many previews are streaming")
+	// ErrNotHeard is a video whose sound ffmpeg cannot read, or that has none.
+	ErrNotHeard = errtext.New("the sound of the video cannot be read")
 	// ErrPreviewRange is a preview start outside 0 to 24 h.
 	ErrPreviewRange = errtext.New("the preview start is out of range")
 )
@@ -41,6 +43,7 @@ var Owner = &httpwire.Owner{
 		"ErrSyncCapacity":    ErrSyncCapacity,
 		"ErrBatchTooLarge":   ErrBatchTooLarge,
 		"ErrPreviewCapacity": ErrPreviewCapacity,
+		"ErrNotHeard":        ErrNotHeard,
 		"ErrPreviewRange":    ErrPreviewRange,
 	},
 	Outside: map[string]string{
@@ -51,6 +54,7 @@ var Owner = &httpwire.Owner{
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrSyncCapacity, Code: "sync_capacity"},
 		{Err: ErrPreviewCapacity, Code: "preview_capacity"},
+		{Err: ErrNotHeard, Code: "sound_unreadable"},
 		{Err: ErrPreviewRange, Code: "preview_range"},
 	},
 }

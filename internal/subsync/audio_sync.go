@@ -12,6 +12,24 @@ import (
 // the video's first audio stream, at most MaxAudioFrames.
 type Speech struct{ LLR []float64 }
 
+// Spans is when somebody speaks, by the precise decision.
+func (s Speech) Spans() []Span {
+	d := vad.NewDecider(preciseThreshold, preciseOverhang)
+	var out []Span
+	speaks := false
+	for i, llr := range s.LLR {
+		at, now := int64(i)*frameMs, d.Speech(llr)
+		if now && !speaks {
+			out = append(out, Span{StartMs: at})
+		}
+		if now {
+			out[len(out)-1].EndMs = at + frameMs
+		}
+		speaks = now
+	}
+	return out
+}
+
 // The audio fit's bounds: an offset past 10% of the duration, clamped to
 // 30 s to 5 minutes, is no fit; the correlation peak is worth at most 0.9.
 const (
