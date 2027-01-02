@@ -740,35 +740,31 @@ func TestSavedScheduleReachesScanner(t *testing.T) {
 // TestSavedHourReachesWhatWaits: a new download that waits for the hour does so no longer
 // once that is switched off.
 func TestSavedHourReachesWhatWaits(t *testing.T) {
-	b := sourcesBoot(t, func(s *stores) { addSource(t, s.library, "films", "radarr", "http://radarr.invalid") })
-	db := b.stores.library
-	at := func() float64 { return gathered(t, b.Gather, scanDeadline)["films"] }
-	if !eventually(func() bool { return at() != 0 }) {
-		t.Fatal("the source has no deadline")
-	}
-	first := at()
-	put(t, db.DB(), b.Settings.Scan, func(s *mediasource.ScheduleSettings) {
-		s.Hour, s.NewAtHour = httpwire.Null[mediasource.Hour]{V: 3, Valid: true}, true
-	})
-	if !eventually(func() bool { return at() != first }) {
-		t.Fatal("the hour is not in force")
-	}
-	root := mediasource.Root{Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}, Title: "Dune", Scheme: media.TMDB, External: media.ExternalIDs{TMDB: 438631}}
-	if _, err := db.BeginRead("films", statedb.Scope{Titles: []mediasource.NativeRef{root.Native}, NotBefore: time.Now().Add(20 * time.Hour)}).Report(t.Context(), &root, []mediasource.Item{{Native: "1", Title: "Dune", VideoPath: "/media/Dune.mkv"}}); err != nil {
-		t.Fatal(err)
+	r := newIdleSourcesRig(t, nil)
+	save := func(newAtHour bool) {
+		t.Helper()
+		r.sched.Zone, r.sched.Hour, r.sched.NewAtHour = time.UTC, mediasource.Hour((time.Now().UTC().Hour()+12)%24), newAtHour
+		if err := r.m.apply(t.Context(), r.now(t)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	due := func() bool {
-		works, err := db.NextWork(t.Context(), 10)
+		t.Helper()
+		works, err := r.db.NextWork(t.Context(), 10)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return len(works) > 0
 	}
+	save(true)
+	root := mediasource.Root{Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}, Title: "Dune", Scheme: media.TMDB, External: media.ExternalIDs{TMDB: 438631}}
+	if _, err := r.db.BeginRead("a", statedb.Scope{Titles: []mediasource.NativeRef{root.Native}, NotBefore: r.sched.Later(time.Now())}).Report(t.Context(), &root, []mediasource.Item{{Native: "1", Title: "Dune", VideoPath: "/media/Dune.mkv"}}); err != nil {
+		t.Fatal(err)
+	}
 	if due() {
 		t.Fatal("it does not wait")
 	}
-	put(t, db.DB(), b.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.NewAtHour = false })
-	if !eventually(due) {
+	if save(false); !due() {
 		t.Error("it still waits for the hour after that was switched off")
 	}
 }
