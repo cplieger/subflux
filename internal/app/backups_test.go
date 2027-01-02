@@ -52,6 +52,9 @@ func TestBackupCalls(t *testing.T) {
 		t.Errorf("the status says the zone %v, want the one just saved", now["time_zone"])
 	}
 	saveSection(t, b, "/api/settings/backups", key, `{"hour":4,"nightly":8,"by_hand":7,"by_key":3}`)
+	if _, state := askAPI(t, b, "/api/backups/state", key); fmt.Sprint(state["settings"]) != "map[by_hand:7 by_key:3 hour:4 nightly:8]" {
+		t.Errorf("the state of the backups says %v, want what was just saved", state["settings"])
+	}
 	for _, folder := range []string{"", "nas"} {
 		if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/move", key, `{"folder":"`+folder+`"}`); code/100 != 2 {
 			t.Errorf("a key that chooses the folder %q = %d %v, want it taken", folder, code, doc)
