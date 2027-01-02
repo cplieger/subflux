@@ -3,7 +3,6 @@ package scan
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
@@ -149,8 +148,7 @@ func (s *Scanner) rekeyLocked(r *reload) {
 
 // SetSchedule hands Run a new scan section; the latest call wins. Every loop
 // keeps its cursor, queue, retry set and backoff, and re-arms its next
-// change check and its scheduled whole pass from the new intervals at once. A new hour
-// counts from now on.
+// change check and its scheduled whole pass from the new intervals at once.
 // A schedule whose interval is not positive is refused with ERROR, the old
 // one kept.
 func (s *Scanner) SetSchedule(sched mediasource.Schedule) {
@@ -160,7 +158,6 @@ func (s *Scanner) SetSchedule(sched mediasource.Schedule) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sched.From = time.Now()
 	s.sched = sched
 	s.metrics.interval(sched)
 	for _, l := range s.loops {

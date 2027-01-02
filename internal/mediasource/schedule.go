@@ -19,8 +19,7 @@ type Schedule struct {
 	Hour Hour
 	// NewAtHour has new downloads wait for that hour too.
 	NewAtHour bool
-	// From is when a person has set the hour, so that one from before makes no scan due;
-	// zero for an hour that was set when the program started.
+	// From is when a person has saved it, so that an hour from before makes no scan due.
 	From time.Time
 }
 
@@ -97,9 +96,9 @@ type WholeInterval int64
 // Range is ChangeInterval's.
 func (WholeInterval) Range() (lo, hi int64) { return 3_600_000, 2_592_000_000 }
 
-// Schedule is s for the scanner, its hour in zone.
-func (s ScheduleSettings) Schedule(zone *time.Location) Schedule {
-	out := Schedule{Change: time.Duration(s.ChangeMs) * time.Millisecond, Whole: time.Duration(s.WholeMs) * time.Millisecond}
+// Schedule is s, saved at at, for the scanner, its hour in zone.
+func (s ScheduleSettings) Schedule(zone *time.Location, at time.Time) Schedule {
+	out := Schedule{From: at, Change: time.Duration(s.ChangeMs) * time.Millisecond, Whole: time.Duration(s.WholeMs) * time.Millisecond}
 	if s.Hour.Valid {
 		out.Hour, out.Zone, out.NewAtHour = s.Hour.V, zone, s.NewAtHour
 	}

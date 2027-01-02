@@ -162,7 +162,7 @@ func TestProbeEntry(t *testing.T) {
 }
 
 func TestScheduleBounds(t *testing.T) {
-	s := mediasource.NewScheduleSection().Default().Schedule(time.UTC)
+	s := mediasource.NewScheduleSection().Default().Schedule(time.UTC, time.Time{})
 	if s != (mediasource.Schedule{Change: 30 * time.Second, Whole: 24 * time.Hour}) {
 		t.Errorf("the start values are %+v", s)
 	}

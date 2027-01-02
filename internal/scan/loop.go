@@ -169,6 +169,7 @@ func (l *loop) run(ctx context.Context) {
 		l.s.mu.Unlock()
 		if !held {
 			l.interruptQueued()
+			l.forgetPlace(ctx)
 		}
 	}()
 	if l.started.IsZero() {
@@ -206,6 +207,20 @@ func (l *loop) run(ctx context.Context) {
 			return
 		}
 		l.reconcileSource(ctx, err)
+	}
+}
+
+// forgetPlace has the next start read everything when titles whose read has failed are
+// still to be read again: they stand in memory alone, and with an hour no start reads them
+// otherwise.
+func (l *loop) forgetPlace(ctx context.Context) {
+	if _, sched := l.s.current(); sched.Zone == nil || len(l.retry) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := l.s.store.DropCursor(ctx, l.src); err != nil {
+		l.s.log.Warn("scan.cursor.undeleted", "detail", "titles that could not be read wait for the next full scan", "source_id", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
 }
 
@@ -385,6 +400,7 @@ func (l *loop) tickFailed(ctx context.Context, err error) {
 // nothing when no kind has a cursor.
 func (l *loop) readCursorOf(ctx context.Context, kinds []media.Kind) error {
 	if len(kinds) == 0 {
+		l.goOn()
 		return nil
 	}
 	if err := l.readCursor(ctx); err != nil {
@@ -507,11 +523,18 @@ func (l *loop) readCursor(ctx context.Context) error {
 	l.cursorRead = true
 	if found && !c.Position.IsZero() {
 		l.cur, l.curInstance, l.curKinds, l.haveCur = c.Position, c.Proof, c.Kinds, true
-		if _, sched := l.s.current(); sched.Zone != nil && l.wholeFrom.IsZero() {
-			l.wholeFrom = l.lastWhole // a restart by day begins no scan, and a missed one is due
-		}
+		l.goOn()
 	}
 	return nil
+}
+
+// goOn has a timetable with an hour go on after a start where it was: a restart by day
+// begins no whole pass, and one that was missed is due. A source that has lost its place in
+// its own changes never comes here, since only a whole pass finds it again.
+func (l *loop) goOn() {
+	if _, sched := l.s.current(); sched.Zone != nil && l.wholeFrom.IsZero() {
+		l.wholeFrom = l.lastWhole
+	}
 }
 
 // checkCoverage invalidates a cursor covering other kinds than the probe's

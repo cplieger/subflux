@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/mediasource/sourcetest"
@@ -204,18 +205,21 @@ func TestAtAnHour(t *testing.T) {
 // TestRestartAtAnHour: with an hour a restart by day begins no full scan, and one that was
 // missed comes at once. Without an hour each start begins one.
 func TestRestartAtAnHour(t *testing.T) {
+	walkOnly := mediasource.Capabilities{Kinds: map[media.Kind]mediasource.KindCapabilities{media.Movie: {}}, Folders: true}
 	for what, c := range map[string]struct {
 		sched mediasource.Schedule
+		caps  mediasource.Capabilities
 		down  time.Duration
 		scans int
 	}{
-		"by day":          {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: 3, Zone: time.UTC}, time.Hour, 0},
-		"after the night": {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: 3, Zone: time.UTC}, 25 * time.Hour, 1},
-		"without an hour": {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour}, time.Hour, 1},
+		"by day":              {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: 3, Zone: time.UTC}, movieCaps, time.Hour, 0},
+		"by day, listed only": {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: 3, Zone: time.UTC}, walkOnly, time.Hour, 0},
+		"after the night":     {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: 3, Zone: time.UTC}, movieCaps, 25 * time.Hour, 1},
+		"without an hour":     {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour}, movieCaps, time.Hour, 1},
 	} {
 		t.Run(what, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := booted(t, movieCaps, c.sched, 2)
+				r := booted(t, c.caps, c.sched, 2)
 				advance(5 * time.Hour) // past the hour
 				r.ad.took("Items")
 				r.stop()
@@ -228,6 +232,45 @@ func TestRestartAtAnHour(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestRestartWithATitleUnread: a title whose read has failed is read after the next start,
+// though with an hour that one begins no full scan otherwise.
+func TestRestartWithATitleUnread(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, mediasource.Schedule{Change: time.Minute, Whole: 7 * 24 * time.Hour, Hour: 3, Zone: time.UTC}, 2)
+		two := movieRef(2)
+		r.ad.FailRoot(two, &mediasource.SourceError{Cause: mediasource.Protocol, Err: errtext.New("made up")})
+		r.put(2, 2)
+		advance(2 * time.Minute)
+		r.ad.took("Items")
+		r.ad.FailRoot(two, nil)
+		r.restart(t)
+		advance(10 * time.Minute)
+		if got := r.ad.took("Items"); len(got) != 1 {
+			t.Errorf("%d full scans after the start, want one for the title that could not be read", len(got))
+		}
+	})
+}
+
+// TestNewHourCountsFromItsSave: an hour that is set when that of today is over begins a full
+// scan tomorrow and none now.
+func TestNewHourCountsFromItsSave(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, daily, 2)
+		advance(20 * time.Hour)
+		r.ad.took("Items")
+		now := time.Now().UTC()
+		r.scanner.SetSchedule(mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: mediasource.Hour(now.Hour() - 1), Zone: time.UTC, From: now})
+		advance(20 * time.Hour)
+		if got := r.ad.took("Items"); len(got) != 0 {
+			t.Errorf("%d full scans before the hour of tomorrow", len(got))
+		}
+		advance(4 * time.Hour)
+		if got := r.ad.took("Items"); len(got) != 1 {
+			t.Errorf("%d full scans at the hour of tomorrow, want one", len(got))
+		}
+	})
 }
 
 func TestSecretOnlyEditKeepsSchedule(t *testing.T) {
