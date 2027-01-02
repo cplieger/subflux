@@ -83,7 +83,7 @@ func TestWrong(t *testing.T) {
 		var got []string
 		for _, w := range Wrong(err) {
 			reason, _ := w.Facts.Text("reason")
-			got = append(got, w.ID+" "+string(reason))
+			got = append(got, w.ID+" "+reason)
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: %q, want %q of %v", what, got, want, err)

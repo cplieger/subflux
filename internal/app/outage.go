@@ -142,7 +142,7 @@ func (o *outage) say(err error) error {
 	reasons := make([]string, len(wrong))
 	for i := range wrong {
 		reason, _ := wrong[i].Facts.Text(status.FactReason)
-		reasons[i] = wrong[i].ID + " " + string(reason)
+		reasons[i] = wrong[i].ID + " " + reason
 	}
 	slog.Error("store.file.open_failed", "detail", o.help, "error", why, "", errtext.Detail(err), "reasons", reasons, "retry_in", outageRetry)
 	page, err := httpserver.OutagePage(httpserver.OutageConfig{
