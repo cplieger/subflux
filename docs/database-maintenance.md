@@ -17,7 +17,7 @@ The `sqlite-live` folder has to be on a local disk. On a network share, NFS or S
 
 ## Backups
 
-subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. While nobody can sign in because the accounts cannot be read, and for 24 hours after that, every backup stays. subflux notes that in `keep-all.json` beside the databases. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
+subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. While nobody can sign in, every backup stays, and for 24 hours after that. That is so while the accounts cannot be read, and after they came back from a backup until somebody has made the first account again. subflux notes that in `keep-all.json` beside the databases. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
