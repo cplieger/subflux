@@ -80,6 +80,10 @@ func (p *providers) build(ctx context.Context, v *Values) error {
 // keep puts the login service of the settings in force to work until ctx ends: at
 // once, after each Apply, and again and again while it does not answer.
 func (s *Service) keep(ctx context.Context) {
+	select {
+	case <-s.applied: // it counts with the first try
+	default:
+	}
 	for failed := false; ctx.Err() == nil; {
 		err := s.use(ctx)
 		if err != nil && !failed && ctx.Err() == nil {
