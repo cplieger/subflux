@@ -174,6 +174,7 @@ var ownerCodes = []struct {
 	{search.Owner, map[error]errcode.Code{
 		search.ErrVariantUnserved: "variant_unserved", search.ErrNotAutomatic: "not_automatic", search.ErrCandidateUnknown: "candidate_unknown", search.ErrSearchCapacity: "search_capacity",
 		search.ErrInstanceUnknown: "instance_unknown", search.ErrTargetUnconfigured: "target_unconfigured", search.ErrOrderUnavailable: "order_unavailable",
+		search.ErrTryUnknown: "try_unknown", search.ErrSiteOff: "site_off",
 	}},
 	{scan.Owner, map[error]errcode.Code{scan.ErrScanCapacity: "scan_capacity", scan.ErrReloading: "source_reloading"}},
 	{syncsched.Owner, map[error]errcode.Code{

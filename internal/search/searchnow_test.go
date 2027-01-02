@@ -106,6 +106,19 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				_, err := e.Candidates(ctx, owner, inst, mustTag("de"))
 				return err
 			}},
+			{name: "a line of the history there is not", run: func() error {
+				_, err := e.FetchAgain(ctx, owner, 99)
+				return err
+			}},
+			{name: "a line of the history of a site that is not in use", run: func() error {
+				r.deliver(inst, keyOf(t, show, ep1), "old.de.srt", mustTag("de"), language.Flags{}, statedb.Provenance{Provider: "elsewhere"}, language.Standard, time.Now())
+				page, err := r.db.History(ctx, statedb.HistoryFilter{Site: "elsewhere"}, statedb.From{}, 1)
+				if err != nil {
+					return nil
+				}
+				_, err = e.FetchAgain(ctx, owner, page.Rows[0].ID)
+				return err
+			}},
 			{name: "Download of an unknown handle", run: func() error {
 				_, err := e.Download(ctx, owner, "AAAAAAAAAAAAAAAAAAAAAA", language.Standard)
 				return err
@@ -168,8 +181,8 @@ func TestCodesCoverFailureTable(t *testing.T) {
 				t.Errorf("no arm returns status's start code %s", code)
 			}
 		}
-		if len(search.Owner.Codes) != 7 {
-			t.Errorf("search.Owner.Codes holds %d entries, want search's seven", len(search.Owner.Codes))
+		if len(search.Owner.Codes) != 9 {
+			t.Errorf("search.Owner.Codes holds %d entries, want search's nine", len(search.Owner.Codes))
 		}
 	})
 }

@@ -55,6 +55,7 @@ Version\: `1.0`
   - [`POST /api/instances/{instance}/files/upload` files.upload](#post-apiinstancesinstancefilesupload-filesupload) - Upload a subtitle
 - [Area `history`](#area-history)
   - [`GET /api/history/days` history.days](#get-apihistorydays-historydays) - Download history by day
+  - [`POST /api/history/{try}/fetch-again` history.fetch\_again](#post-apihistorytryfetch-again-historyfetch_again) - Fetch a subtitle of the history again
   - [`GET /api/history` history.list](#get-apihistory-historylist) - Download history
 - [Area `instances`](#area-instances)
   - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates) - Manual search for one target
@@ -1186,9 +1187,9 @@ Errors of candidates.download
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`try_unknown`](#errors), [`job_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_off`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
@@ -1888,9 +1889,9 @@ Errors of files.upload
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`try_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_off`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
@@ -1948,6 +1949,51 @@ Errors of history.days
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `POST /api/history/{try}/fetch-again` history.fetch\_again
+
+Fetch a subtitle of the history again
+
+Starts a download job for the subtitle that this line of the history brought, also when a better one has taken its place since\: a line that replaced one names it in replaced\_id. Its site sends it once more, which costs one of the downloads it gives in a day. It is saved as a pick of yours that stays, beside the one that is there. When the site has it no more, the job fails and nothing changes.
+
+Access\: an API key with scope `get_subtitles`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `get_subtitles` or `key` (HTTP bearer) with scope `get_subtitles`
+
+Idempotency\: [`Idempotency-Key`](#idempotency-keys) required; window `86400` seconds
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same key
+
+Parameters of history.fetch\_again
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `try` | path | yes | integer | `0` to `9007199254740991` | |
+| `Idempotency-Key` | header | yes | string | `24` to `257` characters; pattern `"^[\\x20-\\x7E]*$"` | |
+| `Wire-Version` | header | yes | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of history.fetch\_again
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`JobDoc`](#shape-jobdoc) |
+
+Errors of history.fetch\_again
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`try_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_off`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
+| 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/history` history.list
 
@@ -2034,9 +2080,9 @@ Errors of instances.candidates
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`try_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_off`](#errors), [`job_not_cancellable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors) |
@@ -2191,9 +2237,9 @@ Errors of instances.search
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`try_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_off`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -2898,9 +2944,9 @@ Errors of library.search
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`try_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`site_off`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -6676,6 +6722,7 @@ Every error code
 | `settings_file_newer` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Update this app to the version that has written the file, or to a newer one. Then bring the file in. |
 | `settings_file_too_old` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Bring the file into a version of this app that can still read it, and take it away from there as a new file. |
 | `single_sign_on_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Let the people who are linked to the login service use their passwords and passkeys again first\: send the mode alongside to /api/auth/sso/apply. |
+| `site_off` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Switch this site on first, or pick another subtitle with instances.candidates. |
 | `site_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the subtitle sites at /api/sites. |
 | `source_ambiguous` | 409 | yes | no | | [`Envelope.source_ambiguous`](#shape-envelopesource_ambiguous) | Name one of the sources its detail lists in the source query parameter. |
 | `source_failed` | 502 | yes | no | | [the error envelope](#the-error-envelope) | Check the source's address and credentials; reason names the cause. |
@@ -6689,6 +6736,7 @@ Every error code
 | `sync_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Wait for queued sync jobs to finish, then retry. |
 | `target_unconfigured` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Pick a target listed at /api/languages. |
 | `timing_invalid` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Keep offsets within six hours, scale within 0.9 to 1.1, and segments contiguous from 0. |
+| `try_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Name a line of /api/history that is delivered and not uploaded. |
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | `upload_over_cap` | 413 | no | no | | [the error envelope](#the-error-envelope) | The body went over its cap while the request ran, so part of it may have taken effect. Read the result, then send a smaller body. |
 | `variant_unserved` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Pick a variant the target lists and the candidate's flags serve. |
@@ -7774,12 +7822,14 @@ Members of HistoryDoc
 | `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `attempt` | integer | yes | `0` to `9007199254740991` |
 | `delivered` | boolean | yes | |
+| `id` | integer | yes | `0` to `9007199254740991` |
 | `instance` | string | no | |
 | `items` | array of string or null | yes | |
 | `owner_id` | integer | yes | `-1` to `9007199254740991` |
 | `provenance` | [`ProvenanceDoc`](#shape-provenancedoc) | yes | |
 | `refusal` | [`AttemptRefusal`](#shape-attemptrefusal) | yes | |
 | `replaced` | [`ProvenanceDoc`](#shape-provenancedoc) | no | |
+| `replaced_id` | integer | no | `0` to `9007199254740991` |
 | `retimed` | boolean | yes | |
 | `round` | integer | no | `0` to `9007199254740991` |
 | `run` | string | yes | |

@@ -501,7 +501,7 @@ func (r *rig) deliver(inst statedb.InstanceID, key media.Key, name string, tag l
 	}
 	d := statedb.PendingDeliver{Record: rec, Baseline: cues, Attempts: []statedb.Download{{
 		At: at, Target: tag, Variant: v, Items: []media.Key{key}, Inst: inst, Run: statedb.RunID{1},
-		Attempt: 1, Delivered: true, Candidate: [32]byte{9}, Provenance: prov,
+		Attempt: 1, Delivered: true, Candidate: [32]byte{9}, Provenance: prov, Again: []byte(`{"Ref":"9","Lang":"en"}`),
 	}}}
 	if err := r.db.BeginDeliver(ctx, videoOf(r.t, r.db, inst), d); err != nil {
 		r.t.Fatal(err)

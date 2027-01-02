@@ -142,6 +142,7 @@ Everything subflux does can be seen and done through its API, by a script or by 
 - `candidates.download` to take one of those results,
 - `files.sync` and `files.timing.save` to correct the timing of a file,
 - `history.list` for every download and search, by a word, a language, a site and more, with what each new subtitle took the place of,
+- `history.fetch_again` to get a subtitle of the history back, also one that a better one has replaced. Its site sends it once more,
 - `history.days` for how many subtitles came on each day and from each site,
 - `lists.live` to hear at once when a list has changed. It is one open connection for all lists. `lists.now` says the same once.
 

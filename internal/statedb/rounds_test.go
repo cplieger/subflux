@@ -3,6 +3,7 @@ package statedb
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -266,7 +267,7 @@ func TestReplacedInHistory(t *testing.T) {
 		d := l.delivery(a, name, byte(i+2), e1)
 		from := Provenance{Provider: "better", Release: name, MatchedBy: 1}
 		d.Attempts[0].Provenance, d.Record.Provenance, d.Attempts[0].Attempt = from, &from, i+1
-		d.Attempts[0].Account = 7
+		d.Attempts[0].Account, d.Attempts[0].Again = 7, fmt.Appendf(nil, `{"n":%d}`, i+1)
 		d.Removes = []Removal{{Name: "a.en.srt"}}
 		l.must(l.BeginDeliver(ctx, a, d))
 		l.must(l.EndDeliver(ctx, id, name, true))
@@ -279,6 +280,17 @@ func TestReplacedInHistory(t *testing.T) {
 		if got := page.Rows[i]; !got.Delivered || got.Retimed || !reflect.DeepEqual(got.Replaced, want) {
 			t.Errorf("line %d: %+v in place of %+v, want %+v", i, got, got.Replaced, want)
 		}
+	}
+	for i, want := range []int64{page.Rows[1].ID, page.Rows[2].ID, 0} {
+		if got := page.Rows[i].ReplacedID; got != want || page.Rows[i].ID == 0 {
+			t.Errorf("line %d took the place of what line %d had brought, want %d", page.Rows[i].ID, got, want)
+		}
+	}
+	if d, found, err := l.Try(ctx, page.Rows[1].ID); err != nil || !found || !reflect.DeepEqual(d, page.Rows[1]) || string(d.Again) != `{"n":1}` {
+		t.Errorf("the line alone: %+v, %v, %v; want %+v with what its site needs", d, found, err, page.Rows[1])
+	}
+	if _, found, err := l.Try(ctx, 99); found || err != nil {
+		t.Errorf("a line there is not: %v, %v", found, err)
 	}
 	if page.Rows[0].Account != 7 || page.Rows[2].Account != 0 {
 		t.Errorf("picked by %d and %d", page.Rows[0].Account, page.Rows[2].Account)

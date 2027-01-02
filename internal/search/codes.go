@@ -14,6 +14,8 @@ var Owner = &httpwire.Owner{
 		"ErrInstanceUnknown":    ErrInstanceUnknown,
 		"ErrTargetUnconfigured": ErrTargetUnconfigured,
 		"ErrOrderUnavailable":   ErrOrderUnavailable,
+		"ErrTryUnknown":         ErrTryUnknown,
+		"ErrSiteOff":            ErrSiteOff,
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrVariantUnserved, Code: "variant_unserved"},
@@ -23,5 +25,7 @@ var Owner = &httpwire.Owner{
 		{Err: ErrInstanceUnknown, Code: "instance_unknown"},
 		{Err: ErrTargetUnconfigured, Code: "target_unconfigured"},
 		{Err: ErrOrderUnavailable, Code: causeOrderUnavailable},
+		{Err: ErrTryUnknown, Code: "try_unknown"},
+		{Err: ErrSiteOff, Code: "site_off"},
 	},
 }

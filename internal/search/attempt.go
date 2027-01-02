@@ -345,7 +345,7 @@ func (e *Engine) try(ctx context.Context, t *trial, j *judged) (outcome, error) 
 
 // unfetched ends an attempt whose fetch failed with err, or whose ctx ended.
 func (e *Engine) unfetched(ctx context.Context, t *trial, j *judged, err error) (outcome, error) {
-	row := t.row(j)
+	row := e.row(t, j)
 	if ctx.Err() != nil {
 		return refused, e.ended(ctx, t, &row, ctx.Err())
 	}
@@ -358,7 +358,7 @@ func (e *Engine) unfetched(ctx context.Context, t *trial, j *judged, err error) 
 // conclude ends an attempt by what aligning its payload p gave: a, or err. One that does
 // not fit for sure is one of t's spares, but for a person's pick.
 func (e *Engine) conclude(ctx context.Context, t *trial, j *judged, p *opened, a *aligned, err error) (outcome, error) {
-	row := t.row(j)
+	row := e.row(t, j)
 	switch {
 	case ctx.Err() != nil:
 		return refused, e.ended(ctx, t, &row, ctx.Err())
@@ -413,12 +413,12 @@ func fetchRefusal(err error) string {
 	return RefusalFetchFailed
 }
 
-// row is j's attempt row as fetched, its refusal and timing still unset.
-func (t *trial) row(j *judged) statedb.Download {
+// row is the attempt row of j in t as fetched, its refusal and timing still unset.
+func (e *Engine) row(t *trial, j *judged) statedb.Download {
 	c := j.cand
 	return statedb.Download{
 		At: time.Now(), Target: t.want.target, Variant: t.want.variant, Items: t.r.inst.Items,
-		Inst: t.r.inst.ID, Run: t.id, Attempt: len(t.rows) + 1, Candidate: j.key, VideoSize: t.r.version.Size, Account: t.account, Round: t.r.round,
+		Inst: t.r.inst.ID, Run: t.id, Attempt: len(t.rows) + 1, Candidate: j.key, VideoSize: t.r.version.Size, Account: t.account, Round: t.r.round, Again: e.againOf(c),
 		Provenance: statedb.Provenance{
 			Provider: string(j.from.entry.ID), Release: c.Release, Facts: j.facts, MatchedBy: c.MatchedBy,
 			Fit: j.fit, MachineTranslated: c.MachineTranslated, Manual: t.manual,

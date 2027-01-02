@@ -41,14 +41,20 @@ type Download struct {
 	Target  language.Tag
 	Refusal string
 	// Title is that of the series or film now, or the last it had once no source
-	// lists it. The store fills it in, and Year, Replaced and Retimed.
+	// lists it. The store fills it in, and ID, Year, Replaced, ReplacedID and Retimed.
 	Title      string
 	Items      []media.Key
 	Provenance Provenance
 	// Replaced is what a delivery took the place of, and for a corrected time what the
 	// subtitle was before; nil for nothing.
 	Replaced *Provenance
-	Year     int
+	// ReplacedID is the try that had brought what it took the place of, 0 for none.
+	ReplacedID int64
+	// Again is what search needs to have the subtitle sent once more, kept for a delivery
+	// alone and never shown.
+	Again []byte
+	ID    int64
+	Year  int
 	// Account is that of the person who picked it or set its time, 0 for none.
 	Account int64
 	// Round is the one that had its video searched, 0 for none.
@@ -82,12 +88,15 @@ type tryFacts struct {
 	Form     int
 	Origin   origin
 	Replaced *origin `json:",omitempty"`
-	Title    string  `json:",omitempty"`
-	Year     int     `json:",omitempty"`
-	Account  int64   `json:",omitempty"`
-	Run      RunID
-	Attempt  int
-	Instance InstanceID `json:",omitzero"`
+	// ReplacedID and Again are Download's.
+	ReplacedID int64           `json:",omitempty"`
+	Again      json.RawMessage `json:",omitempty"`
+	Title      string          `json:",omitempty"`
+	Year       int             `json:",omitempty"`
+	Account    int64           `json:",omitempty"`
+	Run        RunID
+	Attempt    int
+	Instance   InstanceID `json:",omitzero"`
 	// VideoSize is Download's.
 	VideoSize int64 `json:",omitempty"`
 }
@@ -187,7 +196,10 @@ func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 func factsOf(ctx context.Context, tx *sqlitestore.Tx, d *Download) ([]byte, error) {
 	f := tryFacts{Form: form, Origin: originOf(&d.Provenance), Account: d.Account, Run: d.Run, Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize}
 	if d.Replaced != nil {
-		f.Replaced = new(originOf(d.Replaced))
+		f.Replaced, f.ReplacedID = new(originOf(d.Replaced)), d.ReplacedID
+	}
+	if d.Delivered {
+		f.Again = d.Again
 	}
 	if len(d.Items) > 0 {
 		var err error
@@ -319,6 +331,17 @@ func (s *Store) History(ctx context.Context, f HistoryFilter, from From, limit i
 	})
 }
 
+// Try is the line id of the history, false when there is none.
+func (s *Store) Try(ctx context.Context, id int64) (d Download, found bool, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
+		if found, rerr = exists(ctx, tx, "select 1 from history where id = ? and state <> ?", id, stateLockEnded); rerr == nil && found {
+			d, rerr = readTry(ctx, tx, id)
+		}
+		return rerr
+	})
+	return d, found, err
+}
+
 func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error) {
 	d, _, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (Download, error) {
 		var d Download
@@ -337,9 +360,9 @@ func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error
 		d.At, d.Target = instant(when), tagOf(target)
 		d.Delivered, d.Retimed = state == stateDelivered || state == stateReplaced, state == stateRetimed
 		d.Provenance, d.Run, d.Attempt, d.Inst, d.VideoSize = f.Origin.provenance(), f.Run, f.Attempt, f.Instance, f.VideoSize
-		d.Title, d.Year, d.Account = f.Title, f.Year, f.Account
+		d.ID, d.Title, d.Year, d.Account, d.Again = id, f.Title, f.Year, f.Account, f.Again
 		if f.Replaced != nil {
-			d.Replaced = new(f.Replaced.provenance())
+			d.Replaced, d.ReplacedID = new(f.Replaced.provenance()), f.ReplacedID
 		}
 		return d, nil
 	}, "select at, candidate, target, variant, state, refusal, coalesce(round, 0), facts from history where id = ?", id)

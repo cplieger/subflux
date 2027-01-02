@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/subflux/internal/language"
@@ -18,6 +19,7 @@ import (
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
+	"github.com/cplieger/subflux/internal/timing"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
 
@@ -46,7 +48,8 @@ func (r *rig) send(s start, k string) (doc wirespec.JobDoc, code int, e httpwire
 func startable(t *testing.T) (*rig, map[string]start) {
 	t.Helper()
 	r := newRig(t)
-	r.report(sonarr, series("7", "Ex", 1), episode(1, r.file("Ex.S01E01.1080p.WEB-DL-GRP.mkv", "video")))
+	video := r.file("Ex.S01E01.1080p.WEB-DL-GRP.mkv", "video")
+	r.report(sonarr, series("7", "Ex", 1), episode(1, video))
 	name := "Ex.S01E01.1080p.WEB-DL-GRP.en.srt"
 	r.file(name, dialogue(0))
 	rows, err := r.db.Copies(t.Context(), keyOf(t, "tvdb-1-s01e01"))
@@ -59,11 +62,19 @@ func startable(t *testing.T) (*rig, map[string]start) {
 		t.Fatalf("the search: %d %s", code, e.Code)
 	}
 	file := get[wirespec.FileDoc](r, "files.get", inst+"/files/"+name)
+	brought := statedb.Provenance{Provider: "asite", Release: "Ex.S01E01.1080p.WEB-DL-GRP"}
+	r.must(r.db.BeginDeliver(t.Context(), video, statedb.PendingDeliver{
+		Baseline: must(timing.ParseCues([]byte(dialogue(0)))),
+		Record:   statedb.FileRecord{Inst: rows[0].Inst, Name: "gone.en.srt", Tag: english(t), Timing: timing.Identity{}, Provenance: &brought, Identity: statedb.Identity{Size: 1}},
+		Attempts: []statedb.Download{{At: time.Now(), Target: english(t), Variant: language.Standard, Items: []media.Key{keyOf(t, "tvdb-1-s01e01")}, Inst: rows[0].Inst, Delivered: true, Provenance: brought, Again: []byte(`{"Ref":"1","Lang":"en"}`)}},
+	}))
+	r.must(r.db.EndDeliver(t.Context(), rows[0].Inst, "gone.en.srt", true))
 	ffmpegtest.OnPath(t, "ffmpeg", "ffprobe")
 	ffmpegtest.Use(t, "hang") // a sync job that has begun does not end
 	r.background(r.sync.Run)
 	return r, map[string]start{
 		"candidates.download": {body: `{"handle":"` + string(found.Items[0].Handle) + `","variant":"standard","keep_looking":true}`, target: "/api/candidates/download"},
+		"history.fetch_again": {target: "/api/history/1/fetch-again"},
 		"files.upload":        {body: `{"name":"mine.srt","target":"en","variant":"standard","item":"tvdb-1-s01e01","bytes":"` + base64.StdEncoding.EncodeToString([]byte(dialogue(0))) + `"}`, target: inst + "/files/upload"},
 		"files.sync":          {body: `{"version":"` + string(file.Version) + `","method":"reference"}`, target: inst + "/files/" + name + "/sync"},
 		"files.resync":        {body: `{"items":[{"tag":"` + string(file.Version) + `","id":{"instance_id":` + string(must(json.Marshal(rows[0].Inst))) + `,"name":"` + name + `"}}],"method":"audio"}`, target: "/api/files/resync"},
@@ -78,7 +89,7 @@ func startable(t *testing.T) (*rig, map[string]start) {
 // gets the same answer and starts nothing, whatever has happened since.
 func TestStarts(t *testing.T) {
 	kinds := map[string]status.Kind{
-		"candidates.download": status.Download, "files.upload": status.Download, "files.sync": status.Sync, "files.resync": status.Sync,
+		"candidates.download": status.Download, "history.fetch_again": status.Download, "files.upload": status.Download, "files.sync": status.Sync, "files.resync": status.Sync,
 		"instances.search": status.ItemScan, "library.search": status.ItemScan, "library.rescan": status.ItemScan, "sources.scan": status.Scan,
 	}
 	for row, kind := range kinds {
@@ -167,6 +178,7 @@ func TestStartRefusals(t *testing.T) {
 	}{
 		{other("candidates.download", "", ""), "not_automatic", http.StatusUnprocessableEntity},
 		{other("candidates.download", "", `{"handle":"AAAAAAAAAAAAAAAAAAAAAA","variant":"standard"}`), "candidate_unknown", http.StatusNotFound},
+		{other("history.fetch_again", "/api/history/99/fetch-again", ""), "try_unknown", http.StatusNotFound},
 		{other("files.upload", "/api/instances/99/files/upload", ""), "instance_unknown", http.StatusNotFound},
 		{other("files.sync", "", `{"version":"0000000000000000.0","method":"reference"}`), "stale_version", http.StatusPreconditionFailed},
 		{other("files.sync", strings.Replace(starts["files.sync"].target, ".en.srt", ".fr.srt", 1), ""), "file_missing", http.StatusNotFound},

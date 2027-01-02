@@ -20,6 +20,7 @@ import (
 func (s *server) starts() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("candidates.download", s.download),
+		httpwire.Bind("history.fetch_again", s.fetchAgain),
 		httpwire.Bind("files.upload", s.upload),
 		httpwire.Bind("files.sync", s.propose),
 		httpwire.Bind("files.resync", s.resync),
@@ -52,6 +53,14 @@ func (s *server) download(ctx context.Context, c httpwire.Call[none, none, wires
 		download = active.Search.DownloadForNow
 	}
 	return started(download(ctx, s.Caller(ctx).Owner, c.Body.Handle, c.Body.Variant))
+}
+
+func (s *server) fetchAgain(ctx context.Context, c httpwire.Call[wirespec.TryParams, none, none, none]) (doc wirespec.JobDoc, err error) {
+	active, ok := s.Active()
+	if !ok {
+		return doc, errNotConfigured()
+	}
+	return started(active.Search.FetchAgain(ctx, s.Caller(ctx).Owner, int64(c.Params.Try)))
 }
 
 func (s *server) upload(ctx context.Context, c httpwire.Call[wirespec.InstanceParams, none, wirespec.UploadRequest, none]) (doc wirespec.JobDoc, err error) {

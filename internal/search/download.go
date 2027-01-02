@@ -64,13 +64,20 @@ func (e *Engine) download(ctx context.Context, owner int64, h Handle, v language
 			return status.Job{}, err
 		}
 	}
-	job := status.Job{Kind: status.Download, Owner: owner, Scope: strconv.FormatUint(uint64(c.inst), 10)}
-	j, err := e.begin(ctx, job, nil)
+	j, err := e.startDownload(ctx, c, v, keepLooking)
 	if err != nil {
 		e.handles.giveBack(c)
 		return j, err
 	}
 	e.handles.consume(h)
+	return j, nil
+}
+
+func (e *Engine) startDownload(ctx context.Context, c *held, v language.Variant, keepLooking bool) (status.Job, error) {
+	j, err := e.begin(ctx, status.Job{Kind: status.Download, Owner: c.owner, Scope: strconv.FormatUint(uint64(c.inst), 10)}, nil)
+	if err != nil {
+		return j, err
+	}
 	e.queue(ctx, j.ID, c.inst, "downloading", func(ctx context.Context) (status.Outcome, string) {
 		return e.downloadOnce(ctx, c, v, keepLooking)
 	})

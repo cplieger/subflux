@@ -878,6 +878,60 @@ func TestHistoryNamesWho(t *testing.T) {
 	})
 }
 
+// TestFetchAgain: a subtitle of the history is fetched once more and stays, as the one a
+// person picks does, also after another has taken its place. A line that brought none from
+// a site, a site that is off and a video that is gone are refused.
+func TestFetchAgain(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p, inst := r.deliverable()
+		e := r.engine()
+		stop := r.drain(e)
+		r.enqueue(statedb.Scan, inst)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		lines := func() []statedb.Download {
+			page, err := r.db.History(t.Context(), statedb.HistoryFilter{}, statedb.From{}, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return page.Rows
+		}
+		first := lines()[0]
+		r.script(alignedAs(t, timing.Verified))
+		job, err := e.FetchAgain(t.Context(), 7, first.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := r.settled(job.ID); got.Outcome != status.Succeeded || got.Owner != 7 || got.Kind != status.Download {
+			t.Errorf("the job: %+v", got)
+		}
+		again := lines()[0]
+		if len(p.fetched) != 2 || p.fetched[0] != p.fetched[1] || again.Candidate != first.Candidate || !again.Provenance.Manual || again.Account != 7 || again.Provenance.Release != first.Provenance.Release || again.Provenance.Fit != first.Provenance.Fit {
+			t.Errorf("fetched %q; the line %+v, want the subtitle of %+v by hand", p.fetched, again, first)
+		}
+		if got := r.subtitles(inst); len(got) != 2 {
+			t.Errorf("beside the video: %q, want the pick beside the automatic one", got)
+		}
+		if _, err := e.FetchAgain(t.Context(), 7, 99); !errors.Is(err, search.ErrTryUnknown) {
+			t.Errorf("a line there is not: %v", err)
+		}
+		if err := r.db.RecordAttempts(t.Context(), []statedb.Download{{Items: again.Items, Target: again.Target, Inst: inst, Refusal: "different_cut"}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.FetchAgain(t.Context(), 7, lines()[0].ID); !errors.Is(err, search.ErrTryUnknown) {
+			t.Errorf("a line that brought nothing: %v", err)
+		}
+		_ = stop()
+		r.cfgs[0].Enabled = false
+		off := r.engine()
+		defer r.drain(off)()
+		if _, err := off.FetchAgain(t.Context(), 7, first.ID); !errors.Is(err, search.ErrSiteOff) {
+			t.Errorf("its site is off: %v", err)
+		}
+	})
+}
+
 // TestPause: a paused engine starts nothing by itself, and what a person asks for all the
 // same.
 func TestPause(t *testing.T) {

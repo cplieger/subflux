@@ -101,6 +101,8 @@ var codes = map[errcode.Code]httpwire.Spec{
 	"source_unknown":        refused(http.StatusNotFound, "List sources at /api/sources."),
 	"media_server_unknown":  refused(http.StatusNotFound, "List media servers at /api/media-servers."),
 	"round_unknown":         refused(http.StatusNotFound, "List the rounds at /api/rounds."),
+	"try_unknown":           refused(http.StatusNotFound, "Name a line of /api/history that is delivered and not uploaded."),
+	"site_off":              refused(http.StatusConflict, "Switch this site on first, or pick another subtitle with instances.candidates."),
 	"site_unknown":          refused(http.StatusNotFound, "List the subtitle sites at /api/sites."),
 	"single_sign_on_in_use": refused(http.StatusUnprocessableEntity, "Let the people who are linked to the login service use their passwords and passkeys again first: send the mode alongside to /api/auth/sso/apply."),
 	"address_missing":       refused(http.StatusUnprocessableEntity, "Save the address of subflux first: the login service sends people back to it."),

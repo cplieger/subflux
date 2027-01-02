@@ -169,10 +169,11 @@ type plannedTry struct {
 	Candidate [32]byte
 	Run       RunID
 	Attempt   int
-	Instance  InstanceID `json:",omitzero"`
-	VideoSize int64      `json:",omitempty"`
-	Account   int64      `json:",omitempty"`
-	Round     int64      `json:",omitempty"`
+	Instance  InstanceID      `json:",omitzero"`
+	VideoSize int64           `json:",omitempty"`
+	Account   int64           `json:",omitempty"`
+	Round     int64           `json:",omitempty"`
+	Again     json.RawMessage `json:",omitempty"`
 	Variant   uint8
 	Delivered bool `json:",omitempty"`
 }
@@ -183,7 +184,7 @@ func plannedTries(ds []Download) []plannedTry {
 		d := &ds[i]
 		out[i] = plannedTry{
 			Origin: originOf(&d.Provenance), At: d.At, Target: d.Target, Refusal: d.Refusal, Candidate: d.Candidate, Run: d.Run,
-			Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize, Account: d.Account, Round: d.Round, Variant: uint8(d.Variant), Delivered: d.Delivered,
+			Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize, Account: d.Account, Round: d.Round, Again: d.Again, Variant: uint8(d.Variant), Delivered: d.Delivered,
 		}
 	}
 	return out
@@ -192,7 +193,7 @@ func plannedTries(ds []Download) []plannedTry {
 func (t *plannedTry) download(items []media.Key) Download {
 	return Download{
 		Provenance: t.Origin.provenance(), At: t.At, Target: t.Target, Refusal: t.Refusal, Candidate: t.Candidate, Run: t.Run,
-		Attempt: t.Attempt, Inst: t.Instance, VideoSize: t.VideoSize, Account: t.Account, Round: t.Round, Variant: language.Variant(t.Variant), Delivered: t.Delivered, Items: items,
+		Attempt: t.Attempt, Inst: t.Instance, VideoSize: t.VideoSize, Account: t.Account, Round: t.Round, Again: t.Again, Variant: language.Variant(t.Variant), Delivered: t.Delivered, Items: items,
 	}
 }
 
@@ -552,19 +553,24 @@ func (s *Store) land(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
 	if p.op == Delete {
 		return letGo(ctx, tx, p, p.name)
 	}
-	before, timed, err := p.before(ctx, tx)
+	before, err := p.before(ctx, tx)
 	if err != nil {
 		return err
 	}
-	if err := s.putRecord(ctx, tx, p); err != nil {
+	if err = s.putRecord(ctx, tx, p); err != nil {
 		return err
 	}
 	if p.op == Deliver {
-		p.tries[0].Replaced = before
+		first := &p.tries[0]
+		if first.Replaced = before.from; before.from != nil {
+			if first.ReplacedID, err = broughtBy(ctx, tx, first.Items[0], before.candidate); err != nil {
+				return err
+			}
+		}
 		return s.landDelivery(ctx, tx, p)
 	}
-	if !bytes.Equal(timed, p.record.Timing) {
-		if err := s.noteRetime(ctx, tx, p, before); err != nil {
+	if !bytes.Equal(before.timed, p.record.Timing) {
+		if err := s.noteRetime(ctx, tx, p, before.from); err != nil {
 			return err
 		}
 	}
@@ -574,32 +580,48 @@ func (s *Store) land(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
 	return s.lockAdopted(ctx, tx, p)
 }
 
-// before is where the subtitle came from that p changes or takes the place of, nil for
-// none of ours, and the timing it has, none for a file that is not ours yet.
-func (p *plan) before(ctx context.Context, tx *sqlitestore.Tx) (from *Provenance, timed []byte, err error) {
-	timed = timing.AppendTiming(nil, timing.Identity{})
+// stood is a subtitle of ours as it was before a write: where it came from, nil for none of
+// ours, which candidate it was, and the timing it had, none for a file that is not ours yet.
+type stood struct {
+	from             *Provenance
+	candidate, timed []byte
+}
+
+// before is the subtitle that p changes or takes the place of.
+func (p *plan) before(ctx context.Context, tx *sqlitestore.Tx) (stood, error) {
+	was := stood{timed: timing.AppendTiming(nil, timing.Identity{})}
 	names := append(make([]string, 0, 1+len(p.removes)), p.name)
 	for _, rm := range p.removes {
 		names = append(names, rm.Name)
 	}
 	for _, name := range names {
 		var choice string
-		_, found, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) { return struct{}{}, rs.Scan(&choice, &timed) },
-			"select choice, timing from subtitles where folder = ? and name = ? and video = ?", p.folder, name, p.video)
+		_, found, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) { return struct{}{}, rs.Scan(&choice, &was.candidate, &was.timed) },
+			"select choice, candidate, timing from subtitles where folder = ? and name = ? and video = ?", p.folder, name, p.video)
 		if err != nil {
-			return nil, nil, err
+			return was, err
 		}
 		var f recordFacts
 		if found {
 			if err := json.Unmarshal([]byte(choice), &f); err != nil {
-				return nil, nil, corrupt("a subtitle's record", err)
+				return was, corrupt("a subtitle's record", err)
 			}
 		}
 		if f.Origin != nil {
-			return new(f.Origin.provenance()), timed, nil
+			was.from = new(f.Origin.provenance())
+			return was, nil
 		}
 	}
-	return nil, timed, nil
+	return was, nil
+}
+
+// broughtBy is the last try that saved candidate for k, 0 for none.
+func broughtBy(ctx context.Context, tx *sqlitestore.Tx, k media.Key, candidate []byte) (int64, error) {
+	p := placeOf(k)
+	id, _, err := sqlitestore.One(ctx, tx, scanInt, `select e.try from history_episodes e join history h on h.id = e.try
+		where e.name = ? and e.season = ? and e.episode = ? and h.candidate = ? and h.state in (?, ?) order by e.try desc limit 1`,
+		p.name, p.season, p.episode, candidate, stateDelivered, stateReplaced)
+	return id, err
 }
 
 // noteRetime adds the corrected time of p's file to the history, with what the file

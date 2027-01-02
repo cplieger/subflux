@@ -662,8 +662,14 @@ type StatusDoc struct {
 	TimeZone   string          `json:"time_zone,omitempty"` // the zone subflux goes by, such as Europe/Paris
 }
 
+// TryParams names a line of the history.
+type TryParams struct {
+	Try Serial `json:"try"`
+}
+
 // HistoryDoc is one download attempt.
 type HistoryDoc struct {
+	ID         Serial             `json:"id"`
 	At         time.Time          `json:"at"`
 	Refusal    AttemptRefusal     `json:"refusal"`
 	Target     language.Tag       `json:"target"`
@@ -684,7 +690,9 @@ type HistoryDoc struct {
 	// Replaced is what it took the place of, and for a corrected time what the subtitle
 	// was before.
 	Replaced *ProvenanceDoc `json:"replaced,omitempty"`
-	Round    Serial         `json:"round,omitempty"`
+	// ReplacedID is the line that had brought what it took the place of.
+	ReplacedID Serial `json:"replaced_id,omitempty"`
+	Round      Serial `json:"round,omitempty"`
 }
 
 // HistoryDaysDoc is how many tries the query chooses for each day, the oldest first, and

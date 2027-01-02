@@ -123,7 +123,7 @@ func TestTableHasUpload(t *testing.T) {
 	}
 }
 
-var jobStarts = []string{"candidates.download", "files.upload", "instances.search", "library.rescan", "library.search", "sources.scan", "files.sync", "files.resync"}
+var jobStarts = []string{"candidates.download", "history.fetch_again", "files.upload", "instances.search", "library.rescan", "library.search", "sources.scan", "files.sync", "files.resync"}
 
 func TestJobStarts(t *testing.T) {
 	tbl := derived(t)
@@ -191,7 +191,7 @@ func TestRights(t *testing.T) {
 	delete(want, "sites.create")
 	delete(want, "sites.delete")
 	for _, name := range []string{
-		"instances.search", "instances.candidates", "candidates.download", "files.upload", "files.timing.save", "files.sync", "files.resync",
+		"instances.search", "instances.candidates", "candidates.download", "history.fetch_again", "files.upload", "files.timing.save", "files.sync", "files.resync",
 		"jobs.proposal", "jobs.apply_proposal", "jobs.cancel", "instances.set_lock", "instances.notify", "library.rescan", "library.search",
 	} {
 		want[name] = accounts.RightGetSubtitles

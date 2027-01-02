@@ -106,7 +106,7 @@ func TestDeliver(t *testing.T) {
 	}
 	logPage, err := l.History(ctx, ItemHistory(e1), From{}, 10)
 	log := logPage.Rows
-	d.Attempts[0].Title = "Series x"
+	d.Attempts[0].Title, d.Attempts[0].ID = "Series x", 1
 	if err != nil || len(log) != 2 || !reflect.DeepEqual(log[1], d.Attempts[0]) || log[0].Refusal != "different_cut" {
 		t.Errorf("history %+v, %v; want both tries once, the newest first", log, err)
 	}
@@ -554,6 +554,9 @@ func TestTriesOfADelivery(t *testing.T) {
 		slices.Reverse(want)
 		for i := range want {
 			want[i].Title = "Series x"
+		}
+		for i := range page.Rows {
+			page.Rows[i].ID, page.Rows[i].ReplacedID = 0, 0
 		}
 		if err != nil || !reflect.DeepEqual(page.Rows, want) {
 			t.Errorf("%s: %v\n%+v, want\n%+v", what, err, page.Rows, want)
