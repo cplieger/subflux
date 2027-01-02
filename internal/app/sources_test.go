@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/slogx/capture"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
@@ -734,6 +735,34 @@ func TestSavedScheduleReachesScanner(t *testing.T) {
 	whole(2*time.Hour, func() bool { return at() != first })
 	second := at()
 	whole(3*time.Hour, func() bool { return at()-second == (2 * time.Hour).Seconds() })
+}
+
+// TestSavedHourReachesWhatWaits: a new download that waits for the hour does so no longer
+// once that is switched off.
+func TestSavedHourReachesWhatWaits(t *testing.T) {
+	b := sourcesBoot(t, func(s *stores) { addSource(t, s.library, "films", "radarr", "http://radarr.invalid") })
+	db := b.stores.library
+	put(t, db.DB(), b.Settings.Scan, func(s *mediasource.ScheduleSettings) {
+		s.Hour, s.NewAtHour = httpwire.Null[mediasource.Hour]{V: 3, Valid: true}, true
+	})
+	root := mediasource.Root{Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}, Title: "Dune", Scheme: media.TMDB, External: media.ExternalIDs{TMDB: 438631}}
+	if _, err := db.BeginRead("films", statedb.Scope{Titles: []mediasource.NativeRef{root.Native}, NotBefore: time.Now().Add(20 * time.Hour)}).Report(t.Context(), &root, []mediasource.Item{{Native: "1", Title: "Dune", VideoPath: "/media/Dune.mkv"}}); err != nil {
+		t.Fatal(err)
+	}
+	due := func() bool {
+		works, err := db.NextWork(t.Context(), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(works) > 0
+	}
+	if due() {
+		t.Fatal("it does not wait")
+	}
+	put(t, db.DB(), b.Settings.Scan, func(s *mediasource.ScheduleSettings) { s.NewAtHour = false })
+	if !eventually(due) {
+		t.Error("it still waits for the hour after that was switched off")
+	}
 }
 
 func TestSourceEditsReachScanner(t *testing.T) {

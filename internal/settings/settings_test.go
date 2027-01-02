@@ -295,6 +295,9 @@ func TestReadPutsInForce(t *testing.T) {
 	if want := (mediasource.Schedule{Change: 30 * time.Second, Whole: 7 * 24 * time.Hour, Hour: 3, Zone: tokyo, NewAtHour: true}); !v.Schedule.Equal(want) {
 		t.Errorf("scan %+v, want %+v", v.Schedule, want)
 	}
+	if since := time.Since(v.Schedule.From); since < 0 || since > time.Minute {
+		t.Errorf("the timetable counts from %v, want from its save", v.Schedule.From)
+	}
 }
 
 // TestPausedWhileUnread: a section the search goes by that this version no longer takes has

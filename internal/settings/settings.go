@@ -144,7 +144,11 @@ func (c *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (Values, err
 		if err != nil {
 			return v, err
 		}
-		v.Schedule = schedule.Schedule(zone)
+		saved, err := c.Scan.Stored(ctx, q)
+		if err != nil {
+			return v, err
+		}
+		v.Schedule = schedule.Schedule(zone, saved.At)
 	}
 	if r.err == nil {
 		v.TMDBToken, _, r.err = c.Metadata.Secret(ctx, q, tmdbcatalogue.SecretToken)
