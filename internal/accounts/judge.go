@@ -85,13 +85,13 @@ func (s *Service) judge(ctx context.Context, tx *sqlitestore.Tx, f Findings, nex
 func (s *Service) SetAddress(ctx context.Context, address string) (account.RulesImpact, error) {
 	var takes account.RulesImpact
 	err := s.deps.DB.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := s.deps.Settings.Reach.Change(ctx, tx, "subflux admin set-address", func(r *Reach) error {
+		_, err := s.deps.Settings.Reach.Repair(ctx, tx, "subflux admin set-address", func(r *Reach) error {
 			if old := hostOf(r.Address); old != "" && r.Address != address && !slices.Contains(r.Names, old) {
 				r.Names = append(r.Names, old)
 			}
 			r.Address = address
 			return nil
-		})
+		}, fieldAddress)
 		if err != nil {
 			return err
 		}

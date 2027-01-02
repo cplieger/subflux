@@ -10,7 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/storewire/reachapi"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/settingscalls"
@@ -74,6 +76,21 @@ func (p *proxySet) reaches(r *http.Request, next accounts.Reach) settingscalls.E
 	names, _ := httpserver.NewAuthorities(nil, origins(next.Hosts()))
 	found, admits := p.set.Check(r, next.TrustedProxies)
 	return settingscalls.Ends{Name: !names.Admits(r), Proxy: !admits, Relay: len(found.Relays) > 0}
+}
+
+// judge answers what comes with trusting proxy too, or that nobody can tell.
+func (p *proxySet) judge(proxy string) ([]errcode.Code, error) {
+	found, _ := p.set.Check(nil, []string{proxy})
+	n, err := netip.ParsePrefix(strings.TrimSpace(proxy))
+	switch {
+	case found.RoutesUnreadable:
+		return nil, errcode.FieldErrors{{Path: reachProxies, Code: reachapi.CodeAddressesUnread}}
+	case len(found.Relays) > 0:
+		return []errcode.Code{reachapi.CodeGateway}, nil
+	case err == nil && !n.IsSingleIP():
+		return []errcode.Code{reachapi.CodeNetwork}, nil
+	}
+	return nil, nil
 }
 
 // run tells whether the set is blind until ctx ends, and closes it then.

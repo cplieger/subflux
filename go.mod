@@ -3,26 +3,26 @@ module github.com/cplieger/subflux
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.109
+	github.com/cplieger/access v1.0.0-dev.110
 	github.com/cplieger/access/accessdb v1.0.0-dev.5
-	github.com/cplieger/access/accesswire v1.0.0-dev.10
+	github.com/cplieger/access/accesswire v1.0.0-dev.11
 	github.com/cplieger/animap/mapread v0.7.0-dev.3
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.104
-	github.com/cplieger/go/apptest v1.0.0-dev.35
-	github.com/cplieger/go/callgate v1.0.0-dev.86
-	github.com/cplieger/go/core v1.0.0-dev.26
-	github.com/cplieger/go/health/v2 v2.1.0-dev.30
-	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100
-	github.com/cplieger/go/httpwire v1.0.0-dev.146
+	github.com/cplieger/go/apptest v1.0.0-dev.38
+	github.com/cplieger/go/callgate v1.0.0-dev.88
+	github.com/cplieger/go/core v1.0.0-dev.28
+	github.com/cplieger/go/health/v2 v2.1.0-dev.32
+	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.59
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.103
+	github.com/cplieger/go/httpwire v1.0.0-dev.149
 	github.com/cplieger/go/keyenc v1.4.0-dev.4
-	github.com/cplieger/go/measure/v3 v3.0.0-dev.9
+	github.com/cplieger/go/measure/v3 v3.0.0-dev.10
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.66
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31
-	github.com/cplieger/go/storewire v1.0.0-dev.38
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.73
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.33
+	github.com/cplieger/go/storewire v1.0.0-dev.40
 	github.com/cplieger/go/textfold v1.0.0-dev.2
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.114
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.115
 	github.com/cplieger/jellyapi v1.0.0-dev.59
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.73
@@ -39,8 +39,8 @@ require (
 require (
 	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
 	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
-	github.com/cplieger/go/proxyrule v1.0.0-dev.5 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.56 // indirect
+	github.com/cplieger/go/proxyrule v1.0.0-dev.6 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.58 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

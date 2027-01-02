@@ -96,11 +96,12 @@ func (r Runner) ExtractSubtitle(ctx context.Context, video *os.File, index int, 
 	return c.readAll(maxExtractBytes)
 }
 
-// PCM decodes video's first audio stream from from on to 8 kHz mono and calls frame with
-// each 80-sample (10 ms) frame in order; the slice is reused, so frame must
-// not keep it. It returns frame's first error, or nil once the stream ends or
-// maxFrames frames (at most 500,000) were passed, the child then killed. A
-// trailing part frame is dropped.
+// PCM decodes video's first audio stream from from on to 8 kHz mono, with silence where the sound
+// begins after the file does, as a player counts, and calls frame with each
+// 80-sample (10 ms) frame in order; the slice is reused, so frame must not keep it.
+// It returns frame's first error, or nil once the stream ends or maxFrames frames
+// (at most 500,000) were passed, the child then killed. A trailing part frame is
+// dropped.
 func (r Runner) PCM(ctx context.Context, video *os.File, from time.Duration, maxFrames int, frame func([]int16) error) error {
 	if maxFrames < 1 || from < 0 {
 		return errtext.Errorf("the audio frame limit %d is below 1, or the start %dms below 0", maxFrames, from.Milliseconds())

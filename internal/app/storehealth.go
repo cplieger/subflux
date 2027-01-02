@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -33,23 +34,16 @@ func watchHealth(ctx context.Context, each ...func(context.Context)) error {
 	}
 }
 
-// storeHealth says what is wrong with the databases, as each of read tells. What one cannot
-// tell now stays as it said before.
-func storeHealth(st *status.Store, read ...func(context.Context) (sqlitestore.State, error)) func(context.Context) {
-	known := make([]health.LastKnown, len(read))
+// storeHealth says what is wrong with the databases, as conditions tells. What nobody can
+// tell now stays as it was said before.
+func storeHealth(st *status.Store, conditions func(context.Context) (all []health.Condition, unasked []string, err error)) func(context.Context) {
+	var known health.LastKnown
 	return func(ctx context.Context) {
-		all := make([]health.Condition, 0, len(read))
-		for i, state := range read {
-			s, err := state(ctx)
-			if err != nil { // the database is closed, or subflux ends
-				return
-			}
-			if s.Why != nil {
-				slog.Warn("store.state.unread", "detail", "could not read how a database is", "error", errtext.Line(s.Why), "", errtext.Detail(s.Why))
-			}
-			all = append(all, known[i].Fill(s.Conditions, s.Unasked...)...)
+		all, unasked, err := conditions(ctx)
+		if err != nil && ctx.Err() == nil && !errors.Is(err, sqlitestore.ErrClosed) {
+			slog.Warn("store.state.unread", "detail", "could not read how a database is", "error", errtext.Line(err), "", errtext.Detail(err))
 		}
-		st.Take(sqlitestore.ConditionCodes(), all)
+		st.Take(sqlitestore.ConditionCodes(), known.Fill(all, unasked...))
 	}
 }
 

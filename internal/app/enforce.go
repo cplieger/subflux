@@ -128,7 +128,7 @@ type enforcer struct {
 	now      atomic.Pointer[stored]
 	wake     chan struct{}
 	applied  chan struct{} // holds one after a try to put something in force
-	format   slogx.Format  // the one the process logs in
+	form     *slogx.FormatVar
 	turn     turn.Loop
 }
 
@@ -216,6 +216,7 @@ func (e *enforcer) enforce(ctx context.Context) error {
 		was = &stored{}
 	}
 	e.level.Set(next.library.Log.SlogLevel())
+	e.form.Set(next.library.Log.SlogFormat())
 	e.report(next)
 	var errs []error
 	try := func(what string, err error) {
@@ -259,11 +260,6 @@ func (e *enforcer) report(next *stored) {
 		waits = c.Facts
 	}
 	e.alerts.Report(status.CodeUnconfirmed, "", len(next.unconfirmed) > 0, waits)
-	var pending health.Facts
-	if f := next.library.Log.SlogFormat(); f != e.format {
-		pending.SetText(status.FactLogFormat, health.Text(next.library.Log.Format))
-	}
-	e.alerts.Report(status.CodeRestartPending, "", len(pending) > 0, pending)
 }
 
 // backups are the settings of the backups in force.

@@ -2,7 +2,6 @@ package app
 
 import (
 	"bufio"
-	"context"
 	"fmt"
 	"io"
 	"log"
@@ -15,11 +14,10 @@ import (
 
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/subflux/internal/settings"
-	"github.com/cplieger/subflux/internal/status"
 )
 
-// TestLogSetting: a start takes both, a save the level at once, and another
-// format waits for the next start, which the condition says.
+// TestLogSetting: the level and the form of the log are those of the settings, at a start and
+// at once after a save.
 func TestLogSetting(t *testing.T) {
 	out := &syncBuffer{}
 	save := func(s *stores, to settings.Log) {
@@ -32,23 +30,11 @@ func TestLogSetting(t *testing.T) {
 		t.Errorf("a start with the level warn in text logged:\n%s", got)
 	}
 	save(b.stores, settings.Log{Level: "debug", Format: "json"})
-	if !eventually(func() bool { return captured.Enabled(context.Background(), slog.LevelDebug) }) {
-		t.Fatal("a logger captured before the save never reached DEBUG")
-	}
-	captured.Debug("probe-after-save")
-	if !strings.Contains(out.String(), "level=DEBUG msg=probe-after-save") {
-		t.Errorf("the captured logger's DEBUG line is missing, or not in text:\n%s", out.String())
-	}
-	if !eventually(func() bool { return hasCondition(b.Status, status.CodeRestartPending) }) {
-		t.Fatal("another log format raised no restart_pending")
-	}
-	facts, _ := conditionFacts(b.Status, status.CodeRestartPending)
-	if got, _ := facts.Text(status.FactLogFormat); got != "json" {
-		t.Errorf("restart_pending names the format %q, want json", got)
-	}
-	save(b.stores, settings.Log{Level: "debug", Format: "text"})
-	if !eventually(func() bool { return !hasCondition(b.Status, status.CodeRestartPending) }) {
-		t.Error("restart_pending stayed after the format was put back")
+	if !eventually(func() bool {
+		captured.Debug("probe-after-save")
+		return strings.Contains(out.String(), `"level":"DEBUG","msg":"probe-after-save"`)
+	}) {
+		t.Errorf("a logger from before the save has no line at DEBUG in JSON:\n%s", out.String())
 	}
 }
 

@@ -51,6 +51,7 @@ type rig struct {
 	cancel  context.CancelFunc
 	done    chan error
 	unused  atomic.Bool   // nobody has set subflux up
+	lost    atomic.Bool   // nobody can sign in
 	hangs   chan struct{} // when set, a look at the settings ends once it is closed
 	run     *backup.Runner
 }
@@ -64,6 +65,7 @@ func newRig(t *testing.T, set backupapi.Settings) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.KeepAll = r.lost.Load
 	c.Settings, c.Accounts = []sqlitestore.Part{all.Part(), settingsapi.Part()}, []sqlitestore.Part{accessdb.Part()}
 	r.db = statedbtest.OpenWith(t, c)
 	if r.backups, err = c.Backups(r.dir, func() *statedb.Store { return r.db }); err != nil {
@@ -280,6 +282,28 @@ func TestNothingToKeepYet(t *testing.T) {
 		after(time.Minute)
 		r.want("the minute somebody came", "", ok)
 		r.stop()
+	})
+}
+
+// TestNobodyCanSignIn: the library hears it, which then keeps every backup and writes that
+// down beside the databases.
+func TestNobodyCanSignIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, nightly)
+		r.start()
+		defer r.stop()
+		told := func() bool {
+			_, err := os.Stat(filepath.Join(filepath.Dir(r.dir), "sqlite-live", "keep-all.json"))
+			return err == nil
+		}
+		if told() {
+			t.Error("every backup stays while people can sign in")
+		}
+		r.lost.Store(true)
+		after(time.Hour)
+		if !told() {
+			t.Error("old backups go while nobody can sign in")
+		}
 	})
 }
 
