@@ -54,12 +54,23 @@ func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.
 	logOpt, recoverOpt := httpMetrics(m)
 	return httpserver.Chain(mux,
 		clientaddr.Middleware(resolver, det),
-		httpserver.Logging(logOpt, httpserver.WithClientIPFunc(clientIP)),
+		httpserver.Logging(append(pathParts(), logOpt, httpserver.WithClientIPFunc(clientIP))...),
 		httpserver.Recoverer(recoverOpt, httpserver.WithRecoverResponder(wirecodes.Refuse())),
 		gate,
 		httpserver.NoStore(),
 		httpserver.Gzip(),
 	)
+}
+
+// shownParts are the parts of a path whose value the log of a request shows, in the order of
+// the alphabet: names and numbers, and nothing that lets anybody in.
+var shownParts = []string{"attempt", "id", "instance", "key", "name", "root", "round", "run", "server", "site", "source", "target", "try", "variant"}
+
+func pathParts() (opts []httpserver.LogOption) {
+	for _, part := range shownParts {
+		opts = append(opts, httpserver.WithPathValue(part, func(string) bool { return true }))
+	}
+	return opts
 }
 
 // hstsMaxAge is the Strict-Transport-Security max-age, the one year
