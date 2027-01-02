@@ -2,6 +2,7 @@ package search_test
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -80,6 +81,37 @@ func TestSearchTellsWhatItFound(t *testing.T) {
 		again := r.settled(r.searchNow(e, insts[0]).ID)
 		if again.Found != 0 {
 			t.Errorf("of a video that lacks nothing: %+v, want none found", again)
+		}
+	})
+}
+
+// TestStoppedSearchTellsWhatItFound: a job that is stopped after its first language says
+// that one was saved.
+func TestStoppedSearchTellsWhatItFound(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en fr", func(t *testing.T, r *rig) {
+		p := r.provider("p", "en", "fr").answer(nil, cand(1, "en"), cand(1, "fr")).serve("ref-en-01", nil, srtBytes).serve("ref-fr-01", nil, srtBytes)
+		inst := r.seed(show, nil, ep1)[0]
+		r.script(alignedAs(t, timing.Verified), alignedAs(t, timing.Verified))
+		second := make(chan struct{})
+		var fetches atomic.Int64
+		p.onFetch = func(ctx context.Context) error {
+			if fetches.Add(1) < 2 {
+				return nil
+			}
+			close(second)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		e := r.engine()
+		defer r.drain(e)()
+		j := r.searchNow(e, inst)
+		<-second
+		if err := r.st.Cancel(j.ID, status.Caller{Owner: owner}); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.settled(j.ID); got.Outcome != status.Cancelled || got.Found != 1 {
+			t.Errorf("%+v, want it stopped with one found", got)
 		}
 	})
 }

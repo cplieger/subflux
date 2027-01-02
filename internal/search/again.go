@@ -1,12 +1,16 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"slices"
 
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/status"
 )
 
@@ -29,6 +33,16 @@ func (e *Engine) againOf(c *provider.Candidate) []byte {
 	return b
 }
 
+// readAgain is the candidate that againOf has kept.
+func readAgain(b []byte) (provider.Candidate, error) {
+	var s sent
+	if err := json.Unmarshal(b, &s); err != nil {
+		return provider.Candidate{}, errtext.Errorf("a subtitle of the history does not decode: %w", err)
+	}
+	s.Candidate.Ref = provider.NewRef(s.Ref)
+	return s.Candidate, nil
+}
+
 var (
 	// ErrTryUnknown is FetchAgain's refusal of a line that is not there or that brought no
 	// subtitle from a site.
@@ -39,7 +53,8 @@ var (
 
 // FetchAgain starts a Download job that fetches the subtitle of the history's line try once
 // more and saves it to stay, as Download does with a candidate. It may be one that another
-// has taken the place of since. Its video has to be there still.
+// has taken the place of since. Its video has to be there still; the job fails when that
+// is another episode now.
 func (e *Engine) FetchAgain(ctx context.Context, owner, try int64) (status.Job, error) {
 	d, found, err := e.deps.Store.Try(ctx, try)
 	if err != nil {
@@ -59,13 +74,19 @@ func (e *Engine) FetchAgain(ctx context.Context, owner, try int64) (status.Job, 
 	if i < 0 {
 		return status.Job{}, ErrSiteOff
 	}
-	var s sent
-	if err := json.Unmarshal(d.Again, &s); err != nil {
-		return status.Job{}, errtext.Errorf("a subtitle of the history does not decode: %w", err)
+	c, err := readAgain(d.Again)
+	if err != nil {
+		return status.Job{}, err
 	}
-	s.Candidate.Ref = provider.NewRef(s.Ref)
+	// By the names alone: another video can lie there since, and then the hash and the
+	// release that matched say nothing of it.
+	kind := media.Episode
+	if !in.Items[0].IsEpisode() {
+		kind = media.Movie
+	}
+	facts := rank.Compare(rank.Read(boundedBase(filepath.Base(cmp.Or(in.ReleaseName, in.VideoPath))), kind), 0, rank.Read(boundedBase(c.Release), kind), 0, rank.ID, true)
 	return e.startDownload(ctx, &held{
-		from: &e.providers[i], inst: in.ID, items: in.Items, owner: owner, target: d.Target, cand: s.Candidate,
-		facts: d.Provenance.Facts, fit: d.Provenance.Fit, key: d.Candidate,
+		from: &e.providers[i], inst: in.ID, items: d.Items, owner: owner, target: d.Target, cand: c,
+		facts: facts, fit: rank.FitOf(facts), key: d.Candidate,
 	}, d.Variant, false)
 }

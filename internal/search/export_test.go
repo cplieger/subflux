@@ -83,6 +83,13 @@ func RunFor(ctx context.Context, e *Engine, w statedb.Work) error {
 // RunFunc is one row's run.
 type RunFunc = func(ctx context.Context, w statedb.Work) error
 
+// KeepAndRead is c as the history keeps it, and that read back.
+func KeepAndRead(c *provider.Candidate) ([]byte, provider.Candidate, error) {
+	b := (&Engine{}).againOf(c)
+	back, err := readAgain(b)
+	return b, back, err
+}
+
 // OnMoved has e tell moved.
 func OnMoved(e *Engine, moved func()) { e.deps.Moved = moved }
 

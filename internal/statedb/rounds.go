@@ -37,7 +37,7 @@ func roundOf(ctx context.Context, tx *sqlitestore.Tx, r *Read) (id sql.Null[int6
 	}
 	open = true
 	_, id.Valid, err = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) { return struct{}{}, rs.Scan(&id.V, &open) },
-		"select id, dropped = 0 from rounds where source = ? and began = ?", string(r.src), r.began)
+		"select id, closed = 0 from rounds where source = ? and began = ?", string(r.src), r.began)
 	if err == nil && !id.Valid {
 		id.V, id.Valid, err = sqlitestore.One(ctx, tx, scanInt, "insert into rounds (source, began, last) values (?1, ?2, ?2) returning id", string(r.src), r.began)
 	}
@@ -59,7 +59,7 @@ func (s *Store) DropRound(ctx context.Context, id int64, keep []InstanceID) erro
 		return err
 	}
 	return s.save(ctx, "drop a round", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, known, err := sqlitestore.One(ctx, tx, scanInt, "update rounds set dropped = dropped + (select count(*) from "+rest+"), last = case when exists (select 1 from "+rest+") then ?3 else last end where id = ?1 returning id",
+		_, known, err := sqlitestore.One(ctx, tx, scanInt, "update rounds set closed = 1, dropped = dropped + (select count(*) from "+rest+"), last = case when exists (select 1 from "+rest+") then ?3 else last end where id = ?1 returning id",
 			id, kept, s.now().UnixMilli())
 		if err != nil {
 			return err

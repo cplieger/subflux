@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,6 +21,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/provider"
+	"github.com/cplieger/subflux/internal/rank"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -878,58 +881,123 @@ func TestHistoryNamesWho(t *testing.T) {
 	})
 }
 
-// TestFetchAgain: a subtitle of the history is fetched once more and stays, as the one a
-// person picks does, also after another has taken its place. A line that brought none from
-// a site, a site that is off and a video that is gone are refused.
+// TestFetchAgain: a subtitle that a better one has taken the place of is fetched once more by
+// the line that names it, and stays as the one a person picks does. Its timing is looked at
+// anew, whatever it matched by then.
 func TestFetchAgain(t *testing.T) {
 	t.Parallel()
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		p, inst := r.deliverable()
+		p.serve("9", nil, srtBytes)
+		r.deliver(inst, keyOf(t, show, ep1), "old.en.srt", mustTag("en"), language.Flags{}, statedb.Provenance{Provider: "p", Release: "Another", Facts: rank.Facts{Hash: true}, Fit: rank.Other}, language.Standard, time.Now())
 		e := r.engine()
-		stop := r.drain(e)
+		defer r.drain(e)()
 		r.enqueue(statedb.Scan, inst)
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		lines := func() []statedb.Download {
-			page, err := r.db.History(t.Context(), statedb.HistoryFilter{}, statedb.From{}, 10)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return page.Rows
+		lines := r.lines()
+		if len(lines) != 2 || lines[0].Replaced == nil || lines[0].ReplacedID != lines[1].ID {
+			t.Fatalf("%+v, want the line of the second to name that of the first", lines)
 		}
-		first := lines()[0]
 		r.script(alignedAs(t, timing.Verified))
-		job, err := e.FetchAgain(t.Context(), 7, first.ID)
+		job, err := e.FetchAgain(t.Context(), 7, lines[0].ReplacedID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := r.settled(job.ID); got.Outcome != status.Succeeded || got.Owner != 7 || got.Kind != status.Download {
 			t.Errorf("the job: %+v", got)
 		}
-		again := lines()[0]
-		if len(p.fetched) != 2 || p.fetched[0] != p.fetched[1] || again.Candidate != first.Candidate || !again.Provenance.Manual || again.Account != 7 || again.Provenance.Release != first.Provenance.Release || again.Provenance.Fit != first.Provenance.Fit {
-			t.Errorf("fetched %q; the line %+v, want the subtitle of %+v by hand", p.fetched, again, first)
+		again := r.lines()[0]
+		if got := p.fetched[len(p.fetched)-1]; got != "9" || again.Candidate != lines[1].Candidate || !again.Provenance.Manual || again.Account != 7 || again.Provenance.Release != "Another" {
+			t.Errorf("fetched %q; the line %+v, want the first subtitle by hand", p.fetched, again)
 		}
-		if got := r.subtitles(inst); len(got) != 2 {
-			t.Errorf("beside the video: %q, want the pick beside the automatic one", got)
+		if again.Provenance.Facts.Hash || again.Provenance.Timing.Decision.Action == timing.Skip {
+			t.Errorf("%+v, want its timing measured and not trusted", again.Provenance)
 		}
-		if _, err := e.FetchAgain(t.Context(), 7, 99); !errors.Is(err, search.ErrTryUnknown) {
-			t.Errorf("a line there is not: %v", err)
-		}
-		if err := r.db.RecordAttempts(t.Context(), []statedb.Download{{Items: again.Items, Target: again.Target, Inst: inst, Refusal: "different_cut"}}); err != nil {
+	})
+}
+
+// TestFetchAgainRefused: a line that is not there or brought nothing from a site, a site
+// that is off and a video that is gone start no job, and one whose video is another episode
+// now saves nothing.
+func TestFetchAgainRefused(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		p, inst := r.deliverable()
+		p.serve("9", nil, srtBytes)
+		k := keyOf(t, show, ep1)
+		r.deliver(inst, k, "old.en.srt", mustTag("en"), language.Flags{}, statedb.Provenance{Provider: "p"}, language.Standard, time.Now())
+		brought := r.lines()[0].ID
+		if err := r.db.RecordAttempts(t.Context(), []statedb.Download{{Items: []media.Key{k}, Target: mustTag("en"), Inst: inst, Refusal: "different_cut"}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.FetchAgain(t.Context(), 7, lines()[0].ID); !errors.Is(err, search.ErrTryUnknown) {
-			t.Errorf("a line that brought nothing: %v", err)
+		e := r.engine()
+		stop := r.drain(e)
+		for what, id := range map[string]int64{"a line there is not": 99, "a line that brought nothing": r.lines()[0].ID} {
+			if _, err := e.FetchAgain(t.Context(), 7, id); !errors.Is(err, search.ErrTryUnknown) {
+				t.Errorf("%s: %v", what, err)
+			}
 		}
 		_ = stop()
 		r.cfgs[0].Enabled = false
 		off := r.engine()
-		defer r.drain(off)()
-		if _, err := off.FetchAgain(t.Context(), 7, first.ID); !errors.Is(err, search.ErrSiteOff) {
+		stop = r.drain(off)
+		if _, err := off.FetchAgain(t.Context(), 7, brought); !errors.Is(err, search.ErrSiteOff) {
 			t.Errorf("its site is off: %v", err)
 		}
+		_ = stop()
+		r.cfgs[0].Enabled = true
+		e = r.engine()
+		defer r.drain(e)()
+		listed := func(path string) {
+			other := episode(2)
+			other.VideoPath = path
+			if _, err := r.db.BeginRead("sonarr", statedb.Scope{}).Report(t.Context(), &show, []mediasource.Item{other}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := r.db.RecordAttempts(t.Context(), []statedb.Download{{Items: []media.Key{keyOf(t, show, episode(2))}, Target: mustTag("en"), Refusal: "different_cut"}}); err != nil {
+			t.Fatal(err) // the second episode has a history of its own, so that of the first stays where it is
+		}
+		listed(videoOf(t, r.db, inst))
+		job, err := e.FetchAgain(t.Context(), 7, brought)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := r.settled(job.ID); got.Outcome != status.Failed || got.Cause.String() != "instance_unknown" || len(p.fetched) != 0 {
+			t.Errorf("its video is another episode now: %+v, fetched %q", got, p.fetched)
+		}
+		listed("/elsewhere/2.mkv")
+		if _, err := e.FetchAgain(t.Context(), 7, brought); !errors.Is(err, search.ErrInstanceUnknown) {
+			t.Errorf("its video is gone: %v", err)
+		}
 	})
+}
+
+// TestKeptForm: what the history keeps of a candidate reads back as it was, also from a
+// line that is there already.
+func TestKeptForm(t *testing.T) {
+	t.Parallel()
+	c := cand(1, "pt-BR", withRef("a/b"))
+	c.File, c.Year, c.FPS, c.Placed, c.MachineTranslated = "x.srt", 1999, 23.976, true, true
+	b, got, err := search.KeepAndRead(&c)
+	if err != nil || !reflect.DeepEqual(got, c) {
+		t.Errorf("%+v, %v; want %+v", got, err, c)
+	}
+	const was = `{"Ref":"a/b","Lang":"pt-BR","Release":`
+	if !strings.HasPrefix(string(b), was) {
+		t.Errorf("the form is %s, want it to begin with %s: lines of an earlier version have that", b, was)
+	}
+}
+
+// lines is the history, the newest first.
+func (r *rig) lines() []statedb.Download {
+	r.t.Helper()
+	page, err := r.db.History(r.t.Context(), statedb.HistoryFilter{}, statedb.From{}, 10)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return page.Rows
 }
 
 // TestPause: a paused engine starts nothing by itself, and what a person asks for all the

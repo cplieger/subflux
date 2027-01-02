@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/subflux/internal/provider"
 )
@@ -97,6 +99,11 @@ func (h *Harness) recorded(t *testing.T) {
 		c := &got[i]
 		if !slices.Contains(offered, c.Lang) || !slices.Contains(h.Query.Langs, c.Lang) {
 			t.Errorf("candidate %s: language %v is not one asked and mapped", c.Ref.Token(), c.Lang)
+		}
+		for _, s := range []masked.Secret{h.Account.Password, h.Account.APIKey} {
+			if !s.IsZero() && strings.Contains(c.Ref.Token(), s.Reveal()) {
+				t.Errorf("candidate %d: its Ref holds the login, and the history would keep that", i)
+			}
 		}
 	}
 	b, err := a.Fetch(ctx, got[0].Ref)

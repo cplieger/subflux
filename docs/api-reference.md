@@ -1954,7 +1954,7 @@ Errors of history.days
 
 Fetch a subtitle of the history again
 
-Starts a download job for the subtitle that this line of the history brought, also when a better one has taken its place since\: a line that replaced one names it in replaced\_id. Its site sends it once more, which costs one of the downloads it gives in a day. It is saved as a pick of yours that stays, beside the one that is there. When the site has it no more, the job fails and nothing changes.
+Starts a download job for the subtitle that this line of the history brought, also when a better one has taken its place since\: a line that replaced one names it in replaced\_id. Its site sends it once more, which costs one of the downloads it gives in a day, unless subflux still has the file from a moment ago. It is saved as a pick of yours that stays, beside the one that is there, and timed anew. When the site has it no more, the job fails and nothing changes.
 
 Access\: an API key with scope `get_subtitles`
 

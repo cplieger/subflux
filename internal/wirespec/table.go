@@ -292,7 +292,7 @@ func libraryRows() []httpwire.Endpoint {
 		jobStart(&httpwire.Endpoint{
 			Name: "history.fetch_again", Path: "/history/{try}/fetch-again", Access: Right(accounts.RightGetSubtitles),
 			Params: reflect.TypeFor[TryParams](), Codes: []errcode.Code{notConfigured}, Owners: searchOwners(),
-			Summary: "Fetch a subtitle of the history again", Description: "Starts a download job for the subtitle that this line of the history brought, also when a better one has taken its place since: a line that replaced one names it in replaced_id. Its site sends it once more, which costs one of the downloads it gives in a day. It is saved as a pick of yours that stays, beside the one that is there. When the site has it no more, the job fails and nothing changes.",
+			Summary: "Fetch a subtitle of the history again", Description: "Starts a download job for the subtitle that this line of the history brought, also when a better one has taken its place since: a line that replaced one names it in replaced_id. Its site sends it once more, which costs one of the downloads it gives in a day, unless subflux still has the file from a moment ago. It is saved as a pick of yours that stays, beside the one that is there, and timed anew. When the site has it no more, the job fails and nothing changes.",
 		}),
 		{
 			Name: "history.days", Method: http.MethodGet, Path: "/history/days", Access: Right(access.RightView), Changes: []string{ListHistory}, Searches: historyFields,
