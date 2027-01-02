@@ -78,13 +78,24 @@ func TestLibraryPutRight(t *testing.T) {
 		t.Fatal(err)
 	}
 	hurt, _, whole := damaged(t, b)
-	time.Sleep(20 * outageRetry)
-	select {
-	case err := <-hurt.done:
-		t.Fatalf("Run = %v while nobody has touched the file", err)
-	default:
+	runs := func(while string) {
+		t.Helper()
+		time.Sleep(20 * outageRetry)
+		select {
+		case err := <-hurt.done:
+			t.Fatalf("Run = %v while %s", err, while)
+		default:
+		}
+	}
+	runs("nobody has touched the file")
+	if err := os.Rename(b.paths.Keys, b.paths.Keys+".away"); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(b.paths.Store, "subflux.db"), whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runs("an end would lose the key")
+	if err := os.Rename(b.paths.Keys+".away", b.paths.Keys); err != nil {
 		t.Fatal(err)
 	}
 	if err := hurt.wait(t); err != nil {

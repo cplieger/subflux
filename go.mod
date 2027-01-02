@@ -18,11 +18,11 @@ require (
 	github.com/cplieger/go/keyenc v1.4.0-dev.4
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.10
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.74
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.76
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.33
-	github.com/cplieger/go/storewire v1.0.0-dev.40
+	github.com/cplieger/go/storewire v1.0.0-dev.41
 	github.com/cplieger/go/textfold v1.0.0-dev.2
-	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.115
+	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.116
 	github.com/cplieger/jellyapi v1.0.0-dev.59
 	github.com/cplieger/langtag/v3 v3.3.0-dev.16
 	github.com/cplieger/plexapi/v4 v4.0.0-dev.73
