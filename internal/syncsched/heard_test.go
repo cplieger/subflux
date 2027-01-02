@@ -40,8 +40,11 @@ func TestHeardRefused(t *testing.T) {
 		from, length time.Duration
 		want         error
 	}{
-		{-time.Second, time.Minute, syncsched.ErrPreviewRange}, {25 * time.Hour, time.Minute, syncsched.ErrPreviewRange},
-		{0, syncsched.MaxHeard + time.Millisecond, syncsched.ErrPreviewRange}, {0, 0, syncsched.ErrPreviewRange}, {0, time.Minute, syncsched.ErrNotHeard},
+		{-time.Second, time.Minute, syncsched.ErrPreviewRange},
+		{25 * time.Hour, time.Minute, syncsched.ErrPreviewRange},
+		{0, syncsched.MaxHeard + time.Millisecond, syncsched.ErrPreviewRange},
+		{0, 0, syncsched.ErrPreviewRange},
+		{0, time.Minute, syncsched.ErrNotHeard},
 	} {
 		if _, _, err := r.a.Heard(t.Context(), r.inst, c.from, c.length); !errors.Is(err, c.want) {
 			t.Errorf("%v from %v: %v, want %v", c.length, c.from, err, c.want)

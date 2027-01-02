@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/internal/subsync"
 	"github.com/cplieger/subflux/internal/subsync/ffmpeg/ffmpegtest"
+	"github.com/cplieger/subflux/internal/wirespec"
 )
 
 // answer is what one preview call got.
@@ -201,7 +203,7 @@ func TestSpeech(t *testing.T) {
 		t.Errorf("%+v, want one stretch from about 61 to 63 s", got)
 	}
 	ffmpegtest.UseFor(t, ffmpegtest.PCM, "fail")
-	for target, want := range map[string]string{target: "sound_unreadable", target + "?from_ms=90000000": "preview_range", "/api/instances/99/speech": "instance_unknown"} {
+	for target, want := range map[string]string{target: "sound_unreadable", target + "?from_ms=90000000": "bad_query", "/api/instances/99/speech": "instance_unknown"} {
 		if code, e := r.call("instances.speech", http.MethodGet, target, "", nil); string(e.Code) != want {
 			t.Errorf("%s = %d %s, want %s", target, code, e.Code, want)
 		}
