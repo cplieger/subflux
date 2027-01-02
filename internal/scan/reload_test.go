@@ -186,15 +186,48 @@ func TestAtAnHour(t *testing.T) {
 		}
 		y, m, d := time.Now().UTC().Date()
 		hour := time.Date(y, m, d, 3, 0, 0, 0, time.UTC)
-		advance(time.Until(hour))
-		if n := due(); n != 1 {
-			t.Errorf("%d are due at 3 o'clock, want the other one", n)
+		advance(time.Until(hour) - time.Minute)
+		if n := due(); n != 0 {
+			t.Errorf("%d are due a minute before, want none", n)
+		}
+		advance(time.Minute)
+		if n := due(); n != 4 {
+			t.Errorf("%d are due at 3 o'clock, want the other one and the three of the full scan", n)
 		}
 		advance(24 * time.Hour)
-		if got := gaps(hour, r.ad.took("Items")); len(got) != 1 || got[0] != 24*time.Hour {
-			t.Errorf("full scans %v after that hour, want one a day later", got)
+		if got := gaps(hour, r.ad.took("Items")); len(got) != 2 || got[0] != 0 || got[1] != 24*time.Hour {
+			t.Errorf("full scans %v after that hour, want one then and one a day later", got)
 		}
 	})
+}
+
+// TestRestartAtAnHour: with an hour a restart by day begins no full scan, and one that was
+// missed comes at once. Without an hour each start begins one.
+func TestRestartAtAnHour(t *testing.T) {
+	for what, c := range map[string]struct {
+		sched mediasource.Schedule
+		down  time.Duration
+		scans int
+	}{
+		"by day":          {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: 3, Zone: time.UTC}, time.Hour, 0},
+		"after the night": {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: 3, Zone: time.UTC}, 25 * time.Hour, 1},
+		"without an hour": {mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour}, time.Hour, 1},
+	} {
+		t.Run(what, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := booted(t, movieCaps, c.sched, 2)
+				advance(5 * time.Hour) // past the hour
+				r.ad.took("Items")
+				r.stop()
+				time.Sleep(c.down)
+				r.restart(t)
+				advance(10 * time.Minute)
+				if got := r.ad.took("Items"); len(got) != c.scans {
+					t.Errorf("%d full scans after the start, want %d", len(got), c.scans)
+				}
+			})
+		})
+	}
 }
 
 func TestSecretOnlyEditKeepsSchedule(t *testing.T) {

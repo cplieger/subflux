@@ -130,6 +130,8 @@ type End struct {
 	Whole bool
 	// Shrunk accepts a list that has lost most of its titles.
 	Shrunk bool
+	// Asked says that a person wanted it, so what waits for an hour is searched now.
+	Asked bool
 }
 
 // Cursor is a source's place in its own changes, read from the install Proof
@@ -184,6 +186,11 @@ func (r *Read) finish(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kin
 	}
 	if err := r.line(ctx, tx, kinds); err != nil {
 		return err
+	}
+	if end.Asked && r.scope.Titles == nil {
+		if err := exec(ctx, tx, moveWaiting+" and exists (select 1 from entries e join titles t on t.id = e.title where e.video = queue.video and t.source = ?4)", 0, int(Import), r.s.now().UnixMilli(), string(r.src)); err != nil {
+			return err
+		}
 	}
 	if r.scope.Titles != nil || len(end.Unfinished) > 0 {
 		return nil

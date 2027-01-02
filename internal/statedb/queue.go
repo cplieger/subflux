@@ -160,3 +160,20 @@ func (s *Store) wake() {
 	default:
 	}
 }
+
+// moveWaiting has the new downloads that wait for an hour wait until ?1. A search that was
+// put off for another reason has put_off, and one that is to be repeated another cause.
+const moveWaiting = "update queue set not_before = ?1 where cause = ?2 and put_off is null and not_before > ?3"
+
+// MoveWaiting has the new downloads that wait for an hour wait until then instead, zero
+// for no longer.
+func (s *Store) MoveWaiting(ctx context.Context, until time.Time) error {
+	to := (&Scope{NotBefore: until}).notBefore()
+	err := s.save(ctx, "move the new downloads", func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return exec(ctx, tx, moveWaiting, to, int(Import), s.now().UnixMilli())
+	})
+	if err == nil {
+		s.wake()
+	}
+	return err
+}

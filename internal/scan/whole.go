@@ -218,6 +218,7 @@ const (
 // unfinished kind then fails it.
 func (l *loop) finishWalk(ctx context.Context, read Read, w *walked, asked bool) error {
 	end := w.end(l.invalid)
+	end.Asked = asked
 	end.Shrunk = !l.shrunk.IsZero() && (asked || time.Since(l.shrunk) >= shrunkFor)
 	err := read.End(ctx, end)
 	if _, short := errors.AsType[*statedb.ShrunkError](err); short {

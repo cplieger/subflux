@@ -77,6 +77,7 @@ type loop struct {
 	// (firstWhole until wholeFrom is set, then the schedule's next after
 	// wholeFrom), or once invalid, wholeRetry or a queued request is set.
 	started, firstWhole, wholeFrom time.Time
+	lastWhole                      time.Time // the end of the last one before this start, zero for none
 	backoffUntil, lastTick         time.Time
 	// gapAt is the latest gap no walk of the walk-only kinds has started
 	// since, zero when none; gapWalked is when the last walk a gap made due
@@ -208,12 +209,14 @@ func (l *loop) run(ctx context.Context) {
 	}
 }
 
-// seedMetrics has the series of the source go on where they were before a restart.
+// seedMetrics has the series of the source go on where they were before a restart, and
+// notes when its last whole pass ended.
 func (l *loop) seedMetrics(ctx context.Context) {
 	last, err := l.s.store.ReadWhole(ctx, l.src)
 	if err != nil && ctx.Err() == nil {
 		l.s.log.Warn("scan.cursor.unread", "detail", "the time of the last full scan is not known, so its alert counts from now", "source_id", l.src, "error", errtext.Line(err), "", errtext.Detail(err))
 	}
+	l.lastWhole = last
 	l.s.metrics.begun(l.src, l.started, last)
 }
 
@@ -504,6 +507,9 @@ func (l *loop) readCursor(ctx context.Context) error {
 	l.cursorRead = true
 	if found && !c.Position.IsZero() {
 		l.cur, l.curInstance, l.curKinds, l.haveCur = c.Position, c.Proof, c.Kinds, true
+		if _, sched := l.s.current(); sched.Zone != nil && l.wholeFrom.IsZero() {
+			l.wholeFrom = l.lastWhole // a restart by day begins no scan, and a missed one is due
+		}
 	}
 	return nil
 }
