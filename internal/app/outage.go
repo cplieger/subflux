@@ -114,7 +114,7 @@ type outage struct {
 
 const (
 	outageTitle = "subflux cannot open its database"
-	repair      = "stop the container; docker compose run --rm subflux store help lists the commands"
+	repair      = "look that the key file is in its place, or a stop loses the key, and stop the container; docker compose run --rm subflux store help lists the commands"
 )
 
 // newOutage answers a program with code and everybody with help, a sentence with no
