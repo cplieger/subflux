@@ -222,6 +222,7 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
 		Settings: []sqlitestore.Part{s.settings.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
 		Chosen: s.settings.All, SignIn: s.signIn.All, KeepAll: func() bool { return s.unread == nil || s.unread() },
+		KeyGone: func() bool { return s.keyGone(paths.Keys) },
 	}, nil
 }
 
@@ -243,6 +244,19 @@ func openKeys(ctx context.Context, path string) (*sealed.KeyFile, error) {
 		return nil, errtext.Errorf("could not open the key file: %w", errtext.Wrap(err, keyWords))
 	}
 	return keys, nil
+}
+
+// keyGone reports whether subflux holds a key that is not in its place at path, so that it
+// is lost once subflux ends.
+func (s *stores) keyGone(path string) bool {
+	ours := s.keys.Sealer().KeyIDs().Current
+	if ours == "" {
+		return false
+	}
+	ctx, stop := context.WithTimeout(context.Background(), keysWait)
+	defer stop()
+	there, err := sealed.OpenKeyFileReadOnly(ctx, path, sealed.WithLogger(slog.New(slog.DiscardHandler)))
+	return err != nil || there.KeyIDs().Current != ours
 }
 
 // keyWords are what a person reads for a key file that is there and cannot be used.

@@ -206,7 +206,7 @@ An API key may do only what you name when you make it, on the server with `admin
 
 | Right | What it allows |
 | --- | --- |
-| `view` | See your films and episodes, which subtitles are missing, and what subflux did |
+| `view` | See your films and episodes, which subtitles are missing, what subflux did, and when backups are made and how many stay |
 | `watch` | Play pieces of your films and episodes, for fitting a subtitle |
 | `get_subtitles` | Search the sites, download, upload a file, correct the timing and lock a subtitle. It uses up the daily numbers of the sites |
 | `delete_subtitles` | Remove subtitle files from the disk for good, also files subflux did not write |

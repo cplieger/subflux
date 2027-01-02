@@ -7,8 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -461,6 +463,21 @@ func TestStartRefusals(t *testing.T) {
 		shorten(t, &keysWait, 50*time.Millisecond)
 		if err := Run(t.Context(), Config{Paths: b.paths, HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: io.Discard}); !errors.Is(err, errRunning) {
 			t.Errorf("a second start = %v, want %v", err, errRunning)
+		}
+		stored := func(want string) {
+			t.Helper()
+			var said strings.Builder
+			if code := StoreCommand(t.Context(), &b.paths, []string{"check"}, io.Discard, &said); code == 0 || !strings.Contains(said.String(), want) {
+				t.Errorf("a command beside it = %d %q, want it refused with %q", code, &said, want)
+			}
+		}
+		stored("stop it first")
+		if err := os.Rename(b.paths.Keys, b.paths.Keys+".away"); err != nil {
+			t.Fatal(err)
+		}
+		stored("Do not stop it")
+		if err := os.Rename(b.paths.Keys+".away", b.paths.Keys); err != nil {
+			t.Fatal(err)
 		}
 	})
 	t.Run("nobody may manage users", func(t *testing.T) {

@@ -250,6 +250,17 @@ func TestLossUntilChosen(t *testing.T) {
 			if code, doc := sendAPI(t, again, http.MethodPost, "/api/backups/restore", "", fmt.Sprintf(`{"run":%q}`, run["run"])); code != http.StatusConflict || doc["code"] != "backup_not_agreed" {
 				t.Errorf("without a yes to other_store = %d %v", code, doc)
 			}
+			key := func(from, to string) {
+				t.Helper()
+				if err := os.Rename(from, to); err != nil {
+					t.Fatal(err)
+				}
+			}
+			key(again.paths.Keys, again.paths.Keys+".away")
+			if code, doc := sendAPI(t, again, http.MethodPost, "/api/backups/restore", "", words("other_store")); code != http.StatusConflict || doc["code"] != "backup_key_file_gone" {
+				t.Errorf("a start that would lose the key = %d %v", code, doc)
+			}
+			key(again.paths.Keys+".away", again.paths.Keys)
 			if code, doc := sendAPI(t, again, http.MethodPost, "/api/backups/restore", "", words("other_store")); code != http.StatusAccepted {
 				t.Fatalf("bringing the backup back = %d %v, it asks %v", code, doc, run["asks"])
 			}

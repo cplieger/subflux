@@ -355,6 +355,9 @@ func TestAPI(t *testing.T) {
 	b := sourcesBoot(t, nil)
 	owner(t, b)
 	view := apiKey(t, b, access.RightView)
+	if status, doc := askAPI(t, b, "/api/settings/backups", view); status != http.StatusOK || doc["value"].(map[string]any)["nightly"] != 7.0 {
+		t.Errorf("whoever may look asks when backups are made and how many stay: %d %v", status, doc)
+	}
 	for _, c := range []struct {
 		name, path, key string
 		status          int

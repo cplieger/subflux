@@ -80,11 +80,15 @@ func TestSecurityInPerson(t *testing.T) {
 	}
 }
 
-// TestSettingsRights: the settings ask for their right, and what holds an
-// address or a key for that of the connections.
+// TestSettingsRights: the settings ask for their right, but for when backups are made and
+// how many stay, which everybody sees who may look.
 func TestSettingsRights(t *testing.T) {
 	for _, ep := range derived(t).Endpoints {
-		if strings.HasPrefix(ep.Name, "settings.") && ep.Access.Scope != access.RightSettings {
+		want := access.RightSettings
+		if ep.Name == "settings.backups.get" {
+			want = access.RightView
+		}
+		if strings.HasPrefix(ep.Name, "settings.") && ep.Access.Scope != want {
 			t.Errorf("%s asks for %q", ep.Name, ep.Access.Scope)
 		}
 	}

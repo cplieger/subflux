@@ -112,6 +112,9 @@ func may(ctx context.Context, right string) bool {
 
 func (c *Config) library(backups settingsapi.Row) settingsapi.Set {
 	of := c.Settings
+	if row, ok := backups.(*settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]); ok {
+		row.ReadRight = access.RightView // whoever may look sees when backups are made and how many stay
+	}
 	set := settingsapi.Set{
 		Name: "settings", Settings: of.All, File: c.Library,
 		Read: wirespec.Right(access.RightSettings), Save: wirespec.Right(access.RightSettings), Landed: c.Landed,
