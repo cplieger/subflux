@@ -8832,6 +8832,8 @@ Members of ScanSettings
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `change_interval_ms` | integer | yes | `10000` to `3600000` |
+| `hour` | integer or null | yes | `0` to `23` |
+| `new_at_hour` | boolean | yes | |
 | `whole_interval_ms` | integer | yes | `3600000` to `2592000000` |
 
 ### Shape `ScanSettingsInput`
@@ -8843,6 +8845,8 @@ Members of ScanSettingsInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `change_interval_ms` | integer | yes | `10000` to `3600000` |
+| `hour` | integer or null | yes | `0` to `23` |
+| `new_at_hour` | boolean | yes | |
 | `whole_interval_ms` | integer | yes | `3600000` to `2592000000` |
 
 ### Shape `SearchSettings`

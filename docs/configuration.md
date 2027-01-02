@@ -10,7 +10,7 @@ The examples use the short commands from [Prepare the shell](setup.md#1-prepare-
 
 ```bash
 api "$url/settings/scan"
-save settings/scan <<<'{"value": {"change_interval_ms": 60000, "whole_interval_ms": 86400000}}'
+save settings/scan <<<'{"value": {"change_interval_ms": 60000, "whole_interval_ms": 86400000, "hour": 3, "new_at_hour": false}}'
 ```
 
 - A save that is accepted takes effect within moments, with no restart. subflux puts it to work in the background, and logs what it could not and tries that again. Only the log's `format` waits for the next start.
@@ -210,7 +210,7 @@ Send the same text to `sites/<name>/test` with `api --json @-` to try a site wit
 | --- | --- | --- |
 | `change_interval_ms` | `30000` | How often it checks for new, renamed and deleted videos, from 10 seconds to 1 hour |
 | `whole_interval_ms` | `86400000` | The time between the end of one full library scan and the start of the next, from 1 hour to 30 days |
-| `hour` | none | The hour from 0 to 23 at which a full scan begins, in the [time zone](#general) of subflux. `whole_interval_ms` then counts whole days, so `86400000` with `3` scans every night at 3. Without it there is no fixed hour |
+| `hour` | `null` | The hour from 0 to 23 at which a full scan begins, in the [time zone](#general) of subflux. `whole_interval_ms` then counts whole days, so `86400000` with `3` scans every night at 3. `null` is for no fixed hour |
 | `new_at_hour` | `false` | Whether new downloads wait for that hour too, instead of getting their subtitles soon after they arrive. A search you start runs at once |
 
 ## Timing

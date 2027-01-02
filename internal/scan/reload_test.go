@@ -153,6 +153,50 @@ func TestScheduleHotChange(t *testing.T) {
 	})
 }
 
+// TestAtAnHour: with an hour the next full scan begins then, and a new download is searched
+// from then on, but at once when a person has its title read again.
+func TestAtAnHour(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := booted(t, movieCaps, mediasource.Schedule{Change: time.Minute, Whole: 24 * time.Hour, Hour: 3, Zone: time.UTC, NewAtHour: true}, 2)
+		due := func() int {
+			t.Helper()
+			works, err := r.db.NextWork(t.Context(), 100)
+			if err == nil {
+				err = r.db.AckWork(t.Context(), works)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			return len(works)
+		}
+		due()
+		r.ad.took("Items")
+		r.put(3, 4)
+		advance(time.Minute)
+		if n := due(); n != 0 {
+			t.Errorf("%d new films are due at once, want them to wait for 3 o'clock", n)
+		}
+		three := movieRef(3)
+		if _, err := r.scanner.Start(t.Context(), scan.Request{Owner: 1, Source: src, Root: &three}); err != nil {
+			t.Fatal(err)
+		}
+		advance(time.Minute)
+		if n := due(); n != 1 {
+			t.Errorf("%d are due after a person asked for one, want it alone", n)
+		}
+		y, m, d := time.Now().UTC().Date()
+		hour := time.Date(y, m, d, 3, 0, 0, 0, time.UTC)
+		advance(time.Until(hour))
+		if n := due(); n != 1 {
+			t.Errorf("%d are due at 3 o'clock, want the other one", n)
+		}
+		advance(24 * time.Hour)
+		if got := gaps(hour, r.ad.took("Items")); len(got) != 1 || got[0] != 24*time.Hour {
+			t.Errorf("full scans %v after that hour, want one a day later", got)
+		}
+	})
+}
+
 func TestSecretOnlyEditKeepsSchedule(t *testing.T) {
 	t.Run("a rekeyed source keeps its loop and reads through the new Set", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {

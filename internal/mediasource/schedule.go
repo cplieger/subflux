@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/settings"
 )
 
@@ -58,8 +59,8 @@ func (s Schedule) Equal(o Schedule) bool {
 type ScheduleSettings struct {
 	ChangeMs ChangeInterval `json:"change_interval_ms"`
 	WholeMs  WholeInterval  `json:"whole_interval_ms"`
-	// Hour is when a full scan begins, absent for no fixed hour.
-	Hour *Hour `json:"hour"`
+	// Hour is when a full scan begins, null for no fixed hour.
+	Hour httpwire.Null[Hour] `json:"hour"`
 	// NewAtHour has new downloads wait for that hour too.
 	NewAtHour bool `json:"new_at_hour"`
 }
@@ -85,8 +86,8 @@ func (WholeInterval) Range() (lo, hi int64) { return 3_600_000, 2_592_000_000 }
 // Schedule is s for the scanner, its hour in zone.
 func (s ScheduleSettings) Schedule(zone *time.Location) Schedule {
 	out := Schedule{Change: time.Duration(s.ChangeMs) * time.Millisecond, Whole: time.Duration(s.WholeMs) * time.Millisecond}
-	if s.Hour != nil {
-		out.Hour, out.Zone, out.NewAtHour = *s.Hour, zone, s.NewAtHour
+	if s.Hour.Valid {
+		out.Hour, out.Zone, out.NewAtHour = s.Hour.V, zone, s.NewAtHour
 	}
 	return out
 }
@@ -99,9 +100,9 @@ const (
 
 func checkSchedule(f settings.Findings, s ScheduleSettings) {
 	switch {
-	case s.Hour != nil && time.Duration(s.WholeMs)*time.Millisecond < day:
+	case s.Hour.Valid && time.Duration(s.WholeMs)*time.Millisecond < day:
 		f.RefuseRange(fieldWhole, errcode.Range{Min: new(day.Milliseconds()), Of: errcode.RangeValue}, fieldWhole, fieldHour) // at an hour it comes once a day at most
-	case s.Hour == nil && s.NewAtHour:
+	case !s.Hour.Valid && s.NewAtHour:
 		f.Refuse(fieldHour, errcode.FieldRequired, fieldHour, fieldNewAtHour)
 	}
 }

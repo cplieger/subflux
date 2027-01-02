@@ -6641,6 +6641,17 @@
             "minimum": 10000,
             "type": "integer"
           },
+          "hour": {
+            "maximum": 23,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "new_at_hour": {
+            "type": "boolean"
+          },
           "whole_interval_ms": {
             "maximum": 2592000000,
             "minimum": 3600000,
@@ -6649,7 +6660,9 @@
         },
         "required": [
           "change_interval_ms",
-          "whole_interval_ms"
+          "whole_interval_ms",
+          "hour",
+          "new_at_hour"
         ],
         "type": "object"
       },
@@ -6661,6 +6674,17 @@
             "minimum": 10000,
             "type": "integer"
           },
+          "hour": {
+            "maximum": 23,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "new_at_hour": {
+            "type": "boolean"
+          },
           "whole_interval_ms": {
             "maximum": 2592000000,
             "minimum": 3600000,
@@ -6669,7 +6693,9 @@
         },
         "required": [
           "change_interval_ms",
-          "whole_interval_ms"
+          "whole_interval_ms",
+          "hour",
+          "new_at_hour"
         ],
         "type": "object"
       },

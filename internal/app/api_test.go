@@ -176,7 +176,7 @@ func TestSettingsMove(t *testing.T) {
 	from := sourcesBoot(t, nil)
 	owner(t, from)
 	key := apiKey(t, from, access.RightSettings, access.RightConnections)
-	saveSection(t, from, "/api/settings/scan", key, `{"change_interval_ms":60000,"whole_interval_ms":86400000}`)
+	saveSection(t, from, "/api/settings/scan", key, `{"change_interval_ms":60000,"whole_interval_ms":86400000,"hour":null,"new_at_hour":false}`)
 	for path, body := range map[string]string{
 		"/api/sources":       `{"id":"shows","type":"sonarr","url":"http://127.0.0.1:9","api_key":"0123456789abcdef0123456789abcdef","enabled":true,"exclude_tags":["mine"],` + paths + `}`,
 		"/api/media-servers": `{"id":"player","type":"jellyfin","url":"http://127.0.0.1:9","api_key":"0123456789abcdef0123456789abcdef","enabled":false,` + paths + `}`,
@@ -514,7 +514,7 @@ func TestAStoredSectionThisVersionNoLongerTakes(t *testing.T) {
 	if !raised() || !strings.Contains(logs.String(), `"sections":"scan"`) {
 		t.Errorf("the condition is raised: %v; the log names the section: %v", raised(), strings.Contains(logs.String(), `"sections":"scan"`))
 	}
-	saveSection(t, b, "/api/settings/scan", key, `{"change_interval_ms": 30000, "whole_interval_ms": 86400000}`)
+	saveSection(t, b, "/api/settings/scan", key, `{"change_interval_ms": 30000, "whole_interval_ms": 86400000, "hour": null, "new_at_hour": false}`)
 	if !eventually(func() bool { return !raised() }) {
 		t.Error("the condition stays after a save")
 	}

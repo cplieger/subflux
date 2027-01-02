@@ -145,12 +145,7 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 	l, fails := b.l, 0
 	for i, ref := range roots {
 		l.turned()
-		var later time.Time
-		if len(b.reqs[ref]) == 0 { // nobody waits for it
-			_, sched := l.s.current()
-			later = sched.Later(time.Now())
-		}
-		err := l.rootPass(ctx, set, ref, b.cursor(ref, c), later)
+		err := l.rootPass(ctx, set, ref, b.cursor(ref, c), b.later(ref))
 		se, isSource := errors.AsType[*mediasource.SourceError](err)
 		switch {
 		case err == nil:
@@ -183,6 +178,15 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 		}
 	}
 	return status.Succeeded
+}
+
+// later is from when on what ref brings is searched, at once where a person waits for it.
+func (b *batchRun) later(ref mediasource.NativeRef) time.Time {
+	if len(b.reqs[ref]) > 0 {
+		return time.Time{}
+	}
+	_, sched := b.l.s.current()
+	return sched.Later(time.Now())
 }
 
 // cursor is the update ref's pass stores: c, or none for a root only a
