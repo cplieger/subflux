@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -98,7 +99,7 @@ func TestLibraryPutRight(t *testing.T) {
 	if err := os.Rename(b.paths.Keys+".away", b.paths.Keys); err != nil {
 		t.Fatal(err)
 	}
-	if err := hurt.wait(t); err != nil {
+	if err := hurt.wait(t); !errors.Is(err, errAgain) {
 		t.Fatalf("Run = %v, want an end that Docker starts again after", err)
 	}
 	boot(t, nil, func(c *Config) { c.Paths = b.paths })
@@ -211,7 +212,7 @@ func TestDamagedLibrary(t *testing.T) {
 	if code, asked := sendAPI(t, hurt, http.MethodPost, "/api/backups/restore", "", string(words)); code != http.StatusAccepted {
 		t.Fatalf("bringing a backup back = %d %v", code, asked)
 	}
-	if err := hurt.wait(t); err != nil {
+	if err := hurt.wait(t); !errors.Is(err, errAgain) {
 		t.Fatalf("Run = %v, want an end that Docker starts again after", err)
 	}
 	again := boot(t, nil, func(c *Config) { c.Paths = b.paths })

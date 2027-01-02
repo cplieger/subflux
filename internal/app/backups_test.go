@@ -87,7 +87,7 @@ func TestBackupCalls(t *testing.T) {
 	if code != http.StatusAccepted {
 		t.Fatalf("bringing it back = %d %v", code, asked)
 	}
-	if err := b.wait(t); err != nil {
+	if err := b.wait(t); !errors.Is(err, errAgain) {
 		t.Fatalf("Run = %v, want an end that Docker starts again after", err)
 	}
 	again := boot(t, nil, func(c *Config) { c.Paths, c.Orders = b.paths, tvdbOnly })
@@ -274,7 +274,7 @@ func TestLossUntilChosen(t *testing.T) {
 			if code, doc := sendAPI(t, again, http.MethodPost, "/api/backups/restore", "", words("other_store")); code != http.StatusAccepted {
 				t.Fatalf("bringing the backup back = %d %v, it asks %v", code, doc, run["asks"])
 			}
-			if err := again.wait(t); err != nil {
+			if err := again.wait(t); !errors.Is(err, errAgain) {
 				t.Fatal(err)
 			}
 			back := boot(t, nil, same)
