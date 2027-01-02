@@ -756,33 +756,22 @@ func TestRightsAreAccepted(t *testing.T) {
 	}
 }
 
-// TestSetUp: nobody has an account before the first one, and when the accounts cannot be
-// read somebody is taken to have one, so that the nightly backups go on and say what fails.
-func TestSetUp(t *testing.T) {
+// TestShutOut: nobody can sign in before the first account is made, and while the accounts
+// cannot be read.
+func TestShutOut(t *testing.T) {
 	r := newRig(t)
-	if r.SetUp(t.Context()) {
-		t.Error("somebody has an account before the setup")
-	}
-	gone, end := context.WithCancel(t.Context())
-	end()
-	if !r.SetUp(gone) {
-		t.Error("accounts that cannot be read count as none")
-	}
-	if r.ShutOut() {
-		t.Error("accounts that can be read count as unreadable")
-	}
-	if r.SetUp(t.Context()) {
-		t.Error("that is remembered once they can be read again")
+	if !r.ShutOut() {
+		t.Error("people can sign in before the setup")
 	}
 	r.owner()
-	if !r.SetUp(t.Context()) {
-		t.Error("nobody has an account after the setup")
+	if r.ShutOut() {
+		t.Error("nobody can sign in after the setup")
 	}
 	r.must(r.db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 		_, err := tx.ExecContext(ctx, "alter table access_users rename to lost")
 		return err
 	}))
 	if !r.ShutOut() {
-		t.Error("nobody is told that the accounts cannot be read")
+		t.Error("people can sign in though the accounts cannot be read")
 	}
 }

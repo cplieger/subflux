@@ -30,10 +30,7 @@ type Deps struct {
 	// Settings are those in force, read once per tick.
 	Settings func() backupapi.Settings
 	// Zone is the time zone that the hour in Settings is in, read once per tick.
-	Zone func(ctx context.Context) *time.Location
-	// SetUp reports whether anybody uses subflux yet: before, there is nothing
-	// to keep, and a backup is taken for the sign of somebody who did.
-	SetUp  func(ctx context.Context) bool
+	Zone   func(ctx context.Context) *time.Location
 	Logger *slog.Logger
 }
 
@@ -81,9 +78,8 @@ func (r *Runner) Run(ctx context.Context) error {
 }
 
 func (r *Runner) check(ctx context.Context) {
-	now, set, used := time.Now().In(r.d.Zone(ctx)), r.d.Settings(), r.d.SetUp(ctx)
-	on := used && set.Nightly > 0
-	if !used || ctx.Err() != nil {
+	now, set := time.Now().In(r.d.Zone(ctx)), r.d.Settings()
+	if ctx.Err() != nil {
 		return
 	}
 	if set != r.settings || now.Location().String() != r.zone {
@@ -92,7 +88,7 @@ func (r *Runner) check(ctx context.Context) {
 	if !now.Before(r.ask) {
 		due := r.d.Backups.Due(ctx, now, int(set.Hour))
 		if !due.After(now) {
-			r.night(ctx, on)
+			r.night(ctx, set.Nightly > 0)
 			if ctx.Err() != nil { // the accounts close too, and nobody has to be told of that
 				return
 			}
