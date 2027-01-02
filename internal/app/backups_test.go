@@ -275,7 +275,7 @@ func TestLossUntilChosen(t *testing.T) {
 				t.Fatalf("bringing the backup back = %d %v, it asks %v", code, doc, run["asks"])
 			}
 			if err := again.wait(t); !errors.Is(err, errAgain) {
-				t.Fatal(err)
+				t.Fatalf("Run = %v, want an end that Docker starts again after", err)
 			}
 			back := boot(t, nil, same)
 			signIn := `{"username":"somebody@home","password":"a long enough sentence for a test"}`

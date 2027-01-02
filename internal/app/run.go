@@ -229,6 +229,9 @@ func Run(ctx context.Context, cfg Config) error {
 		sv, err = serve(ctx, &cfg, p)
 	}
 	if err != nil {
+		if ctx.Err() != nil { // told to stop meanwhile, which is no fault
+			return p.stores.close()
+		}
 		startFailed(err)
 		return errors.Join(err, p.stores.close())
 	}
