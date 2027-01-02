@@ -15,7 +15,6 @@ import (
 
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/slogx/capture"
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	sections "github.com/cplieger/go/sqlitestore/settings"
