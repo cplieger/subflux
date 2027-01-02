@@ -537,7 +537,7 @@ tests:
   # Each problem of a database pages, whatever it is.
   - interval: 1m
     input_series:
-      - series: 'subflux_condition{job="subflux",instance="a",code="store"}'
+      - series: 'subflux_condition{job="subflux",instance="a",code="store_unreadable",id="subflux"}'
         values: '1x10'
       - series: 'subflux_condition{job="subflux",instance="a",code="store_lost",id="subflux"}'
         values: '1x10'
@@ -555,7 +555,7 @@ tests:
       - eval_time: 3m
         alertname: SubfluxStoreWriteFailing
         exp_alerts:
-          - exp_labels: {severity: critical, job: subflux, instance: a, code: store}
+          - exp_labels: {severity: critical, job: subflux, instance: a, code: store_unreadable}
             exp_annotations: {summary: subflux cannot open or write its database, description: *store}
           - exp_labels: {severity: critical, job: subflux, instance: a, code: store_lost}
             exp_annotations:

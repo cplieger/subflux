@@ -113,7 +113,7 @@ func TestBackupCalls(t *testing.T) {
 	if code, doc := askAPI(t, again, "/api/backups/runs", key); code != http.StatusConflict || doc["code"] != "backup_folder_gone" {
 		t.Errorf("the list without its share = %d %v, want 409 backup_folder_gone", code, doc["code"])
 	}
-	if hasCondition(again.Status, status.CodeStore) {
+	if hasCondition(again.Status, sqlitestore.CondUnreadable) {
 		t.Error("a share that is away counts as a fault of the database")
 	}
 }

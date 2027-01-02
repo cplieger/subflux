@@ -3,7 +3,10 @@ package statedb
 import (
 	"context"
 	"errors"
+	"slices"
+	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -37,7 +40,7 @@ var words = []struct {
 	{sqlitestore.ErrLost, errtext.Say("the databases are gone, though subflux ran here before")},
 	{sqlitestore.ErrGone, errtext.Say("the data folder is not in its place, so nothing can be saved")},
 	{sqlitestore.ErrExists, errtext.Say("there is a database already")},
-	{sqlitestore.ErrCopied, errtext.Say("the database was copied or moved while subflux ran: use a backup")},
+	{sqlitestore.ErrCopied, errtext.Say("the database was copied or moved while subflux ran")},
 	{sqlitestore.ErrLogMissing, errtext.Say("the newest saves are missing beside the database")},
 	{sqlitestore.ErrDamaged, errtext.Say("the database is damaged")},
 	{sqlitestore.ErrNewer, errtext.Say("a newer version of subflux wrote the database")},
@@ -53,6 +56,7 @@ var words = []struct {
 	{sqlitestore.ErrClosed, errtext.Say("the database is closed")},
 	{sqlitestore.ErrBusy, errtext.Say("the database is busy")},
 	{sqlitestore.ErrFull, errtext.Say("the disk is full")},
+	{sqlitestore.ErrDisk, errtext.Say("the disk refuses to save, as one that is read-only or failing")},
 	{sqlitestore.ErrUnknown, errtext.Say("nobody knows whether the database stored this")},
 }
 
@@ -81,6 +85,41 @@ func (d storeDB) Save(ctx context.Context, do func(context.Context, *sqlitestore
 func (d storeDB) Check(ctx context.Context) ([]string, error) {
 	found, err := d.DB.Check(ctx)
 	return found, said(err)
+}
+
+// Conditions are what is wrong with both databases, those that did not open among them.
+// unasked are the codes of which nobody can tell now, and err says why.
+func (s *Store) Conditions(ctx context.Context) (all []health.Condition, unasked []string, err error) {
+	all, unasked, err = s.set.Conditions(ctx)
+	return all, unasked, said(err)
+}
+
+// unopened is err, the error of databases that do not open, with what is wrong with each.
+type unopened struct {
+	err   error
+	wrong []health.Condition
+}
+
+func (e *unopened) Error() string      { return e.Said().String() }
+func (e *unopened) Unwrap() error      { return e.err }
+func (e *unopened) Said() errtext.Said { return errtext.Say("%w", e.err) }
+
+// refused is err with what is wrong with each file of set that did not open.
+func refused(ctx context.Context, set *sqlitestore.Set, err error) error {
+	all, _, _ := set.Conditions(ctx)
+	return &unopened{err: err, wrong: slices.DeleteFunc(all, func(c health.Condition) bool { return c.Code != sqlitestore.CondUnreadable })}
+}
+
+// Wrong are the conditions of the databases that err, of Open or Accounts, says do not open,
+// of both where it does not say which.
+func Wrong(err error) (wrong []health.Condition) {
+	if e, ok := errors.AsType[*unopened](err); ok {
+		return e.wrong
+	}
+	for _, name := range Files() {
+		wrong = append(wrong, sqlitestore.Unreadable(name, time.Now(), err))
+	}
+	return wrong
 }
 
 func (d storeDB) State(ctx context.Context) (sqlitestore.State, error) {

@@ -16,19 +16,13 @@ import (
 // Files are the names of the two databases, as what is wrong with one names it.
 func Files() []string { return []string{file, accountsFile} }
 
-// State is how the library's database is.
-func (s *Store) State(ctx context.Context) (sqlitestore.State, error) {
-	st, err := s.db.State(ctx)
-	return st, said(err)
-}
-
 // Metrics are the figures of both databases.
 func (s *Store) Metrics() *measure.Collector {
 	return sqlitestore.Metrics(func() *sqlitestore.Set { return s.set })
 }
 
 // failed are the ends of a save that are the store's fault or the disk's.
-var failed = []error{sqlitestore.ErrFull, sqlitestore.ErrUnknown, sqlitestore.ErrDamaged, sqlitestore.ErrBusy}
+var failed = []error{sqlitestore.ErrFull, sqlitestore.ErrDisk, sqlitestore.ErrGone, sqlitestore.ErrUnknown, sqlitestore.ErrDamaged, sqlitestore.ErrBusy}
 
 // notStored answers whether the store or the disk failed a save, and logs it.
 func notStored(what string, err error) bool {

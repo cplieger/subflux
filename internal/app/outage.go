@@ -105,6 +105,7 @@ func holdBackups(ctx context.Context, paths *Paths, sites []provider.Entry) {
 // outage is what the ports answer while the databases do not open.
 type outage struct {
 	page   atomic.Pointer[http.Handler]
+	wrong  atomic.Pointer[[]health.Condition]
 	answer httpserver.ErrorResponder
 	code   errcode.Code
 	help   string
@@ -132,11 +133,18 @@ func newOutage(code errcode.Code, help string) (*outage, error) {
 
 // say puts err as the reason, and logs it when it is a new one.
 func (o *outage) say(err error) error {
+	wrong := statedb.Wrong(err)
+	o.wrong.Store(&wrong)
 	why := errtext.Line(err)
 	if why == o.why {
 		return nil
 	}
-	slog.Error("store.file.open_failed", "detail", o.help, "error", why, "", errtext.Detail(err), "retry_in", outageRetry)
+	reasons := make([]string, len(wrong))
+	for i := range wrong {
+		reason, _ := wrong[i].Facts.Text(status.FactReason)
+		reasons[i] = wrong[i].ID + " " + reason
+	}
+	slog.Error("store.file.open_failed", "detail", o.help, "error", why, "", errtext.Detail(err), "reasons", reasons, "retry_in", outageRetry)
 	page, err := httpserver.OutagePage(httpserver.OutageConfig{
 		Title: outageTitle, App: "subflux", APIPrefix: wirespec.Prefix,
 		Notice: "The reason: " + why + ". " + o.help + ".",
@@ -196,7 +204,7 @@ func (o *outage) serve(ctx context.Context, cfg *Config, p *process) (*outagePor
 	proxies := newProxySet(ctx, nil)
 	end := func(err error) error { return errors.Join(err, certs.Close(), proxies.close()) }
 	m, err := newMetrics(p.failures, func(context.Context) ([]health.Condition, map[string][]string, error) {
-		return []health.Condition{{Code: string(status.CodeStore)}}, nil, nil
+		return *o.wrong.Load(), nil, nil
 	}, certs.RootExpiry)
 	if err != nil {
 		return nil, end(err)

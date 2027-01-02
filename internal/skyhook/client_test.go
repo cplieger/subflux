@@ -235,15 +235,15 @@ func TestShowTransientRetried(t *testing.T) {
 			})
 		})
 	}
-	t.Run("the caller's deadline ends the wait", func(t *testing.T) {
+	t.Run("no wait beyond the caller's deadline", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			f := &fakeSkyHook{answers: []answer{{code: http.StatusServiceUnavailable, header: http.Header{"Retry-After": {"20"}}}}}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			start := time.Now()
 			_, _, err := fakeClient(f).Show(ctx, 78874, "eng", "official")
-			if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != 5*time.Second {
-				t.Errorf("Show error = %v after %v, want the deadline at 5 s", err, time.Since(start))
+			if !httpclient.IsTransient(err) || time.Since(start) != 0 {
+				t.Errorf("Show error = %v after %v, want the 503 at once", err, time.Since(start))
 			}
 			if n := len(f.requests()); n != 1 {
 				t.Errorf("requests = %d, want 1", n)
