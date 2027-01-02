@@ -29,8 +29,7 @@ import (
 
 // Log is how the process logs.
 type Log struct {
-	Level LogLevel `json:"level"`
-	// Format counts from the next start on.
+	Level  LogLevel  `json:"level"`
 	Format LogFormat `json:"format"`
 }
 
@@ -55,7 +54,7 @@ func (l Log) SlogLevel() slog.Level { return logLevels[l.Level] }
 
 // SlogFormat is l's format for the handler.
 func (l Log) SlogFormat() slogx.Format {
-	f, _ := slogx.ParseFormat(string(l.Format), slogx.JSON)
+	f, _ := slogx.ParseFormat(string(l.Format))
 	return f
 }
 

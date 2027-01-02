@@ -20,8 +20,8 @@ import (
 	"github.com/cplieger/subflux/internal/status/statustest"
 )
 
-// TestStoreHealth: what either database says is in the status, and goes with the next look
-// that no longer says so. What one cannot tell stays as it said before.
+// TestStoreHealth: what the databases say is in the status, and goes with the next look that
+// no longer says so. What nobody can tell stays as it was said before.
 func TestStoreHealth(t *testing.T) {
 	st, err := status.New(t.Context(), statustest.NewMemPersister())
 	if err != nil {
@@ -29,14 +29,13 @@ func TestStoreHealth(t *testing.T) {
 	}
 	m := conditionMetrics(t, st)
 	since := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
-	is := func(code, file string) sqlitestore.State {
-		return sqlitestore.State{Conditions: []health.Condition{{Code: code, ID: file, Level: health.LevelProblem, Since: since}}}
+	is := func(code, file string) health.Condition {
+		return health.Condition{Code: code, ID: file, Level: health.LevelProblem, Since: since}
 	}
-	var library, accounts sqlitestore.State
-	var closed error
-	look := storeHealth(st,
-		func(context.Context) (sqlitestore.State, error) { return library, closed },
-		func(context.Context) (sqlitestore.State, error) { return accounts, nil })
+	var all []health.Condition
+	var unasked []string
+	var unread error
+	look := storeHealth(st, func(context.Context) ([]health.Condition, []string, error) { return all, unasked, unread })
 	says := func(what string, want ...string) {
 		t.Helper()
 		look(t.Context())
@@ -50,22 +49,20 @@ func TestStoreHealth(t *testing.T) {
 		}
 	}
 	says("all is well")
-	library = is(sqlitestore.CondFailing, "subflux")
-	says("the library takes no save", "store_saves_failing subflux")
+	all = []health.Condition{is(sqlitestore.CondFailing, "subflux"), is(sqlitestore.CondUnreadable, "accounts")}
+	says("one takes no save and the other does not open", "store_saves_failing subflux", "store_unreadable accounts")
 	if got, want := conditionLines(m), `subflux_condition{code="store_saves_failing",id="subflux"} 1`; !slices.Contains(got, want) {
 		t.Errorf("%q lacks %s", got, want)
 	}
 	if active, _ := st.Conditions(); !active[0].Since.Equal(since) {
 		t.Errorf("since %v, want what the library says, %v", active[0].Since, since)
 	}
-	accounts = is(sqlitestore.CondFailing, "accounts")
-	says("nor do the accounts", "store_saves_failing accounts", "store_saves_failing subflux")
-	library, accounts = is(sqlitestore.CondGone, "subflux"), sqlitestore.State{}
-	library.Unasked, library.Why = []string{sqlitestore.CondFailing}, errors.New("the folder is gone")
-	says("the library has gone and cannot be asked, and the accounts are well", "store_gone subflux", "store_saves_failing subflux")
-	library, closed = sqlitestore.State{}, errors.New("closed")
-	says("the library is closed, and nobody knows more than before", "store_gone subflux", "store_saves_failing subflux")
-	closed = nil
+	all = []health.Condition{is(sqlitestore.CondGone, "subflux")}
+	unasked, unread = []string{sqlitestore.CondFailing}, errors.New("the folder is gone")
+	says("the library has gone and cannot be asked", "store_gone subflux", "store_saves_failing subflux")
+	all, unasked, unread = nil, sqlitestore.ConditionCodes().Names(), sqlitestore.ErrClosed
+	says("both are closed, and nobody knows more than before", "store_gone subflux", "store_saves_failing subflux")
+	unasked, unread = nil, nil
 	says("all is well again")
 }
 
@@ -152,7 +149,6 @@ func TestHealthOfFolders(t *testing.T) {
 		"a disk with videos is full":  {status.CodeMediaRoot, "0a1b2c3d", status.ReasonFull, true},
 		"a folder nobody has mounted": {status.CodeMediaRoot, "0a1b2c3d", status.ReasonNotMounted, false},
 		"a folder takes no subtitles": {status.CodeMediaFolder, "", "", true},
-		"a database does not open":    {status.CodeStore, "", "", true},
 		"Sonarr is away":              {status.CodeSource, "tv", "", false},
 	} {
 		t.Run(what, func(t *testing.T) {

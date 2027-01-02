@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -16,7 +17,7 @@ import (
 // conditionMetrics is the registry serve builds over st.
 func conditionMetrics(t *testing.T, st *status.Store) *obs.Metrics {
 	t.Helper()
-	m, err := newMetrics(&obs.Failures{}, conditionRead(st), time.Now)
+	m, err := newMetrics(measure.NewErrorsLogged(), conditionRead(st), time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func TestConditionFamilyFollowsStatus(t *testing.T) {
 	if got := conditionLines(m); len(got) != unsubjected {
 		t.Errorf("before any subject is configured: %q, want one series at 0 per code with no subject", got)
 	}
-	shows(series(status.CodeAdminSocket, "", false), series(status.CodeStore, "", false))
+	shows(series(status.CodeAdminSocket, "", false), series(status.CodeMediaFolder, "", false))
 
 	st.Configure(status.SubjectProvider, []string{"a", "b"})
 	st.Report(status.CodeAdminSocket, "", true, nil)

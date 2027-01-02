@@ -93,7 +93,8 @@ func untoldOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	return nil
 }
 
-// refusedOf keeps today's refused keys, since today's keys stay too.
+// refusedOf puts today's refused keys in the place of what tx knows, since today's keys
+// stay too.
 func refusedOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	type refused struct {
 		server, fingerprint   string
@@ -103,6 +104,9 @@ func refusedOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 		return r, rs.Scan(&r.server, &r.fingerprint, &r.since, &r.reason, &r.status)
 	}, "select server, fingerprint, since, reason, status from refused_keys")
 	if err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, "delete from refused_keys"); err != nil {
 		return err
 	}
 	for _, r := range keys {

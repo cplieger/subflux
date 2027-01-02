@@ -11,7 +11,6 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/subflux/internal/mediasource"
-	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/scan"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/status/statustest"
@@ -35,7 +34,7 @@ func TestAlertRules(t *testing.T) {
 	alertrules.CheckPromQL(t, filepath.Join("..", "..", "alerts"), alertrules.PromQL{
 		Build: func(tb testing.TB, read alertrules.ConditionRead) *measure.Registry {
 			tb.Helper()
-			m, err := newMetrics(&obs.Failures{}, read, time.Now)
+			m, err := newMetrics(measure.NewErrorsLogged(), read, time.Now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +56,6 @@ func TestAlertRules(t *testing.T) {
 		Codes: status.Codes,
 		NoRule: map[string]string{
 			string(status.CodeSearchesPaused):          "a person halted them, and the page says so",
-			string(status.CodeRestartPending):          "a requested restart, which the operator makes when convenient",
 			backup.CondFolderGone:                      stale,
 			backup.CondFailed:                          stale,
 			backup.CondLate:                            stale,
