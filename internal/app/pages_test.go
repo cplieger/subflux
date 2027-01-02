@@ -78,6 +78,7 @@ func TestPagesHear(t *testing.T) {
 			saveSection(t, b, "/api/settings/languages", "", `{"default":[{"tag":"en","variants":["standard"],"hi_counts":true}],"tagged":[],"rules":[],"close_varieties":false}`)
 		}, wirespec.ListSetup},
 		{"a backup is made", func() {
+			firstBackup(t, b)
 			if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/make", "", ""); code != http.StatusAccepted {
 				t.Fatalf("a backup = %d %v", code, doc)
 			}

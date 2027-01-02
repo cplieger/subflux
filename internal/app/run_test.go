@@ -1084,6 +1084,18 @@ func TestBootRunsBackups(t *testing.T) {
 	}
 }
 
+// firstBackup waits until b has made the one of its first start: a second is refused
+// meanwhile.
+func firstBackup(t *testing.T, b *booted) {
+	t.Helper()
+	if !eventually(func() bool {
+		snap, _ := b.Status.Snapshot()
+		return slices.ContainsFunc(snap.Jobs, func(j status.Job) bool { return j.Kind == status.Backup && j.State == status.Done })
+	}) {
+		t.Fatal("the first start makes no backup")
+	}
+}
+
 // copies are the names of the backups in dir.
 func copies(t *testing.T, dir string) []string {
 	t.Helper()

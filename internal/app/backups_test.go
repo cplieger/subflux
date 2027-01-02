@@ -36,12 +36,8 @@ func TestBackupCalls(t *testing.T) {
 	if err := os.MkdirAll(share, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	var code int
-	var doc map[string]any
-	if !eventually(func() bool { // the first start makes a backup meanwhile
-		code, doc = sendAPI(t, b, http.MethodPost, "/api/backups/move", "", `{"folder":"nas"}`)
-		return code != http.StatusConflict
-	}) || code/100 != 2 {
+	firstBackup(t, b)
+	if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/move", "", `{"folder":"nas"}`); code/100 != 2 {
 		t.Fatalf("the folder = %d %v", code, doc)
 	}
 
@@ -361,6 +357,10 @@ func TestBackupsHearThatNobodyCanSignIn(t *testing.T) {
 	if told() {
 		t.Error("every backup stays while people can sign in")
 	}
+	if s.locked = status.CodeKeyFileMissing; !s.keepAll() {
+		t.Error("old backups go while the key file is not in its place")
+	}
+	s.locked = ""
 	save("alter table access_users rename to lost")
 	if !told() {
 		t.Error("old backups go though nobody can sign in")

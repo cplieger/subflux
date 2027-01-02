@@ -117,12 +117,9 @@ func TestDamagedLibrary(t *testing.T) {
 	owner(t, b)
 	key := apiKey(t, b, access.RightSettings, access.RightView)
 	saveSection(t, b, "/api/settings/general", "", `{"time_zone":"Europe/Paris"}`)
-	var code int
-	var made map[string]any
-	if !eventually(func() bool { // the first start makes one meanwhile
-		code, made = sendAPI(t, b, http.MethodPost, "/api/backups/make", "", "")
-		return code != http.StatusConflict
-	}) || code != http.StatusAccepted {
+	firstBackup(t, b)
+	code, made := sendAPI(t, b, http.MethodPost, "/api/backups/make", "", "")
+	if code != http.StatusAccepted {
 		t.Fatalf("a backup = %d %v", code, made)
 	}
 	attempt := made["attempt"].(string)
