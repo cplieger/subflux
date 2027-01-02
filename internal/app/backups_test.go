@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/status"
 )
@@ -279,6 +282,44 @@ func TestLossUntilChosen(t *testing.T) {
 				t.Errorf("after the restore the settings are %d %v", code, general)
 			}
 		})
+	}
+}
+
+// TestKeyGone: a stop loses the key while nothing, another key or a damaged file is in its
+// place, and a subflux that holds none has none to lose.
+func TestKeyGone(t *testing.T) {
+	paths, other := testPaths(t, t.TempDir()), testPaths(t, t.TempDir())
+	s, strange := openAll(t, paths), openAll(t, other)
+	t.Cleanup(func() { _ = errors.Join(s.close(), strange.close()) })
+	read := func(path string) []byte {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	ours, theirs := read(paths.Keys), read(other.Keys)
+	for _, c := range []struct {
+		name string
+		lies []byte
+		gone bool
+	}{{"its own file", ours, false}, {"none", nil, true}, {"another one", theirs, true}, {"a damaged one", []byte("no key"), true}, {"its own again", ours, false}} {
+		if err := os.Remove(paths.Keys); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		if c.lies != nil {
+			if err := os.WriteFile(paths.Keys, c.lies, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := s.keyGone(paths.Keys); got != c.gone {
+			t.Errorf("%s: the key counts as gone: %v, want %v", c.name, got, c.gone)
+		}
+	}
+	none := &stores{keys: &sealed.KeyFile{}}
+	if none.keyGone(filepath.Join(t.TempDir(), "nothing")) {
+		t.Error("a subflux without a key has one to lose")
 	}
 }
 

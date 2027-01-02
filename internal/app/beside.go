@@ -95,7 +95,9 @@ func serveBeside(ctx context.Context, cfg *Config, p *process, why error) (_ *su
 	parts := append(append(localCommands(&cfg.Paths, p, accts, proxies, certs, st), p.stores.keyWatch(cfg.Paths.Keys, p.restart)...), []lifecycle.Part{
 		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "settings of the sign-in", Run: func(ctx context.Context) error { return p.stores.followSignIn(ctx, apply) }},
-		{Name: "damaged library", Run: func(ctx context.Context) error { return putRight(ctx, p.stores.library.PutRight, p.restart) }},
+		{Name: "damaged library", Run: func(ctx context.Context) error {
+			return putRight(ctx, func() bool { return p.stores.library.PutRight() && !p.stores.keyGone(cfg.Paths.Keys) }, p.restart)
+		}},
 		{Name: "accounts' database", Run: func(ctx context.Context) error { return untilStopped(ctx, nil, p.stores.accounts.Stopped()) }},
 		{Name: "what is wrong", Run: func(ctx context.Context) error {
 			return watchHealth(ctx, look, signInHealth(st, accts.Conditions))

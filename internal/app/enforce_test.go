@@ -476,6 +476,10 @@ func TestStartRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		stored("Do not stop it")
+		if err := os.WriteFile(b.paths.Keys, []byte("no key"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stored("or the key is lost")
 		if err := os.Rename(b.paths.Keys+".away", b.paths.Keys); err != nil {
 			t.Fatal(err)
 		}

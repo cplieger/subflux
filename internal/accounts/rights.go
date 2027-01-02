@@ -15,7 +15,7 @@ const (
 // Rights is what a person and an API key may do, in the order a form shows it.
 func Rights() []account.Right {
 	return []account.Right{
-		{Name: access.RightView, Allows: "See your films and episodes, which subtitles are missing, what subflux did, and when backups are made."},
+		{Name: access.RightView, Allows: "See your films and episodes, which subtitles are missing, and what subflux did."},
 		{Name: RightWatch, Label: "Watch the videos", Allows: "Play pieces of your films and episodes, for fitting a subtitle."},
 		{Name: RightGetSubtitles, Label: "Find and download subtitles", Allows: "Search the subtitle sites, download, upload a file of your own, correct the timing and lock a subtitle. Uses up the daily numbers of the sites."},
 		{Name: RightDeleteSubtitles, Label: "Delete subtitles", Allows: "Remove subtitle files from the disk for good, also files subflux did not write."},

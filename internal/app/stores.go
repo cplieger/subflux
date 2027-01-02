@@ -230,7 +230,7 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 // it has ended.
 var keysWait = 5 * time.Second
 
-var errRunning = errtext.New("subflux is running on these files already; stop it first")
+var errRunning = errtext.New("subflux is running on these files already; stop it first, but only with its key file in its place, or the key is lost")
 
 // openKeys opens the key file at path, which holds no key where none is.
 func openKeys(ctx context.Context, path string) (*sealed.KeyFile, error) {
@@ -253,10 +253,19 @@ func (s *stores) keyGone(path string) bool {
 	if ours == "" {
 		return false
 	}
+	there, err := readKey(path)
+	return err != nil || there != ours
+}
+
+// readKey names the key that lies at path now.
+func readKey(path string) (string, error) {
 	ctx, stop := context.WithTimeout(context.Background(), keysWait)
 	defer stop()
-	there, err := sealed.OpenKeyFileReadOnly(ctx, path, sealed.WithLogger(slog.New(slog.DiscardHandler)))
-	return err != nil || there.KeyIDs().Current != ours
+	k, err := sealed.OpenKeyFileReadOnly(ctx, path, sealed.WithLogger(slog.New(slog.DiscardHandler)))
+	if err != nil {
+		return "", err
+	}
+	return k.KeyIDs().Current, nil
 }
 
 // keyWords are what a person reads for a key file that is there and cannot be used.
