@@ -565,8 +565,9 @@ func TestDatabasesGone(t *testing.T) {
 			}
 			logs := &syncBuffer{}
 			b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-			if said := strings.Contains(logs.String(), "store.library.lost"); said != gone {
-				t.Errorf("the log speaks of lost databases: %v, want %v", said, gone)
+			said := func() bool { return strings.Contains(logs.String(), "store.library.lost") }
+			if !gone && said() || gone && !eventually(said) {
+				t.Errorf("the log speaks of lost databases: %v, want %v", !gone, gone)
 			}
 			if waits := hasCondition(b.Status, status.CodeUnconfirmed); waits != gone {
 				t.Errorf("the settings wait for a yes: %v, want %v", waits, gone)

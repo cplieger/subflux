@@ -83,7 +83,7 @@ func (r *Runner) Run(ctx context.Context) error {
 func (r *Runner) check(ctx context.Context) {
 	now, set, used := time.Now().In(r.d.Zone(ctx)), r.d.Settings(), r.d.SetUp(ctx)
 	on := used && set.Nightly > 0
-	if !used {
+	if !used || ctx.Err() != nil {
 		return
 	}
 	if set != r.settings || now.Location().String() != r.zone {
@@ -93,6 +93,9 @@ func (r *Runner) check(ctx context.Context) {
 		due := r.d.Backups.Due(ctx, now, int(set.Hour))
 		if !due.After(now) {
 			r.night(ctx, on)
+			if ctx.Err() != nil { // the accounts close too, and nobody has to be told of that
+				return
+			}
 			due = r.d.Backups.Due(ctx, time.Now().In(now.Location()), int(set.Hour))
 		}
 		r.ask = now.Add(lookAgain)

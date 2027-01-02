@@ -21,7 +21,7 @@ import (
 // them, which also says where a person has sent them.
 func (c Config) backups(dir string, open func() *sqlitestore.Set) backup.Config {
 	of := backup.Config{
-		Store: c.set(), Open: open, App: file, Dir: dir,
+		Store: c.set(), Open: open, App: file, Dir: dir, KeepAll: c.KeepAll,
 		KeyID: func() string { return c.Keys.KeyIDs().Current },
 	}
 	if c.Chosen != nil && c.SignIn != nil {

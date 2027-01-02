@@ -2,12 +2,15 @@ package statedb
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/sqlitestore"
 )
@@ -61,4 +64,44 @@ func TestBroken(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestWrong: each database that does not open is named with its own reason, and the other
+// one is not.
+func TestWrong(t *testing.T) {
+	c := Config{Dir: filepath.Join(t.TempDir(), "sqlite-live"), Version: "test", Keys: &sealed.Sealer{}, Accounts: []sqlitestore.Part{accessdb.Part()}}
+	s, err := Open(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	says := func(what string, want ...string) {
+		t.Helper()
+		_, err := Open(t.Context(), c)
+		var got []string
+		for _, w := range Wrong(err) {
+			reason, _ := w.Facts.Text("reason")
+			got = append(got, w.ID+" "+reason)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q of %v", what, got, want, err)
+		}
+	}
+	db, err := sql.Open("sqlite", filepath.Join(c.Dir, "subflux.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), "pragma user_version = 1000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	says("a newer library", "subflux newer")
+	if err := os.WriteFile(filepath.Join(c.Dir, "accounts.db"), []byte("no database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	says("and damaged accounts", "subflux newer", "accounts damaged")
 }

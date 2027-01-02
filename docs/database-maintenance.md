@@ -17,7 +17,7 @@ The `sqlite-live` folder has to be on a local disk. On a network share, NFS or S
 
 ## Backups
 
-subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
+subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. While nobody can sign in because the accounts cannot be read, and for 24 hours after that, every backup stays. subflux notes that in `keep-all.json` beside the databases. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
@@ -102,7 +102,7 @@ A version older than the one that wrote the database refuses to open it, and cha
 
 ## When a database cannot be opened
 
-When `subflux.db` alone is damaged or missing, people sign in as before after about half a minute, and an admin [brings a backup back](#bring-one-back). `person "$url/status"` has the condition `store`. Every other call and page answers with the reason, and nothing is searched. subflux deletes no backup meanwhile. It starts again by itself after the restore, and also once somebody has put the files right by hand. The healthcheck fails until then, and `/readyz` answers `200`, so a proxy goes on sending people to subflux.
+When `subflux.db` alone is damaged or missing, people sign in as before after about half a minute, and an admin [brings a backup back](#bring-one-back). `person "$url/status"` has the condition `store_unreadable` with the `reason`. Every other call and page answers with the reason, and nothing is searched. subflux deletes no backup meanwhile. It starts again by itself after the restore, and also once somebody has put the files right by hand. The healthcheck fails until then, and `/readyz` answers `200`, so a proxy goes on sending people to subflux.
 
 While the accounts cannot be opened, or neither database can, nobody can sign in and nothing is searched. The page and every API call answer with the reason, the healthcheck fails, and `docker logs subflux` shows `store.file.open_failed` with the same reason. subflux tries again every 30 seconds and goes on by itself once the database opens. Two things end the container instead: `another program has the database open`, and TLS certificates that cannot be opened or written, such as on a disk that is full. The log names each.
 
@@ -110,10 +110,13 @@ While the accounts cannot be opened, or neither database can, nobody can sign in
 
 - `another program has the database open`: a second subflux runs on the same folder. Stop it and start the container again.
 - `the database lies on a network share, where it cannot work: move its folder to a local disk`: mount a folder of the host's own disk at `/data`.
-- `the database was copied or moved while subflux ran: use a backup` and `the newest saves are missing beside the database`: the files in `sqlite-live` do not belong together. Stop the container and put back the ones that do, or bring a [backup](#backups) back.
+- `the database was copied or moved while subflux ran`: if the file that ends in `-wal` lies beside it, both belong together. Stop the container and run `docker compose run --rm subflux store confirm subflux`, or `accounts` for the other one. Otherwise bring a [backup](#backups) back.
+- `the newest saves are missing beside the database`: put back the very file that ended in `-wal`, and never an older one. If somebody has opened the database with another program, the saves are in it already: run `docker compose run --rm subflux store confirm subflux --without-log`. Otherwise bring a [backup](#backups) back.
+- `the database's file is missing, and its newest saves are still beside it`: put the very file back. An older copy or a backup does not fit those saves. Only if the file is lost, move the one that ends in `-wal` to another folder, and bring a [backup](#backups) back.
 - `another build of subflux wrote the database`: an update before version 1.0 can need a new database, and says so in its release notes. [Start over](#start-over-with-an-empty-library), or set `image:` in your `compose.yaml` back to the version you had.
-- `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version.
+- `a newer version of subflux wrote the database`: set `image:` in your `compose.yaml` back to the newer version. A backup does not help here.
 - `the disk has no room for a copy of the database`: an update needs free space of about the size of the database. Make room and start again.
+- With the reason `no_access`, `full` or `read_only` the data is as it was, and needs no backup. Give the folder to the user that subflux runs as, make room on the disk, or mount the folder so that subflux can write to it. With `next_start`, start the container again.
 - `the database is damaged` or `the database's file is missing`: bring a [backup](#backups) back, or start over as below.
 - `the data folder is not in its place, so nothing can be saved`: the folder was deleted or its disk went away while subflux ran. Bring the disk back, and everything saved before is there again. If somebody has deleted the folder, bring a [backup](#backups) back. Nothing after that moment counted as saved.
 
@@ -158,7 +161,7 @@ If the folder of the databases is empty at a start, and the key file or a backup
 2. Create the first account, as at [the first start](setup.md). Traefik's Docker provider sends nobody to a container whose health check is red, so open subflux by its own port for this.
 3. [Bring a backup back](#bring-one-back). Your own backups ask for `other_store` here, because the new databases do not know them. To go on with nothing instead, [say that the settings are right](#say-that-the-settings-are-right). Within a minute the condition ends, and backups are made again. The old ones stay until you delete them.
 
-A new subflux says the same at its first start when it finds the backups of another one in a folder below `/backups`, or a copy `subflux-*.db` of a version before 0.9. Say there that the settings are right.
+A new subflux says the same at its first start when it finds the backups of another one in a folder below `/backups`, or a copy `subflux-*.db` of a version before 0.9. So it does when a folder there gives an error, such as a network share that does not answer, since nobody can tell then whether subflux ran before. Say there that the settings are right.
 
 subflux looks for backups in `/data/backups`, in `/backups` and in each folder mounted below it, and `left` in the log line `store.library.lost` names what it found. If all of `/data` is gone, [choose the folder](#send-them-to-another-folder) with your backups again before you bring one back. [When the key file is gone](#when-the-key-file-is-gone) says what you have to enter once more.
 

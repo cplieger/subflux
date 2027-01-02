@@ -13,7 +13,7 @@ api "$url/settings/scan"
 save settings/scan <<<'{"value": {"change_interval_ms": 60000, "whole_interval_ms": 86400000}}'
 ```
 
-- A save that is accepted takes effect within moments, with no restart. subflux puts it to work in the background, and logs what it could not and tries that again. Only the log's `format` waits for the next start.
+- A save that is accepted takes effect within moments, with no restart. subflux puts it to work in the background, and logs what it could not and tries that again.
 - A save that is refused changes nothing, and names each field that is wrong.
 - `save` replaces what stands there at that moment, also a change that somebody else has made since you read it. A script of your own can prevent that: send the `tag` you have read in `If-Match`, and the save is refused with `stale_version` when there is a newer one.
 - Every field has to be sent. A field that is sent empty is empty then.
@@ -270,7 +270,7 @@ subflux makes a backup of its databases every night. [Backups](database-maintena
 | Field | Default | Description |
 | --- | --- | --- |
 | `level` | `info` | `debug`, `info`, `warn` or `error` |
-| `format` | `json` | `json` or `text`, from the next start on |
+| `format` | `json` | `json` or `text` |
 
 ## Sign-in and address
 
@@ -330,7 +330,8 @@ These commands ask the running subflux. Run each with `docker exec subflux /subf
 | `admin reset-second-factor <user>` | Deletes the authenticator app and the recovery code of somebody who lost them, and signs them out |
 | `admin relink-oidc <user>` | Removes the link to an account at the single sign-on provider that is lost, and prints a temporary password. It takes the same two options |
 | `admin create-key [<user>] --label <text> --right <name>...` | Prints a new API key of an owner. Name the owner if there are several. [API keys](hardening.md#api-keys-and-their-rights) lists the rights |
-| `admin set-address <https://name>` | Saves the `address` of [Give subflux its address](hardening.md#give-subflux-its-address) from the server, for the day nobody can open subflux by the old one, which goes on answering. `none` takes it away |
+| `admin set-address <https://name> [--proxy <address>]` | Saves the `address` of [Give subflux its address](hardening.md#give-subflux-its-address) from the server, for the day nobody can open subflux by the old one, which goes on answering. `none` takes it away. With `--proxy` subflux trusts the reverse proxy at that address too |
+| `admin reset-reach` | Empties `names` and `trusted_proxies`, for the day one of them keeps everybody out. The address stays, and the IP address always works |
 | `admin new-key` | Makes a new key file, for the day the old one is lost for good. Everything stored under the old key has to be given again, as [When the key file is gone](database-maintenance.md#when-the-key-file-is-gone) says. It refuses while the file is there |
 | `admin allowed-hosts <name>,...` | Puts these host names in the place of the ones in `names`, for the day nobody can open subflux to change them there. `none` empties the list. The address stays |
 | `admin trusted-proxies <address>,...` | Does the same for the addresses and networks in `trusted_proxies` |
