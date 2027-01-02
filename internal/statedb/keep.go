@@ -22,7 +22,7 @@ func (s *Store) Metrics() *measure.Collector {
 }
 
 // failed are the ends of a save that are the store's fault or the disk's.
-var failed = []error{sqlitestore.ErrFull, sqlitestore.ErrUnknown, sqlitestore.ErrDamaged, sqlitestore.ErrBusy}
+var failed = []error{sqlitestore.ErrFull, sqlitestore.ErrDisk, sqlitestore.ErrGone, sqlitestore.ErrUnknown, sqlitestore.ErrDamaged, sqlitestore.ErrBusy}
 
 // notStored answers whether the store or the disk failed a save, and logs it.
 func notStored(what string, err error) bool {
