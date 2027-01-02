@@ -2,6 +2,7 @@ package ffmpeg
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -364,6 +365,18 @@ func TestCallArguments(t *testing.T) {
 		out, err := r.ExtractSubtitle(ctx, v, 2, true)
 		got := args(t, out, err)
 		has(t, got, "-map", "0:2", "-c:s", "copy", "-f", "ass", "pipe:1")
+	})
+	t.Run("sound", func(t *testing.T) {
+		for from, want := range map[time.Duration][]string{0: {"error", "-i", videoArg}, 90 * time.Second: {"error", "-ss", "90.000", "-i", videoArg}} {
+			var out []byte
+			err := fake(t, "args long").PCM(ctx, v, from, 1000, func(f []int16) error {
+				for _, s := range f {
+					out = binary.LittleEndian.AppendUint16(out, uint16(s)) //nolint:gosec // G115: the bytes as they came
+				}
+				return nil
+			})
+			has(t, args(t, out, err), want...)
+		}
 	})
 	t.Run("preview from 90s", func(t *testing.T) {
 		rc, err := r.Preview(ctx, v, 90*time.Second)

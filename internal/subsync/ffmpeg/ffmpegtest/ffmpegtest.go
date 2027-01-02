@@ -72,6 +72,11 @@ const videoArg = "file:/proc/self/fd/3"
 var behaviours = map[string]func(arg string, video *os.File) int{
 	// args prints the arguments, one per line.
 	"args": func(string, *os.File) int { fmt.Print(strings.Join(os.Args[1:], "\n")); return 0 },
+	// args long does too, with enough behind them that a reader of frames gets them all.
+	"args long": func(string, *os.File) int {
+		fmt.Print(strings.Join(os.Args[1:], "\n"), strings.Repeat("\n", 160))
+		return 0
+	},
 	// echo-video copies the video to stdout.
 	"echo-video": echoVideo,
 	// probe:<json> prints the JSON.

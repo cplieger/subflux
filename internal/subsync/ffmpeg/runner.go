@@ -111,7 +111,7 @@ func (r Runner) PCM(ctx context.Context, video *os.File, from time.Duration, max
 	}
 	c, err := start(ctx, "audio decoding", r.ffmpeg(), pcmTimeout, video, append(args,
 		"-i", videoArg, "-map", "0:a:0", "-vn", "-sn", "-dn",
-		"-af", "aresample=async=1", "-ac", "1", "-ar", strconv.Itoa(sampleRate),
+		"-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", strconv.Itoa(sampleRate),
 		"-c:a", "pcm_s16le", "-f", "s16le", "pipe:1")...)
 	if err != nil {
 		return err

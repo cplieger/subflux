@@ -1,6 +1,7 @@
 package syncsched_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -50,7 +51,38 @@ func TestHeardRefused(t *testing.T) {
 			t.Errorf("%v from %v: %v, want %v", c.length, c.from, err, c.want)
 		}
 	}
+	ffmpegtest.UseSpeech(t, nil, 0)
+	if _, _, err := r.a.Heard(t.Context(), r.inst, time.Hour, time.Minute); !errors.Is(err, syncsched.ErrPreviewRange) {
+		t.Errorf("a piece past the end: %v", err)
+	}
 	if _, found, err := r.a.Heard(t.Context(), r.inst+99, 0, time.Minute); found || err != nil {
 		t.Errorf("a video nobody knows: %v, %v", found, err)
+	}
+}
+
+// TestHeardEnds: a video that does not answer holds nobody longer than the limit, the next
+// who wait for a turn included, and one who leaves is told so.
+func TestHeardEnds(t *testing.T) {
+	syncsched.HearWithin(t, 300*time.Millisecond)
+	r := newRig(t)
+	ffmpegtest.UseFor(t, ffmpegtest.PCM, "hang")
+	ended := make(chan error, 3)
+	for range 3 {
+		go func() { _, _, err := r.a.Heard(t.Context(), r.inst, 0, time.Minute); ended <- err }()
+	}
+	for range 3 {
+		select {
+		case err := <-ended:
+			if !errors.Is(err, syncsched.ErrNotHeard) && !errors.Is(err, syncsched.ErrPreviewCapacity) {
+				t.Errorf("a video that does not answer: %v", err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("a call goes on past its limit")
+		}
+	}
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	if _, _, err := r.a.Heard(gone, r.inst, 0, time.Minute); !errors.Is(err, context.Canceled) {
+		t.Errorf("one who has left: %v", err)
 	}
 }
