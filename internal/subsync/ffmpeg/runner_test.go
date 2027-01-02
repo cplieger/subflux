@@ -371,7 +371,7 @@ func TestCallArguments(t *testing.T) {
 			var out []byte
 			err := fake(t, "args long").PCM(ctx, v, from, 1000, func(f []int16) error {
 				for _, s := range f {
-					out = binary.LittleEndian.AppendUint16(out, uint16(s)) //nolint:gosec // G115: the bytes as they came
+					out = binary.LittleEndian.AppendUint16(out, uint16(s))
 				}
 				return nil
 			})
