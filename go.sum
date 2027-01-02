@@ -24,8 +24,8 @@ github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56 h1:n86JILqmhyfA5lVvldoU4cu0CD
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56/go.mod h1:XazbdgV6Rxu0uAGrqWaxnEFA/qnW0zcuY2dcClYpwro=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100 h1:LSXtbuaf85xZWzUKe8Mh6SsSfpQ+2Fv5tLJmNJv09qY=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100/go.mod h1:acFHtgAY/7c0h+3fpqk2k0JdukJvIQ/Ocg+UA/sagSY=
-github.com/cplieger/go/httpwire v1.0.0-dev.145 h1:95F+f7Q5iVQdPY4h3hKtAOcsXpvCFd3b+4gIgFlsTec=
-github.com/cplieger/go/httpwire v1.0.0-dev.145/go.mod h1:RVdscNKMh4KwS2nSgGoH4gWollVQ+xblCpu4Oawln9w=
+github.com/cplieger/go/httpwire v1.0.0-dev.146 h1:7GT1RGXEvSTyt0glJhRO/cC04Vrlz1ZWuR3RUFtyHPE=
+github.com/cplieger/go/httpwire v1.0.0-dev.146/go.mod h1:RVdscNKMh4KwS2nSgGoH4gWollVQ+xblCpu4Oawln9w=
 github.com/cplieger/go/keyenc v1.4.0-dev.4 h1:Wytfw/RLXEnLo5VZhiY2G7NVgeP4My58a4/54SCFzrA=
 github.com/cplieger/go/keyenc v1.4.0-dev.4/go.mod h1:F4G3o+fODH4nV5WoPqz33eXxQYN0DJhpRDQsuWRZL9E=
 github.com/cplieger/go/measure/v3 v3.0.0-dev.9 h1:rPUm6YXfTVRlvGbZFMOJZoWYL7cgbz7BIe73txPxO6M=
@@ -44,8 +44,8 @@ github.com/cplieger/go/storewire v1.0.0-dev.38 h1:7Iu6Ion4MC2qAnJNImlHOvazKAGAld
 github.com/cplieger/go/storewire v1.0.0-dev.38/go.mod h1:7XjUrsweICANQLYAr3VEW4DK+HEiYUK1//+dKj9IK2U=
 github.com/cplieger/go/textfold v1.0.0-dev.2 h1:o6d6j0QPWPln7HuVkBlv+KvUp8wnLPcDLoOMv+C8jVQ=
 github.com/cplieger/go/textfold v1.0.0-dev.2/go.mod h1:jwHNCuvW8wlPcYijK0ustcylA/qS+bV8VExQ3hRT78c=
-github.com/cplieger/go/wiregen/v3 v3.0.0-dev.110 h1:oS7PdVpCiboINyQpqpWWLwzSKm16VG8BAu30IFVyV+k=
-github.com/cplieger/go/wiregen/v3 v3.0.0-dev.110/go.mod h1:bKMredJnN1TZ5vuMUdopzuFOb7drbIdFn0Izk56+kCo=
+github.com/cplieger/go/wiregen/v3 v3.0.0-dev.114 h1:XCpX/z1bDd/Tzzryjln5ZlCGX8/+5w+TIBw/YulnMA4=
+github.com/cplieger/go/wiregen/v3 v3.0.0-dev.114/go.mod h1:q7NvEumF9Uds4dDjs5dM/rqZFXK9cdxXLgHRr7piTfY=
 github.com/cplieger/jellyapi v1.0.0-dev.59 h1:DCwqizt48IznUMJzz2VbMAQnjxwK+YRyK62Do1t1/z8=
 github.com/cplieger/jellyapi v1.0.0-dev.59/go.mod h1:KLVdsH/lJ3fd3wEu85NV51c/cs9kaFJZ4Q6h1zPDgeI=
 github.com/cplieger/langtag/v3 v3.3.0-dev.16 h1:KzbOOnYkGciuL0NNu1wUbzNmFq4iCIvwGGz8iO3Wr0g=
