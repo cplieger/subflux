@@ -722,10 +722,10 @@ Errors of backups.attempts.get
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/back` backups.back
@@ -762,11 +762,11 @@ Errors of backups.back
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_folder_gone`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_folder_gone`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/backups/folders` backups.folders
@@ -795,10 +795,10 @@ Errors of backups.folders
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/make` backups.make
@@ -831,10 +831,10 @@ Errors of backups.make
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`backup_recent`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/move` backups.move
@@ -869,12 +869,12 @@ Errors of backups.move
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/backups/replaced` backups.replaced
@@ -903,10 +903,10 @@ Errors of backups.replaced
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/restore` backups.restore
@@ -943,11 +943,11 @@ Errors of backups.restore
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/backups/runs` backups.runs
@@ -976,10 +976,10 @@ Errors of backups.runs
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_folder_gone`](#errors), [`backup_running`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `DELETE /api/backups/runs/{run}` backups.runs.delete
@@ -1020,9 +1020,9 @@ Errors of backups.runs.delete
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/settings` backups.settings
@@ -1060,11 +1060,11 @@ Errors of backups.settings
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors) |
 | 403 Forbidden | [`right_missing`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_older`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_older`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/backups/state` backups.state
@@ -1093,10 +1093,10 @@ Errors of backups.state
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/backups/withdraw` backups.withdraw
@@ -1133,11 +1133,11 @@ Errors of backups.withdraw
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors) |
 | 404 Not Found | [`backup_unknown`](#errors) |
-| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_no_access`](#errors), [`backup_key_file_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `candidates`
@@ -1182,7 +1182,7 @@ Errors of candidates.download
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `document`
@@ -1702,7 +1702,7 @@ Errors of files.resync
 | 422 Unprocessable Entity | [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`job_unrecorded`](#errors), [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`job_unrecorded`](#errors), [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/instances/{instance}/files/{name}/sync` files.sync
@@ -1751,7 +1751,7 @@ Errors of files.sync
 | 422 Unprocessable Entity | [`file_unreadable`](#errors), [`outside_root`](#errors), [`format_unsupported`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`sync_capacity`](#errors), [`preview_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`job_unrecorded`](#errors), [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`job_unrecorded`](#errors), [`write_pending`](#errors), [`media_root_unavailable`](#errors), [`order_unavailable`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/instances/{instance}/files/{name}/timing` files.timing.save
@@ -1844,7 +1844,7 @@ Errors of files.upload
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `history`
@@ -1935,7 +1935,7 @@ Errors of history.fetch\_again
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/history` history.list
@@ -2180,7 +2180,7 @@ Errors of instances.search
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/instances/{instance}/locks/{target}/{variant}/set-lock` instances.set\_lock
@@ -2708,7 +2708,7 @@ Errors of library.rescan
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`scan_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`source_reloading`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`source_reloading`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/library/roots/{root}/reset-languages` library.reset\_languages
@@ -2865,7 +2865,7 @@ Errors of library.search
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`search_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`order_unavailable`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/library/roots/{root}/set-languages` library.set\_languages
@@ -3100,7 +3100,7 @@ Errors of media\_servers.create
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `DELETE /api/media-servers/{server}` media\_servers.delete
@@ -3142,7 +3142,7 @@ Errors of media\_servers.delete
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/media-servers/{server}` media\_servers.get
@@ -3178,7 +3178,7 @@ Errors of media\_servers.get
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/media-servers` media\_servers.list
@@ -3214,7 +3214,7 @@ Errors of media\_servers.list
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/media-servers/{server}` media\_servers.save
@@ -3264,7 +3264,7 @@ Errors of media\_servers.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/media-servers/test` media\_servers.test
@@ -3305,7 +3305,7 @@ Errors of media\_servers.test
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `reach`
@@ -3609,7 +3609,7 @@ Errors of settings.backups.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/backups` settings.backups.save
@@ -3662,7 +3662,7 @@ Errors of settings.backups.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/backups/check` settings.backups.save.check
@@ -3710,7 +3710,7 @@ Errors of settings.backups.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/changes` settings.changes
@@ -3750,7 +3750,7 @@ Errors of settings.changes
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/confirm` settings.confirm
@@ -3797,7 +3797,7 @@ Errors of settings.confirm
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/embedded_subtitles` settings.embedded\_subtitles.get
@@ -3830,7 +3830,7 @@ Errors of settings.embedded\_subtitles.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/embedded_subtitles` settings.embedded\_subtitles.save
@@ -3874,7 +3874,7 @@ Errors of settings.embedded\_subtitles.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/embedded_subtitles/check` settings.embedded\_subtitles.save.check
@@ -3915,7 +3915,7 @@ Errors of settings.embedded\_subtitles.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/export` settings.export
@@ -3956,7 +3956,7 @@ Errors of settings.export
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/general` settings.general.get
@@ -3989,7 +3989,7 @@ Errors of settings.general.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/general` settings.general.save
@@ -4033,7 +4033,7 @@ Errors of settings.general.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/general/check` settings.general.save.check
@@ -4074,7 +4074,7 @@ Errors of settings.general.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/import` settings.import
@@ -4128,7 +4128,7 @@ Errors of settings.import
 | 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`target_unconfigured`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/import/check` settings.import.check
@@ -4176,7 +4176,7 @@ Errors of settings.import.check
 | 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`target_unconfigured`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/languages` settings.languages.get
@@ -4209,7 +4209,7 @@ Errors of settings.languages.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/languages` settings.languages.save
@@ -4253,7 +4253,7 @@ Errors of settings.languages.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/languages/check` settings.languages.save.check
@@ -4294,7 +4294,7 @@ Errors of settings.languages.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/log` settings.log.get
@@ -4327,7 +4327,7 @@ Errors of settings.log.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/log` settings.log.save
@@ -4371,7 +4371,7 @@ Errors of settings.log.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/log/check` settings.log.save.check
@@ -4412,7 +4412,7 @@ Errors of settings.log.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/metadata` settings.metadata.get
@@ -4445,7 +4445,7 @@ Errors of settings.metadata.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/metadata` settings.metadata.save
@@ -4489,7 +4489,7 @@ Errors of settings.metadata.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/metadata/check` settings.metadata.save.check
@@ -4530,7 +4530,7 @@ Errors of settings.metadata.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/metadata/test` settings.metadata.test
@@ -4569,7 +4569,7 @@ Errors of settings.metadata.test
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/post_processing` settings.post\_processing.get
@@ -4602,7 +4602,7 @@ Errors of settings.post\_processing.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/post_processing` settings.post\_processing.save
@@ -4646,7 +4646,7 @@ Errors of settings.post\_processing.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/post_processing/check` settings.post\_processing.save.check
@@ -4687,7 +4687,7 @@ Errors of settings.post\_processing.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/scan` settings.scan.get
@@ -4720,7 +4720,7 @@ Errors of settings.scan.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/scan` settings.scan.save
@@ -4764,7 +4764,7 @@ Errors of settings.scan.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/scan/check` settings.scan.save.check
@@ -4805,7 +4805,7 @@ Errors of settings.scan.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/search` settings.search.get
@@ -4838,7 +4838,7 @@ Errors of settings.search.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/search` settings.search.save
@@ -4882,7 +4882,7 @@ Errors of settings.search.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/search/check` settings.search.save.check
@@ -4923,7 +4923,7 @@ Errors of settings.search.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`target_unconfigured`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/sections` settings.sections
@@ -4956,7 +4956,7 @@ Errors of settings.sections
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/settings/timing` settings.timing.get
@@ -4989,7 +4989,7 @@ Errors of settings.timing.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/settings/timing` settings.timing.save
@@ -5033,7 +5033,7 @@ Errors of settings.timing.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/settings/timing/check` settings.timing.save.check
@@ -5074,7 +5074,7 @@ Errors of settings.timing.save.check
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `signin`
@@ -5119,7 +5119,7 @@ Errors of signin.changes
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/export` signin.export
@@ -5161,7 +5161,7 @@ Errors of signin.export
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/import` signin.import
@@ -5216,7 +5216,7 @@ Errors of signin.import
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/reach` signin.reach.get
@@ -5250,7 +5250,7 @@ Errors of signin.reach.get
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/signin/reach` signin.reach.save
@@ -5296,7 +5296,7 @@ Errors of signin.reach.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/reach/check` signin.reach.save.check
@@ -5339,7 +5339,7 @@ Errors of signin.reach.save.check
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`name_in_use`](#errors), [`proxy_in_use`](#errors), [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/sections` signin.sections
@@ -5373,7 +5373,7 @@ Errors of signin.sections
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/sign_in` signin.sign\_in.get
@@ -5407,7 +5407,7 @@ Errors of signin.sign\_in.get
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/signin/sign_in` signin.sign\_in.save
@@ -5453,7 +5453,7 @@ Errors of signin.sign\_in.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/sign_in/check` signin.sign\_in.save.check
@@ -5496,7 +5496,7 @@ Errors of signin.sign\_in.save.check
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/signin/single_sign_on` signin.single\_sign\_on.get
@@ -5530,7 +5530,7 @@ Errors of signin.single\_sign\_on.get
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `PUT /api/signin/single_sign_on` signin.single\_sign\_on.save
@@ -5576,7 +5576,7 @@ Errors of signin.single\_sign\_on.save
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/signin/single_sign_on/check` signin.single\_sign\_on.save.check
@@ -5619,7 +5619,7 @@ Errors of signin.single\_sign\_on.save.check
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`single_sign_on_in_use`](#errors), [`address_missing`](#errors), [`settings_file_foreign`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `sites`
@@ -5661,7 +5661,7 @@ Errors of sites.get
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/sites` sites.list
@@ -5697,7 +5697,7 @@ Errors of sites.list
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/sites/{site}/resume` sites.resume
@@ -5781,7 +5781,7 @@ Errors of sites.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/sites/{site}/test` sites.test
@@ -5827,7 +5827,7 @@ Errors of sites.test
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `sources`
@@ -5872,7 +5872,7 @@ Errors of sources.create
 | 422 Unprocessable Entity | [`settings_file_foreign`](#errors), [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `DELETE /api/sources/{source}` sources.delete
@@ -5914,7 +5914,7 @@ Errors of sources.delete
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/sources/{source}` sources.get
@@ -5950,7 +5950,7 @@ Errors of sources.get
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/sources` sources.list
@@ -5986,7 +5986,7 @@ Errors of sources.list
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `GET /api/sources/{source}/root-folders` sources.root\_folders
@@ -6070,7 +6070,7 @@ Errors of sources.save
 | 428 Precondition Required | [`if_match_required`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`secret_without_key`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/sources/{source}/scan` sources.scan
@@ -6113,7 +6113,7 @@ Errors of sources.scan
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`scan_capacity`](#errors), [`job_capacity`](#errors), [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`not_configured`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`source_reloading`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
+| 503 Service Unavailable | [`not_configured`](#errors), [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors), [`source_reloading`](#errors), [`job_unrecorded`](#errors), [`idempotency_store_full`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ### `POST /api/sources/test` sources.test
@@ -6154,7 +6154,7 @@ Errors of sources.test
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 503 Service Unavailable | [`store_saves_failing`](#errors), [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
 ## Area `status`
@@ -6229,7 +6229,9 @@ Every error code
 | `backup_damaged` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Choose another backup. This one cannot be read. |
 | `backup_folder_closed` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Let the app write into this folder, or choose another one. |
 | `backup_folder_gone` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Mount the folder for the backups again, or choose another one. |
+| `backup_key_file_gone` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Put the key file back first. A restart now would lose the key that the app still has. |
 | `backup_newer` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Update the app to the version that made this backup, or choose another one. |
+| `backup_no_access` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Only if you are sure that this server made it, give it to the user the app runs as, on the machine whose disk it is on. Else leave it alone\: it can belong to another server that uses this folder. |
 | `backup_not_agreed` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Ask the person about what the reason names, and send in agreed what the asks of this backup have for it. |
 | `backup_older` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Only the version from before the update goes back to this state. Install it, and use the command on the server. |
 | `backup_other_app` | 409 | yes | no | `backupapi` | [the error envelope](#the-error-envelope) | Choose a backup that this app has made. |
@@ -6321,6 +6323,7 @@ Every error code
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | `store_damaged` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot read its data. Restore a backup, then send the request again. |
 | `store_full` | 507 | yes | no | | [the error envelope](#the-error-envelope) | The disk with the server's data is full. Free some space on it, then send the request again. |
+| `store_saves_failing` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot write its data. Check that the disk is connected and not failing, and that the server may write to the folder with its data. Put that right, then send the request again. If the error stays, restart the server. |
 | `store_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 | `sync_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Wait for queued sync jobs to finish, then retry. |
 | `target_unconfigured` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Pick a target listed at /api/languages. |
@@ -6484,7 +6487,7 @@ Members of BackupPast
 
 ### Shape `BackupRefused`
 
-Type\: one of `"backup_newer"`, `"backup_older"`, `"backup_damaged"`, `"backup_other_app"`
+Type\: one of `"backup_newer"`, `"backup_older"`, `"backup_damaged"`, `"backup_other_app"`, `"backup_no_access"`
 
 ### Shape `BackupReplaced`
 
