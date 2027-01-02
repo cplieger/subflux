@@ -62,9 +62,9 @@ func handler(m *obs.Metrics, gate httpserver.Middleware, trusted func() []netip.
 	)
 }
 
-// shownParts are the parts of a route whose value the log of a request shows: names and
-// numbers, and none is a key or a code.
-var shownParts = []string{"attempt", "id", "instance", "key", "name", "root", "round", "run", "server", "site", "source", "target", "try", "variant"}
+// shownParts are the parts of a path whose value the log of a request shows, in the order of
+// the alphabet: names and numbers, and nothing that lets anybody in.
+var shownParts = []string{"attempt", "id", "instance", "key", "name", "root", "run", "server", "site", "source", "target", "variant"}
 
 func pathParts() (opts []httpserver.LogOption) {
 	for _, part := range shownParts {

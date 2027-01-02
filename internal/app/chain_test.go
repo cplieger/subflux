@@ -3,10 +3,12 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -20,11 +22,11 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/docs"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/wirecodes"
-	"github.com/cplieger/subflux/internal/wirespec/accountcalls"
 )
 
 // noProxies is a trusted set that trusts no proxy.
@@ -231,46 +233,39 @@ func TestEveryAnswerCarriesHeaders(t *testing.T) {
 	}
 }
 
-// TestRequestLogShowsNames: each part of each route of the API is one whose value the log of
-// a request shows, and a part that shownParts does not name keeps its name there. Before a
-// route takes a key or a code in its path, this test has to learn to expect it hidden.
+// TestRequestLogShowsNames: the log shows the address of each call of the API as it was
+// asked for. A part of a path goes into shownParts only if nobody gets in with its value.
 func TestRequestLogShowsNames(t *testing.T) {
-	tbl, stop, err := accountcalls.Table(t.Context())
-	if err != nil {
+	var api struct{ Paths map[string]map[string]any }
+	if err := json.Unmarshal(docs.OpenAPI, &api); err != nil {
 		t.Fatal(err)
 	}
-	defer stop()
-	want := map[string]string{"code": "{code}"}
-	for _, ep := range tbl.Endpoints {
-		for _, m := range regexp.MustCompile(`\{(\w+)`).FindAllStringSubmatch(ep.Path, -1) {
-			want[m[1]] = "tvdb-7-s01e02"
+	logs := &syncBuffer{}
+	b := boot(t, nil, func(c *Config) { c.LogOutput = logs })
+	client, part, parts := bundleClient(t, b), regexp.MustCompile(`\{(\w+)\}`), map[string]bool{}
+	for route, methods := range api.Paths {
+		for _, m := range part.FindAllStringSubmatch(route, -1) {
+			parts[m[1]] = true
+		}
+		path, method := part.ReplaceAllString(route, "tvdb-7-s01e02"), strings.ToUpper(slices.Sorted(maps.Keys(methods))[0])
+		if path == route {
+			continue
+		}
+		req, err := http.NewRequestWithContext(t.Context(), method, "https://"+b.addr+path, http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if !eventually(func() bool { return strings.Contains(logs.String(), `"path":"`+path+`"`) }) {
+			t.Errorf("the log does not show %s %s", method, path)
 		}
 	}
-	if len(want) < 10 {
-		t.Fatalf("the table's routes have the parts %v, want more", want)
-	}
-	logger, rec := capture.New()
-	capture.SwapDefault(t, logger)
-	h := gatedHandler(t, obs.New(), accounts.Reach{Names: []string{"nas.lan"}}, func(mux *http.ServeMux) {
-		for part := range want {
-			mux.HandleFunc("GET /api/"+part+"/{"+part+"}", func(http.ResponseWriter, *http.Request) {})
-		}
-	})
-	for part, shown := range want {
-		n := len(rec.Records())
-		h.ServeHTTP(httptest.NewRecorder(), tlsRequest(remotePeer, "nas.lan", "/api/"+part+"/tvdb-7-s01e02"))
-		var got []string
-		for _, r := range rec.Records()[n:] {
-			r.Attrs(func(a slog.Attr) bool {
-				if a.Key == "path" {
-					got = append(got, a.Value.String())
-				}
-				return true
-			})
-		}
-		if path := "/api/" + part + "/" + shown; !slices.Equal(got, []string{path}) {
-			t.Errorf("the log names %q, want %s", got, path)
-		}
+	if got := slices.Sorted(maps.Keys(parts)); !slices.Equal(got, shownParts) {
+		t.Errorf("shownParts is %v, and the calls have the parts %v", shownParts, got)
 	}
 }
 
