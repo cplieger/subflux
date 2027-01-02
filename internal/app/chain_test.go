@@ -3,13 +3,17 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +22,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/subflux/docs"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/obs"
@@ -225,6 +230,42 @@ func TestEveryAnswerCarriesHeaders(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRequestLogShowsNames: the log shows the address of each call of the API as it was
+// asked for. A part of a path goes into shownParts only if nobody gets in with its value.
+func TestRequestLogShowsNames(t *testing.T) {
+	var api struct{ Paths map[string]map[string]any }
+	if err := json.Unmarshal(docs.OpenAPI, &api); err != nil {
+		t.Fatal(err)
+	}
+	logs := &syncBuffer{}
+	b := boot(t, nil, func(c *Config) { c.LogOutput = logs })
+	client, part, parts := bundleClient(t, b), regexp.MustCompile(`\{(\w+)\}`), map[string]bool{}
+	for route, methods := range api.Paths {
+		for _, m := range part.FindAllStringSubmatch(route, -1) {
+			parts[m[1]] = true
+		}
+		path, method := part.ReplaceAllString(route, "tvdb-7-s01e02"), strings.ToUpper(slices.Sorted(maps.Keys(methods))[0])
+		if path == route {
+			continue
+		}
+		req, err := http.NewRequestWithContext(t.Context(), method, "https://"+b.addr+path, http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if !eventually(func() bool { return strings.Contains(logs.String(), `"path":"`+path+`"`) }) {
+			t.Errorf("the log does not show %s %s", method, path)
+		}
+	}
+	if got := slices.Sorted(maps.Keys(parts)); !slices.Equal(got, shownParts) {
+		t.Errorf("shownParts is %v, and the calls have the parts %v", shownParts, got)
 	}
 }
 
