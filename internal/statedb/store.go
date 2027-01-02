@@ -87,6 +87,9 @@ type Config struct {
 	Chosen, SignIn *settings.Settings
 	// KeepAll reports that nobody can sign in, so that no backup goes, nil for never.
 	KeepAll func() bool
+	// KeyGone reports that the running subflux alone still has its key, which a start would
+	// lose, nil for never.
+	KeyGone func() bool
 	Signs   []string
 	Kept    bool
 }

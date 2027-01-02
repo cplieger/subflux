@@ -602,7 +602,8 @@
           "backup_newer",
           "backup_older",
           "backup_damaged",
-          "backup_other_app"
+          "backup_other_app",
+          "backup_no_access"
         ],
         "type": "string"
       },
@@ -40364,6 +40365,8 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -40382,6 +40385,8 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -40468,6 +40473,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -40481,6 +40487,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -40719,6 +40726,8 @@
                         "backup_older",
                         "backup_damaged",
                         "backup_other_app",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_folder_gone",
                         "wire_mismatch",
                         "account_mismatch"
@@ -40739,6 +40748,8 @@
               "backup_older",
               "backup_damaged",
               "backup_other_app",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_folder_gone",
               "wire_mismatch",
               "account_mismatch"
@@ -40846,6 +40857,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -40859,6 +40871,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -41057,6 +41070,8 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -41075,6 +41090,8 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -41161,6 +41178,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -41174,6 +41192,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -41391,6 +41410,8 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -41410,6 +41431,8 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -41499,6 +41522,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -41512,6 +41536,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -41740,6 +41765,8 @@
                         "backup_running",
                         "backup_folder_gone",
                         "backup_folder_closed",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -41760,6 +41787,8 @@
               "backup_running",
               "backup_folder_gone",
               "backup_folder_closed",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -41893,6 +41922,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -41906,6 +41936,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -42103,6 +42134,8 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -42121,6 +42154,8 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -42207,6 +42242,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -42220,6 +42256,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -42459,6 +42496,8 @@
                         "backup_older",
                         "backup_damaged",
                         "backup_other_app",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -42479,6 +42518,8 @@
               "backup_older",
               "backup_damaged",
               "backup_other_app",
+              "backup_no_access",
+              "backup_key_file_gone",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -42585,6 +42626,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -42598,6 +42640,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -42796,6 +42839,8 @@
                       "enum": [
                         "backup_folder_gone",
                         "backup_running",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -42814,6 +42859,8 @@
             "x-error-codes": [
               "backup_folder_gone",
               "backup_running",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -42900,6 +42947,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -42913,6 +42961,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -43139,6 +43188,8 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -43158,6 +43209,8 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -43222,6 +43275,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -43235,6 +43289,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -43476,6 +43531,8 @@
                         "backup_newer",
                         "backup_damaged",
                         "backup_other_app",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_older",
                         "wire_mismatch",
                         "account_mismatch"
@@ -43496,6 +43553,8 @@
               "backup_newer",
               "backup_damaged",
               "backup_other_app",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_older",
               "wire_mismatch",
               "account_mismatch"
@@ -43603,6 +43662,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -43616,6 +43676,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -43814,6 +43875,8 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -43832,6 +43895,8 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -43918,6 +43983,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -43931,6 +43997,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -44158,6 +44225,8 @@
                       "enum": [
                         "backup_running",
                         "backup_folder_gone",
+                        "backup_no_access",
+                        "backup_key_file_gone",
                         "backup_newer",
                         "backup_older",
                         "backup_damaged",
@@ -44177,6 +44246,8 @@
             "x-error-codes": [
               "backup_running",
               "backup_folder_gone",
+              "backup_no_access",
+              "backup_key_file_gone",
               "backup_newer",
               "backup_older",
               "backup_damaged",
@@ -44287,6 +44358,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -44300,6 +44372,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -44733,6 +44806,7 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "order_unavailable",
@@ -44750,6 +44824,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "order_unavailable",
@@ -45934,6 +46009,7 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "job_unrecorded",
@@ -45953,6 +46029,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "job_unrecorded",
@@ -47151,6 +47228,7 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "order_unavailable",
@@ -47168,6 +47246,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "order_unavailable",
@@ -50409,6 +50488,7 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "job_unrecorded",
@@ -50428,6 +50508,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "job_unrecorded",
@@ -52534,6 +52615,7 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "order_unavailable",
@@ -52551,6 +52633,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "order_unavailable",
@@ -57433,6 +57516,7 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "source_reloading",
@@ -57450,6 +57534,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "source_reloading",
@@ -58120,6 +58205,7 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "order_unavailable",
@@ -58137,6 +58223,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "order_unavailable",
@@ -59604,6 +59691,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable"
@@ -59618,6 +59706,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable"
@@ -60057,6 +60146,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full"
@@ -60072,6 +60162,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full"
@@ -60452,6 +60543,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -60465,6 +60557,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -60847,6 +60940,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -60860,6 +60954,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -61161,6 +61256,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -61174,6 +61270,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -61640,6 +61737,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -61654,6 +61752,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -63049,6 +63148,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -63063,6 +63163,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -63516,6 +63617,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -63530,6 +63632,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -63972,6 +64075,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -63986,6 +64090,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -64352,6 +64457,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable"
@@ -64367,6 +64473,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable"
@@ -64754,6 +64861,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -64768,6 +64876,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -65113,6 +65222,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -65127,6 +65237,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -65576,6 +65687,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -65590,6 +65702,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -66015,6 +66128,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -66029,6 +66143,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -66371,6 +66486,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -66385,6 +66501,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -66721,6 +66838,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -66735,6 +66853,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -67184,6 +67303,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -67198,6 +67318,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -67623,6 +67744,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -67637,6 +67759,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -68082,6 +68205,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -68096,6 +68220,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -68534,6 +68659,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -68548,6 +68674,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -68888,6 +69015,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -68902,6 +69030,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -69351,6 +69480,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -69365,6 +69495,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -69790,6 +69921,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -69804,6 +69936,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -70138,6 +70271,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -70152,6 +70286,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -70601,6 +70736,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -70615,6 +70751,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -71040,6 +71177,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -71054,6 +71192,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -71388,6 +71527,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -71402,6 +71542,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -71851,6 +71992,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -71865,6 +72007,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -72290,6 +72433,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -72304,6 +72448,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -72726,6 +72871,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -72740,6 +72886,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -73073,6 +73220,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -73087,6 +73235,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -73536,6 +73685,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -73550,6 +73700,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -73975,6 +74126,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -73989,6 +74141,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -74323,6 +74476,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -74337,6 +74491,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -74786,6 +74941,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -74800,6 +74956,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -75225,6 +75382,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -75239,6 +75397,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -75573,6 +75732,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -75587,6 +75747,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -76038,6 +76199,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -76052,6 +76214,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -76479,6 +76642,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -76493,6 +76657,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -76827,6 +76992,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -76841,6 +77007,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -77171,6 +77338,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -77185,6 +77353,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -77634,6 +77803,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -77648,6 +77818,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -78073,6 +78244,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -78087,6 +78259,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -78424,6 +78597,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable"
@@ -78439,6 +78613,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable"
@@ -78755,6 +78930,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -78769,6 +78945,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -79203,6 +79380,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -79217,6 +79395,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -79535,6 +79714,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -79549,6 +79729,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -79983,6 +80164,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -79997,6 +80179,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -80412,6 +80595,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -80426,6 +80610,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -80737,6 +80922,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -80751,6 +80937,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -81058,6 +81245,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -81072,6 +81260,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -81502,6 +81691,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -81516,6 +81706,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -81923,6 +82114,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -81937,6 +82129,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -82248,6 +82441,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -82262,6 +82456,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -82696,6 +82891,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -82710,6 +82906,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -83124,6 +83321,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -83138,6 +83336,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -83451,6 +83650,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable"
@@ -83465,6 +83665,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable"
@@ -83817,6 +84018,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -83831,6 +84033,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -84297,6 +84500,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -84311,6 +84515,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -85008,6 +85213,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -85022,6 +85228,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -85334,6 +85541,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable"
@@ -85348,6 +85556,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable"
@@ -85787,6 +85996,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "idempotency_store_full"
@@ -85802,6 +86012,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "idempotency_store_full"
@@ -86182,6 +86393,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -86195,6 +86407,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -86574,6 +86787,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -86587,6 +86801,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -86885,6 +87100,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -86898,6 +87114,7 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -87364,6 +87581,7 @@
                     "code": {
                       "enum": [
                         "secret_without_key",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable"
                       ]
@@ -87378,6 +87596,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "secret_without_key",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable"
             ]
@@ -88022,6 +88241,7 @@
                     "code": {
                       "enum": [
                         "not_configured",
+                        "store_saves_failing",
                         "store_damaged",
                         "store_unavailable",
                         "source_reloading",
@@ -88039,6 +88259,7 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "not_configured",
+              "store_saves_failing",
               "store_damaged",
               "store_unavailable",
               "source_reloading",
@@ -89147,10 +89368,22 @@
       "remediation": "Mount the folder for the backups again, or choose another one.",
       "status": 409
     },
+    "backup_key_file_gone": {
+      "adapter": "backupapi",
+      "no_effect": true,
+      "remediation": "Put the key file back first. A restart now would lose the key that the app still has.",
+      "status": 409
+    },
     "backup_newer": {
       "adapter": "backupapi",
       "no_effect": true,
       "remediation": "Update the app to the version that made this backup, or choose another one.",
+      "status": 409
+    },
+    "backup_no_access": {
+      "adapter": "backupapi",
+      "no_effect": true,
+      "remediation": "Only if you are sure that this server made it, give it to the user the app runs as, on the machine whose disk it is on. Else leave it alone: it can belong to another server that uses this folder.",
       "status": 409
     },
     "backup_not_agreed": {
@@ -89630,6 +89863,11 @@
       "no_effect": true,
       "remediation": "The disk with the server's data is full. Free some space on it, then send the request again.",
       "status": 507
+    },
+    "store_saves_failing": {
+      "no_effect": true,
+      "remediation": "The server cannot write its data. Check that the disk is connected and not failing, and that the server may write to the folder with its data. Put that right, then send the request again. If the error stays, restart the server.",
+      "status": 503
     },
     "store_unavailable": {
       "no_effect": true,

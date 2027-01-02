@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="3e8d681f1ce1db77">
+<meta name="document-digest" content="43518d2543831465">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5808,10 +5808,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -5853,11 +5853,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -5891,10 +5891,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -5932,10 +5932,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>backup_recent</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -5975,12 +5975,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_folder_closed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_folder_closed</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6014,10 +6014,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6059,11 +6059,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6097,10 +6097,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6149,9 +6149,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6194,11 +6194,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>right_missing</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_not_agreed</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6232,10 +6232,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6277,11 +6277,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>backup_unknown</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>backup_running</code></a>, <a href="#errors"><code>backup_folder_gone</code></a>, <a href="#errors"><code>backup_no_access</code></a>, <a href="#errors"><code>backup_key_file_gone</code></a>, <a href="#errors"><code>backup_newer</code></a>, <a href="#errors"><code>backup_older</code></a>, <a href="#errors"><code>backup_damaged</code></a>, <a href="#errors"><code>backup_other_app</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6331,7 +6331,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>variant_unserved</code></a>, <a href="#errors"><code>not_automatic</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -6945,7 +6945,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>sync_capacity</code></a>, <a href="#errors"><code>preview_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -7002,7 +7002,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>file_unreadable</code></a>, <a href="#errors"><code>outside_root</code></a>, <a href="#errors"><code>format_unsupported</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>sync_capacity</code></a>, <a href="#errors"><code>preview_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>write_pending</code></a>, <a href="#errors"><code>media_root_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -7111,7 +7111,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>variant_unserved</code></a>, <a href="#errors"><code>not_automatic</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -7407,7 +7407,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>variant_unserved</code></a>, <a href="#errors"><code>not_automatic</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8044,7 +8044,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>scan_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>source_reloading</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>source_reloading</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8233,7 +8233,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>variant_unserved</code></a>, <a href="#errors"><code>not_automatic</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>search_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>order_unavailable</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8516,7 +8516,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8566,7 +8566,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8610,7 +8610,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8654,7 +8654,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8712,7 +8712,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8758,7 +8758,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8916,7 +8916,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -8977,7 +8977,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9033,7 +9033,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9081,7 +9081,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9136,7 +9136,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9174,7 +9174,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9223,7 +9223,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9269,7 +9269,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9318,7 +9318,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9356,7 +9356,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9405,7 +9405,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9451,7 +9451,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9516,7 +9516,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_newer</code></a>, <a href="#errors"><code>settings_file_too_old</code></a>, <a href="#errors"><code>settings_file_breaks_rule</code></a>, <a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9572,7 +9572,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_newer</code></a>, <a href="#errors"><code>settings_file_too_old</code></a>, <a href="#errors"><code>settings_file_breaks_rule</code></a>, <a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9610,7 +9610,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9659,7 +9659,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9705,7 +9705,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9743,7 +9743,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9792,7 +9792,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9838,7 +9838,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9876,7 +9876,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9925,7 +9925,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -9971,7 +9971,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10015,7 +10015,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10053,7 +10053,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10102,7 +10102,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10148,7 +10148,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10186,7 +10186,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10235,7 +10235,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10281,7 +10281,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10319,7 +10319,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10368,7 +10368,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10414,7 +10414,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10452,7 +10452,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10490,7 +10490,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10539,7 +10539,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10585,7 +10585,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10638,7 +10638,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10688,7 +10688,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10754,7 +10754,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_newer</code></a>, <a href="#errors"><code>settings_file_too_old</code></a>, <a href="#errors"><code>settings_file_breaks_rule</code></a>, <a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>single_sign_on_in_use</code></a>, <a href="#errors"><code>address_missing</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>proxy_in_use</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10793,7 +10793,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10844,7 +10844,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>proxy_in_use</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10892,7 +10892,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>name_in_use</code></a>, <a href="#errors"><code>proxy_in_use</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10931,7 +10931,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -10970,7 +10970,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11021,7 +11021,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11069,7 +11069,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11108,7 +11108,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11159,7 +11159,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>single_sign_on_in_use</code></a>, <a href="#errors"><code>address_missing</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11207,7 +11207,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>single_sign_on_in_use</code></a>, <a href="#errors"><code>address_missing</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11257,7 +11257,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11301,7 +11301,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11401,7 +11401,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11455,7 +11455,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11505,7 +11505,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11555,7 +11555,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11599,7 +11599,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11643,7 +11643,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11743,7 +11743,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>secret_without_key</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11794,7 +11794,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>scan_capacity</code></a>, <a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>source_reloading</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>not_configured</code></a>, <a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>source_reloading</code></a>, <a href="#errors"><code>job_unrecorded</code></a>, <a href="#errors"><code>idempotency_store_full</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11840,7 +11840,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_saves_failing</code></a>, <a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
@@ -11969,7 +11969,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>backup_damaged</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose another backup. This one cannot be read.</td></tr>
 <tr><td><code>backup_folder_closed</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Let the app write into this folder, or choose another one.</td></tr>
 <tr><td><code>backup_folder_gone</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Mount the folder for the backups again, or choose another one.</td></tr>
+<tr><td><code>backup_key_file_gone</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Put the key file back first. A restart now would lose the key that the app still has.</td></tr>
 <tr><td><code>backup_newer</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Update the app to the version that made this backup, or choose another one.</td></tr>
+<tr><td><code>backup_no_access</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Only if you are sure that this server made it, give it to the user the app runs as, on the machine whose disk it is on. Else leave it alone: it can belong to another server that uses this folder.</td></tr>
 <tr><td><code>backup_not_agreed</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask the person about what the reason names, and send in agreed what the asks of this backup have for it.</td></tr>
 <tr><td><code>backup_older</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Only the version from before the update goes back to this state. Install it, and use the command on the server.</td></tr>
 <tr><td><code>backup_other_app</code></td><td>409</td><td>yes</td><td>no</td><td><code>backupapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose a backup that this app has made.</td></tr>
@@ -12059,6 +12061,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>stale_version</code></td><td>412</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the row again, reapply the change, and resend with the new tag.</td></tr>
 <tr><td><code>store_damaged</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server cannot read its data. Restore a backup, then send the request again.</td></tr>
 <tr><td><code>store_full</code></td><td>507</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The disk with the server&#39;s data is full. Free some space on it, then send the request again.</td></tr>
+<tr><td><code>store_saves_failing</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server cannot write its data. Check that the disk is connected and not failing, and that the server may write to the folder with its data. Put that right, then send the request again. If the error stays, restart the server.</td></tr>
 <tr><td><code>store_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s data store to open, then retry.</td></tr>
 <tr><td><code>sync_capacity</code></td><td>429</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for queued sync jobs to finish, then retry.</td></tr>
 <tr><td><code>target_unconfigured</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Pick a target listed at /api/languages.</td></tr>
@@ -12326,7 +12329,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeBackupRefused">Shape <code>BackupRefused</code></h3>
-<p>Type: one of <code>&#34;backup_newer&#34;</code>, <code>&#34;backup_older&#34;</code>, <code>&#34;backup_damaged&#34;</code>, <code>&#34;backup_other_app&#34;</code></p>
+<p>Type: one of <code>&#34;backup_newer&#34;</code>, <code>&#34;backup_older&#34;</code>, <code>&#34;backup_damaged&#34;</code>, <code>&#34;backup_other_app&#34;</code>, <code>&#34;backup_no_access&#34;</code></p>
 <h3 id="shapeBackupReplaced">Shape <code>BackupReplaced</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>

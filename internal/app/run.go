@@ -108,6 +108,10 @@ func StoreCommand(ctx context.Context, p *Paths, args []string, stdout, stderr i
 		defer func() { _ = s.close() }()
 		var c statedb.Config
 		if c, err = s.config(p, providers.New().Entries); err == nil {
+			c.KeyGone = func() bool { // of the one that runs
+				_, gone := readKey(p.Keys)
+				return gone != nil
+			}
 			return statedb.Command(ctx, c, p.Backups, args, stdout, stderr)
 		}
 	}
