@@ -26,7 +26,7 @@ func TestPCMCountsFromTheVideo(t *testing.T) {
 	}
 	defer v.Close()
 	first, n := -1, 0
-	err = Runner{}.PCM(bounded(t, time.Minute), v, 10_000, func(f []int16) error {
+	err = Runner{}.PCM(bounded(t, time.Minute), v, 0, 10_000, func(f []int16) error {
 		for _, s := range f {
 			if first < 0 && (s > 500 || s < -500) {
 				first = n
