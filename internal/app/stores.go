@@ -221,10 +221,14 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 	return statedb.Config{
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
 		Settings: []sqlitestore.Part{s.settings.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
-		Chosen: s.settings.All, SignIn: s.signIn.All, KeepAll: func() bool { return s.shutOut == nil || s.shutOut() },
+		Chosen: s.settings.All, SignIn: s.signIn.All, KeepAll: s.keepAll,
 		KeyGone: func() bool { return s.keyGone(paths.Keys) },
 	}, nil
 }
+
+// keepAll reports that no backup may go: nobody can sign in to stop that, or perhaps nobody,
+// since the codes of an authenticator app need the key file.
+func (s *stores) keepAll() bool { return s.locked != "" || s.shutOut == nil || s.shutOut() }
 
 // keysWait bounds the wait for the key file, which a running subflux holds until
 // it has ended.
