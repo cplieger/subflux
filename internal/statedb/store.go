@@ -85,8 +85,10 @@ type Config struct {
 	// Chosen and SignIn are what people set in the library's and in the accounts' file,
 	// which a restore on the command line shows at its end.
 	Chosen, SignIn *settings.Settings
-	Signs          []string
-	Kept           bool
+	// KeepAll reports that nobody can sign in, so that no backup goes, nil for never.
+	KeepAll func() bool
+	Signs   []string
+	Kept    bool
 }
 
 func (c Config) set() sqlitestore.Config {
@@ -102,10 +104,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	set, err := sqlitestore.Open(ctx, c.set())
 	made := errors.Is(err, sqlitestore.ErrMissing) && !c.Kept
 	if made {
-		set, err = sqlitestore.Create(ctx, c.set())
-		if errors.Is(err, sqlitestore.ErrLost) { // the first setup offers the backups
-			set, err = sqlitestore.CreateAnew(ctx, c.set())
-		}
+		set, err = sqlitestore.CreateAnew(ctx, c.set()) // the first setup offers the backups
 	}
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", said(err))

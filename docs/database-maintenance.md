@@ -17,7 +17,7 @@ The `sqlite-live` folder has to be on a local disk. On a network share, NFS or S
 
 ## Backups
 
-subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
+subflux makes a backup of both databases every night, into `/data/backups`, and keeps the newest 7 of each. The [`backups` section](configuration.md#backups) changes the hour and the number. While nobody can sign in because the accounts cannot be read, and for 24 hours after that, every backup stays. subflux notes that in `keep-all.json` beside the databases. Each one is a file such as `subflux-20270115T010000Z.db` or `subflux-accounts-20270115T010000Z.db`, named after its time in UTC, and was read back and compared before it counts. Copy the folder to another machine with your own backup tool, and leave out names that begin with `.partial-`.
 
 A backup holds the locks, the download history, the subtitles subflux manages and the list of your titles. It also holds the settings, and the names of the people who sign in. It leaves out what subflux finds again by itself, such as the tracks inside each video.
 
@@ -158,7 +158,7 @@ If the folder of the databases is empty at a start, and the key file or a backup
 2. Create the first account, as at [the first start](setup.md). Traefik's Docker provider sends nobody to a container whose health check is red, so open subflux by its own port for this.
 3. [Bring a backup back](#bring-one-back). Your own backups ask for `other_store` here, because the new databases do not know them. To go on with nothing instead, [say that the settings are right](#say-that-the-settings-are-right). Within a minute the condition ends, and backups are made again. The old ones stay until you delete them.
 
-A new subflux says the same at its first start when it finds the backups of another one in a folder below `/backups`, or a copy `subflux-*.db` of a version before 0.9. Say there that the settings are right.
+A new subflux says the same at its first start when it finds the backups of another one in a folder below `/backups`, or a copy `subflux-*.db` of a version before 0.9. So it does when a folder there gives an error, such as a network share that does not answer, since nobody can tell then whether subflux ran before. Say there that the settings are right.
 
 subflux looks for backups in `/data/backups`, in `/backups` and in each folder mounted below it, and `left` in the log line `store.library.lost` names what it found. If all of `/data` is gone, [choose the folder](#send-them-to-another-folder) with your backups again before you bring one back. [When the key file is gone](#when-the-key-file-is-gone) says what you have to enter once more.
 

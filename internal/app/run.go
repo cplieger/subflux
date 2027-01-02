@@ -20,6 +20,7 @@ import (
 
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/memlimit"
@@ -352,7 +353,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	parts := append(append(localCommands(&cfg.Paths, p, accts, certs, st), p.stores.keyWatch(cfg.Paths.Keys, p.restart)...), []lifecycle.Part{
+	parts := append(append(localCommands(&cfg.Paths, p, accts, proxies, certs, st), p.stores.keyWatch(cfg.Paths.Keys, p.restart)...), []lifecycle.Part{
 		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "watch over the parts", Run: watched.run},
 		{Name: "settings", Run: enforcer.run},
@@ -625,14 +626,25 @@ func openAt(r *accounts.Reach) string {
 
 // localCommands answers the commands that somebody runs in the container, at the socket of
 // paths; none when it cannot.
-func localCommands(paths *Paths, p *process, accts *accounts.Service, certs *httpserver.Certs, st *status.Store) []lifecycle.Part {
+func localCommands(paths *Paths, p *process, accts *accounts.Service, proxies *proxySet, certs *httpserver.Certs, st *status.Store) []lifecycle.Part {
 	ln, ok := listenAdminSocket(paths.Socket, st)
 	if !ok {
 		return nil
 	}
 	sock := adminsock.New(adminsock.Deps{
-		Accounts: accessadmin.Handler(accessadmin.Config{Accounts: accts.Account, SetAddress: accts.SetAddress, NewKey: func(ctx context.Context) (int, error) { return p.stores.newKey(ctx, paths.Keys) }, Logger: slog.Default(), Program: "subflux"}),
-		Reach:    p.stores, Store: p.stores.library, Certs: certs, Logger: slog.Default(),
+		Accounts: accessadmin.Handler(accessadmin.Config{
+			Accounts: accts.Account, SetAddress: accts.SetAddress, ResetReach: p.stores.ResetReach,
+			AddProxy: func(ctx context.Context, proxy string) ([]errcode.Code, error) {
+				warns, err := proxies.judge(proxy)
+				if err == nil {
+					err = p.stores.AddProxy(ctx, proxy)
+				}
+				return warns, err
+			},
+			NewKey: func(ctx context.Context) (int, error) { return p.stores.newKey(ctx, paths.Keys) },
+			Logger: slog.Default(), Program: "subflux",
+		}),
+		Reach: p.stores, Store: p.stores.library, Certs: certs, Logger: slog.Default(),
 	})
 	return []lifecycle.Part{{Name: "admin socket", Run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }}}
 }
@@ -677,6 +689,7 @@ func newAccounts(ctx context.Context, p *process, trusted func() []netip.Prefix)
 	if err != nil {
 		return nil, errtext.Errorf("could not build the account service: %w", err)
 	}
+	p.stores.unread = s.Unread
 	return s, nil
 }
 

@@ -330,7 +330,8 @@ These commands ask the running subflux. Run each with `docker exec subflux /subf
 | `admin reset-second-factor <user>` | Deletes the authenticator app and the recovery code of somebody who lost them, and signs them out |
 | `admin relink-oidc <user>` | Removes the link to an account at the single sign-on provider that is lost, and prints a temporary password. It takes the same two options |
 | `admin create-key [<user>] --label <text> --right <name>...` | Prints a new API key of an owner. Name the owner if there are several. [API keys](hardening.md#api-keys-and-their-rights) lists the rights |
-| `admin set-address <https://name>` | Saves the `address` of [Give subflux its address](hardening.md#give-subflux-its-address) from the server, for the day nobody can open subflux by the old one, which goes on answering. `none` takes it away |
+| `admin set-address <https://name> [--proxy <address>]` | Saves the `address` of [Give subflux its address](hardening.md#give-subflux-its-address) from the server, for the day nobody can open subflux by the old one, which goes on answering. `none` takes it away. With `--proxy` subflux trusts the reverse proxy at that address too |
+| `admin reset-reach` | Empties `names` and `trusted_proxies`, for the day one of them keeps everybody out. The address stays, and the IP address always works |
 | `admin new-key` | Makes a new key file, for the day the old one is lost for good. Everything stored under the old key has to be given again, as [When the key file is gone](database-maintenance.md#when-the-key-file-is-gone) says. It refuses while the file is there |
 | `admin allowed-hosts <name>,...` | Puts these host names in the place of the ones in `names`, for the day nobody can open subflux to change them there. `none` empties the list. The address stays |
 | `admin trusted-proxies <address>,...` | Does the same for the addresses and networks in `trusted_proxies` |
