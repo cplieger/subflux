@@ -44,8 +44,8 @@ github.com/cplieger/go/storewire v1.0.0-dev.38 h1:7Iu6Ion4MC2qAnJNImlHOvazKAGAld
 github.com/cplieger/go/storewire v1.0.0-dev.38/go.mod h1:7XjUrsweICANQLYAr3VEW4DK+HEiYUK1//+dKj9IK2U=
 github.com/cplieger/go/textfold v1.0.0-dev.2 h1:o6d6j0QPWPln7HuVkBlv+KvUp8wnLPcDLoOMv+C8jVQ=
 github.com/cplieger/go/textfold v1.0.0-dev.2/go.mod h1:jwHNCuvW8wlPcYijK0ustcylA/qS+bV8VExQ3hRT78c=
-github.com/cplieger/go/wiregen/v3 v3.0.0-dev.112 h1:S1bdk1pQl+zFQozQeFJ8CllmHBrCwPbX7sK+Iowj39M=
-github.com/cplieger/go/wiregen/v3 v3.0.0-dev.112/go.mod h1:v1U1/DQUmpDpzTXjJA770kPe5TJdhfFKkrFDhnRb1xI=
+github.com/cplieger/go/wiregen/v3 v3.0.0-dev.114 h1:XCpX/z1bDd/Tzzryjln5ZlCGX8/+5w+TIBw/YulnMA4=
+github.com/cplieger/go/wiregen/v3 v3.0.0-dev.114/go.mod h1:q7NvEumF9Uds4dDjs5dM/rqZFXK9cdxXLgHRr7piTfY=
 github.com/cplieger/jellyapi v1.0.0-dev.59 h1:DCwqizt48IznUMJzz2VbMAQnjxwK+YRyK62Do1t1/z8=
 github.com/cplieger/jellyapi v1.0.0-dev.59/go.mod h1:KLVdsH/lJ3fd3wEu85NV51c/cs9kaFJZ4Q6h1zPDgeI=
 github.com/cplieger/langtag/v3 v3.3.0-dev.16 h1:KzbOOnYkGciuL0NNu1wUbzNmFq4iCIvwGGz8iO3Wr0g=
