@@ -161,14 +161,14 @@ func TestRefusals(t *testing.T) {
 			`{"time_zone":"Nowhere/Else"}`: "time_zone malformed",
 		}},
 		"scan": {func(v string) string { return save(r, r.Scan, v, nil) }, map[string]string{
-			`{"change_interval_ms":10000,"whole_interval_ms":3600000}`:      "",
-			`{"change_interval_ms":3600000,"whole_interval_ms":2592000000}`: "",
-			`{"change_interval_ms":9999,"whole_interval_ms":3599999}`:       "change_interval_ms range, whole_interval_ms range",
-			`{"change_interval_ms":3600001,"whole_interval_ms":2592000001}`: "change_interval_ms range, whole_interval_ms range",
-			`{"whole_interval_ms":86400000,"hour":0,"new_at_hour":true}`:    "",
-			`{"whole_interval_ms":86400000,"hour":24}`:                      "hour range",
-			`{"whole_interval_ms":86399999,"hour":3}`:                       "whole_interval_ms range",
-			`{"whole_interval_ms":86400000,"new_at_hour":true}`:             "hour required",
+			`{"change_interval_ms":10000,"whole_interval_ms":3600000,"hour":null,"new_at_hour":false}`: "",
+			`{"change_interval_ms":3600000,"whole_interval_ms":2592000000}`:                            "",
+			`{"change_interval_ms":9999,"whole_interval_ms":3599999,"hour":null,"new_at_hour":false}`:  "change_interval_ms range, whole_interval_ms range",
+			`{"change_interval_ms":3600001,"whole_interval_ms":2592000001}`:                            "change_interval_ms range, whole_interval_ms range",
+			`{"whole_interval_ms":86400000,"hour":0,"new_at_hour":true}`:                               "",
+			`{"whole_interval_ms":86400000,"hour":24}`:                                                 "hour range",
+			`{"whole_interval_ms":86399999,"hour":3}`:                                                  "whole_interval_ms range",
+			`{"whole_interval_ms":86400000,"hour":null,"new_at_hour":true}`:                            "hour required",
 		}},
 		"languages": {func(v string) string { return save(r, r.Languages, v, nil) }, map[string]string{
 			`{"default":[],"rules":[]}`: "",
@@ -268,6 +268,7 @@ func TestReadPutsInForce(t *testing.T) {
 		save(r, r.Languages, `{"close_varieties":true,"default":[{"tag":"en","variants":["standard","hi"],"hi_counts":true}]}`, nil),
 		save(r, r.Search, `{"min_fit":"exact","min_fit_by_target":{"en":"same_source"}}`, nil),
 		save(r, r.Metadata, `{}`, map[string]sections.SecretChange{"tmdb_token": sections.Replace(masked.NewSecret("a token"))}),
+		save(r, r.General, `{"time_zone":"Asia/Tokyo"}`, nil), save(r, r.Scan, `{"whole_interval_ms":604800000,"hour":3,"new_at_hour":true}`, nil),
 	} {
 		if refused != "" {
 			t.Fatal(refused)
@@ -286,6 +287,13 @@ func TestReadPutsInForce(t *testing.T) {
 	}
 	if v.Paused {
 		t.Error("the search is paused, and nothing is wrong")
+	}
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (mediasource.Schedule{Change: 30 * time.Second, Whole: 7 * 24 * time.Hour, Hour: 3, Zone: tokyo, NewAtHour: true}); !v.Schedule.Equal(want) {
+		t.Errorf("scan %+v, want %+v", v.Schedule, want)
 	}
 }
 

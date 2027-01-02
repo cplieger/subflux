@@ -19,39 +19,53 @@ type Schedule struct {
 	Hour Hour
 	// NewAtHour has new downloads wait for that hour too.
 	NewAtHour bool
+	// From is when a person has set the hour, so that one from before makes no scan due;
+	// zero for an hour that was set when the program started.
+	From time.Time
 }
 
 const day = 24 * time.Hour
 
-// Next is when the whole pass after one that ended at last is due: as many days later as
-// Whole holds, at the hour, or without one Whole later.
+// Next is when the whole pass after one that ended at last is due: Whole later, or with an
+// hour as many of its beginnings later as Whole has days, and none from before From.
 func (s Schedule) Next(last time.Time) time.Time {
 	if s.Zone == nil {
 		return last.Add(s.Whole)
 	}
-	return s.at(last, int(s.Whole/day))
+	for range int(s.Whole / day) {
+		last = s.hourAfter(last)
+	}
+	if last.Before(s.From) {
+		return s.hourAfter(s.From)
+	}
+	return last
 }
 
-// Later is from when on a download that comes now is searched, zero for at once.
+// Later is from when on a download that comes now is searched, zero for at once, as in the
+// hour itself.
 func (s Schedule) Later(now time.Time) time.Time {
-	if s.Zone == nil || !s.NewAtHour {
+	if s.Zone == nil || !s.NewAtHour || now.In(s.Zone).Hour() == int(s.Hour) {
 		return time.Time{}
 	}
-	if today := s.at(now, 0); today.After(now) {
-		return today
-	}
-	return s.at(now, 1)
+	return s.hourAfter(now)
 }
 
-func (s Schedule) at(t time.Time, days int) time.Time {
+// hourAfter is the first beginning of the hour after t. The clock can skip that of a day,
+// whose beginning is then given as an earlier one.
+func (s Schedule) hourAfter(t time.Time) time.Time {
 	y, m, d := t.In(s.Zone).Date()
-	return time.Date(y, m, d+days, int(s.Hour), 0, 0, 0, s.Zone)
+	for {
+		if at := time.Date(y, m, d, int(s.Hour), 0, 0, 0, s.Zone); at.After(t) {
+			return at
+		}
+		d++
+	}
 }
 
 // Equal reports whether s and o are the same timetable.
 func (s Schedule) Equal(o Schedule) bool {
 	same := s.Zone == o.Zone || s.Zone != nil && o.Zone != nil && s.Zone.String() == o.Zone.String()
-	s.Zone, o.Zone = nil, nil
+	s.Zone, o.Zone, s.From, o.From = nil, nil, time.Time{}, time.Time{}
 	return same && s == o
 }
 

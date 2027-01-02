@@ -274,6 +274,9 @@ func (e *edits) none(old, cur []statedb.SourceRow) bool {
 // live. On an error the Set before stays.
 func (m *mediaSources) apply(ctx context.Context, next *stored) error {
 	if !next.library.Schedule.Equal(m.schedule) {
+		if err := m.store.MoveWaiting(ctx, next.library.Schedule.Later(time.Now())); err != nil {
+			return err
+		}
 		m.schedule = next.library.Schedule
 		m.scan.SetSchedule(m.schedule)
 	}

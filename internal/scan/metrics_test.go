@@ -232,6 +232,12 @@ func TestDeadlineFollowsSetSchedule(t *testing.T) {
 		if got, want := read().deadline[src], begun+(24*time.Hour).Seconds(); got != want {
 			t.Errorf("after SetSchedule the deadline reads %v, want %v", got, want)
 		}
+		r.scanner.SetSchedule(mediasource.Schedule{Change: time.Minute, Whole: 36 * time.Hour, Hour: 3, Zone: time.UTC})
+		y, m, d := time.Unix(int64(begun), 0).UTC().Date()
+		if got, want := read().deadline[src], float64(time.Date(y, m, d+1, 3, 0, 0, 0, time.UTC).Unix()); got != want {
+			t.Errorf("every night at 3 the deadline reads %v, want the second night's %v", got, want)
+		}
+		r.scanner.SetSchedule(mediasource.Schedule{Change: time.Minute, Whole: 12 * time.Hour})
 		r.scanner.SetSchedule(mediasource.Schedule{Change: time.Minute})
 		if got, want := read().deadline[src], begun+(24*time.Hour).Seconds(); got != want {
 			t.Errorf("a refused schedule moved the deadline to %v, want %v kept", got, want)

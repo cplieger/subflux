@@ -18,7 +18,7 @@ type metrics struct {
 	scans       *measure.LabeledCounter
 
 	mu    sync.Mutex
-	whole time.Duration
+	sched mediasource.Schedule
 	// from is the end of each source's latest complete whole pass, or its loop's start before one.
 	from map[media.SourceID]time.Time
 }
@@ -69,8 +69,11 @@ func (m *metrics) count(src media.SourceID, at time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.from[src] = at
-	m.deadline.Set(unix(at.Add(2*m.whole)), string(src))
+	m.deadline.Set(unix(m.due(at)), string(src))
 }
+
+// due is by when the pass after the next has to begin, which the next has completed by then.
+func (m *metrics) due(last time.Time) time.Time { return m.sched.Next(m.sched.Next(last)) }
 
 // reach sets whether src's latest tick reached its API.
 func (m *metrics) reach(src media.SourceID, reached bool) {
@@ -95,8 +98,8 @@ func (m *metrics) forget(src media.SourceID) {
 func (m *metrics) interval(sched mediasource.Schedule) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.whole = sched.Whole
+	m.sched = sched
 	for src, at := range m.from {
-		m.deadline.Set(unix(at.Add(2*m.whole)), string(src))
+		m.deadline.Set(unix(m.due(at)), string(src))
 	}
 }

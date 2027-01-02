@@ -35,7 +35,7 @@ After an update, a stored value that the new version no longer takes raises the 
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `time_zone` | empty | The time zone that the hour of the nightly [backup](#backups) is in, by its name, such as `Europe/Paris`. While it is empty, the container's clock counts, which follows the variable `TZ` and is in UTC without it. The log is always in UTC |
+| `time_zone` | empty | The time zone that the hours of the nightly [backup](#backups) and of the [full scan](#scan) are in, by its name, such as `Europe/Paris`. While it is empty, the container's clock counts, which follows the variable `TZ` and is in UTC without it. The log is always in UTC |
 
 ## Languages
 
@@ -211,7 +211,7 @@ Send the same text to `sites/<name>/test` with `api --json @-` to try a site wit
 | `change_interval_ms` | `30000` | How often it checks for new, renamed and deleted videos, from 10 seconds to 1 hour |
 | `whole_interval_ms` | `86400000` | The time between the end of one full library scan and the start of the next, from 1 hour to 30 days |
 | `hour` | `null` | The hour from 0 to 23 at which a full scan begins, in the [time zone](#general) of subflux. `whole_interval_ms` then counts whole days, so `86400000` with `3` scans every night at 3. `null` is for no fixed hour |
-| `new_at_hour` | `false` | Whether new downloads wait for that hour too, instead of getting their subtitles soon after they arrive. A search you start runs at once |
+| `new_at_hour` | `false` | Whether new downloads wait for that hour too, instead of getting their subtitles soon after they arrive. A search you start runs at once, and so do those of a full scan. With an hour a restart begins no full scan, unless one was missed |
 
 ## Timing
 
@@ -306,7 +306,7 @@ subflux reads these once at its start.
 | `LISTEN_ADDR` | The address the HTTPS port listens on. The HTTP port redirects to the same number, so publish it under that number | `:29310` |
 | `PLAIN_LISTEN_ADDR` | The address the HTTP port listens on | `:29312` |
 | `OPS_LISTEN_ADDR` | The address `/healthz`, `/readyz` and `/metrics` listen on, such as `127.0.0.1:29311` to keep them inside the container | `:29311` |
-| `TZ` | The time zone for the hour of the nightly backup, such as `Europe/Paris`, while the setting [`time_zone`](#general) is empty | `UTC` |
+| `TZ` | The time zone for the hours of the nightly backup and of the full scan, such as `Europe/Paris`, while the setting [`time_zone`](#general) is empty | `UTC` |
 | `HTTPS_PROXY` | The proxy for `https` requests, such as `http://proxy.lan:3128`. It cannot read what goes through it | _(unset)_ |
 | `HTTP_PROXY` | The proxy for `http` requests. It can read them, with the API keys in them, so name your own servers in `NO_PROXY` | _(unset)_ |
 | `NO_PROXY` | Hosts that are reached without the proxy, separated by commas | _(unset)_ |

@@ -472,8 +472,26 @@ func TestNewFilesWaitForTheHour(t *testing.T) {
 	if got := l.line(); len(got) != 1 || got[l.video(a)].Cause != Item {
 		t.Errorf("due: %+v, want the wish alone", got)
 	}
+	l.must(l.MoveWaiting(ctx, hour.Add(time.Hour)))
 	l.now = func() time.Time { return hour }
+	if got := l.line(); len(got) != 1 {
+		t.Errorf("at the old hour: %+v, want the wish alone", got)
+	}
+	whole := func(asked bool) {
+		read := l.BeginRead("sonarr", Scope{})
+		_, err := read.Report(ctx, &x, []mediasource.Item{ep("1", 1, a), ep("2", 2, b)})
+		l.must(err)
+		l.must(read.End(ctx, End{Whole: true, Asked: asked}))
+	}
+	if whole(false); len(l.line()) != 1 {
+		t.Errorf("after a full scan by itself: %+v, want the wish alone", l.line())
+	}
+	if whole(true); len(l.line()) != 2 {
+		t.Errorf("after one a person asked for: %+v, want both", l.line())
+	}
+	l.exec("update queue set not_before = ? where cause = ?", hour.Add(time.Hour).UnixMilli(), int(Import))
+	l.must(l.MoveWaiting(ctx, time.Time{}))
 	if got := l.line(); len(got) != 2 || got[l.video(b)].Cause != Import {
-		t.Errorf("at the hour: %+v, want both", got)
+		t.Errorf("without an hour: %+v, want both", got)
 	}
 }

@@ -176,7 +176,7 @@ func TestSettingsMove(t *testing.T) {
 	from := sourcesBoot(t, nil)
 	owner(t, from)
 	key := apiKey(t, from, access.RightSettings, access.RightConnections)
-	saveSection(t, from, "/api/settings/scan", key, `{"change_interval_ms":60000,"whole_interval_ms":86400000,"hour":null,"new_at_hour":false}`)
+	saveSection(t, from, "/api/settings/scan", key, `{"change_interval_ms":60000,"whole_interval_ms":86400000,"hour":0,"new_at_hour":true}`)
 	for path, body := range map[string]string{
 		"/api/sources":       `{"id":"shows","type":"sonarr","url":"http://127.0.0.1:9","api_key":"0123456789abcdef0123456789abcdef","enabled":true,"exclude_tags":["mine"],` + paths + `}`,
 		"/api/media-servers": `{"id":"player","type":"jellyfin","url":"http://127.0.0.1:9","api_key":"0123456789abcdef0123456789abcdef","enabled":false,` + paths + `}`,
@@ -211,7 +211,7 @@ func TestSettingsMove(t *testing.T) {
 			t.Errorf("%s = %v, want it as it was, waiting for its key", path, got)
 		}
 	}
-	if _, scan := askAPI(t, to, "/api/settings/scan", key); fmt.Sprint(scan["value"]) != "map[change_interval_ms:60000 hour:<nil> new_at_hour:false whole_interval_ms:8.64e+07]" {
+	if _, scan := askAPI(t, to, "/api/settings/scan", key); fmt.Sprint(scan["value"]) != "map[change_interval_ms:60000 hour:0 new_at_hour:true whole_interval_ms:8.64e+07]" {
 		t.Errorf("the timetable = %v", scan["value"])
 	}
 	wrong := strings.Replace(string(text), `"kind":"sonarr"`, `"kind":"lidarr"`, 1)
