@@ -20,7 +20,7 @@ const causeInstanceUnknown = "instance_unknown"
 type waiter struct {
 	id        status.JobID
 	told      chan ran // where the end of the run goes for a job of many, nil for a job of its own
-	found     int      // subtitles its run has saved
+	found     int      // subtitles its runs have saved so far, under mu
 	done      bool
 	cancelled bool
 }
@@ -135,6 +135,18 @@ func (e *Engine) wasWithdrawn(w statedb.Work) bool {
 	return was
 }
 
+// found counts a subtitle that inst's run has saved for each job that waits on it, so that
+// one which is stopped later says so too.
+func (e *Engine) found(inst statedb.InstanceID) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if ir := e.running[inst]; ir != nil {
+		for _, w := range ir.waiters {
+			w.found++
+		}
+	}
+}
+
 // runEnded is the jobs still waiting on inst's run that just returned.
 func (e *Engine) runEnded(inst statedb.InstanceID) []*waiter {
 	e.mu.Lock()
@@ -204,9 +216,6 @@ func (e *Engine) cancelWaiter(inst statedb.InstanceID, w *waiter) {
 
 // settleRun settles ws by their run's report.
 func (e *Engine) settleRun(ws []*waiter, rep runReport) {
-	for _, w := range ws {
-		w.found = rep.found
-	}
 	switch {
 	case rep.gone:
 		e.settleWaiters(ws, status.Failed, errtext.Code(causeInstanceUnknown))
@@ -228,19 +237,20 @@ func (e *Engine) settleRun(ws []*waiter, rep runReport) {
 func (e *Engine) settleWaiters(ws []*waiter, o status.Outcome, cause status.Cause) {
 	e.mu.Lock()
 	var ended []*waiter
+	var found []int
 	for _, w := range ws {
 		if !w.done && w.id != "" {
 			w.done = true
-			ended = append(ended, w)
+			ended, found = append(ended, w), append(found, w.found)
 		}
 	}
 	e.mu.Unlock()
-	for _, w := range ended {
+	for i, w := range ended {
 		if w.told != nil {
-			w.told <- ran{o, cause, w.found}
+			w.told <- ran{o, cause, found[i]}
 			continue
 		}
-		e.deps.Status.Update(w.id, func(j *status.Job) { j.Found = w.found })
+		e.deps.Status.Update(w.id, func(j *status.Job) { j.Found = found[i] })
 		e.end(w.id, o, cause)
 	}
 }

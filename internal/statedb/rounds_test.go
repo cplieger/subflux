@@ -149,6 +149,41 @@ func TestRoundWhileItIsRead(t *testing.T) {
 	}
 }
 
+// TestDropRoundWithNothingLeft: a round dropped while its only video is being searched gets
+// nothing more from the scan that still goes on.
+func TestDropRoundWithNothingLeft(t *testing.T) {
+	l, ctx := newLibrary(t, "sonarr"), t.Context()
+	read := l.BeginRead("sonarr", Scope{})
+	report := func(name string, tvdb uint64) {
+		root := series(name, tvdb)
+		_, err := read.Report(ctx, &root, []mediasource.Item{ep(name, 1, "/tv/"+name+".mkv")})
+		l.must(err)
+	}
+	report("x", 1)
+	l.must(l.DropRound(ctx, 1, []InstanceID{l.video("/tv/x.mkv")}))
+	report("y", 2)
+	l.must(read.End(ctx, End{Whole: true}))
+	if got, want := l.rounds(), []Round{{ID: 1, Source: "sonarr", Left: 1, Runs: true}}; !slices.Equal(got, want) {
+		t.Errorf("%+v, want the one being searched alone", got)
+	}
+}
+
+// TestReplacedOfTheSameCopy: of two copies of an episode that had the same subtitle, each
+// names its own line as the one that was replaced.
+func TestReplacedOfTheSameCopy(t *testing.T) {
+	l, e1 := newLibrary(t, "sonarr", "anime"), key(t, "tvdb-1", 1)
+	l.recount(policyOf(t, "en"))
+	l.report("sonarr", series("x", 1), ep("1", 1, a))
+	l.report("anime", series("y", 1), ep("9", 1, b))
+	l.delivered(a, "a.en.srt", 1, e1)
+	l.delivered(b, "b.en.srt", 1, e1)
+	l.delivered(a, "a.en.srt", 2, e1)
+	page, err := l.History(t.Context(), ItemHistory(e1), From{}, 10)
+	if err != nil || len(page.Rows) != 3 || page.Rows[0].ReplacedID != page.Rows[2].ID {
+		t.Errorf("%+v, %v; want the newest to name the oldest", page.Rows, err)
+	}
+}
+
 // TestDropRound: a person takes a round out of the line, but for what is being searched
 // and what belongs to no round.
 func TestDropRound(t *testing.T) {

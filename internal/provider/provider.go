@@ -195,7 +195,8 @@ type Candidate struct {
 }
 
 // Ref is the adapter's own token for one download. It is held server-side
-// and resolves only on the adapter's Hosts.
+// and resolves only on the adapter's Hosts. The history and its backups keep it,
+// so it has nothing of the login in it, which Fetch adds.
 type Ref struct{ token string }
 
 // NewRef wraps an adapter's token.

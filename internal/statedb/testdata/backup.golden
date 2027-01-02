@@ -18,7 +18,7 @@ queue: no rows
 refusals: no rows
 refused_keys: no rows
 resync_files: no rows
-rounds: id, source, began, last, searched, later, dropped
+rounds: id, source, began, last, searched, later, dropped, closed
 rules: only, digest, generation, counted
 sites: site, off_since, off_reason, off_key, used, used_day, paused_until
 sources: id, kind, url, public_url, enabled, paths, exclude_tags, api_key = NULL, key_number, tag, tag_from, attempt, number, proof, pending, cursor, cursor_kinds, read_whole

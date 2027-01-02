@@ -564,7 +564,7 @@ func (s *Store) land(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
 	if p.op == Deliver {
 		first := &p.tries[0]
 		if first.Replaced = before.from; before.from != nil {
-			if first.ReplacedID, err = broughtBy(ctx, tx, first.Items[0], before.candidate); err != nil {
+			if first.ReplacedID, err = broughtBy(ctx, tx, first.Items[0], first.Inst, before.candidate); err != nil {
 				return err
 			}
 		}
@@ -616,12 +616,12 @@ func (p *plan) before(ctx context.Context, tx *sqlitestore.Tx) (stood, error) {
 	return was, nil
 }
 
-// broughtBy is the last try that saved candidate for k, 0 for none.
-func broughtBy(ctx context.Context, tx *sqlitestore.Tx, k media.Key, candidate []byte) (int64, error) {
+// broughtBy is the last try that saved candidate beside the video inst for k, 0 for none.
+func broughtBy(ctx context.Context, tx *sqlitestore.Tx, k media.Key, inst InstanceID, candidate []byte) (int64, error) {
 	p := placeOf(k)
 	id, _, err := sqlitestore.One(ctx, tx, scanInt, `select e.try from history_episodes e join history h on h.id = e.try
-		where e.name = ? and e.season = ? and e.episode = ? and h.candidate = ? and h.state in (?, ?) order by e.try desc limit 1`,
-		p.name, p.season, p.episode, candidate, stateDelivered, stateReplaced)
+		where e.name = ? and e.season = ? and e.episode = ? and h.candidate = ? and json_extract(h.facts, '$.Instance') = ? and h.state in (?, ?) order by e.try desc limit 1`,
+		p.name, p.season, p.episode, candidate, inst.String(), stateDelivered, stateReplaced)
 	return id, err
 }
 

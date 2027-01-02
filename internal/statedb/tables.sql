@@ -180,6 +180,7 @@ create table rounds(
   searched integer not null default 0,
   later    integer not null default 0,
   dropped  integer not null default 0,
+  closed   integer not null default 0,      -- a person has dropped it, so nothing more joins it
   unique(source, began)
 ) strict;
 
