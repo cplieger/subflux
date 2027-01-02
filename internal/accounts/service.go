@@ -86,7 +86,7 @@ type Service struct {
 	values atomic.Pointer[Values]
 	// applied wakes keep.
 	applied chan struct{}
-	// setUp is set once somebody has an account, which stays so.
+	// setUp is set once SetUp has found somebody, which stays so.
 	setUp atomic.Bool
 	deps  Deps
 }
@@ -285,7 +285,8 @@ func (s *Service) Run(ctx context.Context) error {
 	return errors.Join(s.account.Shutdown(ctx), s.limiter.Shutdown(ctx))
 }
 
-// SetUp reports whether anybody has an account yet, and says so too while nobody can tell.
+// SetUp reports whether anybody uses subflux: somebody has an account, or had one in the backup
+// that the accounts came from. It says so too while nobody can tell.
 func (s *Service) SetUp(ctx context.Context) bool {
 	if s.setUp.Load() {
 		return true
@@ -294,19 +295,20 @@ func (s *Service) SetUp(ctx context.Context) bool {
 	if err != nil {
 		return true
 	}
-	s.setUp.Store(!st.SetupRequired)
-	return !st.SetupRequired
+	s.setUp.Store(!st.SetupRequired || st.Restored)
+	return s.setUp.Load()
 }
 
-// unreadFor is how long Unread waits for the accounts.
-const unreadFor = 10 * time.Second
+// shutOutFor is how long ShutOut waits for the accounts.
+const shutOutFor = 10 * time.Second
 
-// Unread reports whether the accounts cannot be read, so that nobody can sign in.
-func (s *Service) Unread() bool {
-	ctx, stop := context.WithTimeout(context.Background(), unreadFor)
+// ShutOut reports whether nobody can sign in, since the accounts cannot be read, or came from
+// a backup and nobody has set subflux up since.
+func (s *Service) ShutOut() bool {
+	ctx, stop := context.WithTimeout(context.Background(), shutOutFor)
 	defer stop()
-	_, err := s.account.State(ctx, account.Client{})
-	return err != nil
+	st, err := s.account.State(ctx, account.Client{})
+	return err != nil || st.Restored
 }
 
 // Conditions are what an admin has to know about the login service, none while single
