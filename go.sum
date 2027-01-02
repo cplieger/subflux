@@ -22,8 +22,8 @@ github.com/cplieger/go/health/v2 v2.1.0-dev.31 h1:5PcfY3uCw2czGtRqIBJPn8wngVgZjx
 github.com/cplieger/go/health/v2 v2.1.0-dev.31/go.mod h1:/LG7DLU7CD8/IA5hHjQmuAHqusU8DDFq/a7YUaz1HDY=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56 h1:n86JILqmhyfA5lVvldoU4cu0CDsT/vHyPMP0sciYJlk=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56/go.mod h1:XazbdgV6Rxu0uAGrqWaxnEFA/qnW0zcuY2dcClYpwro=
-github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100 h1:LSXtbuaf85xZWzUKe8Mh6SsSfpQ+2Fv5tLJmNJv09qY=
-github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100/go.mod h1:acFHtgAY/7c0h+3fpqk2k0JdukJvIQ/Ocg+UA/sagSY=
+github.com/cplieger/go/httpserver/v3 v3.0.0-dev.101 h1:HGLTAaURCm2bXZ9kteLRn6GN/zLv8zxMcBrnEuvLU34=
+github.com/cplieger/go/httpserver/v3 v3.0.0-dev.101/go.mod h1:loiHubWYbuwYqkOtD2/pWR4h7iKtMHgSjlF/vJdAaMU=
 github.com/cplieger/go/httpwire v1.0.0-dev.145 h1:95F+f7Q5iVQdPY4h3hKtAOcsXpvCFd3b+4gIgFlsTec=
 github.com/cplieger/go/httpwire v1.0.0-dev.145/go.mod h1:RVdscNKMh4KwS2nSgGoH4gWollVQ+xblCpu4Oawln9w=
 github.com/cplieger/go/keyenc v1.4.0-dev.4 h1:Wytfw/RLXEnLo5VZhiY2G7NVgeP4My58a4/54SCFzrA=
@@ -36,10 +36,10 @@ github.com/cplieger/go/proxyrule v1.0.0-dev.6 h1:WYjFVRRnuV/HUCqwrf921XESCdUYw0z
 github.com/cplieger/go/proxyrule v1.0.0-dev.6/go.mod h1:rcgJsKk+gAduuXZwUAuzQwXDorhfkVJ0XWn1zuNrIT8=
 github.com/cplieger/go/sqlitestore v1.0.0-dev.69 h1:/t+QpBvhirrY+zmEU0UDrhA7qGBNLrkCT8yJ286Z4RQ=
 github.com/cplieger/go/sqlitestore v1.0.0-dev.69/go.mod h1:RZnHdionrQwUC9B57kXZIotklai6TewOT8zBhanEbv0=
-github.com/cplieger/go/sse/v3 v3.0.0-dev.56 h1:uZGEsSdZHT/GqMsY8bwEdcY1DydsU706yCmisI11GV4=
-github.com/cplieger/go/sse/v3 v3.0.0-dev.56/go.mod h1:Wo3EtGbboeTcd5oL+7BJTu9BPgfav982DGvXzglL4T0=
-github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31 h1:39fEz2lLEMObaMsdYAsHC4a+F/1Nc7szSaG5ya+X3YE=
-github.com/cplieger/go/ssrf/v2 v2.0.0-dev.31/go.mod h1:iaz8hn/TxI1xkGvkelIV7ZvuXECQa07JnCTvfHJl05M=
+github.com/cplieger/go/sse/v3 v3.0.0-dev.58 h1:EDtke/C0tDsXi8nLTkrB+VZRRKESaxn1/wo6/xw4uY0=
+github.com/cplieger/go/sse/v3 v3.0.0-dev.58/go.mod h1:w5O0KrzADUm2L7Zc8Yczqd6fg6J8fndNgu8WcbVtyKA=
+github.com/cplieger/go/ssrf/v2 v2.0.0-dev.32 h1:rSLUq0De/07ooYkgxGWGo7y4Wg0GdrQKjyeRXq5nM7g=
+github.com/cplieger/go/ssrf/v2 v2.0.0-dev.32/go.mod h1:Gx+S3HVtssHWoBZVCb9sq6pR1LDOVFSPjTIL/L5vZoc=
 github.com/cplieger/go/storewire v1.0.0-dev.38 h1:7Iu6Ion4MC2qAnJNImlHOvazKAGAld1m624k85qXl/Q=
 github.com/cplieger/go/storewire v1.0.0-dev.38/go.mod h1:7XjUrsweICANQLYAr3VEW4DK+HEiYUK1//+dKj9IK2U=
 github.com/cplieger/go/textfold v1.0.0-dev.2 h1:o6d6j0QPWPln7HuVkBlv+KvUp8wnLPcDLoOMv+C8jVQ=
