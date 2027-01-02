@@ -70,8 +70,8 @@ func help(words []string) (string, bool) {
 }
 
 // run dispatches every command but health, which main hands to
-// app.ProbeHealth, and answers the exit code: 0, 1 on a failure, 2 on a
-// usage error. Asked-for help goes to stdout with 0.
+// app.ProbeHealth, and answers the exit code: 0, 1 on a failure and when
+// subflux wants to be started again, 2 on a usage error. Asked-for help goes to stdout with 0.
 func run(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()

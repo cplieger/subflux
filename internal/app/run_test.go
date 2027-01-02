@@ -1039,6 +1039,20 @@ func TestSocketSetupFailureDegrades(t *testing.T) {
 	})
 }
 
+// TestStopDuringTheStart: whoever stops subflux while it starts reads of no fault.
+func TestStopDuringTheStart(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	shorten(t, &statusPersister, func(s *statedb.Store) status.Persister { stop(); return s })
+	logs := &syncBuffer{}
+	err := Run(ctx, Config{Paths: testPaths(t, t.TempDir()), HTTPS: loopbackListener(t), Plain: loopbackListener(t), LogOutput: logs})
+	if err != nil || strings.Contains(logs.String(), `"level":"ERROR"`) {
+		t.Errorf("Run = %v, want nil and no ERROR line in %s", err, logs)
+	}
+}
+
 // TestPartsEndWhenTold: each of them ends at once when it is told to, with no error.
 func TestPartsEndWhenTold(t *testing.T) {
 	paths := testPaths(t, t.TempDir())
