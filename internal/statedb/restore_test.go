@@ -61,6 +61,7 @@ func TestRestore(t *testing.T) {
 	})
 	l.must(l.EndDeliver(ctx, l.video(a), "a.en.srt", true))
 	l.must(l.PutCredentialDisable(ctx, CredentialDisable{Provider: "hdbits", Reason: "401"}))
+	l.must(l.Pause(ctx, 7))
 	l.must(l.PutDisable(ctx, "server/source/sonarr", callgate.Record{Fingerprint: "one", Reason: callgate.DisableRepeated}))
 	mine := cues(t, "mine")
 	rec := FileRecord{Inst: l.video(b), Name: "b.en.srt", Tag: tag("en"), Timing: timing.Shift{Ms: 5}, Identity: Identity{Size: 1, SHA256: [32]byte{7}}}
@@ -76,6 +77,9 @@ func TestRestore(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close(ctx) })
 	l = library{s, t}
+	if line, err := l.Line(ctx, nil, 3); err != nil || line.PausedSince.IsZero() {
+		t.Errorf("the searches: %+v, %v; want them halted as they were", line, err)
+	}
 	// A key goes to the address it was given for and to no other.
 	for id, want := range map[string]string{"sonarr": "another", "anime": "", "films": ""} {
 		state := settings.Usable

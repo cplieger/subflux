@@ -46,7 +46,7 @@ func TestVideoFolderSaysWhy(t *testing.T) {
 			for call, err := range map[string]error{
 				"List":      second(w.List(t.Context(), inst, mediawrite.ListOptions{})),
 				"Current":   second(w.Current(t.Context(), ref, seen)),
-				"Retime":    second(w.Retime(t.Context(), ref, seen, timing.Shift{Ms: 1}, nil, statedb.VideoStamp{})),
+				"Retime":    second(w.Retime(t.Context(), ref, seen, timing.Shift{Ms: 1}, nil, statedb.VideoStamp{}, 0)),
 				"Delete":    w.Delete(t.Context(), ref, seen),
 				"OpenVideo": second(w.OpenVideo(t.Context(), inst)),
 			} {
@@ -84,7 +84,7 @@ func TestRefusedWriteIsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := mediawrite.Expectation{SHA256: sha256.Sum256([]byte(srtOf("en")))}
-	for call, err := range map[string]error{"Delete": w.Delete(t.Context(), ref, seen), "Retime": second(w.Retime(t.Context(), ref, seen, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{}))} {
+	for call, err := range map[string]error{"Delete": w.Delete(t.Context(), ref, seen), "Retime": second(w.Retime(t.Context(), ref, seen, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{}, 0))} {
 		if !errors.Is(err, mediawrite.ErrDenied) {
 			t.Errorf("%s = %v, want %v", call, err, mediawrite.ErrDenied)
 		}

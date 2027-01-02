@@ -67,6 +67,8 @@ type Deps struct {
 	// Exposure is why requests from public addresses are a danger, false when
 	// none was seen.
 	Exposure func() (clientaddr.Exposure, bool)
+	// Searched is told when a person has changed the line of searches.
+	Searched func()
 	// Caller names who sent the request ctx belongs to.
 	Caller func(ctx context.Context) status.Caller
 }
@@ -96,7 +98,7 @@ type server struct {
 // Bindings are the calls d serves, by the names of wirespec's table.
 func Bindings(d Deps) []httpwire.Binding {
 	s := &server{Deps: d}
-	return slices.Concat(Status(d.Status, d.Zone), s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.jobs(), s.config(), s.connections(), s.sites())
+	return slices.Concat(Status(d.Status, d.Zone), s.setup(), s.library(), s.files(), s.candidates(), s.starts(), s.searches(), s.jobs(), s.config(), s.connections(), s.sites())
 }
 
 const noInstance errcode.Code = "instance_unknown"

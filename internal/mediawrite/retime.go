@@ -26,9 +26,14 @@ import (
 // timing cannot parse, is ErrFormatUnsupported with nothing changed. video is
 // the version of the video tm was fitted to, zero for whatever is there; with
 // another one in its place it is ErrExpectation. The record keeps the call's
-// httpwire.Attempt, by which the caller knows a save sent again.
-func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome, video statedb.VideoStamp) (statedb.FileRecord, error) {
-	return w.retime(ctx, ref, expect, tm, video, func(t *target) statedb.FileRecord { return retimed(t, tm, outcome) })
+// httpwire.Attempt, by which the caller knows a save sent again. account is that of
+// the person who sets the time, for the history.
+func (w *Writer) Retime(ctx context.Context, ref FileRef, expect Expectation, tm timing.Timing, outcome *timing.Outcome, video statedb.VideoStamp, account int64) (statedb.FileRecord, error) {
+	return w.retime(ctx, ref, expect, tm, video, func(t *target) statedb.FileRecord {
+		rec := retimed(t, tm, outcome)
+		rec.Account = account
+		return rec
+	})
 }
 
 // Refit is Retime for a record whose video another one has taken the place of:

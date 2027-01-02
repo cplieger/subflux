@@ -178,9 +178,9 @@ func (r *run) stopped(id provider.ProviderID, target language.Tag) bool {
 	return true
 }
 
-// sweep asks every provider r planned at once, under the funnel's limits;
-// it returns ctx's error when ctx ended.
-func (r *run) sweep(ctx context.Context) ([]answer, error) {
+// sweep asks every provider r planned at once, under the funnel's limits, and tells
+// answered of each that has; it returns ctx's error when ctx ended.
+func (r *run) sweep(ctx context.Context, answered func(i int, err error)) ([]answer, error) {
 	answers := make([]answer, len(r.asks))
 	var wg sync.WaitGroup
 	for i, a := range r.asks {
@@ -189,6 +189,7 @@ func (r *run) sweep(ctx context.Context) ([]answer, error) {
 			q.Langs = a.langs
 			cands, err := a.from.search(ctx, providercalls.Automatic, &q)
 			answers[i] = answer{ask: a, cands: cands, err: err}
+			answered(i, err)
 		})
 	}
 	wg.Wait()

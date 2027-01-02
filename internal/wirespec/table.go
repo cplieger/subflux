@@ -90,13 +90,20 @@ func jobStart(ep *httpwire.Endpoint) httpwire.Endpoint {
 // Prefix is where the calls lie.
 const Prefix = "/api"
 
+// What q looks into.
+var (
+	titleFields   = []string{"title", "alt_titles"}
+	historyFields = append(slices.Clone(titleFields), "release")
+)
+
 // The lists of the live line, by what changes them.
 const (
-	ListLibrary = "library" // what the sources report, and the subtitles beside it
-	ListHistory = "history"
-	ListSetup   = "setup"  // what a person has set up, in force
-	ListStatus  = "status" // jobs, conditions, and how sources, servers and sites do
-	ListBackups = "backups"
+	ListLibrary  = "library" // what the sources report, and the subtitles beside it
+	ListHistory  = "history"
+	ListSearches = "searches" // what is searched from the line, and by which site
+	ListSetup    = "setup"    // what a person has set up, in force
+	ListStatus   = "status"   // jobs, conditions, and how sources, servers and sites do
+	ListBackups  = "backups"
 )
 
 // Table answers a fresh copy of subflux's API table with the calls for the
@@ -155,6 +162,8 @@ var areas = []httpwire.Area{
 	{Name: "library", Description: "The series and movies the sources report, their items and coverage."},
 	{Name: "instances", Description: "One video file: its searches, candidates, preview, manual locks and notices to the media servers."},
 	{Name: "history", Description: "The record of subtitle deliveries and refusals."},
+	{Name: "searches", Description: "What subflux searches now and next, and halting that."},
+	{Name: "rounds", Description: "The searches each full scan of a source brought, and what came of them."},
 	{Name: "releases", Description: "Release names, as a search reads them."},
 	{Name: "candidates", Description: "Subtitles a manual search found, downloaded by handle."},
 	{Name: "files", Description: "Subtitle files beside a video: upload, timing, sync and deletion."},
@@ -183,7 +192,7 @@ func setupRows() []httpwire.Endpoint {
 func libraryRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
-			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true, Searches: []string{"title", "alt_titles"},
+			Name: "library.roots", Method: http.MethodGet, Path: "/library/roots", Access: Right(access.RightView), Changes: []string{ListLibrary, ListSetup, ListHistory}, List: true, Searches: titleFields,
 			Query: reflect.TypeFor[RootsQuery](), Response: reflect.TypeFor[RootPage](), Owners: storeOwners(),
 			Summary: "Find library roots", Description: "Series and movies by title, one page per call. Every condition narrows the list: kind is episode or movie; status is missing, substitute or locked, in target when that is given, else in any wanted language. sort=missing is by how many subtitles a title lacks, so sort=-missing lists those that lack most first. sort=first_shown is by the day a series was first shown or a movie came out in cinemas, online or on disc, and by the year where the source knows no day, so sort=-first_shown lists the newest first. A title whose place in that order changes between two pages can be left out or come twice. With counts=true, missing_subtitles is how many subtitles lack in all the titles these conditions leave.",
 		},
@@ -276,9 +285,37 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "Compare two release names", Description: "How well a subtitle's release name fits a video's, as a search grades it, with each fact it goes by. It asks no site and needs no video. A search can know more than the names: a file hash that matches makes any of them exact, and the frame rate counts when a site gives it.",
 		},
 		{
-			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), Changes: []string{ListHistory}, List: true, Searches: []string{"title", "alt_titles", "release"},
+			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), Changes: []string{ListHistory}, List: true, Searches: historyFields,
 			Query: reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[httpwire.List[HistoryDoc]](), Owners: storeOwners(),
-			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.",
+			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; round one of rounds.list; result, once or more often, is delivered, refused or retimed, or of what was delivered added where there was none or replaced; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.",
+		},
+		{
+			Name: "history.days", Method: http.MethodGet, Path: "/history/days", Access: Right(access.RightView), Changes: []string{ListHistory}, Searches: historyFields,
+			Query: reflect.TypeFor[HistoryDaysQuery](), Response: reflect.TypeFor[HistoryDaysDoc](), Owners: storeOwners(),
+			Summary: "Download history by day", Description: "How many subtitles were added where there was none, replaced by a better one, refused, or had their time corrected, on each of the last days and from each site. The conditions are those of history.list. days is 30 without it. A day begins at midnight in subflux's own time zone, and today is the last one.",
+		},
+		{
+			Name: "searches.get", Method: http.MethodGet, Path: "/searches", Access: Right(access.RightView), Changes: []string{ListSearches, ListLibrary, ListSetup},
+			Response: reflect.TypeFor[SearchesDoc](), Owners: storeOwners(),
+			Summary: "The searches from the line", Description: "What is searched now, with the sites that are asked for it, what comes next, how many videos are left, and the rounds they belong to. It holds what subflux searches by itself and what people asked for; a manual search and a download are jobs alone.",
+		},
+		{
+			Name: "searches.pause", Method: http.MethodPost, Path: "/searches/pause", Access: Right(access.RightSettings), Owners: storeOwners(),
+			Summary: "Halt the searches", Description: "subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. What a person asks for is searched all the same; a new download waits and comes first afterwards. The sources are still read.",
+		},
+		{
+			Name: "searches.resume", Method: http.MethodPost, Path: "/searches/resume", Access: Right(access.RightSettings), Owners: storeOwners(),
+			Summary: "Let the searches go on", Description: "Ends searches.pause.",
+		},
+		{
+			Name: "rounds.list", Method: http.MethodGet, Path: "/rounds", Access: Right(access.RightView), Changes: []string{ListSearches, ListHistory}, List: true,
+			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[RoundDoc]](), Owners: storeOwners(),
+			Summary: "List the rounds of searches", Description: "A round is the searches that one full scan of one source brought, the newest first, with what came of them. A video that a person asks for, or that is downloaded anew, leaves its round. history.list with round lists the tries of one.",
+		},
+		{
+			Name: "rounds.drop", Method: http.MethodPost, Path: "/rounds/{round}/drop", Access: Right(access.RightSettings),
+			Params: reflect.TypeFor[RoundParams](), Owners: storeOwners(),
+			Summary: "Drop the rest of a round", Description: "Takes the videos of the round that are not searched yet out of the line. The next full scan brings them again. Sent once more it does nothing.",
 		},
 	}
 }

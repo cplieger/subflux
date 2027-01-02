@@ -523,7 +523,6 @@ func TestALateLoginService(t *testing.T) {
 	var ended sync.WaitGroup
 	defer ended.Wait()
 	defer stop()
-	ended.Go(func() { r.keep(ctx) })
 	r.saveSingleSignOn(on, secret)
 	v := *r.values.Load()
 	r.must(r.db.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
@@ -531,6 +530,7 @@ func TestALateLoginService(t *testing.T) {
 		return err
 	}))
 	r.Apply(&v)
+	ended.Go(func() { r.keep(ctx) }) // after both changes of the settings, since each has it said anew
 	wait := func(what string, ok func() bool) {
 		t.Helper()
 		for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(time.Millisecond) {

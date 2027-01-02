@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -32,23 +33,47 @@ type Provenance struct {
 	MachineTranslated bool
 }
 
-// Download is one try of a run for a video's episodes, delivered or not. Refusal
-// is stored as given; Candidate tells one candidate from another with the same
-// release name.
+// Download is one try of a run for a video's episodes, delivered or not, or a saved
+// subtitle whose time was corrected. Refusal is stored as given; Candidate tells one
+// candidate from another with the same release name.
 type Download struct {
-	At         time.Time
-	Target     language.Tag
-	Refusal    string
+	At      time.Time
+	Target  language.Tag
+	Refusal string
+	// Title is that of the series or film now, or the last it had once no source
+	// lists it. The store fills it in, and Year, Replaced and Retimed.
+	Title      string
 	Items      []media.Key
 	Provenance Provenance
-	Attempt    int
-	Inst       InstanceID
-	Run        RunID
-	Candidate  [32]byte
+	// Replaced is what a delivery took the place of, and for a corrected time what the
+	// subtitle was before; nil for nothing.
+	Replaced *Provenance
+	Year     int
+	// Account is that of the person who picked it or set its time, 0 for none.
+	Account int64
+	// Round is the one that had its video searched, 0 for none.
+	Round     int64
+	Attempt   int
+	Inst      InstanceID
+	Run       RunID
+	Candidate [32]byte
 	// VideoSize is the size of the video it was tried for, 0 when that is not known.
 	VideoSize int64
 	Variant   language.Variant
 	Delivered bool
+	Retimed   bool
+}
+
+func (d *Download) state() int {
+	switch {
+	case d.Retimed:
+		return stateRetimed
+	case d.Delivered && d.Replaced != nil:
+		return stateReplaced
+	case d.Delivered:
+		return stateDelivered
+	}
+	return stateRefused
 }
 
 // tryFacts is what no query asks of a try, as JSON. The numbers are those of
@@ -56,6 +81,10 @@ type Download struct {
 type tryFacts struct {
 	Form     int
 	Origin   origin
+	Replaced *origin `json:",omitempty"`
+	Title    string  `json:",omitempty"`
+	Year     int     `json:",omitempty"`
+	Account  int64   `json:",omitempty"`
 	Run      RunID
 	Attempt  int
 	Instance InstanceID `json:",omitzero"`
@@ -131,17 +160,13 @@ func kindOf(items []media.Key) media.Kind {
 func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 	for i := range ds {
 		d := &ds[i]
-		facts, err := json.Marshal(tryFacts{Form: form, Origin: originOf(&d.Provenance), Run: d.Run, Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize})
+		facts, err := factsOf(ctx, tx, d)
 		if err != nil {
-			return errtext.Errorf("a try does not encode: %w", err)
+			return err
 		}
-		state := stateRefused
-		if d.Delivered {
-			state = stateDelivered
-		}
-		id, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into history (at, kind, site, candidate, release, target, variant, state, refusal, by_hand, path, facts)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce((select path from videos where id = ?), ''), ?) returning id`,
-			d.At.UnixMilli(), int(kindOf(d.Items)), d.Provenance.Provider, d.Candidate[:], d.Provenance.Release, d.Target.String(), int(d.Variant), state, d.Refusal, d.Provenance.Manual, d.Inst, string(facts))
+		id, _, err := sqlitestore.One(ctx, tx, scanInt, `insert into history (at, kind, site, candidate, release, target, variant, state, refusal, by_hand, path, round, facts)
+			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce((select path from videos where id = ?), ''), nullif(?, 0), ?) returning id`,
+			d.At.UnixMilli(), int(kindOf(d.Items)), d.Provenance.Provider, d.Candidate[:], d.Provenance.Release, d.Target.String(), int(d.Variant), d.state(), d.Refusal, d.Provenance.Manual, d.Inst, d.Round, string(facts))
 		if err != nil {
 			return err
 		}
@@ -158,6 +183,32 @@ func addTries(ctx context.Context, tx *sqlitestore.Tx, ds []Download) error {
 	return nil
 }
 
+// factsOf is what no query asks of d, with the title it has now.
+func factsOf(ctx context.Context, tx *sqlitestore.Tx, d *Download) ([]byte, error) {
+	f := tryFacts{Form: form, Origin: originOf(&d.Provenance), Account: d.Account, Run: d.Run, Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize}
+	if d.Replaced != nil {
+		f.Replaced = new(originOf(d.Replaced))
+	}
+	if len(d.Items) > 0 {
+		var err error
+		if f.Title, f.Year, _, err = titleOf(ctx, tx, placeOf(d.Items[0]).name); err != nil {
+			return nil, err
+		}
+	}
+	b, err := json.Marshal(f)
+	if err != nil {
+		return nil, errtext.Errorf("a try does not encode: %w", err)
+	}
+	return b, nil
+}
+
+// titleOf is the title that goes by name, and its year.
+func titleOf(ctx context.Context, tx *sqlitestore.Tx, name string) (title string, year int, found bool, err error) {
+	_, found, err = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) { return struct{}{}, rs.Scan(&title, &year) },
+		"select title, year from titles where name = ? order by id limit 1", name)
+	return title, year, found, err
+}
+
 // RootHistory is every try for an episode of r.
 func RootHistory(r media.RootKey) HistoryFilter {
 	return HistoryFilter{at: place{name: r.String()}, all: true}
@@ -169,15 +220,22 @@ func ItemHistory(k media.Key) HistoryFilter { return HistoryFilter{at: placeOf(k
 // TryResult is how a try ended.
 type TryResult uint8
 
-// The results: the subtitle was saved, or was not taken.
+// The results: the subtitle was saved, or was not taken; it was saved where there was
+// none, or in place of another; the time of a saved one was corrected.
 const (
 	TryDelivered TryResult = iota + 1
 	TryRefused
+	TryAdded
+	TryReplaced
+	TryRetimed
 )
 
-var tryResultNames = []string{TryDelivered: "delivered", TryRefused: "refused"}
+var (
+	tryResultNames = []string{TryDelivered: "delivered", TryRefused: "refused", TryAdded: "added", TryReplaced: "replaced", TryRetimed: "retimed"}
+	resultStates   = [...][]any{TryDelivered: {stateDelivered, stateReplaced}, TryRefused: {stateRefused}, TryAdded: {stateDelivered}, TryReplaced: {stateReplaced}, TryRetimed: {stateRetimed}}
+)
 
-// MarshalText is delivered or refused.
+// MarshalText is delivered, refused, added, replaced or retimed.
 func (r TryResult) MarshalText() ([]byte, error) {
 	return enumtext.Marshal(tryResultNames, "result", r)
 }
@@ -199,8 +257,10 @@ type HistoryFilter struct {
 	Target language.Tag
 	Kind   media.Kind
 	Season *int
-	Result TryResult
-	all    bool // of the title at names, whatever the episode
+	// Results are those wanted, none for all.
+	Results []TryResult
+	Round   int64
+	all     bool // of the title at names, whatever the episode
 }
 
 // triedIn is inSeason for a try, which knows no season but that of its key.
@@ -239,8 +299,15 @@ func (f *HistoryFilter) list() *list {
 	default:
 		and("h.id in (select e.try from history_episodes e where "+triedIn+")", seasonArgs(*f.Season)...)
 	}
-	if state := map[TryResult]int{TryDelivered: stateDelivered, TryRefused: stateRefused}[f.Result]; state != 0 {
-		and("h.state = ?", state)
+	if f.Round != 0 {
+		and("h.round = ?", f.Round)
+	}
+	if len(f.Results) > 0 {
+		var states []any
+		for _, r := range f.Results {
+			states = append(states, resultStates[r]...)
+		}
+		and("h.state in (?"+strings.Repeat(", ?", len(states)-1)+")", states...)
 	}
 	return l
 }
@@ -259,7 +326,7 @@ func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error
 		var target, facts string
 		var candidate []byte
 		var state int
-		if err := rs.Scan(&when, &candidate, &target, &d.Variant, &state, &d.Refusal, &facts); err != nil {
+		if err := rs.Scan(&when, &candidate, &target, &d.Variant, &state, &d.Refusal, &d.Round, &facts); err != nil {
 			return d, err
 		}
 		var f tryFacts
@@ -267,10 +334,15 @@ func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error
 			return d, corrupt("a try", err)
 		}
 		copy(d.Candidate[:], candidate)
-		d.At, d.Target, d.Delivered = instant(when), tagOf(target), state == stateDelivered
+		d.At, d.Target = instant(when), tagOf(target)
+		d.Delivered, d.Retimed = state == stateDelivered || state == stateReplaced, state == stateRetimed
 		d.Provenance, d.Run, d.Attempt, d.Inst, d.VideoSize = f.Origin.provenance(), f.Run, f.Attempt, f.Instance, f.VideoSize
+		d.Title, d.Year, d.Account = f.Title, f.Year, f.Account
+		if f.Replaced != nil {
+			d.Replaced = new(f.Replaced.provenance())
+		}
 		return d, nil
-	}, "select at, candidate, target, variant, state, refusal, facts from history where id = ?", id)
+	}, "select at, candidate, target, variant, state, refusal, coalesce(round, 0), facts from history where id = ?", id)
 	if err != nil {
 		return d, err
 	}
@@ -281,6 +353,13 @@ func readTry(ctx context.Context, tx *sqlitestore.Tx, id int64) (Download, error
 		return d, err
 	}
 	d.Items, err = keysAt(ctx, tx, "select name, season, episode from history_episodes where try = ? order by name, season, episode", id)
+	if err != nil || len(d.Items) == 0 {
+		return d, err
+	}
+	title, year, listed, err := titleOf(ctx, tx, placeOf(d.Items[0]).name)
+	if listed {
+		d.Title, d.Year = title, year
+	}
 	return d, err
 }
 

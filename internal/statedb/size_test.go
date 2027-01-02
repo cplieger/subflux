@@ -65,9 +65,21 @@ func TestSize(t *testing.T) {
 		select i, 1 + (i % 9 = 0), 'site' || (i % 12), 'Series.' || (i % 5570) || '.S01E01.1080p.WEB-DL.x264-GRP', case i % 3 when 0 then 'fr' else 'en' end, 0, 2 + i % 2, ? from n`, string(facts))
 	l.exec("insert into history_episodes select 'tvdb-' || (1000 + id % 5570), 1, 1 + id % 13, id from history")
 	for what, f := range map[string]HistoryFilter{
-		"all": {}, "a site": {Site: "site3"}, "a site without any": {Site: "none"}, "French": {Target: tag("fr")}, "saved": {Result: TryDelivered}, "a word": {Find: []string{"series", "77"}}, "films": {Kind: media.Movie}, "a season": {Season: new(1)},
+		"all": {}, "a site": {Site: "site3"}, "a site without any": {Site: "none"}, "French": {Target: tag("fr")}, "saved": {Results: []TryResult{TryDelivered}}, "a word": {Find: []string{"series", "77"}}, "films": {Kind: media.Movie}, "a season": {Season: new(1)},
 	} {
 		timed("500,000 tries: "+what, func() { _, err := l.History(t.Context(), f, From{}, 50); l.must(err) })
 	}
+	l.exec("insert into rounds (source, began, last) values ('sonarr', 1, 1)")
+	l.exec("update history set round = 1 where id % 50 = 0")
+	l.exec("update rounds set searched = 1")
+	var days []time.Time
+	for i := range 31 {
+		days = append(days, time.UnixMilli(int64(200_000+i*10_000)))
+	}
+	for what, f := range map[string]HistoryFilter{"all": {}, "a site": {Site: "site3"}, "a word": {Find: []string{"series", "77"}}, "a season": {Season: new(1)}} {
+		timed("300,000 tries in 30 days: "+what, func() { _, _, err := l.Tallies(t.Context(), f, days); l.must(err) })
+	}
+	timed("the rounds", func() { _, err := l.Rounds(t.Context(), From{}, 50); l.must(err) })
+	timed("the line", func() { _, err := l.Line(t.Context(), nil, 3); l.must(err) })
 	timed("other rules: every title counted anew", func() { l.recount(policyOf(t, "fr", "en")) })
 }

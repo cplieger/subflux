@@ -158,6 +158,8 @@ type reporting struct {
 	ask   []string
 	src   string
 	now   int64
+	// began is when the full scan did that it belongs to, 0 for none.
+	began int64
 	// id is the title's row, 0 while it has none.
 	id int64
 	// other says that old was read from another install of the source.
@@ -180,7 +182,7 @@ type reporting struct {
 // made come from the whole old record against the whole new one. It answers
 // whether anything changed. A title whose order could not be read keeps its
 // record. New files wait to be searched, and with a cause all of the title's do.
-func (s *Store) report(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, items []mediasource.Item, cause WorkCause) (changed bool, err error) {
+func (s *Store) report(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, items []mediasource.Item, cause WorkCause, began int64) (changed bool, err error) {
 	if cerr := checkReport(root, items); cerr != nil {
 		return false, cerr
 	}
@@ -189,7 +191,7 @@ func (s *Store) report(ctx context.Context, src media.SourceID, number int64, ro
 	there := map[string]bool{}
 	for {
 		var ask []string
-		changed, ask, err = s.storeTitle(ctx, src, number, root, rowsOf(root, items), cause, there)
+		changed, ask, err = s.storeTitle(ctx, src, number, root, rowsOf(root, items), cause, began, there)
 		if len(ask) == 0 {
 			break
 		}
@@ -209,10 +211,10 @@ func (s *Store) report(ctx context.Context, src media.SourceID, number int64, ro
 var errAsk = errtext.New("a report has to know which files are there")
 
 // storeTitle is one try of report. With paths to ask for it has stored nothing.
-func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, next titleRow, cause WorkCause, there map[string]bool) (changed bool, ask []string, err error) {
+func (s *Store) storeTitle(ctx context.Context, src media.SourceID, number int64, root *mediasource.Root, next titleRow, cause WorkCause, began int64, there map[string]bool) (changed bool, ask []string, err error) {
 	kept := root.Outcome.Preserved || root.Outcome.Excluded
 	err = s.saveOf(ctx, src, number, "store a title", func(ctx context.Context, tx *sqlitestore.Tx) (serr error) {
-		r := &reporting{tx: tx, there: there, src: string(src), now: s.now().UnixMilli()}
+		r := &reporting{tx: tx, there: there, src: string(src), now: s.now().UnixMilli(), began: began}
 		changed, serr = r.take(ctx, root, &next, kept)
 		if ask = r.ask; len(ask) > 0 {
 			return errAsk
@@ -284,7 +286,7 @@ func (r *reporting) enqueue(ctx context.Context, cause WorkCause) error {
 	}
 	return exec(ctx, r.tx, `insert into queue (video, cause, place) select distinct video, ?1, ?2 from entries where video is not null
 				and (title = ?3 or ?4 and title in (select c.id from titles c join titles t on t.name = c.name where t.id = ?3))
-			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id, r.relabelled)
+			on conflict (video) do update set round = case when excluded.cause > cause then null else round end, cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id, r.relabelled)
 }
 
 func checkReport(root *mediasource.Root, items []mediasource.Item) error {
@@ -678,8 +680,12 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 			return err
 		}
 		if !slices.ContainsFunc(r.old, func(o listed) bool { return o.path == e.Path }) {
-			if err := exec(ctx, r.tx, `insert into queue (video, cause, place) select id, ?, ? from videos where path = ?
-				on conflict (video) do nothing`, int(Scan), r.now, e.Path); err != nil {
+			round, err := roundOf(ctx, r.tx, r.src, r.began)
+			if err != nil {
+				return err
+			}
+			if err := exec(ctx, r.tx, `insert into queue (video, cause, place, round) select id, ?, ?, ? from videos where path = ?
+				on conflict (video) do nothing`, int(Scan), r.now, round, e.Path); err != nil {
 				return err
 			}
 		}

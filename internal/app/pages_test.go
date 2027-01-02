@@ -23,7 +23,7 @@ import (
 
 var english, _ = language.Parse("en")
 
-const everyList = "/api/lists/now?kind=library&kind=history&kind=setup&kind=status&kind=backups"
+const everyList = "/api/lists/now?kind=library&kind=searches&kind=history&kind=setup&kind=status&kind=backups"
 
 // TestPagesHear: after each kind of change the live line has another version of the
 // lists that show it.
@@ -40,8 +40,8 @@ func TestPagesHear(t *testing.T) {
 		at, _ := doc["at"].(map[string]any)
 		return at
 	}
-	if got := slices.Sorted(maps.Keys(at())); len(got) != 5 {
-		t.Fatalf("the line tells of %q, want five lists", got)
+	if got := slices.Sorted(maps.Keys(at())); len(got) != 6 {
+		t.Fatalf("the line tells of %q, want six lists", got)
 	}
 	root := mediasource.Root{
 		Native: mediasource.NativeRef{ID: "9", Kind: media.Movie}, Title: "Dune", Scheme: media.TMDB,
@@ -77,6 +77,11 @@ func TestPagesHear(t *testing.T) {
 		{"a language is chosen", func() {
 			saveSection(t, b, "/api/settings/languages", "", `{"default":[{"tag":"en","variants":["standard"],"hi_counts":true}],"tagged":[],"rules":[],"close_varieties":false}`)
 		}, wirespec.ListSetup},
+		{"the searches are halted", func() {
+			if code, doc := sendAPI(t, b, http.MethodPost, "/api/searches/pause", "", ""); code != http.StatusNoContent {
+				t.Fatalf("halting = %d %v", code, doc)
+			}
+		}, wirespec.ListSearches},
 		{"a backup is made", func() {
 			if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/make", "", ""); code != http.StatusAccepted {
 				t.Fatalf("a backup = %d %v", code, doc)

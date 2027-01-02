@@ -27,7 +27,8 @@ const maxNameTries = 8
 // are the keys the attempt was planned for, nil for the instance's items
 // now; staging refuses keys the instance no longer serves. Video is the version
 // of the video the subtitle was chosen for, zero for whatever is there; with
-// another one in its place nothing is written.
+// another one in its place nothing is written. Account is that of the person who picked
+// it and Round the one it was searched in, 0 for none.
 type Delivery struct {
 	Timing     timing.Timing
 	Target     language.Tag
@@ -39,6 +40,8 @@ type Delivery struct {
 	Provenance statedb.Provenance
 	Video      statedb.VideoStamp
 	Attempt    int
+	Account    int64
+	Round      int64
 	Inst       statedb.InstanceID
 	Candidate  [32]byte
 	Run        statedb.RunID
@@ -154,7 +157,7 @@ func (d *Delivery) attempts(items []media.Key, at time.Time) []statedb.Download 
 	rows := make([]statedb.Download, 0, 1+len(d.Rejected))
 	rows = append(rows, statedb.Download{
 		At: at, Target: d.Target, Variant: d.Variant, Items: items, Provenance: d.Provenance,
-		Attempt: d.Attempt, Inst: d.Inst, Run: d.Run, Candidate: d.Candidate, VideoSize: d.Video.Size, Delivered: true,
+		Attempt: d.Attempt, Inst: d.Inst, Run: d.Run, Candidate: d.Candidate, VideoSize: d.Video.Size, Account: d.Account, Round: d.Round, Delivered: true,
 	})
 	return append(rows, d.Rejected...)
 }

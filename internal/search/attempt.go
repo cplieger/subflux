@@ -148,7 +148,9 @@ type trial struct {
 	last   bool
 	class  providercalls.Class
 	id     statedb.RunID
-	manual bool
+	// account is that of the person who picked its candidate, 0 for none.
+	account int64
+	manual  bool
 	// sure is set when every member compared is the film the trial is for.
 	sure bool
 }
@@ -411,7 +413,7 @@ func (t *trial) row(j *judged) statedb.Download {
 	c := j.cand
 	return statedb.Download{
 		At: time.Now(), Target: t.want.target, Variant: t.want.variant, Items: t.r.inst.Items,
-		Inst: t.r.inst.ID, Run: t.id, Attempt: len(t.rows) + 1, Candidate: j.key, VideoSize: t.r.version.Size,
+		Inst: t.r.inst.ID, Run: t.id, Attempt: len(t.rows) + 1, Candidate: j.key, VideoSize: t.r.version.Size, Account: t.account, Round: t.r.round,
 		Provenance: statedb.Provenance{
 			Provider: string(j.from.entry.ID), Release: c.Release, Facts: j.facts, MatchedBy: c.MatchedBy,
 			Fit: j.fit, MachineTranslated: c.MachineTranslated, Manual: t.manual,

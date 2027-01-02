@@ -187,7 +187,7 @@ func TestReplacedVideo_noTiming(t *testing.T) {
 		inst := r.seedHeld(textTrack, held, time.Now().Add(-30*day))
 		rec, _ := r.held(inst)
 		moved := timing.Outcome{Verdict: timing.Verified, Method: timing.MethodReference, OffsetMs: 2000}
-		if _, err := r.writer.Retime(t.Context(), mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, timing.Shift{Ms: 2000}, &moved, statedb.VideoStamp{}); err != nil {
+		if _, err := r.writer.Retime(t.Context(), mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, timing.Shift{Ms: 2000}, &moved, statedb.VideoStamp{}, 0); err != nil {
 			t.Fatal(err)
 		}
 		r.aligner = &fitter{timing: timing.Identity{}, verdict: timing.Trusted}
@@ -341,7 +341,7 @@ func TestReplacedVideo_personMeanwhile(t *testing.T) {
 				t.Fatal(err)
 			}
 			en := recs[0]
-			if _, err := r.writer.Retime(t.Context(), mediawrite.RefOf(en), mediawrite.Expectation{Generation: en.Generation, SHA256: en.Identity.SHA256}, timing.Shift{Ms: 2000}, nil, statedb.VideoStamp{}); err != nil {
+			if _, err := r.writer.Retime(t.Context(), mediawrite.RefOf(en), mediawrite.Expectation{Generation: en.Generation, SHA256: en.Identity.SHA256}, timing.Shift{Ms: 2000}, nil, statedb.VideoStamp{}, 0); err != nil {
 				t.Fatal(err)
 			}
 			return syncsched.ErrDifferentCut

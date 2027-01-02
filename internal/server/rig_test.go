@@ -108,6 +108,8 @@ type rig struct {
 	media   string               // the folder the videos lie in
 	roots   []string             // the folders the settings name
 	found   []provider.Candidate // what the subtitle site finds
+	asking  chan struct{}        // one for each search that reaches the site, which then waits for it to close; nil for no wait
+	moved   atomic.Int64         // how often the line of searches was said to have changed
 	// asked and askedServer are the last source and media server that were built.
 	asked atomic.Pointer[mediasource.Config]
 	// keys are what the servers have refused.
@@ -172,7 +174,7 @@ func newRig(t *testing.T, roots ...string) *rig {
 	logger, logs := capture.New()
 	r.logs = logs
 	r.start = func() *httpwire.API {
-		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: logger, Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Posters: r.posters, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, Outbound: mediasource.Deps{Keys: r.keys}, Zone: func(context.Context) *time.Location { return time.UTC }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
+		api, err := httpwire.New(served(t), server.Bindings(server.Deps{Store: r.db, Status: r.status, Writer: r.writer, Sync: r.sync, Scan: scanner, Logger: logger, Searched: func() { r.moved.Add(1) }, Caller: func(context.Context) status.Caller { return r.caller }, Stored: func(context.Context) (server.Stored, error) { return r.stored, nil }, Sources: func() *mediasource.Set { return r.working }, Posters: r.posters, Metadata: sections.Metadata, TryToken: func(_ context.Context, token masked.Secret) error { r.tried = token.Reveal(); return r.tokenRefused }, Sites: sections.Sites, Funnel: providercalls.NewFunnel(r.db, plainHasher{}, r.status, nil), Who: func(context.Context) string { return "somebody" }, Outbound: mediasource.Deps{Keys: r.keys}, Zone: func(context.Context) *time.Location { return time.UTC }, SourceKinds: r.sourceKinds(), ServerKinds: r.serverKinds(), Roots: r.reachable, Exposure: func() (clientaddr.Exposure, bool) { return *cmp.Or(r.danger, &clientaddr.Exposure{}), r.danger != nil }, Active: func() (server.Active, bool) {
 			if r.active == nil {
 				return server.Active{}, false
 			}
@@ -246,9 +248,15 @@ func (r *rig) sourceKinds() []mediasource.AdapterKind {
 type site struct {
 	found   *[]provider.Candidate
 	refuses *error
+	asking  *chan struct{}
 }
 
-func (s site) Search(context.Context, provider.Query) ([]provider.Candidate, error) {
+func (s site) Search(ctx context.Context, _ provider.Query) ([]provider.Candidate, error) {
+	if *s.asking != nil {
+		*s.asking <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	return *s.found, nil
 }
 
@@ -268,7 +276,7 @@ func (r *rig) entry() provider.Entry {
 		Login: provider.PasswordLogin,
 		New: func(_ provider.Client, a provider.Account) provider.Adapter {
 			r.signedIn.Store(&a)
-			return site{&r.found, &r.siteRefuses}
+			return site{&r.found, &r.siteRefuses, &r.asking}
 		},
 	}
 }

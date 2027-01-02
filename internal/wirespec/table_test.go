@@ -178,6 +178,7 @@ func TestCustomMethodPathEndsInVerb(t *testing.T) {
 func TestRights(t *testing.T) {
 	want := map[string]string{
 		"instances.preview": accounts.RightWatch, "files.delete": accounts.RightDeleteSubtitles, "files.never_again": accounts.RightDeleteSubtitles, "library.take_again": accounts.RightGetSubtitles, "files.correct_name": accounts.RightGetSubtitles, "files.choose": accounts.RightGetSubtitles, "sources.scan": access.RightSettings, "settings.metadata.test": access.RightSettings,
+		"searches.pause": access.RightSettings, "searches.resume": access.RightSettings, "rounds.drop": access.RightSettings,
 		"library.set_languages": access.RightSettings, "library.reset_languages": access.RightSettings,
 		"files.delete_many": accounts.RightDeleteSubtitles, "sites.resume": access.RightConnections,
 		"sources.root_folders": access.RightConnections, "reach.exposure": access.RightConnections,

@@ -10,6 +10,7 @@ var Owner = &httpwire.Owner{
 		"ErrCommit":          ErrCommit,
 		"ErrConnectionsFull": ErrConnectionsFull,
 		"ErrNoConnection":    ErrNoConnection,
+		"ErrNoRound":         ErrNoRound,
 		"ErrStaleConnection": ErrStaleConnection,
 		"ErrCorrupt":         ErrCorrupt,
 		"ErrKeyHeld":         ErrKeyHeld,
@@ -41,5 +42,6 @@ var Owner = &httpwire.Owner{
 		{Err: ErrNotLockable, Code: "not_lockable"},
 		{Err: ErrNotBarred, Code: "not_barred"},
 		{Err: ErrNotFetched, Code: "not_fetched"},
+		{Err: ErrNoRound, Code: "round_unknown"},
 	},
 }

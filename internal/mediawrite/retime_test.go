@@ -70,11 +70,11 @@ func TestStaleExpectationChangesNothing(t *testing.T) {
 		name string
 	}{
 		{name: "an apply", run: func(t *testing.T, l *library, ref mediawrite.FileRef, e mediawrite.Expectation) error {
-			_, err := l.w.Retime(t.Context(), ref, e, timing.Shift{Ms: 400}, apply, statedb.VideoStamp{})
+			_, err := l.w.Retime(t.Context(), ref, e, timing.Shift{Ms: 400}, apply, statedb.VideoStamp{}, 0)
 			return err
 		}},
 		{name: "a user retime", run: func(t *testing.T, l *library, ref mediawrite.FileRef, e mediawrite.Expectation) error {
-			_, err := l.w.Retime(t.Context(), ref, e, timing.Shift{Ms: -300}, nil, statedb.VideoStamp{})
+			_, err := l.w.Retime(t.Context(), ref, e, timing.Shift{Ms: -300}, nil, statedb.VideoStamp{}, 0)
 			return err
 		}},
 		{name: "a delete", run: func(t *testing.T, l *library, ref mediawrite.FileRef, e mediawrite.Expectation) error {
@@ -105,7 +105,7 @@ func TestStaleExpectationChangesNothing(t *testing.T) {
 			}
 		}},
 		{name: "another apply", stale: func(t *testing.T, l *library, rec statedb.FileRecord) {
-			if _, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 900}, apply, statedb.VideoStamp{}); err != nil {
+			if _, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 900}, apply, statedb.VideoStamp{}, 0); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -143,7 +143,7 @@ func TestRetimeRenameEACCESKeepsDirWritable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 500}, nil, statedb.VideoStamp{}); !errors.Is(err, syscall.EACCES) || errors.Is(err, mediawrite.ErrRootUnavailable) {
+	if _, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 500}, nil, statedb.VideoStamp{}, 0); !errors.Is(err, syscall.EACCES) || errors.Is(err, mediawrite.ErrRootUnavailable) {
 		t.Errorf("Retime whose rename-over answers EACCES = %v, want the path error alone", err)
 	}
 	inv, err := l.w.List(t.Context(), l.inst, mediawrite.ListOptions{})
@@ -186,14 +186,14 @@ func TestSameSizeSameTickEdit(t *testing.T) {
 			}
 			first := l.listOne(t)
 			edit(t, path, "bbbb")
-			if _, err := l.w.Retime(t.Context(), first.File, first.Expect, timing.Shift{Ms: 500}, nil, statedb.VideoStamp{}); !errors.Is(err, mediawrite.ErrExpectation) {
+			if _, err := l.w.Retime(t.Context(), first.File, first.Expect, timing.Shift{Ms: 500}, nil, statedb.VideoStamp{}, 0); !errors.Is(err, mediawrite.ErrExpectation) {
 				t.Fatalf("Retime after a same-size, same-tick edit = %v, want ErrExpectation", err)
 			}
 			second := l.listOne(t)
 			if second.Expect == first.Expect || second.Managed {
 				t.Fatalf("the next List = %+v; want the edited file, unmanaged, at its new hash", second)
 			}
-			if _, err := l.w.Retime(t.Context(), second.File, second.Expect, timing.Shift{Ms: 500}, nil, statedb.VideoStamp{}); err != nil {
+			if _, err := l.w.Retime(t.Context(), second.File, second.Expect, timing.Shift{Ms: 500}, nil, statedb.VideoStamp{}, 0); err != nil {
 				t.Errorf("Retime with the next List's expectation = %v, want success", err)
 			}
 		})
@@ -212,7 +212,7 @@ func TestUserEditVerified(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	edited, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 700}, nil, statedb.VideoStamp{})
+	edited, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 700}, nil, statedb.VideoStamp{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestRetimeKeepsDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	apply := timing.Outcome{Decision: timing.Decision{Action: timing.ReferenceThenAudio}, Method: timing.MethodReference, Confidence: 0.9, Verdict: timing.Verified, OffsetMs: 300}
-	applied, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 300}, &apply, statedb.VideoStamp{})
+	applied, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 300}, &apply, statedb.VideoStamp{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestAdoptUnmanaged(t *testing.T) {
 		t.Fatalf("List = %+v, %v", inv, err)
 	}
 	f := inv.Files[0]
-	rec, err := l.w.Retime(t.Context(), f.File, f.Expect, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{})
+	rec, err := l.w.Retime(t.Context(), f.File, f.Expect, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestEqualBytesUpdateRecordOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	apply := timing.Outcome{Method: timing.MethodReference, Confidence: 0.95, Verdict: timing.Verified, OffsetMs: 1000}
-	applied, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 1000}, &apply, statedb.VideoStamp{})
+	applied, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 1000}, &apply, statedb.VideoStamp{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestSubRefused(t *testing.T) {
 		t.Fatalf("List = %+v, %v; want the .sub", inv, err)
 	}
 	f := inv.Files[0]
-	if _, err := l.w.Retime(t.Context(), f.File, f.Expect, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{}); !errors.Is(err, timing.ErrFormatUnsupported) {
+	if _, err := l.w.Retime(t.Context(), f.File, f.Expect, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{}, 0); !errors.Is(err, timing.ErrFormatUnsupported) {
 		t.Errorf("Retime of a .sub = %v, want ErrFormatUnsupported", err)
 	}
 	if err := l.w.Delete(t.Context(), f.File, f.Expect); !errors.Is(err, timing.ErrFormatUnsupported) {
@@ -354,7 +354,7 @@ func TestRetimeOversizeRefusedBeforeIntent(t *testing.T) {
 	check := func(t *testing.T, l *library, f mediawrite.FileRef, e mediawrite.Expectation) {
 		t.Helper()
 		before := stages.Load()
-		if _, err := l.w.Retime(t.Context(), f, e, sixHours, nil, statedb.VideoStamp{}); !errors.Is(err, timing.ErrFormatUnsupported) {
+		if _, err := l.w.Retime(t.Context(), f, e, sixHours, nil, statedb.VideoStamp{}, 0); !errors.Is(err, timing.ErrFormatUnsupported) {
 			t.Errorf("Retime past the cap = %v, want ErrFormatUnsupported", err)
 		}
 		if n, staged := pendingCount(t, l.store), stages.Load()-before; n != 0 || staged != 0 {

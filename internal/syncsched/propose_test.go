@@ -175,7 +175,7 @@ func TestRigidFileJobs(t *testing.T) {
 			if !ok || p.Timing != (timing.Shift{Ms: 1_500}) {
 				t.Fatalf("a reference proposal on a rigid file: %+v, %#v; want Shift{1500}", ref, p.Timing)
 			}
-			if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome, statedb.VideoStamp{}); err != nil {
+			if _, err := r.writer.Retime(t.Context(), p.File, p.Expect, p.Timing, &p.Outcome, statedb.VideoStamp{}, 0); err != nil {
 				t.Fatal(err)
 			}
 			timed, now := r.current(t, f)

@@ -142,7 +142,7 @@ func (s *Store) Unbar(ctx context.Context, k media.Key, id int64) error {
 		}
 		return exec(ctx, tx, `insert into queue (video, cause, place) select distinct e.video, ?, ? from titles t join entries e on e.title = t.id
 				where t.name = ? and e.season = ? and e.episode = ? and e.video is not null
-			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(Item), s.now().UnixMilli(), at.name, at.season, at.episode)
+			on conflict (video) do update set round = case when excluded.cause > cause then null else round end, cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(Item), s.now().UnixMilli(), at.name, at.season, at.episode)
 	})
 	if err == nil {
 		s.wake()

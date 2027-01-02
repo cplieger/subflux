@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"github.com/cplieger/subflux/internal/language"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/search/searchtest"
 	"github.com/cplieger/subflux/internal/statedb"
@@ -792,6 +794,71 @@ func TestDrainClosesUnderOneDeadline(t *testing.T) {
 				t.Errorf("logs %v, want the overrun to name the hanging provider p", r.logs.Records())
 			}
 		})
+	})
+}
+
+// TestSearching: a video being searched names its sites, each until it has answered or
+// failed, and is gone once its search has ended; every step is told.
+func TestSearching(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		free := make(chan struct{})
+		r.provider("fails", "en").onSearch = func(context.Context) error { return errors.New("made up") }
+		r.provider("slow", "en").onSearch = func(context.Context) error { <-free; return nil }
+		r.provider("quick", "en")
+		inst := r.seed(show, nil, ep1)[0]
+		e := r.engine()
+		var told atomic.Int64
+		search.OnMoved(e, func() { told.Add(1) })
+		if got := e.Searching(); len(got) > 0 {
+			t.Errorf("before any search: %+v", got)
+		}
+		began := time.Now()
+		defer r.drain(e)()
+		r.enqueue(statedb.Scan, inst)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		got := e.Searching()
+		if len(got) != 1 || got[0].Inst != inst || got[0].Since.Sub(began) > time.Minute {
+			t.Fatalf("%+v, want the search of video %d", got, inst)
+		}
+		states := map[provider.ProviderID]search.AskState{}
+		for _, s := range got[0].Sites {
+			states[s.ID] = s.State
+		}
+		if want := (map[provider.ProviderID]search.AskState{"fails": search.HasFailed, "slow": search.Asked, "quick": search.HasAnswered}); !maps.Equal(states, want) {
+			t.Errorf("the sites are at %v, want %v", states, want)
+		}
+		before := told.Load()
+		close(free)
+		synctest.Wait()
+		if got := e.Searching(); len(got) > 0 || told.Load() != before+2 {
+			t.Errorf("afterwards %+v, told %d times more, want none and two: the last site, and the end", got, told.Load()-before)
+		}
+	})
+}
+
+// TestHistoryNamesWho: a subtitle a person picked says who, and one of a round which; the
+// search by itself names nobody.
+func TestHistoryNamesWho(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		_, inst := r.deliverable()
+		e := r.engine()
+		defer r.drain(e)()
+		r.enqueue(statedb.Scan, inst)
+		synctest.Wait()
+		h := handleOf(t, r.candidates(e, inst, "en"))
+		r.script(alignedAs(t, timing.Verified))
+		job, err := e.Download(t.Context(), 7, h, language.Standard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.settled(job.ID)
+		page, err := r.db.History(t.Context(), statedb.HistoryFilter{}, statedb.From{}, 10)
+		if err != nil || len(page.Rows) != 2 || page.Rows[0].Account != 7 || page.Rows[1].Account != 0 {
+			t.Errorf("%+v, %v; want the one picked by 7 after the one found alone", page.Rows, err)
+		}
 	})
 }
 

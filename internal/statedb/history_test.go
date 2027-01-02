@@ -124,7 +124,7 @@ func TestWhoIsTold(t *testing.T) {
 		{"a lock", func() { l.must(l.SetLock(ctx, id, tag("en"), 1, true)) }, []string{"library tvdb-1"}},
 		{"the end of a lock", func() { l.must(l.SetLock(ctx, id, tag("en"), 1, false)) }, []string{"library tvdb-1"}},
 		{"a write that begins", func() { l.must(l.BeginRetime(ctx, a, timed(id, "mine.srt"), &mine)) }, nil},
-		{"a retime", func() { l.must(l.EndRetime(ctx, id, "mine.srt", true)) }, []string{"library tvdb-1", "written " + a + " tvdb-1"}},
+		{"a retime", func() { l.must(l.EndRetime(ctx, id, "mine.srt", true)) }, []string{"history tvdb-1", "library tvdb-1", "written " + a + " tvdb-1"}},
 		{"another name", func() { x.Title = "Another"; l.report("sonarr", x, ep("1", 1, a), ep("2", 2, b)) }, []string{"library tvdb-1"}},
 	} {
 		if got := l.told(c.do); !slices.Equal(got, c.want) {
@@ -186,8 +186,9 @@ func TestHistoryFilter(t *testing.T) {
 		"a site":                         {HistoryFilter{Site: "gestdown"}, []int{4, 1}},
 		"the first season":               {HistoryFilter{Season: new(1)}, []int{4, 2, 1}},
 		"a season without tries":         {func() HistoryFilter { f := RootHistory(episode.Root()); f.Season = new(2); return f }(), nil},
-		"what was saved":                 {HistoryFilter{Result: TryDelivered}, []int{4, 2}},
-		"what was refused of one site":   {HistoryFilter{Result: TryRefused, Site: "opensubtitles"}, []int{3}},
+		"what was saved":                 {HistoryFilter{Results: []TryResult{TryDelivered}}, []int{4, 2}},
+		"what was added":                 {HistoryFilter{Results: []TryResult{TryAdded, TryRetimed}}, []int{4, 2}},
+		"what was refused of one site":   {HistoryFilter{Results: []TryResult{TryRefused}, Site: "opensubtitles"}, []int{3}},
 		"French of one title":            {func() HistoryFilter { f := RootHistory(episode.Root()); f.Target = fr; return f }(), []int{2}},
 		"a word, a kind and a language":  {HistoryFilter{Find: []string{"heist"}, Kind: media.Episode, Target: tag("en")}, []int{1}},
 		"a word of a title and no match": {HistoryFilter{Find: []string{"heist"}, Kind: media.Movie}, nil},

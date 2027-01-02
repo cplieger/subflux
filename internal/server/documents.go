@@ -87,10 +87,15 @@ func unidentifiedDoc(r *statedb.UnidentifiedRow) wirespec.UnidentifiedDoc {
 }
 
 func historyDoc(d *statedb.Download) wirespec.HistoryDoc {
-	return wirespec.HistoryDoc{
+	doc := wirespec.HistoryDoc{
 		At: d.At, Target: d.Target, Variant: d.Variant, Refusal: wirespec.AttemptRefusal(d.Refusal), Items: d.Items, Provenance: provenanceDoc(&d.Provenance),
-		Attempt: wirespec.Count(d.Attempt), Instance: d.Inst, Run: wirespec.Hex16(d.Run), Delivered: d.Delivered,
+		Attempt: wirespec.Count(d.Attempt), Instance: d.Inst, Run: wirespec.Hex16(d.Run), Delivered: d.Delivered, Retimed: d.Retimed,
+		Title: d.Title, Year: wirespec.Count(d.Year), OwnerID: wirespec.Owner(d.Account), Round: wirespec.Serial(d.Round),
 	}
+	if d.Replaced != nil {
+		doc.Replaced = new(provenanceDoc(d.Replaced))
+	}
+	return doc
 }
 
 func provenanceDoc(p *statedb.Provenance) wirespec.ProvenanceDoc {

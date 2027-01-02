@@ -52,6 +52,8 @@ type run struct {
 	// version is that of the video the run opened; a delivery is for it alone.
 	version statedb.VideoStamp
 	cause   statedb.WorkCause
+	// round is that of its work, 0 for none.
+	round int64
 	// mixed: the items name two roots, as a source correcting a series id
 	// between two reads leaves them.
 	mixed bool
@@ -120,7 +122,7 @@ func (e *Engine) toPick(ctx context.Context, w statedb.Work) (*run, []pick, erro
 	if err != nil || r == nil || len(r.asks) == 0 {
 		return r, e.picks(r, nil), err
 	}
-	answers, err := r.sweep(ctx)
+	answers, err := r.sweep(ctx, e.asking(w.Inst, r.asks))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -165,6 +167,7 @@ func (e *Engine) plan(ctx context.Context, w statedb.Work) (*run, error) {
 		return nil, errInstanceGone
 	}
 	r := e.newRun(&inst, w.Cause)
+	r.round = w.Round
 	if rerr := r.readItems(ctx, e); rerr != nil {
 		return nil, rerr
 	}

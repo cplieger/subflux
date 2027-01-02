@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="6641e8e8cf7f1be8">
+<meta name="document-digest" content="48cb79ceee3f84a2">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -225,6 +225,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaHistory">Area <code>history</code></a>
 <ul>
+<li><a href="#opHistoryDays"><code>GET /api/history/days</code> history.days</a> - Download history by day</li>
 <li><a href="#opHistoryList"><code>GET /api/history</code> history.list</a> - Download history</li>
 </ul>
 </li>
@@ -299,6 +300,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#areaReleases">Area <code>releases</code></a>
 <ul>
 <li><a href="#opReleasesCompare"><code>GET /api/releases/compare</code> releases.compare</a> - Compare two release names</li>
+</ul>
+</li>
+<li><a href="#areaRounds">Area <code>rounds</code></a>
+<ul>
+<li><a href="#opRoundsDrop"><code>POST /api/rounds/{round}/drop</code> rounds.drop</a> - Drop the rest of a round</li>
+<li><a href="#opRoundsList"><code>GET /api/rounds</code> rounds.list</a> - List the rounds of searches</li>
+</ul>
+</li>
+<li><a href="#areaSearches">Area <code>searches</code></a>
+<ul>
+<li><a href="#opSearchesGet"><code>GET /api/searches</code> searches.get</a> - The searches from the line</li>
+<li><a href="#opSearchesPause"><code>POST /api/searches/pause</code> searches.pause</a> - Halt the searches</li>
+<li><a href="#opSearchesResume"><code>POST /api/searches/resume</code> searches.resume</a> - Let the searches go on</li>
 </ul>
 </li>
 <li><a href="#areaSettings">Area <code>settings</code></a>
@@ -394,6 +408,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeActivityView">Shape <code>ActivityView</code></a></li>
 <li><a href="#shapeAddedDoc">Shape <code>AddedDoc</code></a></li>
 <li><a href="#shapeAgreement">Shape <code>Agreement</code></a></li>
+<li><a href="#shapeAskState">Shape <code>AskState</code></a></li>
 <li><a href="#shapeAttemptRefusal">Shape <code>AttemptRefusal</code></a></li>
 <li><a href="#shapeAuthenticationResponseJSON">Shape <code>AuthenticationResponseJSON</code></a></li>
 <li><a href="#shapeAuthenticatorAssertionResponseJSON">Shape <code>AuthenticatorAssertionResponseJSON</code></a></li>
@@ -451,6 +466,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCredentialSetResponse">Shape <code>CredentialSetResponse</code></a></li>
 <li><a href="#shapeCreditDoc">Shape <code>CreditDoc</code></a></li>
 <li><a href="#shapeCurrentSessionView">Shape <code>CurrentSessionView</code></a></li>
+<li><a href="#shapeDayTallyDoc">Shape <code>DayTallyDoc</code></a></li>
 <li><a href="#shapeDecisionDoc">Shape <code>DecisionDoc</code></a></li>
 <li><a href="#shapeDeleteFilesRequest">Shape <code>DeleteFilesRequest</code></a></li>
 <li><a href="#shapeDeleteRequest">Shape <code>DeleteRequest</code></a></li>
@@ -493,6 +509,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeFolderState">Shape <code>FolderState</code></a></li>
 <li><a href="#shapeGeneralSettings">Shape <code>GeneralSettings</code></a></li>
 <li><a href="#shapeGeneralSettingsInput">Shape <code>GeneralSettingsInput</code></a></li>
+<li><a href="#shapeHistoryDaysDoc">Shape <code>HistoryDaysDoc</code></a></li>
 <li><a href="#shapeHistoryDoc">Shape <code>HistoryDoc</code></a></li>
 <li><a href="#shapeImported">Shape <code>Imported</code></a></li>
 <li><a href="#shapeInviteAcceptRequest">Shape <code>InviteAcceptRequest</code></a></li>
@@ -526,6 +543,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListItemRowDoc">Shape <code>List_ItemRowDoc</code></a></li>
 <li><a href="#shapeListJobDoc">Shape <code>List_JobDoc</code></a></li>
 <li><a href="#shapeListMediaServerDoc">Shape <code>List_MediaServerDoc</code></a></li>
+<li><a href="#shapeListRoundDoc">Shape <code>List_RoundDoc</code></a></li>
 <li><a href="#shapeListSiteDoc">Shape <code>List_SiteDoc</code></a></li>
 <li><a href="#shapeListSourceDoc">Shape <code>List_SourceDoc</code></a></li>
 <li><a href="#shapeListUnidentifiedDoc">Shape <code>List_UnidentifiedDoc</code></a></li>
@@ -606,6 +624,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeRootFoldersDoc">Shape <code>RootFoldersDoc</code></a></li>
 <li><a href="#shapeRootPage">Shape <code>RootPage</code></a></li>
 <li><a href="#shapeRootSort">Shape <code>RootSort</code></a></li>
+<li><a href="#shapeRoundDoc">Shape <code>RoundDoc</code></a></li>
 <li><a href="#shapeRule">Shape <code>Rule</code></a></li>
 <li><a href="#shapeRuleInput">Shape <code>RuleInput</code></a></li>
 <li><a href="#shapeSSORequest">Shape <code>SSORequest</code></a></li>
@@ -628,6 +647,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeScanSettingsInput">Shape <code>ScanSettingsInput</code></a></li>
 <li><a href="#shapeSearchSettings">Shape <code>SearchSettings</code></a></li>
 <li><a href="#shapeSearchSettingsInput">Shape <code>SearchSettingsInput</code></a></li>
+<li><a href="#shapeSearchesDoc">Shape <code>SearchesDoc</code></a></li>
+<li><a href="#shapeSearchingDoc">Shape <code>SearchingDoc</code></a></li>
 <li><a href="#shapeSecondFactorProof">Shape <code>SecondFactorProof</code></a></li>
 <li><a href="#shapeSecretState">Shape <code>SecretState</code></a></li>
 <li><a href="#shapeSectionEffect">Shape <code>SectionEffect</code></a></li>
@@ -656,6 +677,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSingleSignOnSettings">Shape <code>SingleSignOnSettings</code></a></li>
 <li><a href="#shapeSingleSignOnSettingsInput">Shape <code>SingleSignOnSettingsInput</code></a></li>
 <li><a href="#shapeSiteAnswerDoc">Shape <code>SiteAnswerDoc</code></a></li>
+<li><a href="#shapeSiteAskedDoc">Shape <code>SiteAskedDoc</code></a></li>
 <li><a href="#shapeSiteDoc">Shape <code>SiteDoc</code></a></li>
 <li><a href="#shapeSiteDownloadsDoc">Shape <code>SiteDownloadsDoc</code></a></li>
 <li><a href="#shapeSiteHealthDoc">Shape <code>SiteHealthDoc</code></a></li>
@@ -663,6 +685,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSiteSecrets">Shape <code>SiteSecrets</code></a></li>
 <li><a href="#shapeSiteSettings">Shape <code>SiteSettings</code></a></li>
 <li><a href="#shapeSiteSettingsInput">Shape <code>SiteSettingsInput</code></a></li>
+<li><a href="#shapeSiteTallyDoc">Shape <code>SiteTallyDoc</code></a></li>
 <li><a href="#shapeSourceAddRequest">Shape <code>SourceAddRequest</code></a></li>
 <li><a href="#shapeSourceChoice">Shape <code>SourceChoice</code></a></li>
 <li><a href="#shapeSourceDoc">Shape <code>SourceDoc</code></a></li>
@@ -740,6 +763,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewSiteSettings">Shape <code>View_SiteSettings</code></a></li>
 <li><a href="#shapeViewTimingSettings">Shape <code>View_TimingSettings</code></a></li>
 <li><a href="#shapeWaitDoc">Shape <code>WaitDoc</code></a></li>
+<li><a href="#shapeWaitingDoc">Shape <code>WaitingDoc</code></a></li>
 <li><a href="#shapeWanted">Shape <code>Wanted</code></a></li>
 <li><a href="#shapeWantedBy">Shape <code>WantedBy</code></a></li>
 <li><a href="#shapeWantedInput">Shape <code>WantedInput</code></a></li>
@@ -7054,7 +7078,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -7412,7 +7436,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>file_missing</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -7710,9 +7734,62 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaHistory">
 <h2 id="areaHistory">Area <code>history</code></h2>
 <p>The record of subtitle deliveries and refusals.</p>
+<h3 id="opHistoryDays"><code>GET /api/history/days</code> history.days</h3>
+<p>Download history by day</p>
+<p>How many subtitles were added where there was none, replaced by a better one, refused, or had their time corrected, on each of the last days and from each site. The conditions are those of history.list. days is 30 without it. A day begins at midnight in subflux&#39;s own time zone, and today is the last one.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>title</code>, <code>alt_titles</code>, <code>release</code></dd>
+</dl>
+<table>
+<caption>Parameters of history.days</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>root</code></td><td>query</td><td>no</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>item</code></td><td>query</td><td>no</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>season</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>kind</code></td><td>query</td><td>no</td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td></td><td></td></tr>
+<tr><td><code>target</code></td><td>query</td><td>no</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>result</code></td><td>query</td><td>no</td><td>array of <a href="#shapeTryResult"><code>TryResult</code></a></td><td><code>0</code> to <code>5</code> items; one name=value per element</td><td></td></tr>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>32</code> bytes</td><td></td></tr>
+<tr><td><code>round</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>92</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of history.days</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeHistoryDaysDoc"><code>HistoryDaysDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of history.days</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opHistoryList"><code>GET /api/history</code> history.list</h3>
 <p>Download history</p>
-<p>Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.</p>
+<p>Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; round one of rounds.list; result, once or more often, is delivered, refused or retimed, or of what was delivered added where there was none or replaced; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -7732,9 +7809,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>season</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>kind</code></td><td>query</td><td>no</td><td><a href="#shapeMediaKind"><code>MediaKind</code></a></td><td></td><td></td></tr>
 <tr><td><code>target</code></td><td>query</td><td>no</td><td>string</td><td></td><td></td></tr>
-<tr><td><code>result</code></td><td>query</td><td>no</td><td><a href="#shapeTryResult"><code>TryResult</code></a></td><td></td><td></td></tr>
+<tr><td><code>result</code></td><td>query</td><td>no</td><td>array of <a href="#shapeTryResult"><code>TryResult</code></a></td><td><code>0</code> to <code>5</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>32</code> bytes</td><td></td></tr>
+<tr><td><code>round</code></td><td>query</td><td>no</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 </tbody>
@@ -7756,7 +7834,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -7855,7 +7933,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -7902,7 +7980,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8052,7 +8130,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
@@ -8199,7 +8277,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>job_capacity</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8417,7 +8495,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -8463,7 +8541,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>timing_invalid</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>item_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>item_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a>, <a href="#errors"><code>invalid_path</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>name_taken</code></a>, <a href="#errors"><code>name_fine</code></a>, <a href="#errors"><code>rename_unsafe</code></a>, <a href="#errors"><code>video_gone</code></a>, <a href="#errors"><code>media_denied</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
@@ -8511,7 +8589,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8555,7 +8633,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8600,7 +8678,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>image_not_found</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>image_not_found</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>426 Upgrade Required</td><td><a href="#errors"><code>http11_required</code></a></td></tr>
@@ -8652,7 +8730,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>source_unsupported</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>source_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>source_ambiguous</code></a>, <a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
@@ -8702,7 +8780,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8744,7 +8822,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8795,7 +8873,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8846,7 +8924,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_invalid</code></a>, <a href="#errors"><code>idempotency_key_required</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>candidate_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>candidate_unknown</code></a>, <a href="#errors"><code>instance_unknown</code></a>, <a href="#errors"><code>job_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>job_not_cancellable</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>variant_unserved</code></a>, <a href="#errors"><code>not_automatic</code></a>, <a href="#errors"><code>target_unconfigured</code></a>, <a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
@@ -8898,7 +8976,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>root_unknown</code></a>, <a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
@@ -8947,7 +9025,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -8990,7 +9068,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
-<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -9532,6 +9610,227 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaRounds">
+<h2 id="areaRounds">Area <code>rounds</code></h2>
+<p>The searches each full scan of a source brought, and what came of them.</p>
+<h3 id="opRoundsDrop"><code>POST /api/rounds/{round}/drop</code> rounds.drop</h3>
+<p>Drop the rest of a round</p>
+<p>Takes the videos of the round that are not searched yet out of the line. The next full scan brings them again. Sent once more it does nothing.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of rounds.drop</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>round</code></td><td>path</td><td>yes</td><td>integer</td><td><code>0</code> to <code>9007199254740991</code></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of rounds.drop</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of rounds.drop</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opRoundsList"><code>GET /api/rounds</code> rounds.list</h3>
+<p>List the rounds of searches</p>
+<p>A round is the searches that one full scan of one source brought, the newest first, with what came of them. A video that a person asks for, or that is downloaded anew, leaves its round. history.list with round lists the tries of one.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of rounds.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of rounds.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListRoundDoc"><code>List_RoundDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of rounds.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaSearches">
+<h2 id="areaSearches">Area <code>searches</code></h2>
+<p>What subflux searches now and next, and halting that.</p>
+<h3 id="opSearchesGet"><code>GET /api/searches</code> searches.get</h3>
+<p>The searches from the line</p>
+<p>What is searched now, with the sites that are asked for it, what comes next, how many videos are left, and the rounds they belong to. It holds what subflux searches by itself and what people asked for; a manual search and a download are jobs alone.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+</dl>
+<table>
+<caption>Answers of searches.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeSearchesDoc"><code>SearchesDoc</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of searches.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSearchesPause"><code>POST /api/searches/pause</code> searches.pause</h3>
+<p>Halt the searches</p>
+<p>subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. What a person asks for is searched all the same; a new download waits and comes first afterwards. The sources are still read.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of searches.pause</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of searches.pause</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of searches.pause</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSearchesResume"><code>POST /api/searches/resume</code> searches.resume</h3>
+<p>Let the searches go on</p>
+<p>Ends searches.pause.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-subflux_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+</dl>
+<table>
+<caption>Parameters of searches.resume</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of searches.resume</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>204 No Content</td><td>no body</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of searches.resume</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_barred</code></a>, <a href="#errors"><code>round_unknown</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_lockable</code></a>, <a href="#errors"><code>not_fetched</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 </tbody>
@@ -13069,6 +13368,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>rename_unsafe</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Rename the file yourself: this share cannot do it without the danger of replacing another file.</td></tr>
 <tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it.</td></tr>
 <tr><td><code>root_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List roots at /api/library/roots.</td></tr>
+<tr><td><code>round_unknown</code></td><td>404</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>List the rounds at /api/rounds.</td></tr>
 <tr><td><code>scan_capacity</code></td><td>429</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for this source&#39;s queued scans to start, then retry.</td></tr>
 <tr><td><code>sealing_key_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s sealing key to load, then retry.</td></tr>
 <tr><td><code>search_capacity</code></td><td>429</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry once an earlier search&#39;s candidates expire, 15 minutes after it; too many candidate searches are held.</td></tr>
@@ -13178,6 +13478,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeAgreement">Shape <code>Agreement</code></h3>
 <p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;same&#34;</code>, <code>&#34;differs&#34;</code></p>
+<h3 id="shapeAskState">Shape <code>AskState</code></h3>
+<p>Type: one of <code>&#34;asked&#34;</code>, <code>&#34;answered&#34;</code>, <code>&#34;failed&#34;</code></p>
 <h3 id="shapeAttemptRefusal">Shape <code>AttemptRefusal</code></h3>
 <p>Type: one of <code>&#34;&#34;</code>, <code>&#34;different_cut&#34;</code>, <code>&#34;format_unsupported&#34;</code>, <code>&#34;different_episode&#34;</code>, <code>&#34;episode_count&#34;</code>, <code>&#34;order_undetermined&#34;</code>, <code>&#34;file_undetermined&#34;</code>, <code>&#34;identity_unconfirmed&#34;</code>, <code>&#34;reference_unread&#34;</code>, <code>&#34;fetch_gone&#34;</code>, <code>&#34;fetch_failed&#34;</code>, <code>&#34;write_failed&#34;</code></p>
 <h3 id="shapeAuthenticationResponseJSON">Shape <code>AuthenticationResponseJSON</code></h3>
@@ -13895,6 +14197,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>trusted_device</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeDayTallyDoc">Shape <code>DayTallyDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of DayTallyDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>added</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>day</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>refused</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>replaced</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>retimed</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeDecisionDoc">Shape <code>DecisionDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -14432,6 +14749,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>time_zone</code></td><td>string</td><td>yes</td><td>at most <code>64</code> bytes</td></tr>
 </tbody>
 </table>
+<h3 id="shapeHistoryDaysDoc">Shape <code>HistoryDaysDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of HistoryDaysDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>days</code></td><td>array of <a href="#shapeDayTallyDoc"><code>DayTallyDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>sites</code></td><td>array of <a href="#shapeSiteTallyDoc"><code>SiteTallyDoc</code></a> or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeHistoryDoc">Shape <code>HistoryDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -14445,11 +14774,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>delivered</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>instance</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>items</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>owner_id</code></td><td>integer</td><td>yes</td><td><code>-1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>provenance</code></td><td><a href="#shapeProvenanceDoc"><code>ProvenanceDoc</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>refusal</code></td><td><a href="#shapeAttemptRefusal"><code>AttemptRefusal</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>replaced</code></td><td><a href="#shapeProvenanceDoc"><code>ProvenanceDoc</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>retimed</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>round</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>run</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>title</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>variant</code></td><td><a href="#shapeSubtitleVariant"><code>SubtitleVariant</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>year</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeImported">Shape <code>Imported</code></h3>
@@ -14846,6 +15181,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeMediaServerDoc"><code>MediaServerDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListRoundDoc">Shape <code>List_RoundDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_RoundDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeRoundDoc"><code>RoundDoc</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -15783,6 +16133,29 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeRootSort">Shape <code>RootSort</code></h3>
 <p>Type: one of <code>&#34;title&#34;</code>, <code>&#34;-title&#34;</code>, <code>&#34;missing&#34;</code>, <code>&#34;-missing&#34;</code>, <code>&#34;first_shown&#34;</code>, <code>&#34;-first_shown&#34;</code></p>
+<h3 id="shapeRoundDoc">Shape <code>RoundDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of RoundDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>asked</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>began</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>dropped</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>found</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>last</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>later</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>left</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>refused</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>runs</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>searched</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>source</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>unsaved</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeRule">Shape <code>Rule</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -16066,6 +16439,38 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>scan_delay_ms</code></td><td>integer</td><td>yes</td><td><code>5000</code> to <code>600000</code></td></tr>
 <tr><td><code>upgrade_window_days</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>365</code></td></tr>
 <tr><td><code>upgrades</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSearchesDoc">Shape <code>SearchesDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SearchesDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>left</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>next</code></td><td>array of <a href="#shapeWaitingDoc"><code>WaitingDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>now</code></td><td>array of <a href="#shapeSearchingDoc"><code>SearchingDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>paused_since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>rounds</code></td><td>array of <a href="#shapeRoundDoc"><code>RoundDoc</code></a> or null</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSearchingDoc">Shape <code>SearchingDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SearchingDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>by_person</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>instance</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>item</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>sites</code></td><td>array of <a href="#shapeSiteAskedDoc"><code>SiteAskedDoc</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>year</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSecondFactorProof">Shape <code>SecondFactorProof</code></h3>
@@ -16452,6 +16857,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>until</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSiteAskedDoc">Shape <code>SiteAskedDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SiteAskedDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>site</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>state</code></td><td><a href="#shapeAskState"><code>AskState</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSiteDoc">Shape <code>SiteDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -16542,6 +16959,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>options</code></td><td><a href="#shapeOptionsInput"><code>OptionsInput</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>priority</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>100</code></td></tr>
 <tr><td><code>username</code></td><td>string</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeSiteTallyDoc">Shape <code>SiteTallyDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of SiteTallyDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>added</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>refused</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>replaced</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>retimed</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>site</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSourceAddRequest">Shape <code>SourceAddRequest</code></h3>
@@ -17101,7 +17533,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeTryResult">Shape <code>TryResult</code></h3>
-<p>Type: one of <code>&#34;delivered&#34;</code>, <code>&#34;refused&#34;</code></p>
+<p>Type: one of <code>&#34;delivered&#34;</code>, <code>&#34;refused&#34;</code>, <code>&#34;added&#34;</code>, <code>&#34;replaced&#34;</code>, <code>&#34;retimed&#34;</code></p>
 <h3 id="shapeUnclearDoc">Shape <code>UnclearDoc</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -17467,6 +17899,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>site</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>32</code> bytes</td></tr>
 <tr><td><code>target</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>times</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeWaitingDoc">Shape <code>WaitingDoc</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of WaitingDoc</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>by_person</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>instance</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>item</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>title</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>year</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeWanted">Shape <code>Wanted</code></h3>

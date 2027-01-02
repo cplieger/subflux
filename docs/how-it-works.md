@@ -10,6 +10,10 @@ A series or film the source no longer lists leaves subflux at the next full scan
 
 A full scan that is cut short by a restart resumes where it stopped. Items scanned within that last day, or the time you have set, are skipped. Before each full scan, subflux compares its database with the files on disk, so it corrects itself after you add or delete subtitle files by hand.
 
+Each full scan of a source puts its videos in line, and subflux searches them one after the other. That is a round. `searches.get` shows what subflux searches now, which sites it asks, what comes next and how many videos are left. `rounds.list` shows every round with what came of it: how many videos it searched, put off and dropped, and how many subtitles it found.
+
+`searches.pause` stops everything subflux searches by itself, for example while a site has few downloads left for the day. The video that is being searched ends first. Searches you ask for still run, and new downloads wait in line. The pause lasts until `searches.resume`, also after a restart. `rounds.drop` takes the rest of one round out of the line, and the next full scan brings those videos again.
+
 ## Search and fit
 
 subflux searches fifteen subtitle sites through one interface: OpenSubtitles, Gestdown, SubSource, SubDL, BetaSeries, AnimeTosho, YIFY Subtitles, HDBits, TsukiHime, Jimaku, Subs.ro, Assrt, SubX, TVsubtitles.net and MovieSubtitles.org. It also reads the subtitle tracks already inside each video file with ffprobe. That is local inspection, not a site.
@@ -137,7 +141,8 @@ Everything subflux does can be seen and done through its API, by a script or by 
 - `instances.candidates` to search every site for one video, with the fit class of each result and why subflux would not take it by itself,
 - `candidates.download` to take one of those results,
 - `files.sync` and `files.timing.save` to correct the timing of a file,
-- `history.list` for every download and search, by a word, a language, a site and more,
+- `history.list` for every download and search, by a word, a language, a site and more, with what each new subtitle took the place of,
+- `history.days` for how many subtitles came on each day and from each site,
 - `lists.live` to hear at once when a list has changed. It is one open connection for all lists. `lists.now` says the same once.
 
 ## Rejected credentials

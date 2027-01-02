@@ -10,8 +10,9 @@ import (
 )
 
 // tellPages says to the open pages which lists have changed, until ctx ends. What a
-// save sets up counts once it is in force, which applied says.
-func tellPages(ctx context.Context, api *httpwire.API, store *statedb.Store, st *status.Store, applied <-chan struct{}) error {
+// save sets up counts once it is in force, which applied says; searched says that
+// something else is searched.
+func tellPages(ctx context.Context, api *httpwire.API, store *statedb.Store, st *status.Store, applied, searched <-chan struct{}) error {
 	defer store.OnListed(func(library, history bool) {
 		if library {
 			api.Moved(wirespec.ListLibrary)
@@ -20,15 +21,19 @@ func tellPages(ctx context.Context, api *httpwire.API, store *statedb.Store, st 
 			api.Moved(wirespec.ListHistory)
 		}
 	})()
+	changed := st.Changed() // taken before each look, so that no change is missed
+	api.Moved(wirespec.ListStatus)
 	for {
-		changed := st.Changed() // taken first, so that no change is missed
-		api.Moved(wirespec.ListStatus)
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-changed:
+			changed = st.Changed()
+			api.Moved(wirespec.ListStatus)
 		case <-applied:
 			api.Moved(wirespec.ListSetup)
+		case <-searched:
+			api.Moved(wirespec.ListSearches)
 		}
 	}
 }

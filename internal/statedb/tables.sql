@@ -170,14 +170,36 @@ create table refusals(
   primary key(video, target, variant)
 ) strict, without rowid;
 
+-- The searches that one full scan of a source brought into the line. What is counted is
+-- a video as it leaves the line: searched, to be searched later, or dropped by a person.
+create table rounds(
+  id       integer primary key autoincrement,
+  source   text not null,                   -- it stays when the source goes
+  began    integer not null,
+  last     integer not null,                -- when the last video left
+  searched integer not null default 0,
+  later    integer not null default 0,
+  dropped  integer not null default 0,
+  unique(source, began)
+) strict;
+
+-- A row while a person has halted the searches that nobody asked for.
+create table paused(
+  one     integer primary key check(one = 1),
+  since   integer not null,
+  account integer not null
+) strict;
+
 create table queue(
   video      integer primary key not null references videos(id) on delete cascade,
   cause      integer not null,
   place      integer not null,
   not_before integer not null default 0,
   put_off    integer,                       -- when it was first put off
-  turn       integer not null default 1
+  turn       integer not null default 1,
+  round      integer references rounds(id)  -- null for a video that no full scan brought
 ) strict;
+create index queue_round on queue(round) where round is not null;
 create index queue_next on queue(cause desc, place);
 create index queue_due on queue(not_before);
 
@@ -283,13 +305,15 @@ create table history(
   release   text not null default '',
   target    text not null,
   variant   integer not null,
-  state     integer not null check(state in (1, 2, 3, 4)),  -- asked, refused, delivered; a lock that ended
+  state     integer not null check(state between 1 and 6),  -- asked, refused, delivered; a lock that ended; delivered in place of another; a time corrected
   refusal   text not null default '',
   by_hand   integer not null default 0,
   path      text not null default '',
+  round     integer references rounds(id),
   facts     text not null check(json_valid(facts))
 ) strict;
-create index history_at on history(at);
+create index history_at on history(at, state, site);
+create index history_round on history(round, state, refusal) where round is not null;
 
 -- What a filter asks of a try, so that counting reads no whole row.
 create index history_shown on history(site, target, state, kind);

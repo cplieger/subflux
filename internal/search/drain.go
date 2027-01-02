@@ -182,13 +182,16 @@ func (e *Engine) start(ctx context.Context, w statedb.Work, now time.Time) {
 		return
 	}
 	e.inFlight[w.Inst] = now
+	e.searches[w.Inst] = &Searching{Inst: w.Inst, Since: now}
 	e.mu.Unlock()
 	run := func() {
+		e.moved()
 		e.runRow(ctx, w)
+		e.leave(w.Inst)
 		e.mu.Lock()
-		delete(e.inFlight, w.Inst)
 		e.leftSince[w.Inst] = true
 		e.mu.Unlock()
+		e.moved()
 		// After leaving: a row re-enqueued during the run is startable
 		// when this wake's poll reads it.
 		select {
@@ -217,6 +220,7 @@ func (e *Engine) start(ctx context.Context, w statedb.Work, now time.Time) {
 func (e *Engine) leave(inst statedb.InstanceID) {
 	e.mu.Lock()
 	delete(e.inFlight, inst)
+	delete(e.searches, inst)
 	e.mu.Unlock()
 }
 

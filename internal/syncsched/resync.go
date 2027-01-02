@@ -112,7 +112,7 @@ func (a *Aligner) resync(ctx context.Context, r *statedb.Resync, running func())
 	applied, done, cause := 0, 0, ""
 	for i := range r.Files {
 		f := &r.Files[i]
-		end := a.resyncFile(ctx, f, method, running)
+		end := a.resyncFile(ctx, f, r.Owner, method, running)
 		synced := end.Result == statedb.ResyncDone
 		if ctx.Err() != nil && !synced {
 			break
@@ -165,7 +165,7 @@ func (a *Aligner) noted(job status.JobID, err error) {
 }
 
 // resyncFile aligns and applies one file and answers how that ended.
-func (a *Aligner) resyncFile(ctx context.Context, f *statedb.ResyncFile, method timing.Method, running func()) statedb.ResyncEnd {
+func (a *Aligner) resyncFile(ctx context.Context, f *statedb.ResyncFile, owner int64, method timing.Method, running func()) statedb.ResyncEnd {
 	// A file skipped before its pass still counts as the job's work.
 	defer running()
 	skipped := func(cause string) statedb.ResyncEnd { return statedb.ResyncEnd{Result: cause} }
@@ -197,7 +197,7 @@ func (a *Aligner) resyncFile(ctx context.Context, f *statedb.ResyncFile, method 
 	if r.verdict != timing.Verified {
 		return end
 	}
-	if _, err := a.writer.Retime(ctx, ref, expect, r.timing, &o, r.video); err != nil {
+	if _, err := a.writer.Retime(ctx, ref, expect, r.timing, &o, r.video, owner); err != nil {
 		return skipped(writeCause(err))
 	}
 	end.Result = statedb.ResyncDone

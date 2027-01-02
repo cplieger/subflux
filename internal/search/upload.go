@@ -44,7 +44,7 @@ func (e *Engine) Upload(ctx context.Context, owner int64, inst statedb.InstanceI
 		return j, err
 	}
 	e.queue(ctx, j.ID, inst, "aligning", func(ctx context.Context) (status.Outcome, string) {
-		return e.uploadOnce(ctx, inst, &f)
+		return e.uploadOnce(ctx, owner, inst, &f)
 	})
 	return j, nil
 }
@@ -79,7 +79,7 @@ func (e *Engine) uploadable(ctx context.Context, inst statedb.InstanceID, f *Upl
 
 // uploadOnce aligns f for its item as a manual download's payload and
 // delivers it, and answers the job's end.
-func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *UploadFile) (end status.Outcome, cause string) {
+func (e *Engine) uploadOnce(ctx context.Context, owner int64, inst statedb.InstanceID, f *UploadFile) (end status.Outcome, cause string) {
 	if len(f.Bytes) == 0 || len(f.Bytes) > provider.MaxBody {
 		e.log.Info("search.upload.refused", "instance_id", inst, "bytes", len(f.Bytes), "code", RefusalFormatUnsupported)
 		return status.Failed, RefusalFormatUnsupported
@@ -97,7 +97,7 @@ func (e *Engine) uploadOnce(ctx context.Context, inst statedb.InstanceID, f *Upl
 	case r.unplaced():
 		return status.Failed, causeOrderUnavailable
 	}
-	t := &trial{r: r, want: &want{target: f.Target, variant: f.Variant}, item: item, id: newRunID(), manual: true, timing: e.timing}
+	t := &trial{r: r, want: &want{target: f.Target, variant: f.Variant}, item: item, id: newRunID(), account: owner, manual: true, timing: e.timing}
 	j := &judged{offer: &offer{cand: &provider.Candidate{Lang: f.Target, Release: f.Name, Flags: f.Variant.Flags()}}}
 	var a aligned
 	p := e.open(ctx, f.Bytes)

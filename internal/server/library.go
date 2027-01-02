@@ -30,6 +30,7 @@ func (s *server) library() []httpwire.Binding {
 		httpwire.Bind("library.item.get", s.item),
 		httpwire.Bind("library.unidentified", s.unidentified),
 		httpwire.Bind("history.list", s.history),
+		httpwire.Bind("history.days", s.historyDays),
 		httpwire.Bind("releases.compare", s.compare),
 		httpwire.Bind("library.files", s.titleFiles),
 		httpwire.Bind("library.lacking", s.lacking),
@@ -193,23 +194,26 @@ func (s *server) unidentified(ctx context.Context, c httpwire.Call[none, wirespe
 }
 
 func (s *server) history(ctx context.Context, c httpwire.Call[none, wirespec.HistoryQuery, none, none]) (httpwire.List[wirespec.HistoryDoc], error) {
-	var f statedb.HistoryFilter
-	q := &c.Query
-	root, item := q.Root, q.Item
-	if root != nil {
-		f = statedb.RootHistory(*root)
-	}
-	if item != nil {
-		f = statedb.ItemHistory(*item)
-	}
-	f.Season = seasonOf(q.Season)
-	f.Find, f.Site, f.Kind, f.Target, f.Result = q.Q.Pieces(), string(or(q.Site)), or(q.Kind), or(q.Target), or(q.Result)
+	f, some := triesOf(&c.Query.HistoryChoice)
 	return page(ctx, &c, func(ctx context.Context, from statedb.From, limit int) (statedb.Page[statedb.Download], error) {
-		if root != nil && item != nil && item.Root() != *root {
-			return statedb.Page[statedb.Download]{}, nil // the item is none of the title's
+		if !some {
+			return statedb.Page[statedb.Download]{}, nil
 		}
 		return s.Store.History(ctx, f, from, limit)
 	}, historyDoc)
+}
+
+// triesOf is q as the store's filter, false when its item is none of its title's.
+func triesOf(q *wirespec.HistoryChoice) (f statedb.HistoryFilter, some bool) {
+	if q.Root != nil {
+		f = statedb.RootHistory(*q.Root)
+	}
+	if q.Item != nil {
+		f = statedb.ItemHistory(*q.Item)
+	}
+	f.Season = seasonOf(q.Season)
+	f.Find, f.Site, f.Kind, f.Target, f.Results, f.Round = q.Q.Pieces(), string(or(q.Site)), or(q.Kind), or(q.Target), q.Result, int64(or(q.Round))
+	return f, q.Root == nil || q.Item == nil || q.Item.Root() == *q.Root
 }
 
 func (*server) compare(_ context.Context, c httpwire.Call[none, wirespec.CompareQuery, none, none]) (wirespec.CompareDoc, error) {

@@ -24,10 +24,15 @@ const (
 
 // Work is one waiting video at the turn NextWork read it.
 type Work struct {
-	Inst  InstanceID
+	Inst InstanceID
+	// Round is the one that brought it, 0 for none.
+	Round int64
 	Gen   uint64
 	Cause WorkCause
 }
+
+// served says of a row of queue that a source which is on has its video.
+const served = "exists (select 1 from entries e join titles t on t.id = e.title join sources s on s.id = t.source where e.video = queue.video and s.enabled = 1)"
 
 // maxWorkLimit bounds one NextWork answer.
 const maxWorkLimit = 1000
@@ -42,7 +47,7 @@ func (s *Store) EnqueueWork(ctx context.Context, ids []InstanceID, cause WorkCau
 	err := s.save(ctx, "queue a search", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		for _, id := range ids {
 			if err := exec(ctx, tx, `insert into queue (video, cause, place) select id, ?, ? from videos where id = ?
-				on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), s.now().UnixMilli(), id); err != nil {
+				on conflict (video) do update set round = case when excluded.cause > cause then null else round end, cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), s.now().UnixMilli(), id); err != nil {
 				return err
 			}
 		}
@@ -67,7 +72,8 @@ func (s *Store) EnqueueAll(ctx context.Context) error {
 }
 
 // NextWork answers up to limit videos that are due, the higher cause first and
-// each cause oldest first. One that only switched off sources have waits.
+// each cause oldest first. One that only switched off sources have waits, and while the
+// searches are halted each that no person asked for.
 func (s *Store) NextWork(ctx context.Context, limit int) (out []Work, err error) {
 	if limit < 1 || limit > maxWorkLimit {
 		return nil, errtext.Errorf("the work limit %d is outside 1 to %d", limit, maxWorkLimit)
@@ -75,10 +81,10 @@ func (s *Store) NextWork(ctx context.Context, limit int) (out []Work, err error)
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (rerr error) {
 		out, rerr = sqlitestore.All(ctx, tx, func(rs *sql.Rows) (Work, error) {
 			var w Work
-			e := rs.Scan(&w.Inst, &w.Gen, &w.Cause)
+			e := rs.Scan(&w.Inst, &w.Gen, &w.Cause, &w.Round)
 			return w, e
-		}, `select video, turn, cause from queue where not_before <= ?
-			and exists (select 1 from entries e join titles t on t.id = e.title join sources s on s.id = t.source where e.video = queue.video and s.enabled = 1) order by cause desc, place, video limit ?`, s.now().UnixMilli(), limit)
+		}, `select video, turn, cause, coalesce(round, 0) from queue where not_before <= ?
+			and (cause = ? or not exists (select 1 from paused)) and `+served+` order by cause desc, place, video limit ?`, s.now().UnixMilli(), int(Item), limit)
 		return rerr
 	})
 	return out, err
@@ -88,6 +94,9 @@ func (s *Store) NextWork(ctx context.Context, limit int) (out []Work, err error)
 func (s *Store) AckWork(ctx context.Context, ws []Work) error {
 	return s.save(ctx, "end a search", func(ctx context.Context, tx *sqlitestore.Tx) error {
 		for _, w := range ws {
+			if err := s.leaves(ctx, tx, w, "searched"); err != nil {
+				return err
+			}
 			if err := exec(ctx, tx, "delete from queue where video = ? and turn = ?", w.Inst, w.Gen); err != nil {
 				return err
 			}
@@ -100,7 +109,10 @@ func (s *Store) AckWork(ctx context.Context, ws []Work) error {
 // anew, as a scan does, until at.
 func (s *Store) RepeatWork(ctx context.Context, w Work, at time.Time) error {
 	return s.save(ctx, "repeat a search", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "update queue set turn = turn + 1, cause = ?, not_before = ?, put_off = null where video = ? and turn = ?", int(Scan), at.UnixMilli(), w.Inst, w.Gen)
+		if err := s.leaves(ctx, tx, w, "later"); err != nil {
+			return err
+		}
+		return exec(ctx, tx, "update queue set round = null, turn = turn + 1, cause = ?, not_before = ?, put_off = null where video = ? and turn = ?", int(Scan), at.UnixMilli(), w.Inst, w.Gen)
 	})
 }
 
@@ -108,7 +120,10 @@ func (s *Store) RepeatWork(ctx context.Context, w Work, at time.Time) error {
 // when it was first put off; false when it is not.
 func (s *Store) DeferWork(ctx context.Context, w Work, notBefore time.Time) (first time.Time, deferred bool, err error) {
 	err = s.save(ctx, "put a search off", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		ms, found, e := sqlitestore.One(ctx, tx, scanInt, "update queue set not_before = ?, put_off = coalesce(put_off, ?) where video = ? and turn = ? returning put_off",
+		if e := s.leaves(ctx, tx, w, "later"); e != nil {
+			return e
+		}
+		ms, found, e := sqlitestore.One(ctx, tx, scanInt, "update queue set round = null, not_before = ?, put_off = coalesce(put_off, ?) where video = ? and turn = ? returning put_off",
 			notBefore.UnixMilli(), s.now().UnixMilli(), w.Inst, w.Gen)
 		if found {
 			first, deferred = instant(ms), true

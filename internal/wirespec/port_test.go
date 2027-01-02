@@ -160,7 +160,7 @@ var ownerCodes = []struct {
 	owner *httpwire.Owner
 	codes map[error]errcode.Code
 }{
-	{statedb.Owner, map[error]errcode.Code{statedb.ErrNotLockable: "not_lockable", statedb.ErrNotBarred: "not_barred", statedb.ErrNotFetched: "not_fetched"}},
+	{statedb.Owner, map[error]errcode.Code{statedb.ErrNotLockable: "not_lockable", statedb.ErrNotBarred: "not_barred", statedb.ErrNotFetched: "not_fetched", statedb.ErrNoRound: "round_unknown"}},
 	{status.Owner, map[error]errcode.Code{
 		status.ErrJobCapacity: "job_capacity", status.ErrJobUnrecorded: "job_unrecorded",
 		status.ErrUnknownJob: "job_unknown", status.ErrNotCancellable: "job_not_cancellable",

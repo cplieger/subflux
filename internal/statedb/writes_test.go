@@ -106,6 +106,7 @@ func TestDeliver(t *testing.T) {
 	}
 	logPage, err := l.History(ctx, ItemHistory(e1), From{}, 10)
 	log := logPage.Rows
+	d.Attempts[0].Title = "Series x"
 	if err != nil || len(log) != 2 || !reflect.DeepEqual(log[1], d.Attempts[0]) || log[0].Refusal != "different_cut" {
 		t.Errorf("history %+v, %v; want both tries once, the newest first", log, err)
 	}
@@ -237,7 +238,7 @@ func TestWriteThroughAReport(t *testing.T) {
 	l.must(l.BeginDeliver(ctx, a, d))
 	x := series("x", 1)
 	moved := []mediasource.Item{ep("1", 2, c), ep("2", 1, b)}
-	if _, err := l.Store.report(ctx, "sonarr", 0, &x, moved, 0); !errors.Is(err, ErrWriting) {
+	if _, err := l.Store.report(ctx, "sonarr", 0, &x, moved, 0, 0); !errors.Is(err, ErrWriting) {
 		t.Fatalf("a report during the write: %v, want ErrWriting", err)
 	}
 	now = now.Add(time.Hour)
@@ -551,6 +552,9 @@ func TestTriesOfADelivery(t *testing.T) {
 		t.Helper()
 		page, err := l.History(ctx, ItemHistory(e1), From{}, 10)
 		slices.Reverse(want)
+		for i := range want {
+			want[i].Title = "Series x"
+		}
 		if err != nil || !reflect.DeepEqual(page.Rows, want) {
 			t.Errorf("%s: %v\n%+v, want\n%+v", what, err, page.Rows, want)
 		}

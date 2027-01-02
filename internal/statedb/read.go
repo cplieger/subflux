@@ -27,12 +27,17 @@ type Read struct {
 	seen  map[mediasource.NativeRef]bool
 	src   media.SourceID
 	scope Scope
+	// began names its round, 0 for a read of single titles, which has none.
+	began int64
 }
 
 // BeginRead begins a read of src. Another one of src may run beside it: what
 // either is told, both have seen.
 func (s *Store) BeginRead(src media.SourceID, scope Scope) *Read {
 	r := &Read{s: s, src: src, scope: scope, seen: map[mediasource.NativeRef]bool{}}
+	if scope.Titles == nil {
+		r.began = s.now().UnixMilli()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reads[r] = true
@@ -46,7 +51,7 @@ func (r *Read) Report(ctx context.Context, root *mediasource.Root, items []media
 	if r.scope.Titles != nil {
 		cause = Import
 	}
-	if changed, err = r.s.report(ctx, r.src, r.scope.Number, root, items, cause); err != nil {
+	if changed, err = r.s.report(ctx, r.src, r.scope.Number, root, items, cause, r.began); err != nil {
 		return false, err
 	}
 	r.s.mu.Lock()
@@ -177,10 +182,14 @@ func (r *Read) line(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind)
 	if r.scope.Titles != nil {
 		return nil
 	}
+	round, err := roundOf(ctx, tx, string(r.src), r.began)
+	if err != nil {
+		return err
+	}
 	for _, k := range kinds {
-		if err := exec(ctx, tx, `insert into queue (video, cause, place) select distinct e.video, ?, ?
+		if err := exec(ctx, tx, `insert into queue (video, cause, place, round) select distinct e.video, ?, ?, ?
 			from titles t join entries e on e.title = t.id where t.source = ? and t.kind = ? and e.video is not null
-			on conflict (video) do nothing`, int(Scan), r.s.now().UnixMilli(), string(r.src), int(k)); err != nil {
+			on conflict (video) do nothing`, int(Scan), r.s.now().UnixMilli(), round, string(r.src), int(k)); err != nil {
 			return err
 		}
 	}

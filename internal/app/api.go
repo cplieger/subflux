@@ -81,6 +81,7 @@ func newAPI(p *process, accts *accounts.Service, st *status.Store, w *work, e *e
 		Sites: p.stores.settings.Sites, Funnel: w.funnel, Who: who, Zone: p.stores.timeZone,
 		Active:   func() (server.Active, bool) { return e.active(w) },
 		Stored:   e.stored,
+		Searched: w.tellSearched,
 		Exposure: func() (clientaddr.Exposure, bool) { return det.State(time.Now()) },
 	}), httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: store.Answers()}))
 }

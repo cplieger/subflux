@@ -567,7 +567,7 @@ func scenarios() []scenario {
 			setup: func(l *lib) { landRecord(l.t, l.store, l.insts[0], l.keys[0], l.path(ep1), srtOf("old")) },
 			act: func(l *lib) error {
 				rec, _ := l.record(l.insts[0], ep1)
-				_, err := l.w.Retime(l.t.Context(), l.ref(l.insts[0], ep1), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{})
+				_, err := l.w.Retime(l.t.Context(), l.ref(l.insts[0], ep1), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, timing.Shift{Ms: 1000}, nil, statedb.VideoStamp{}, 0)
 				return err
 			},
 			check: func(l *lib, landed bool) {

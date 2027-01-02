@@ -216,6 +216,8 @@ const (
 	stateRefused = iota + 2 // 1: asked, not answered yet
 	stateDelivered
 	stateLockEnded
+	stateReplaced
+	stateRetimed
 )
 
 // ErrNotLockable is SetLock's refusal: an unknown video, a pair no rule wants

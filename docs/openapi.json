@@ -196,6 +196,14 @@
         ],
         "type": "string"
       },
+      "AskState": {
+        "enum": [
+          "asked",
+          "answered",
+          "failed"
+        ],
+        "type": "string"
+      },
       "AttemptRefusal": {
         "enum": [
           "",
@@ -1915,6 +1923,42 @@
         ],
         "type": "object"
       },
+      "DayTallyDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "added": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "day": {
+            "type": "string"
+          },
+          "refused": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "replaced": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retimed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "added",
+          "replaced",
+          "refused",
+          "retimed"
+        ],
+        "type": "object"
+      },
       "DecisionDoc": {
         "additionalProperties": true,
         "properties": {
@@ -2992,6 +3036,34 @@
         ],
         "type": "object"
       },
+      "HistoryDaysDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayTallyDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteTallyDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "sites"
+        ],
+        "type": "object"
+      },
       "HistoryDoc": {
         "additionalProperties": true,
         "properties": {
@@ -3021,11 +3093,27 @@
               "null"
             ]
           },
+          "owner_id": {
+            "maximum": 9007199254740991,
+            "minimum": -1,
+            "type": "integer"
+          },
           "provenance": {
             "$ref": "#/components/schemas/ProvenanceDoc"
           },
           "refusal": {
             "$ref": "#/components/schemas/AttemptRefusal"
+          },
+          "replaced": {
+            "$ref": "#/components/schemas/ProvenanceDoc"
+          },
+          "retimed": {
+            "type": "boolean"
+          },
+          "round": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           },
           "run": {
             "type": "string"
@@ -3033,8 +3121,16 @@
           "target": {
             "type": "string"
           },
+          "title": {
+            "type": "string"
+          },
           "variant": {
             "$ref": "#/components/schemas/SubtitleVariant"
+          },
+          "year": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -3046,7 +3142,9 @@
           "attempt",
           "run",
           "variant",
-          "delivered"
+          "delivered",
+          "retimed",
+          "owner_id"
         ],
         "type": "object"
       },
@@ -4118,6 +4216,42 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/MediaServerDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "List_RoundDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoundDoc"
             },
             "type": [
               "array",
@@ -5942,6 +6076,90 @@
         ],
         "type": "string"
       },
+      "RoundDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "asked": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "began": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "dropped": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "found": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "later": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "left": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refused": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "runs": {
+            "type": "boolean"
+          },
+          "searched": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "unsaved": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "began",
+          "last",
+          "source",
+          "id",
+          "asked",
+          "searched",
+          "later",
+          "dropped",
+          "left",
+          "found",
+          "refused",
+          "unsaved",
+          "runs"
+        ],
+        "type": "object"
+      },
       "Rule": {
         "additionalProperties": true,
         "properties": {
@@ -6522,6 +6740,102 @@
           "upgrade_window_days",
           "longest_wait_days",
           "min_fit"
+        ],
+        "type": "object"
+      },
+      "SearchesDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "left": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "now": {
+            "items": {
+              "$ref": "#/components/schemas/SearchingDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "paused_since": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/RoundDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "now",
+          "next",
+          "rounds",
+          "left"
+        ],
+        "type": "object"
+      },
+      "SearchingDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "by_person": {
+            "type": "boolean"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "item": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteAskedDoc"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since",
+          "sites",
+          "title",
+          "item",
+          "instance",
+          "by_person"
         ],
         "type": "object"
       },
@@ -7382,6 +7696,22 @@
         ],
         "type": "object"
       },
+      "SiteAskedDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AskState"
+          }
+        },
+        "required": [
+          "site",
+          "state"
+        ],
+        "type": "object"
+      },
       "SiteDoc": {
         "additionalProperties": true,
         "properties": {
@@ -7593,6 +7923,41 @@
           "languages",
           "priority",
           "enabled"
+        ],
+        "type": "object"
+      },
+      "SiteTallyDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "added": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refused": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "replaced": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retimed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "added",
+          "replaced",
+          "refused",
+          "retimed"
         ],
         "type": "object"
       },
@@ -8828,7 +9193,10 @@
       "TryResult": {
         "enum": [
           "delivered",
-          "refused"
+          "refused",
+          "added",
+          "replaced",
+          "retimed"
         ],
         "type": "string"
       },
@@ -9687,6 +10055,35 @@
           "site",
           "target",
           "times"
+        ],
+        "type": "object"
+      },
+      "WaitingDoc": {
+        "additionalProperties": true,
+        "properties": {
+          "by_person": {
+            "type": "boolean"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "item": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "item",
+          "instance",
+          "by_person"
         ],
         "type": "object"
       },
@@ -44961,6 +45358,7 @@
                     "code": {
                       "enum": [
                         "not_barred",
+                        "round_unknown",
                         "not_found"
                       ]
                     },
@@ -44974,6 +45372,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "not_barred",
+              "round_unknown",
               "not_found"
             ]
           },
@@ -46018,7 +46417,7 @@
     },
     "/api/history": {
       "get": {
-        "description": "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.",
+        "description": "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; round one of rounds.list; result, once or more often, is delivered, refused or retimed, or of what was delivered added where there was none or replaced; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.",
         "operationId": "history.list",
         "parameters": [
           {
@@ -46064,12 +46463,19 @@
             }
           },
           {
+            "explode": true,
             "in": "query",
             "name": "result",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/TryResult"
-            }
+              "items": {
+                "$ref": "#/components/schemas/TryResult"
+              },
+              "maxItems": 5,
+              "minItems": 0,
+              "type": "array"
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -46091,6 +46497,16 @@
               "type": "string",
               "x-max-bytes": 32,
               "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "round",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
             }
           },
           {
@@ -46207,6 +46623,7 @@
                     "code": {
                       "enum": [
                         "not_barred",
+                        "round_unknown",
                         "not_found"
                       ]
                     },
@@ -46220,6 +46637,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "not_barred",
+              "round_unknown",
               "not_found"
             ]
           },
@@ -46358,6 +46776,349 @@
           }
         ],
         "summary": "Download history",
+        "tags": [
+          "history"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "view"
+        },
+        "x-changes": [
+          "history"
+        ],
+        "x-searches": [
+          "title",
+          "alt_titles",
+          "release"
+        ]
+      }
+    },
+    "/api/history/days": {
+      "get": {
+        "description": "How many subtitles were added where there was none, replaced by a better one, refused, or had their time corrected, on each of the last days and from each site. The conditions are those of history.list. days is 30 without it. A day begins at midnight in subflux's own time zone, and today is the last one.",
+        "operationId": "history.days",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "root",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "season",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MediaKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/TryResult"
+              },
+              "maxItems": 5,
+              "minItems": 0,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string",
+              "x-max-bytes": 256,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "site",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "type": "string",
+              "x-max-bytes": 32,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "round",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "maximum": 92,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryDaysDoc"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_query",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "bad_query",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_barred",
+                        "round_unknown",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_barred",
+              "round_unknown",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "view"
+            ]
+          },
+          {
+            "key": [
+              "view"
+            ]
+          }
+        ],
+        "summary": "Download history by day",
         "tags": [
           "history"
         ],
@@ -49295,6 +50056,7 @@
                         "file_missing",
                         "not_found",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path"
                       ]
                     },
@@ -49310,6 +50072,7 @@
               "file_missing",
               "not_found",
               "not_barred",
+              "round_unknown",
               "invalid_path"
             ]
           },
@@ -51054,6 +51817,7 @@
                       "enum": [
                         "instance_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -51069,6 +51833,7 @@
             "x-error-codes": [
               "instance_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -51366,6 +52131,7 @@
                       "enum": [
                         "instance_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -51381,6 +52147,7 @@
             "x-error-codes": [
               "instance_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -51700,6 +52467,7 @@
                       "enum": [
                         "instance_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -51715,6 +52483,7 @@
             "x-error-codes": [
               "instance_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -53953,6 +54722,7 @@
                       "enum": [
                         "job_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -53968,6 +54738,7 @@
             "x-error-codes": [
               "job_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -54734,6 +55505,7 @@
                         "item_unknown",
                         "instance_unknown",
                         "not_barred",
+                        "round_unknown",
                         "not_found",
                         "invalid_path"
                       ]
@@ -54750,6 +55522,7 @@
               "item_unknown",
               "instance_unknown",
               "not_barred",
+              "round_unknown",
               "not_found",
               "invalid_path"
             ]
@@ -55093,6 +55866,7 @@
                     "code": {
                       "enum": [
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -55107,6 +55881,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -55407,6 +56182,7 @@
                     "code": {
                       "enum": [
                         "not_barred",
+                        "round_unknown",
                         "not_found"
                       ]
                     },
@@ -55420,6 +56196,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "not_barred",
+              "round_unknown",
               "not_found"
             ]
           },
@@ -55680,6 +56457,7 @@
                       "enum": [
                         "root_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -55695,6 +56473,7 @@
             "x-error-codes": [
               "root_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -55965,6 +56744,7 @@
                       "enum": [
                         "root_unknown",
                         "not_barred",
+                        "round_unknown",
                         "not_found",
                         "invalid_path"
                       ]
@@ -55980,6 +56760,7 @@
             "x-error-codes": [
               "root_unknown",
               "not_barred",
+              "round_unknown",
               "not_found",
               "invalid_path"
             ]
@@ -56335,6 +57116,7 @@
                       "enum": [
                         "root_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -56350,6 +57132,7 @@
             "x-error-codes": [
               "root_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -56619,6 +57402,7 @@
                       "enum": [
                         "root_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -56634,6 +57418,7 @@
             "x-error-codes": [
               "root_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -56885,6 +57670,7 @@
                         "root_unknown",
                         "image_not_found",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -56901,6 +57687,7 @@
               "root_unknown",
               "image_not_found",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -57224,6 +58011,7 @@
                         "root_unknown",
                         "source_unknown",
                         "not_barred",
+                        "round_unknown",
                         "job_unknown",
                         "invalid_path",
                         "not_found"
@@ -57241,6 +58029,7 @@
               "root_unknown",
               "source_unknown",
               "not_barred",
+              "round_unknown",
               "job_unknown",
               "invalid_path",
               "not_found"
@@ -57629,6 +58418,7 @@
                       "enum": [
                         "root_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -57644,6 +58434,7 @@
             "x-error-codes": [
               "root_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -57925,6 +58716,7 @@
                       "enum": [
                         "root_unknown",
                         "not_barred",
+                        "round_unknown",
                         "candidate_unknown",
                         "instance_unknown",
                         "job_unknown",
@@ -57943,6 +58735,7 @@
             "x-error-codes": [
               "root_unknown",
               "not_barred",
+              "round_unknown",
               "candidate_unknown",
               "instance_unknown",
               "job_unknown",
@@ -58337,6 +59130,7 @@
                       "enum": [
                         "root_unknown",
                         "not_barred",
+                        "round_unknown",
                         "invalid_path",
                         "not_found"
                       ]
@@ -58352,6 +59146,7 @@
             "x-error-codes": [
               "root_unknown",
               "not_barred",
+              "round_unknown",
               "invalid_path",
               "not_found"
             ]
@@ -58648,6 +59443,7 @@
                     "code": {
                       "enum": [
                         "not_barred",
+                        "round_unknown",
                         "not_found"
                       ]
                     },
@@ -58661,6 +59457,7 @@
             "description": "Not Found",
             "x-error-codes": [
               "not_barred",
+              "round_unknown",
               "not_found"
             ]
           },
@@ -62768,6 +63565,1302 @@
         "x-access": {
           "class": "scoped",
           "scope": "view"
+        }
+      }
+    },
+    "/api/rounds": {
+      "get": {
+        "description": "A round is the searches that one full scan of one source brought, the newest first, with what came of them. A video that a person asks for, or that is downloaded anew, leaves its round. history.list with round lists the tries of one.",
+        "operationId": "rounds.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 1416,
+              "type": "string",
+              "x-max-bytes": 1416
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_RoundDoc"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_query",
+                        "cursor_invalid",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "bad_query",
+              "cursor_invalid",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_barred",
+                        "round_unknown",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_barred",
+              "round_unknown",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "sealing_key_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "sealing_key_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "view"
+            ]
+          },
+          {
+            "key": [
+              "view"
+            ]
+          }
+        ],
+        "summary": "List the rounds of searches",
+        "tags": [
+          "rounds"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "view"
+        },
+        "x-changes": [
+          "history",
+          "searches"
+        ]
+      }
+    },
+    "/api/rounds/{round}/drop": {
+      "post": {
+        "description": "Takes the videos of the round that are not searched yet out of the line. The next full scan brings them again. Sent once more it does nothing.",
+        "operationId": "rounds.drop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "round",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_barred",
+                        "round_unknown",
+                        "invalid_path",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_barred",
+              "round_unknown",
+              "invalid_path",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
+            ]
+          }
+        ],
+        "summary": "Drop the rest of a round",
+        "tags": [
+          "rounds"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "settings"
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/searches": {
+      "get": {
+        "description": "What is searched now, with the sites that are asked for it, what comes next, how many videos are left, and the rounds they belong to. It holds what subflux searches by itself and what people asked for; a manual search and a download are jobs alone.",
+        "operationId": "searches.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchesDoc"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_barred",
+                        "round_unknown",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_barred",
+              "round_unknown",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "view"
+            ]
+          },
+          {
+            "key": [
+              "view"
+            ]
+          }
+        ],
+        "summary": "The searches from the line",
+        "tags": [
+          "searches"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "view"
+        },
+        "x-changes": [
+          "library",
+          "searches",
+          "setup"
+        ]
+      }
+    },
+    "/api/searches/pause": {
+      "post": {
+        "description": "subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. What a person asks for is searched all the same; a new download waits and comes first afterwards. The sources are still read.",
+        "operationId": "searches.pause",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_barred",
+                        "round_unknown",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_barred",
+              "round_unknown",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
+            ]
+          }
+        ],
+        "summary": "Halt the searches",
+        "tags": [
+          "searches"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "settings"
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/searches/resume": {
+      "post": {
+        "description": "Ends searches.pause.",
+        "operationId": "searches.resume",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_barred",
+                        "round_unknown",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_barred",
+              "round_unknown",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_lockable",
+                        "not_fetched",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "not_lockable",
+              "not_fetched",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
+            ]
+          }
+        ],
+        "summary": "Let the searches go on",
+        "tags": [
+          "searches"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "settings"
+        },
+        "x-resend": {
+          "by": "never"
         }
       }
     },
@@ -88790,6 +90883,14 @@
       "name": "releases"
     },
     {
+      "description": "The searches each full scan of a source brought, and what came of them.",
+      "name": "rounds"
+    },
+    {
+      "description": "What subflux searches now and next, and halting that.",
+      "name": "searches"
+    },
+    {
       "description": "The settings of the app: each section by itself, their history, and all of them as one file.",
       "name": "settings"
     },
@@ -89528,6 +91629,11 @@
     "root_unknown": {
       "no_effect": true,
       "remediation": "List roots at /api/library/roots.",
+      "status": 404
+    },
+    "round_unknown": {
+      "no_effect": true,
+      "remediation": "List the rounds at /api/rounds.",
       "status": 404
     },
     "scan_capacity": {

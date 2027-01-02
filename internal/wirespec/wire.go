@@ -673,6 +673,103 @@ type HistoryDoc struct {
 	Run        Hex16              `json:"run"`
 	Variant    language.Variant   `json:"variant"`
 	Delivered  bool               `json:"delivered"`
+	// Retimed: no try, the time of a saved subtitle was corrected.
+	Retimed bool `json:"retimed"`
+	// Title and Year are those of today, or the last ones once no source lists it.
+	Title string `json:"title,omitempty"`
+	Year  Count  `json:"year,omitempty"`
+	// OwnerID is who picked it or set its time, 0 for subflux itself.
+	OwnerID Owner `json:"owner_id"`
+	// Replaced is what it took the place of, and for a corrected time what the subtitle
+	// was before.
+	Replaced *ProvenanceDoc `json:"replaced,omitempty"`
+	Round    Serial         `json:"round,omitempty"`
+}
+
+// HistoryDaysDoc is how many tries the query chooses for each day, the oldest first, and
+// for each site, the one that brought the most first.
+type HistoryDaysDoc struct {
+	Days  []DayTallyDoc  `json:"days"`
+	Sites []SiteTallyDoc `json:"sites"`
+}
+
+// DayTallyDoc is one day in subflux's own time zone.
+type DayTallyDoc struct {
+	Day string `json:"day"` // YYYY-MM-DD
+	TallyDoc
+}
+
+// SiteTallyDoc is one site over all the days; Site is absent for what people uploaded
+// and for files of their own whose time was corrected.
+type SiteTallyDoc struct {
+	Site string `json:"site,omitempty"`
+	TallyDoc
+}
+
+// TallyDoc counts tries by their result.
+type TallyDoc struct {
+	Added    Count `json:"added"`
+	Replaced Count `json:"replaced"`
+	Refused  Count `json:"refused"`
+	Retimed  Count `json:"retimed"`
+}
+
+// SearchesDoc is how the searches from the line stand. PausedSince is absent while they
+// are not halted. Left is how many videos are due, without those of Now, and Next the
+// first three of them.
+type SearchesDoc struct {
+	PausedSince time.Time      `json:"paused_since,omitzero"`
+	Now         []SearchingDoc `json:"now"`
+	Next        []WaitingDoc   `json:"next"`
+	Rounds      []RoundDoc     `json:"rounds"`
+	Left        Count          `json:"left"`
+}
+
+// WaitingDoc is a video in the line. ByPerson: somebody asked for its search.
+type WaitingDoc struct {
+	Title    string             `json:"title"`
+	Item     media.Key          `json:"item"`
+	Instance statedb.InstanceID `json:"instance"`
+	Year     Count              `json:"year,omitempty"`
+	ByPerson bool               `json:"by_person"`
+}
+
+// SearchingDoc is a video being searched. It has no Sites until they are asked.
+type SearchingDoc struct {
+	Since time.Time      `json:"since"`
+	Sites []SiteAskedDoc `json:"sites"`
+	WaitingDoc
+}
+
+// SiteAskedDoc is a site that is asked for a video.
+type SiteAskedDoc struct {
+	Site  string          `json:"site"`
+	State search.AskState `json:"state"`
+}
+
+// RoundDoc is the searches one full scan of a source brought. Asked is how many videos
+// it has: Searched, Later for those put off or to be asked for again, Dropped by a
+// person, or Left. Found, Refused and Unsaved are its tries. Last is when its last video
+// left the line.
+type RoundDoc struct {
+	Began    time.Time      `json:"began"`
+	Last     time.Time      `json:"last"`
+	Source   media.SourceID `json:"source"`
+	ID       Serial         `json:"id"`
+	Asked    Count          `json:"asked"`
+	Searched Count          `json:"searched"`
+	Later    Count          `json:"later"`
+	Dropped  Count          `json:"dropped"`
+	Left     Count          `json:"left"`
+	Found    Count          `json:"found"`
+	Refused  Count          `json:"refused"`
+	Unsaved  Count          `json:"unsaved"`
+	Runs     bool           `json:"runs"`
+}
+
+// RoundParams is the {round} path parameter.
+type RoundParams struct {
+	Round Serial `json:"round"`
 }
 
 // ClaimantDoc is a title that has a number, or a file, that another has too.

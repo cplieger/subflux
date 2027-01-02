@@ -1,6 +1,7 @@
 package statedb
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -37,6 +38,9 @@ type FileRecord struct {
 	// Rejudged is when it was judged anew for a video that had taken the place of
 	// that one, zero for never.
 	Rejudged time.Time
+	// Account is that of the person who sets its time, 0 for none. It goes into the
+	// history alone, so a record that is read has none.
+	Account int64
 }
 
 // Identity is a file's size, time and content hash as written.
@@ -116,6 +120,8 @@ type planned struct {
 	Identity Identity
 	// VideoSize is FileRecord's.
 	VideoSize int64 `json:",omitempty"`
+	// Account is FileRecord's.
+	Account int64 `json:",omitempty"`
 }
 
 func planOf(rec *FileRecord) (*planned, error) {
@@ -124,7 +130,7 @@ func planOf(rec *FileRecord) (*planned, error) {
 	}
 	p := &planned{
 		Facts:  recordFacts{Form: form, Ordinal: rec.Ordinal, Locked: rec.Locked, By: rec.By},
-		Timing: timing.AppendTiming(nil, rec.Timing), Tag: rec.Tag.String(), Flags: flagBits(rec.Flags), Identity: rec.Identity, VideoSize: rec.VideoSize,
+		Timing: timing.AppendTiming(nil, rec.Timing), Tag: rec.Tag.String(), Flags: flagBits(rec.Flags), Identity: rec.Identity, VideoSize: rec.VideoSize, Account: rec.Account,
 	}
 	if rec.Provenance != nil {
 		p.Facts.Origin = new(originOf(rec.Provenance))
@@ -165,6 +171,8 @@ type plannedTry struct {
 	Attempt   int
 	Instance  InstanceID `json:",omitzero"`
 	VideoSize int64      `json:",omitempty"`
+	Account   int64      `json:",omitempty"`
+	Round     int64      `json:",omitempty"`
 	Variant   uint8
 	Delivered bool `json:",omitempty"`
 }
@@ -175,7 +183,7 @@ func plannedTries(ds []Download) []plannedTry {
 		d := &ds[i]
 		out[i] = plannedTry{
 			Origin: originOf(&d.Provenance), At: d.At, Target: d.Target, Refusal: d.Refusal, Candidate: d.Candidate, Run: d.Run,
-			Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize, Variant: uint8(d.Variant), Delivered: d.Delivered,
+			Attempt: d.Attempt, Instance: d.Inst, VideoSize: d.VideoSize, Account: d.Account, Round: d.Round, Variant: uint8(d.Variant), Delivered: d.Delivered,
 		}
 	}
 	return out
@@ -184,7 +192,7 @@ func plannedTries(ds []Download) []plannedTry {
 func (t *plannedTry) download(items []media.Key) Download {
 	return Download{
 		Provenance: t.Origin.provenance(), At: t.At, Target: t.Target, Refusal: t.Refusal, Candidate: t.Candidate, Run: t.Run,
-		Attempt: t.Attempt, Inst: t.Instance, VideoSize: t.VideoSize, Variant: language.Variant(t.Variant), Delivered: t.Delivered, Items: items,
+		Attempt: t.Attempt, Inst: t.Instance, VideoSize: t.VideoSize, Account: t.Account, Round: t.Round, Variant: language.Variant(t.Variant), Delivered: t.Delivered, Items: items,
 	}
 }
 
@@ -461,6 +469,9 @@ func (s *Store) settlePlan(ctx context.Context, tx *sqlitestore.Tx, p *plan, lan
 	return s.landed(ctx, tx, p.video)
 }
 
+// writeFailed is search.RefusalWriteFailed, which this package cannot import.
+const writeFailed = "write_failed"
+
 // undelivered are tries whose delivery did not land: the one to be delivered is
 // refused in a way that lets a later run fetch it again.
 func undelivered(tries []Download) []Download {
@@ -468,7 +479,7 @@ func undelivered(tries []Download) []Download {
 		tries[i].Delivered = false
 	}
 	if len(tries) > 0 && tries[0].Refusal == "" {
-		tries[0].Refusal = "write_failed" // search.RefusalWriteFailed, which this package cannot import
+		tries[0].Refusal = writeFailed
 	}
 	return tries
 }
@@ -541,16 +552,78 @@ func (s *Store) land(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
 	if p.op == Delete {
 		return letGo(ctx, tx, p, p.name)
 	}
+	before, timed, err := p.before(ctx, tx)
+	if err != nil {
+		return err
+	}
 	if err := s.putRecord(ctx, tx, p); err != nil {
 		return err
 	}
-	if p.op == Retime {
-		if p.original == nil {
-			return nil
-		}
-		return s.lockAdopted(ctx, tx, p)
+	if p.op == Deliver {
+		p.tries[0].Replaced = before
+		return s.landDelivery(ctx, tx, p)
 	}
-	return s.landDelivery(ctx, tx, p)
+	if !bytes.Equal(timed, p.record.Timing) {
+		if err := s.noteRetime(ctx, tx, p, before); err != nil {
+			return err
+		}
+	}
+	if p.original == nil {
+		return nil
+	}
+	return s.lockAdopted(ctx, tx, p)
+}
+
+// before is where the subtitle came from that p changes or takes the place of, nil for
+// none of ours, and the timing it has.
+func (p *plan) before(ctx context.Context, tx *sqlitestore.Tx) (from *Provenance, timed []byte, err error) {
+	names := append(make([]string, 0, 1+len(p.removes)), p.name)
+	for _, rm := range p.removes {
+		names = append(names, rm.Name)
+	}
+	for _, name := range names {
+		var choice string
+		_, found, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) { return struct{}{}, rs.Scan(&choice, &timed) },
+			"select choice, timing from subtitles where folder = ? and name = ? and video = ?", p.folder, name, p.video)
+		if err != nil {
+			return nil, nil, err
+		}
+		var f recordFacts
+		if found {
+			if err := json.Unmarshal([]byte(choice), &f); err != nil {
+				return nil, nil, corrupt("a subtitle's record", err)
+			}
+		}
+		if f.Origin != nil {
+			return new(f.Origin.provenance()), timed, nil
+		}
+	}
+	return nil, timed, nil
+}
+
+// noteRetime adds the corrected time of p's file to the history, with what the file
+// was before.
+func (s *Store) noteRetime(ctx context.Context, tx *sqlitestore.Tx, p *plan, before *Provenance) error {
+	items, err := keysAt(ctx, tx, `select distinct t.name, e.season, e.episode from entries e join titles t on t.id = e.title
+		where e.video = (select id from videos where path = ?) and t.name is not null order by 1, 2, 3`, p.video)
+	if err != nil || len(items) == 0 {
+		return err
+	}
+	inst, _, err := sqlitestore.One(ctx, tx, scanInt, "select id from videos where path = ?", p.video)
+	if err != nil {
+		return err
+	}
+	rec, err := p.record.record(InstanceID(inst), p.name, 0) //nolint:gosec // G115: ids begin at 1
+	if err != nil {
+		return err
+	}
+	d := Download{At: s.now(), Target: rec.Tag, Variant: rec.Flags.Variant(), Items: items, Inst: rec.Inst, Account: p.record.Account, VideoSize: rec.VideoSize, Replaced: before, Retimed: true}
+	if rec.Provenance != nil {
+		d.Provenance = *rec.Provenance
+	} else {
+		d.Provenance.Timing.OffsetMs = timing.OffsetMs(rec.Timing)
+	}
+	return addTries(ctx, tx, []Download{d})
 }
 
 func (s *Store) landDelivery(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {

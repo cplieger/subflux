@@ -37,6 +37,8 @@ type Deps struct {
 	Status   *status.Store
 	// Logger, nil for slog.Default().
 	Logger *slog.Logger
+	// Moved is told whenever Searching has another answer, nil for nobody.
+	Moved func()
 }
 
 // maxLine bounds an Entry's Summary and its Credit's Text, one line each.
@@ -64,6 +66,7 @@ type Engine struct {
 	// run ended since the current poll's read, those waiting out a
 	// failure, and each manual job's cancel.
 	inFlight  map[statedb.InstanceID]time.Time // since the run's last step
+	searches  map[statedb.InstanceID]*Searching
 	leftSince map[statedb.InstanceID]bool
 	retries   map[statedb.InstanceID]*retry
 	jobs      map[status.JobID]context.CancelFunc
@@ -135,7 +138,7 @@ func New(deps Deps, entries []provider.Entry, cfgs []provider.Config, p language
 	e := &Engine{
 		deps: deps, log: deps.Logger, policy: p, cfg: cfg, timing: tc, next: deps.Store.NextWork,
 		gate: keylock.New(cmp.Compare[statedb.InstanceID]), done: make(chan struct{}, 1),
-		inFlight: map[statedb.InstanceID]time.Time{}, leftSince: map[statedb.InstanceID]bool{}, retries: map[statedb.InstanceID]*retry{},
+		inFlight: map[statedb.InstanceID]time.Time{}, searches: map[statedb.InstanceID]*Searching{}, leftSince: map[statedb.InstanceID]bool{}, retries: map[statedb.InstanceID]*retry{},
 		jobs: map[status.JobID]context.CancelFunc{}, slots: make(chan struct{}, itemRunsInFlight),
 		waiters: map[statedb.InstanceID][]*waiter{}, running: map[statedb.InstanceID]*itemRun{}, withdrawn: map[statedb.InstanceID]bool{},
 		handles: newHandleStore(), kept: newKeptPayloads(), begin: deps.Status.Begin, deliverTo: deps.Writer.Deliver, openArchive: func(ctx context.Context, data []byte) (pack, error) { return archive.Open(ctx, data) },

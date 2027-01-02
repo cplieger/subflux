@@ -359,7 +359,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		p.httpPart([]httpserver.Served{{Server: https, Listener: ports.https}, {Server: plain, Listener: ports.plain}}, ports.ops),
 		{Name: "watch over the parts", Run: watched.run},
 		{Name: "settings", Run: enforcer.run},
-		{Name: "live lists", Run: func(ctx context.Context) error { return tellPages(ctx, api, store, st, enforcer.applied) }},
+		{Name: "live lists", Run: func(ctx context.Context) error { return tellPages(ctx, api, store, st, enforcer.applied, w.searched) }},
 		{Name: "media sources", Run: w.scan},
 		{Name: "media refresh", Run: w.refresher.Run},
 		{Name: "media servers", Run: w.told.Run},

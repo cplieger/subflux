@@ -35,3 +35,15 @@ func (f Flags) Serves(v Variant) bool {
 func (v Variant) Flags() Flags {
 	return Flags{HI: v == HI, Forced: v == Forced}
 }
+
+// Variant is the target that f serves first: forced lines, then those for the deaf
+// and hard of hearing.
+func (f Flags) Variant() Variant {
+	switch {
+	case f.Forced:
+		return Forced
+	case f.HI:
+		return HI
+	}
+	return Standard
+}

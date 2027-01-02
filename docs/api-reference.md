@@ -54,6 +54,7 @@ Version\: `1.0`
   - [`PUT /api/instances/{instance}/files/{name}/timing` files.timing.save](#put-apiinstancesinstancefilesnametiming-filestimingsave) - Save a file's timing
   - [`POST /api/instances/{instance}/files/upload` files.upload](#post-apiinstancesinstancefilesupload-filesupload) - Upload a subtitle
 - [Area `history`](#area-history)
+  - [`GET /api/history/days` history.days](#get-apihistorydays-historydays) - Download history by day
   - [`GET /api/history` history.list](#get-apihistory-historylist) - Download history
 - [Area `instances`](#area-instances)
   - [`POST /api/instances/{instance}/candidates` instances.candidates](#post-apiinstancesinstancecandidates-instancescandidates) - Manual search for one target
@@ -101,6 +102,13 @@ Version\: `1.0`
   - [`GET /api/readiness` readiness.get](#get-apireadiness-readinessget) - What is still missing
 - [Area `releases`](#area-releases)
   - [`GET /api/releases/compare` releases.compare](#get-apireleasescompare-releasescompare) - Compare two release names
+- [Area `rounds`](#area-rounds)
+  - [`POST /api/rounds/{round}/drop` rounds.drop](#post-apiroundsrounddrop-roundsdrop) - Drop the rest of a round
+  - [`GET /api/rounds` rounds.list](#get-apirounds-roundslist) - List the rounds of searches
+- [Area `searches`](#area-searches)
+  - [`GET /api/searches` searches.get](#get-apisearches-searchesget) - The searches from the line
+  - [`POST /api/searches/pause` searches.pause](#post-apisearchespause-searchespause) - Halt the searches
+  - [`POST /api/searches/resume` searches.resume](#post-apisearchesresume-searchesresume) - Let the searches go on
 - [Area `settings`](#area-settings)
   - [`GET /api/settings/backups` settings.backups.get](#get-apisettingsbackups-settingsbackupsget) - Read the settings Backups
   - [`PUT /api/settings/backups` settings.backups.save](#put-apisettingsbackups-settingsbackupssave) - Save the settings Backups
@@ -175,6 +183,7 @@ Version\: `1.0`
 - [Shapes](#shapes)
   - [Shape `AddedDoc`](#shape-addeddoc)
   - [Shape `Agreement`](#shape-agreement)
+  - [Shape `AskState`](#shape-askstate)
   - [Shape `AttemptRefusal`](#shape-attemptrefusal)
   - [Shape `BackupAsked`](#shape-backupasked)
   - [Shape `BackupAttempt`](#shape-backupattempt)
@@ -224,6 +233,7 @@ Version\: `1.0`
   - [Shape `CoverageCountDoc`](#shape-coveragecountdoc)
   - [Shape `CoverageDoc`](#shape-coveragedoc)
   - [Shape `CreditDoc`](#shape-creditdoc)
+  - [Shape `DayTallyDoc`](#shape-daytallydoc)
   - [Shape `DecisionDoc`](#shape-decisiondoc)
   - [Shape `DeleteFilesRequest`](#shape-deletefilesrequest)
   - [Shape `DeletedFileDoc`](#shape-deletedfiledoc)
@@ -260,6 +270,7 @@ Version\: `1.0`
   - [Shape `FolderState`](#shape-folderstate)
   - [Shape `GeneralSettings`](#shape-generalsettings)
   - [Shape `GeneralSettingsInput`](#shape-generalsettingsinput)
+  - [Shape `HistoryDaysDoc`](#shape-historydaysdoc)
   - [Shape `HistoryDoc`](#shape-historydoc)
   - [Shape `Imported`](#shape-imported)
   - [Shape `ItemDoc`](#shape-itemdoc)
@@ -288,6 +299,7 @@ Version\: `1.0`
   - [Shape `List_ItemRowDoc`](#shape-list_itemrowdoc)
   - [Shape `List_JobDoc`](#shape-list_jobdoc)
   - [Shape `List_MediaServerDoc`](#shape-list_mediaserverdoc)
+  - [Shape `List_RoundDoc`](#shape-list_rounddoc)
   - [Shape `List_SiteDoc`](#shape-list_sitedoc)
   - [Shape `List_SourceDoc`](#shape-list_sourcedoc)
   - [Shape `List_UnidentifiedDoc`](#shape-list_unidentifieddoc)
@@ -331,6 +343,7 @@ Version\: `1.0`
   - [Shape `RootFoldersDoc`](#shape-rootfoldersdoc)
   - [Shape `RootPage`](#shape-rootpage)
   - [Shape `RootSort`](#shape-rootsort)
+  - [Shape `RoundDoc`](#shape-rounddoc)
   - [Shape `Rule`](#shape-rule)
   - [Shape `RuleInput`](#shape-ruleinput)
   - [Shape `Save_BackupSettings_NoSecrets`](#shape-save_backupsettings_nosecrets)
@@ -352,6 +365,8 @@ Version\: `1.0`
   - [Shape `ScanSettingsInput`](#shape-scansettingsinput)
   - [Shape `SearchSettings`](#shape-searchsettings)
   - [Shape `SearchSettingsInput`](#shape-searchsettingsinput)
+  - [Shape `SearchesDoc`](#shape-searchesdoc)
+  - [Shape `SearchingDoc`](#shape-searchingdoc)
   - [Shape `SecretState`](#shape-secretstate)
   - [Shape `SectionEffect`](#shape-sectioneffect)
   - [Shape `SectionLoss`](#shape-sectionloss)
@@ -371,6 +386,7 @@ Version\: `1.0`
   - [Shape `SingleSignOnSettings`](#shape-singlesignonsettings)
   - [Shape `SingleSignOnSettingsInput`](#shape-singlesignonsettingsinput)
   - [Shape `SiteAnswerDoc`](#shape-siteanswerdoc)
+  - [Shape `SiteAskedDoc`](#shape-siteaskeddoc)
   - [Shape `SiteDoc`](#shape-sitedoc)
   - [Shape `SiteDownloadsDoc`](#shape-sitedownloadsdoc)
   - [Shape `SiteHealthDoc`](#shape-sitehealthdoc)
@@ -378,6 +394,7 @@ Version\: `1.0`
   - [Shape `SiteSecrets`](#shape-sitesecrets)
   - [Shape `SiteSettings`](#shape-sitesettings)
   - [Shape `SiteSettingsInput`](#shape-sitesettingsinput)
+  - [Shape `SiteTallyDoc`](#shape-sitetallydoc)
   - [Shape `SourceAddRequest`](#shape-sourceaddrequest)
   - [Shape `SourceChoice`](#shape-sourcechoice)
   - [Shape `SourceDoc`](#shape-sourcedoc)
@@ -440,6 +457,7 @@ Version\: `1.0`
   - [Shape `View_SiteSettings`](#shape-view_sitesettings)
   - [Shape `View_TimingSettings`](#shape-view_timingsettings)
   - [Shape `WaitDoc`](#shape-waitdoc)
+  - [Shape `WaitingDoc`](#shape-waitingdoc)
   - [Shape `Wanted`](#shape-wanted)
   - [Shape `WantedBy`](#shape-wantedby)
   - [Shape `WantedInput`](#shape-wantedinput)
@@ -1327,7 +1345,7 @@ Errors of ended\_jobs.list
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1629,7 +1647,7 @@ Errors of files.never\_again
 | --- | --- |
 | 400 Bad Request | [`timing_invalid`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`file_missing`](#errors), [`not_found`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -1886,11 +1904,56 @@ Errors of files.upload
 
 The record of subtitle deliveries and refusals.
 
+### `GET /api/history/days` history.days
+
+Download history by day
+
+How many subtitles were added where there was none, replaced by a better one, refused, or had their time corrected, on each of the last days and from each site. The conditions are those of history.list. days is 30 without it. A day begins at midnight in subflux's own time zone, and today is the last one.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `title`, `alt_titles`, `release`
+
+Parameters of history.days
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `root` | query | no | string | | |
+| `item` | query | no | string | | |
+| `season` | query | no | integer | `0` to `9007199254740991` | |
+| `kind` | query | no | [`MediaKind`](#shape-mediakind) | | |
+| `target` | query | no | string | | |
+| `result` | query | no | array of [`TryResult`](#shape-tryresult) | `0` to `5` items; one name=value per element | |
+| `q` | query | no | string | `1` to `256` bytes | |
+| `site` | query | no | string | `1` to `32` bytes | |
+| `round` | query | no | integer | `0` to `9007199254740991` | |
+| `days` | query | no | integer | `0` to `92` | |
+
+Answers of history.days
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`HistoryDaysDoc`](#shape-historydaysdoc) |
+
+Errors of history.days
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ### `GET /api/history` history.list
 
 Download history
 
-Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list\: kind is episode or movie; target is a language, site a subtitle site; result is delivered or refused; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.
+Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list\: kind is episode or movie; target is a language, site a subtitle site; round one of rounds.list; result, once or more often, is delivered, refused or retimed, or of what was delivered added where there was none or replaced; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.
 
 Access\: an API key with scope `view`
 
@@ -1907,9 +1970,10 @@ Parameters of history.list
 | `season` | query | no | integer | `0` to `9007199254740991` | |
 | `kind` | query | no | [`MediaKind`](#shape-mediakind) | | |
 | `target` | query | no | string | | |
-| `result` | query | no | [`TryResult`](#shape-tryresult) | | |
+| `result` | query | no | array of [`TryResult`](#shape-tryresult) | `0` to `5` items; one name=value per element | |
 | `q` | query | no | string | `1` to `256` bytes | |
 | `site` | query | no | string | `1` to `32` bytes | |
+| `round` | query | no | integer | `0` to `9007199254740991` | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -1925,7 +1989,7 @@ Errors of history.list
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2008,7 +2072,7 @@ Errors of instances.labels
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2047,7 +2111,7 @@ Errors of instances.notify
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2173,7 +2237,7 @@ Errors of instances.set\_lock
 | --- | --- |
 | 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`instance_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -2296,7 +2360,7 @@ Errors of jobs.files
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`job_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`job_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`job_not_cancellable`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`job_capacity`](#errors), [`rate_limited`](#errors) |
@@ -2477,7 +2541,7 @@ Errors of library.files
 | --- | --- |
 | 400 Bad Request | [`timing_invalid`](#errors), [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -2515,7 +2579,7 @@ Errors of library.item.get
 | --- | --- |
 | 400 Bad Request | [`timing_invalid`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_barred`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
+| 404 Not Found | [`item_unknown`](#errors), [`instance_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`name_taken`](#errors), [`name_fine`](#errors), [`rename_unsafe`](#errors), [`video_gone`](#errors), [`media_denied`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
@@ -2555,7 +2619,7 @@ Errors of library.items
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2591,7 +2655,7 @@ Errors of library.lacking
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2628,7 +2692,7 @@ Errors of library.poster
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`image_not_found`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`image_not_found`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 426 Upgrade Required | [`http11_required`](#errors) |
@@ -2672,7 +2736,7 @@ Errors of library.rescan
 | --- | --- |
 | 400 Bad Request | [`source_unsupported`](#errors), [`bad_query`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`source_unknown`](#errors), [`not_barred`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`source_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`source_ambiguous`](#errors), [`not_lockable`](#errors), [`not_fetched`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
@@ -2714,7 +2778,7 @@ Errors of library.reset\_languages
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2748,7 +2812,7 @@ Errors of library.root.get
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2791,7 +2855,7 @@ Errors of library.roots
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2834,7 +2898,7 @@ Errors of library.search
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`idempotency_key_invalid`](#errors), [`idempotency_key_required`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`candidate_unknown`](#errors), [`instance_unknown`](#errors), [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`job_not_cancellable`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`variant_unserved`](#errors), [`not_automatic`](#errors), [`target_unconfigured`](#errors), [`idempotency_key_reused`](#errors) |
@@ -2878,7 +2942,7 @@ Errors of library.set\_languages
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`root_unknown`](#errors), [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
@@ -2919,7 +2983,7 @@ Errors of library.take\_again
 | --- | --- |
 | 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_barred`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -2954,7 +3018,7 @@ Errors of library.unidentified
 | --- | --- |
 | 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
-| 404 Not Found | [`not_barred`](#errors), [`not_found`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -3411,6 +3475,190 @@ Errors of releases.compare
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+## Area `rounds`
+
+The searches each full scan of a source brought, and what came of them.
+
+### `POST /api/rounds/{round}/drop` rounds.drop
+
+Drop the rest of a round
+
+Takes the videos of the round that are not searched yet out of the line. The next full scan brings them again. Sent once more it does nothing.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of rounds.drop
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `round` | path | yes | integer | `0` to `9007199254740991` | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of rounds.drop
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of rounds.drop
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `GET /api/rounds` rounds.list
+
+List the rounds of searches
+
+A round is the searches that one full scan of one source brought, the newest first, with what came of them. A video that a person asks for, or that is downloaded anew, leaves its round. history.list with round lists the tries of one.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Parameters of rounds.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of rounds.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_RoundDoc`](#shape-list_rounddoc) |
+
+Errors of rounds.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+## Area `searches`
+
+What subflux searches now and next, and halting that.
+
+### `GET /api/searches` searches.get
+
+The searches from the line
+
+What is searched now, with the sites that are asked for it, what comes next, how many videos are left, and the rounds they belong to. It holds what subflux searches by itself and what people asked for; a manual search and a download are jobs alone.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Answers of searches.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SearchesDoc`](#shape-searchesdoc) |
+
+Errors of searches.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `POST /api/searches/pause` searches.pause
+
+Halt the searches
+
+subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. What a person asks for is searched all the same; a new download waits and comes first afterwards. The sources are still read.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of searches.pause
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of searches.pause
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of searches.pause
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `POST /api/searches/resume` searches.resume
+
+Let the searches go on
+
+Ends searches.pause.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-subflux_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of searches.resume
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of searches.resume
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of searches.resume
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_barred`](#errors), [`round_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`not_lockable`](#errors), [`not_fetched`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
@@ -6417,6 +6665,7 @@ Every error code
 | `rename_unsafe` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Rename the file yourself\: this share cannot do it without the danger of replacing another file. |
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it. |
 | `root_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List roots at /api/library/roots. |
+| `round_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the rounds at /api/rounds. |
 | `scan_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Wait for this source's queued scans to start, then retry. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `search_capacity` | 429 | yes | no | | [the error envelope](#the-error-envelope) | Retry once an earlier search's candidates expire, 15 minutes after it; too many candidate searches are held. |
@@ -6464,6 +6713,10 @@ Members of AddedDoc
 ### Shape `Agreement`
 
 Type\: one of `"unknown"`, `"same"`, `"differs"`
+
+### Shape `AskState`
+
+Type\: one of `"asked"`, `"answered"`, `"failed"`
 
 ### Shape `AttemptRefusal`
 
@@ -7045,6 +7298,20 @@ Members of CreditDoc
 | `text` | string | yes | |
 | `url` | string | yes | |
 
+### Shape `DayTallyDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of DayTallyDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `added` | integer | yes | `0` to `9007199254740991` |
+| `day` | string | yes | |
+| `refused` | integer | yes | `0` to `9007199254740991` |
+| `replaced` | integer | yes | `0` to `9007199254740991` |
+| `retimed` | integer | yes | `0` to `9007199254740991` |
+
 ### Shape `DecisionDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7485,6 +7752,17 @@ Members of GeneralSettingsInput
 | --- | --- | --- | --- |
 | `time_zone` | string | yes | at most `64` bytes |
 
+### Shape `HistoryDaysDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of HistoryDaysDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `days` | array of [`DayTallyDoc`](#shape-daytallydoc) or null | yes | |
+| `sites` | array of [`SiteTallyDoc`](#shape-sitetallydoc) or null | yes | |
+
 ### Shape `HistoryDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7498,11 +7776,17 @@ Members of HistoryDoc
 | `delivered` | boolean | yes | |
 | `instance` | string | no | |
 | `items` | array of string or null | yes | |
+| `owner_id` | integer | yes | `-1` to `9007199254740991` |
 | `provenance` | [`ProvenanceDoc`](#shape-provenancedoc) | yes | |
 | `refusal` | [`AttemptRefusal`](#shape-attemptrefusal) | yes | |
+| `replaced` | [`ProvenanceDoc`](#shape-provenancedoc) | no | |
+| `retimed` | boolean | yes | |
+| `round` | integer | no | `0` to `9007199254740991` |
 | `run` | string | yes | |
 | `target` | string | yes | |
+| `title` | string | no | |
 | `variant` | [`SubtitleVariant`](#shape-subtitlevariant) | yes | |
+| `year` | integer | no | `0` to `9007199254740991` |
 
 ### Shape `Imported`
 
@@ -7820,6 +8104,20 @@ Members of List\_MediaServerDoc
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`MediaServerDoc`](#shape-mediaserverdoc) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_RoundDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_RoundDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`RoundDoc`](#shape-rounddoc) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -8251,6 +8549,28 @@ Members of RootPage
 
 Type\: one of `"title"`, `"-title"`, `"missing"`, `"-missing"`, `"first_shown"`, `"-first_shown"`
 
+### Shape `RoundDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RoundDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `asked` | integer | yes | `0` to `9007199254740991` |
+| `began` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `dropped` | integer | yes | `0` to `9007199254740991` |
+| `found` | integer | yes | `0` to `9007199254740991` |
+| `id` | integer | yes | `0` to `9007199254740991` |
+| `last` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `later` | integer | yes | `0` to `9007199254740991` |
+| `left` | integer | yes | `0` to `9007199254740991` |
+| `refused` | integer | yes | `0` to `9007199254740991` |
+| `runs` | boolean | yes | |
+| `searched` | integer | yes | `0` to `9007199254740991` |
+| `source` | string | yes | |
+| `unsaved` | integer | yes | `0` to `9007199254740991` |
+
 ### Shape `Rule`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8504,6 +8824,36 @@ Members of SearchSettingsInput
 | `upgrade_window_days` | integer | yes | `0` to `365` |
 | `upgrades` | boolean | yes | |
 
+### Shape `SearchesDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SearchesDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `left` | integer | yes | `0` to `9007199254740991` |
+| `next` | array of [`WaitingDoc`](#shape-waitingdoc) or null | yes | |
+| `now` | array of [`SearchingDoc`](#shape-searchingdoc) or null | yes | |
+| `paused_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `rounds` | array of [`RoundDoc`](#shape-rounddoc) or null | yes | |
+
+### Shape `SearchingDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SearchingDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `by_person` | boolean | yes | |
+| `instance` | string | yes | |
+| `item` | string | yes | |
+| `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `sites` | array of [`SiteAskedDoc`](#shape-siteaskeddoc) or null | yes | |
+| `title` | string | yes | |
+| `year` | integer | no | `0` to `9007199254740991` |
+
 ### Shape `SecretState`
 
 Type\: one of `"not_set"`, `"usable"`, `"again"`
@@ -8748,6 +9098,17 @@ Members of SiteAnswerDoc
 | `site` | string | yes | |
 | `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
+### Shape `SiteAskedDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SiteAskedDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `site` | string | yes | |
+| `state` | [`AskState`](#shape-askstate) | yes | |
+
 ### Shape `SiteDoc`
 
 An answer may carry members not listed here; a client ignores them.
@@ -8835,6 +9196,20 @@ Members of SiteSettingsInput
 | `options` | [`OptionsInput`](#shape-optionsinput) | yes | |
 | `priority` | integer | yes | `0` to `100` |
 | `username` | string | yes | |
+
+### Shape `SiteTallyDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SiteTallyDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `added` | integer | yes | `0` to `9007199254740991` |
+| `refused` | integer | yes | `0` to `9007199254740991` |
+| `replaced` | integer | yes | `0` to `9007199254740991` |
+| `retimed` | integer | yes | `0` to `9007199254740991` |
+| `site` | string | no | |
 
 ### Shape `SourceAddRequest`
 
@@ -9229,7 +9604,7 @@ Members of TrackDoc
 
 ### Shape `TryResult`
 
-Type\: one of `"delivered"`, `"refused"`
+Type\: one of `"delivered"`, `"refused"`, `"added"`, `"replaced"`, `"retimed"`
 
 ### Shape `UnclearDoc`
 
@@ -9526,6 +9901,20 @@ Members of WaitDoc
 | `site` | string | yes | `1` to `32` bytes |
 | `target` | string | yes | |
 | `times` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `WaitingDoc`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of WaitingDoc
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `by_person` | boolean | yes | |
+| `instance` | string | yes | |
+| `item` | string | yes | |
+| `title` | string | yes | |
+| `year` | integer | no | `0` to `9007199254740991` |
 
 ### Shape `Wanted`
 

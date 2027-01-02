@@ -99,7 +99,7 @@ func TestRootEvidence(t *testing.T) {
 	}
 	other := x
 	other.External.TVDB = 2
-	if _, err := l.Store.report(ctx, "sonarr", 0, &other, nil, 0); err == nil {
+	if _, err := l.Store.report(ctx, "sonarr", 0, &other, nil, 0, 0); err == nil {
 		t.Error("the lists of another series are stored")
 	}
 	x.Evidence, x.Year = nil, 2020

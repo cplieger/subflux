@@ -567,7 +567,7 @@ func TestRigWriteJourney(t *testing.T) {
 	shift := timing.Shift{Ms: 500}
 	ctx, cancel := context.WithTimeout(t.Context(), readyBudget)
 	defer cancel()
-	retimed, err := m.Writer.Retime(ctx, mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, shift, nil, statedb.VideoStamp{})
+	retimed, err := m.Writer.Retime(ctx, mediawrite.RefOf(rec), mediawrite.Expectation{Generation: rec.Generation, SHA256: rec.Identity.SHA256}, shift, nil, statedb.VideoStamp{}, 0)
 	if err != nil {
 		t.Fatalf("Retime = %v", err)
 	}

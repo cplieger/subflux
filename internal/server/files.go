@@ -139,7 +139,7 @@ func (s *server) again(ctx context.Context, inst statedb.InstanceID, name wiresp
 }
 
 func (s *server) retime(ctx context.Context, ref mediawrite.FileRef, e mediawrite.Expectation, tm timing.Timing, o *timing.Outcome, video statedb.VideoStamp) (doc wirespec.FileDoc, err error) {
-	rec, err := s.Writer.Retime(ctx, ref, e, tm, o, video)
+	rec, err := s.Writer.Retime(ctx, ref, e, tm, o, video, s.Caller(ctx).Owner)
 	if err != nil {
 		return doc, err
 	}

@@ -1,7 +1,7 @@
 beside: no rows
 connection_numbers: only, last
 entries: id, title, native, file, season, episode, last_season, last_episode, own_season, own_episode, absolute, own_id, reason, name, aired, original, spoken, excluded, waits, video, facts
-history: id, at, kind, site, candidate, release, target, variant, state, refusal, by_hand, path, facts
+history: id, at, kind, site, candidate, release, target, variant, state, refusal, by_hand, path, round, facts
 history_episodes: name, season, episode, try
 jobs: id, owner, done, ended, rev, job
 locks: name, season, episode, target, variant, since, by
@@ -11,12 +11,14 @@ missing: no rows
 never_again: id, name, season, episode, site, candidate, release, target, since, taken_back
 orders: no rows
 originals: id, subtitle, folder, name, saved_at, body
+paused: no rows
 plan_episodes: plan, name, season, episode
 plans: id, folder, name, video, instance, act, sum, record, tries, removes, original, made_at, moved
 queue: no rows
 refusals: no rows
 refused_keys: no rows
 resync_files: no rows
+rounds: id, source, began, last, searched, later, dropped
 rules: only, digest, generation, counted
 sites: site, off_since, off_reason, off_key, used, used_day, paused_until
 sources: id, kind, url, public_url, enabled, paths, exclude_tags, api_key = NULL, key_number, tag, tag_from, attempt, number, proof, pending, cursor, cursor_kinds, read_whole

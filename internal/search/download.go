@@ -174,7 +174,7 @@ func (e *Engine) downloadOnce(ctx context.Context, c *held, v language.Variant, 
 	case !slices.Equal(r.inst.Items, c.items):
 		return status.Failed, causeInstanceUnknown
 	}
-	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), manual: !keepLooking, timing: e.timing}
+	t := &trial{r: r, want: &want{target: c.target, variant: v}, class: providercalls.Interactive, id: newRunID(), account: c.owner, manual: !keepLooking, timing: e.timing}
 	j := &judged{offer: &offer{from: c.from, cand: &c.cand, facts: c.facts, fit: c.fit, key: c.key}}
 	end, err := e.tryOnly(ctx, t, j)
 	switch {

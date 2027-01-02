@@ -22,6 +22,7 @@ import (
 //   - A source or media server keeps the key of today where it is the same one at
 //     the same address. The others wait for a person.
 //   - What the media servers were not told yet is today's, since the files are.
+//   - Searches a person has halted stay halted.
 //   - Each source is read whole.
 func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	for _, q := range []string{
@@ -47,7 +48,7 @@ func earlier(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	if err := sitesOf(ctx, today, tx); err != nil {
 		return err
 	}
-	if err := errors.Join(refusedOf(ctx, today, tx), untoldOf(ctx, today, tx)); err != nil {
+	if err := errors.Join(refusedOf(ctx, today, tx), untoldOf(ctx, today, tx), pausedOf(ctx, today, tx)); err != nil {
 		return err
 	}
 	kept, err := sqlitestore.All(ctx, today, scanOriginal, `select folder, name, saved_at, body from originals
@@ -110,6 +111,15 @@ func refusedOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 		}
 	}
 	return nil
+}
+
+// pausedOf keeps the searches halted that are.
+func pausedOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	p, halted, err := sqlitestore.One(ctx, today, scanPause, "select since, account from paused")
+	if err != nil || !halted {
+		return err
+	}
+	return exec(ctx, tx, "insert into paused (one, since, account) values (1, ?, ?)", p.since, p.account)
 }
 
 // sitesOf puts what today knows of the sites in the place of what tx does.

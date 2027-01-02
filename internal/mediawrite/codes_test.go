@@ -53,7 +53,7 @@ func failureArms(t *testing.T) []failureArm {
 	hashed := mediawrite.Expectation{SHA256: sha256.Sum256([]byte(srtOf("en")))}
 	subHash := mediawrite.Expectation{SHA256: sha256.Sum256([]byte("vobsub"))}
 	retime := func(r mediawrite.FileRef, e mediawrite.Expectation, tm timing.Timing) func() error {
-		return func() error { _, err := w.Retime(t.Context(), r, e, tm, nil, statedb.VideoStamp{}); return err }
+		return func() error { _, err := w.Retime(t.Context(), r, e, tm, nil, statedb.VideoStamp{}, 0); return err }
 	}
 	current := func(r mediawrite.FileRef, e mediawrite.Expectation) func() error {
 		return func() error { _, err := w.Current(t.Context(), r, e); return err }

@@ -31,6 +31,7 @@ type work struct {
 	sources   *mediaSources
 	servers   *mediaServers
 	engine    *engines
+	searched  chan struct{} // holds one after the line of searches has changed
 }
 
 // newWork builds it over p's library and first's sources; the first enforce
@@ -39,7 +40,7 @@ type work struct {
 func newWork(p *process, st *status.Store, h *accounts.Hasher, deps mediasource.Deps, first *stored) (*work, error) {
 	store, log := p.stores.library, slog.Default()
 	deps.Keys = keygate.New(&keyStore{store, h}, log)
-	w := &work{refresher: mediarefresh.New(mediarefresh.Deps{Store: store, Logger: log}), funnel: providercalls.NewFunnel(store, h, st, p.proxy)}
+	w := &work{searched: make(chan struct{}, 1), refresher: mediarefresh.New(mediarefresh.Deps{Store: store, Logger: log}), funnel: providercalls.NewFunnel(store, h, st, p.proxy)}
 	w.live = newLiveSources(w.refresher, mediawrite.Deps{Store: store, Alerts: st, Policy: store.Policy, Logger: log, StateDir: deps.StateDir})
 	var err error
 	if w.posters, err = posters.Open(p.posters, w.live.load); err != nil {
@@ -65,9 +66,17 @@ func newWork(p *process, st *status.Store, h *accounts.Hasher, deps mediasource.
 	})
 	w.servers.other = w.told.Look
 	w.engine = &engines{sites: p.providers.Entries, queueAll: p.stores.library.EnqueueAll, deps: search.Deps{
-		Store: store, Funnel: w.funnel, Writer: w.live.writer, Prober: prober, Aligner: w.aligner, Evidence: tvdb, Status: st, Logger: log,
+		Store: store, Funnel: w.funnel, Writer: w.live.writer, Prober: prober, Aligner: w.aligner, Evidence: tvdb, Status: st, Logger: log, Moved: w.tellSearched,
 	}}
 	return w, nil
+}
+
+// tellSearched says that the line of searches has changed.
+func (w *work) tellSearched() {
+	select {
+	case w.searched <- struct{}{}:
+	default:
+	}
 }
 
 // collectors are the metrics of all of it.

@@ -56,19 +56,42 @@ type RootPage struct {
 	MissingSubtitles *Count `json:"missing_subtitles,omitempty"`
 }
 
-// HistoryQuery chooses tries and pages them: those of one root, one item or the
-// whole library.
+// HistoryChoice chooses tries: those of one root, one item or the whole library.
+type HistoryChoice struct {
+	Root   *media.RootKey  `json:"root,omitempty"`
+	Item   *media.Key      `json:"item,omitempty"`
+	Season *Count          `json:"season,omitempty"`
+	Kind   *media.Kind     `json:"kind,omitempty"`
+	Target *language.Tag   `json:"target,omitempty"`
+	Result Results         `json:"result,omitempty"`
+	Q      httpwire.Search `json:"q,omitempty"`
+	Site   *SiteID         `json:"site,omitempty"`
+	Round  *Serial         `json:"round,omitempty"`
+}
+
+// HistoryQuery chooses tries and pages them.
 type HistoryQuery struct {
-	Root   *media.RootKey     `json:"root,omitempty"`
-	Item   *media.Key         `json:"item,omitempty"`
-	Season *Count             `json:"season,omitempty"`
-	Kind   *media.Kind        `json:"kind,omitempty"`
-	Target *language.Tag      `json:"target,omitempty"`
-	Result *statedb.TryResult `json:"result,omitempty"`
-	Q      httpwire.Search    `json:"q,omitempty"`
-	Site   *SiteID            `json:"site,omitempty"`
+	HistoryChoice
 	httpwire.Page
 }
+
+// Results are the results a list is asked for, none for every one.
+type Results []statedb.TryResult
+
+// Count bounds how many there are.
+func (Results) Count() (lo, hi int) { return 0, 5 }
+
+// HistoryDaysQuery chooses tries and how many days of them are counted, today the last.
+type HistoryDaysQuery struct {
+	HistoryChoice
+	Days Days `json:"days,omitempty"`
+}
+
+// Days is how many days are counted, 0 for 30.
+type Days int
+
+// Range ends at a quarter of a year.
+func (Days) Range() (lo, hi int64) { return 0, 92 }
 
 // JobKinds are the kinds of job a list is asked for, none for every kind.
 type JobKinds []status.Kind

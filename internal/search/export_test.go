@@ -83,6 +83,9 @@ func RunFor(ctx context.Context, e *Engine, w statedb.Work) error {
 // RunFunc is one row's run.
 type RunFunc = func(ctx context.Context, w statedb.Work) error
 
+// OnMoved has e tell moved.
+func OnMoved(e *Engine, moved func()) { e.deps.Moved = moved }
+
 // WrapRun has Drain run each row through wrap of e's own run.
 func WrapRun(e *Engine, wrap func(RunFunc) RunFunc) {
 	inner := e.run
