@@ -274,11 +274,11 @@ func (e *edits) none(old, cur []statedb.SourceRow) bool {
 // live. On an error the Set before stays.
 func (m *mediaSources) apply(ctx context.Context, next *stored) error {
 	if !next.library.Schedule.Equal(m.schedule) {
+		m.scan.SetSchedule(next.library.Schedule) // first, so that nothing new waits for the old hour
 		if err := m.store.MoveWaiting(ctx, next.library.Schedule.Later(time.Now())); err != nil {
 			return err
 		}
 		m.schedule = next.library.Schedule
-		m.scan.SetSchedule(m.schedule)
 	}
 	rows := usable(next.sources)
 	e, recatalogued := editsOf(m.rows, rows), !m.token.Equal(next.library.TMDBToken)
