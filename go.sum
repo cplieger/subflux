@@ -18,8 +18,8 @@ github.com/cplieger/go/callgate v1.0.0-dev.87 h1:mNFZbSgJ+hUD2XvwTdtxN0i8b9wpuTP
 github.com/cplieger/go/callgate v1.0.0-dev.87/go.mod h1:9fuESYNIqMjmYuIKB5yXEhHAQ8n7oEuEhj/Pj94mQsM=
 github.com/cplieger/go/core v1.0.0-dev.26 h1:fWMHKufV4mKS7pu6ZB/sobaZ6lY0grga/s8CqpXALoA=
 github.com/cplieger/go/core v1.0.0-dev.26/go.mod h1:FnD53nYilmQUwmG0mqWiQi0Fbo7jGRWtFO6noBApFlQ=
-github.com/cplieger/go/health/v2 v2.1.0-dev.30 h1:BsO79g3NkQuTMxVZvfHqObJpi0/MI0vfDdztyJ9OWrw=
-github.com/cplieger/go/health/v2 v2.1.0-dev.30/go.mod h1:xFbtmrG+AvMDj6/Ru2rMka1Il40TXlkOPZCfJ+abtCg=
+github.com/cplieger/go/health/v2 v2.1.0-dev.31 h1:5PcfY3uCw2czGtRqIBJPn8wngVgZjxEpeIaaWmFffoU=
+github.com/cplieger/go/health/v2 v2.1.0-dev.31/go.mod h1:/LG7DLU7CD8/IA5hHjQmuAHqusU8DDFq/a7YUaz1HDY=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56 h1:n86JILqmhyfA5lVvldoU4cu0CDsT/vHyPMP0sciYJlk=
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.56/go.mod h1:XazbdgV6Rxu0uAGrqWaxnEFA/qnW0zcuY2dcClYpwro=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.100 h1:LSXtbuaf85xZWzUKe8Mh6SsSfpQ+2Fv5tLJmNJv09qY=
