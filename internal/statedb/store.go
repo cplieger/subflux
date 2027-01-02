@@ -113,11 +113,12 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		_, beside := set.DB(accountsFile)
 		if beside == nil && slices.ContainsFunc(mended, func(e error) bool { return errors.Is(err, e) }) {
-			s := &Store{set: set, config: c, broken: errtext.Errorf("could not open the state store: %w", said(err))}
+			s := &Store{set: set, config: c, broken: refused(ctx, set, errtext.Errorf("could not open the state store: %w", said(err)))}
 			s.found = s.files()
 			return s, nil
 		}
-		return nil, errtext.Errorf("could not open the state store: %w", errors.Join(said(err), set.Close(ctx)))
+		err = refused(ctx, set, errtext.Errorf("could not open the state store: %w", said(err)))
+		return nil, errors.Join(err, set.Close(ctx))
 	}
 	s := &Store{set: set, config: c, made: made, db: storeDB{db}, now: time.Now, there: onDisk, version: c.Version, reads: map[*Read]bool{}, ready: make(chan struct{}, 1)}
 	s.wake()
@@ -128,7 +129,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 var mended = []error{sqlitestore.ErrDamaged, sqlitestore.ErrMissing, sqlitestore.ErrLogAlone, sqlitestore.ErrLogMissing}
 
 // Broken is why the library cannot be read while the accounts can. Nothing but Broken,
-// Accounts, Inspect, Close and the backups may be asked of the store then.
+// PutRight, Conditions, Accounts, Inspect, Close and the backups may be asked of the store then.
 func (s *Store) Broken() error { return s.broken }
 
 // PutRight reports whether the files of a broken library are others than they were, so
@@ -178,14 +179,11 @@ func (s *Store) StartFresh(ctx context.Context) error { return said(s.set.StartF
 // DB is the library's database, for the settings beside the library.
 func (s *Store) DB() *sqlitestore.DB { return s.db.DB }
 
-// errAccounts says that it is the database of the accounts that does not open.
-var errAccounts = errtext.New("could not open the accounts")
-
-// Accounts is the database of the people who sign in, or errAccounts.
+// Accounts is the database of the people who sign in.
 func (s *Store) Accounts() (*sqlitestore.DB, error) {
 	db, err := s.set.DB(accountsFile)
 	if err != nil {
-		return nil, errtext.Errorf("%w: %w", errAccounts, said(err))
+		return nil, refused(context.Background(), s.set, errtext.Errorf("could not open the accounts: %w", said(err)))
 	}
 	return db, nil
 }

@@ -188,7 +188,7 @@ func TestBackupAndCheck(t *testing.T) {
 	}
 	undo := storetest.RefuseSaves(t, l.db.DB, fmt.Errorf("%w", failed[0]))
 	failing := func() (uint64, bool) {
-		s, err := l.State(ctx)
+		s, err := l.db.State(ctx)
 		l.must(err)
 		return s.Failed, !s.FailingSince.IsZero()
 	}

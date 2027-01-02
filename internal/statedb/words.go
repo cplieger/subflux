@@ -3,6 +3,7 @@ package statedb
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -39,7 +40,7 @@ var words = []struct {
 	{sqlitestore.ErrLost, errtext.Say("the databases are gone, though subflux ran here before")},
 	{sqlitestore.ErrGone, errtext.Say("the data folder is not in its place, so nothing can be saved")},
 	{sqlitestore.ErrExists, errtext.Say("there is a database already")},
-	{sqlitestore.ErrCopied, errtext.Say("the database was copied or moved while subflux ran: use a backup")},
+	{sqlitestore.ErrCopied, errtext.Say("the database was copied or moved while subflux ran")},
 	{sqlitestore.ErrLogMissing, errtext.Say("the newest saves are missing beside the database")},
 	{sqlitestore.ErrDamaged, errtext.Say("the database is damaged")},
 	{sqlitestore.ErrNewer, errtext.Say("a newer version of subflux wrote the database")},
@@ -92,14 +93,32 @@ func (s *Store) Conditions(ctx context.Context) (all []health.Condition, unasked
 	return all, unasked, said(err)
 }
 
-// Unopened are the conditions of databases that Open has refused since then, with err. The
-// accounts alone are meant where err is that of Accounts.
-func Unopened(since time.Time, err error) []health.Condition {
-	out := []health.Condition{sqlitestore.Unreadable(accountsFile, since, err)}
-	if !errors.Is(err, errAccounts) {
-		out = append(out, sqlitestore.Unreadable(file, since, err))
+// unopened is err, the error of databases that do not open, with what is wrong with each.
+type unopened struct {
+	err   error
+	wrong []health.Condition
+}
+
+func (e *unopened) Error() string      { return e.Said().String() }
+func (e *unopened) Unwrap() error      { return e.err }
+func (e *unopened) Said() errtext.Said { return errtext.Say("%w", e.err) }
+
+// refused is err with what is wrong with each file of set that did not open.
+func refused(ctx context.Context, set *sqlitestore.Set, err error) error {
+	all, _, _ := set.Conditions(ctx)
+	return &unopened{err: err, wrong: slices.DeleteFunc(all, func(c health.Condition) bool { return c.Code != sqlitestore.CondUnreadable })}
+}
+
+// Wrong are the conditions of the databases that err, of Open or Accounts, says do not open,
+// of both where it does not say which.
+func Wrong(err error) (wrong []health.Condition) {
+	if e, ok := errors.AsType[*unopened](err); ok {
+		return e.wrong
 	}
-	return out
+	for _, name := range Files() {
+		wrong = append(wrong, sqlitestore.Unreadable(name, time.Now(), err))
+	}
+	return wrong
 }
 
 func (d storeDB) State(ctx context.Context) (sqlitestore.State, error) {

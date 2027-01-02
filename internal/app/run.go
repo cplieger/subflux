@@ -348,6 +348,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
+	look := storeHealth(st, store.Conditions)
+	look(ctx) // before anybody asks
 	said, err := newConditionLog(st)
 	if err != nil {
 		return nil, err
@@ -372,7 +374,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			return untilStopped(ctx, store.Stopped(), p.stores.accounts.Stopped())
 		}},
 		{Name: "what is wrong", Run: func(ctx context.Context) error {
-			return watchHealth(ctx, settleLoss(store), storeHealth(st, store.Conditions), signInHealth(st, accts.Conditions))
+			return watchHealth(ctx, settleLoss(store), look, signInHealth(st, accts.Conditions))
 		}},
 		{Name: "who can read", Run: func(ctx context.Context) error { // apart, since a share that is away can hold it up
 			return watchHealth(ctx, reachHealth(st, &cfg.Paths, p.stores.backups.Reach))

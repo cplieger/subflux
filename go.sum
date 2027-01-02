@@ -12,8 +12,8 @@ github.com/cplieger/animap/mapread v0.7.0-dev.3 h1:o7lkQ2dT5ZkFTSI/gBXKoVSQBtb6M
 github.com/cplieger/animap/mapread v0.7.0-dev.3/go.mod h1:oVB7+2cu1lN0K9M5nGc8N5BILbDjT0li7kqDIlgU2rg=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.104 h1:Mw2mrCdEgySzr7kMJ6qG/J9mWpaPbsMcl7TBvRUoo2g=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.104/go.mod h1:rzbo174RAQ7dSOVFeHbLvgHFnURdb/bzcBZuy7tdUtM=
-github.com/cplieger/go/apptest v1.0.0-dev.37 h1:CaDb/b+uh/Hukwf21ccQuuuV7daT/3EUUvif4DuICDQ=
-github.com/cplieger/go/apptest v1.0.0-dev.37/go.mod h1:sPDt43kyDYYaZ6h2lv6CBAeUxQip5dRnJVI/FpHupRY=
+github.com/cplieger/go/apptest v1.0.0-dev.38 h1:i9z6uhfml1vpoOz1ZDN4ToNub2n168qUbO1vU2L7CzU=
+github.com/cplieger/go/apptest v1.0.0-dev.38/go.mod h1:zcOyH32L1w+jDxzjl0SUSJDmeWLUy80qs0DmB8LxdNo=
 github.com/cplieger/go/callgate v1.0.0-dev.88 h1:L/RZGCOfXSLDvrksfhb5Q9nTWYvdseNbFw6NowlwMe0=
 github.com/cplieger/go/callgate v1.0.0-dev.88/go.mod h1:ieMJjfw4Sr6U657gSzexYBZYifGL7rlwIWjKGyN/nUg=
 github.com/cplieger/go/core v1.0.0-dev.28 h1:rOlsuaa4x08smiBdHoKu5xpG1p0LkqMUKJcvAXM50mU=
@@ -24,8 +24,8 @@ github.com/cplieger/go/httpclient/v2 v2.0.0-dev.59 h1:mfUzBj518mQklNxpzQDOHfQWYz
 github.com/cplieger/go/httpclient/v2 v2.0.0-dev.59/go.mod h1:kGEgqZLVm4SOeGF3LlSHPYbSiw3CEwfEw5uLKJK2rU4=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.103 h1:DbVj5O6/e7XKabk3TTFg+639B68C+tzjGUEjgd8/6rc=
 github.com/cplieger/go/httpserver/v3 v3.0.0-dev.103/go.mod h1:PQYYKBFRbEZc1qAtVoKfsofPv7V4TGTbux/qXLIw80I=
-github.com/cplieger/go/httpwire v1.0.0-dev.148 h1:QgO11PRoo2p3Z9+9ZOD6dYU1uFPWo1WHkuQ1Jk2/K5k=
-github.com/cplieger/go/httpwire v1.0.0-dev.148/go.mod h1:8QYKgCCnmRaZzuS34JLnhoYoxoGvI6BF63OSlpcHfww=
+github.com/cplieger/go/httpwire v1.0.0-dev.149 h1:iS8S9bRb6lskhLZMGZ/z0LESBwFOoRaLGJOb0tFRbmY=
+github.com/cplieger/go/httpwire v1.0.0-dev.149/go.mod h1:8QYKgCCnmRaZzuS34JLnhoYoxoGvI6BF63OSlpcHfww=
 github.com/cplieger/go/keyenc v1.4.0-dev.4 h1:Wytfw/RLXEnLo5VZhiY2G7NVgeP4My58a4/54SCFzrA=
 github.com/cplieger/go/keyenc v1.4.0-dev.4/go.mod h1:F4G3o+fODH4nV5WoPqz33eXxQYN0DJhpRDQsuWRZL9E=
 github.com/cplieger/go/measure/v3 v3.0.0-dev.10 h1:rh/hCuzIjlNJJQJNf+5Np3/oFZrG/WK9Ly4OlGw750o=

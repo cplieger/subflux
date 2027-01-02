@@ -13,7 +13,7 @@ api "$url/settings/scan"
 save settings/scan <<<'{"value": {"change_interval_ms": 60000, "whole_interval_ms": 86400000}}'
 ```
 
-- A save that is accepted takes effect within moments, with no restart. subflux puts it to work in the background, and logs what it could not and tries that again. Only the log's `format` waits for the next start.
+- A save that is accepted takes effect within moments, with no restart. subflux puts it to work in the background, and logs what it could not and tries that again.
 - A save that is refused changes nothing, and names each field that is wrong.
 - `save` replaces what stands there at that moment, also a change that somebody else has made since you read it. A script of your own can prevent that: send the `tag` you have read in `If-Match`, and the save is refused with `stale_version` when there is a newer one.
 - Every field has to be sent. A field that is sent empty is empty then.
@@ -270,7 +270,7 @@ subflux makes a backup of its databases every night. [Backups](database-maintena
 | Field | Default | Description |
 | --- | --- | --- |
 | `level` | `info` | `debug`, `info`, `warn` or `error` |
-| `format` | `json` | `json` or `text`, from the next start on |
+| `format` | `json` | `json` or `text` |
 
 ## Sign-in and address
 

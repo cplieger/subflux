@@ -112,7 +112,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | --- | --- | --- |
 | `settings_invalid` | this version of subflux no longer takes a value of a section of the settings, so what needs it is paused. The `id` names the section; save it again | `SubfluxSettingRefused` |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless a database has a problem on the same instance |
-| `store_unreadable` | a database does not open. The `reason` fact says why: `damaged`, `missing`, `log_alone`, `log_missing`, `copied`, `newer`, `next_start`, `no_access`, `full`, `read_only` or `other`. [What helps](database-maintenance.md#when-a-database-cannot-be-opened) | `SubfluxStoreWriteFailing` |
+| `store_unreadable` | a database does not open. The `reason` fact says why, and so does `reasons` in the log line `store.file.open_failed` while nobody can sign in: `damaged`, `missing`, `log_alone`, `log_missing`, `copied`, `newer`, `next_start`, `no_access`, `full`, `read_only` or `other`. [What helps](database-maintenance.md#when-a-database-cannot-be-opened) | `SubfluxStoreWriteFailing` |
 | `store_saves_failing` | for two minutes, the disk has refused every save in the database its `id` names, `subflux` for the library or `accounts` | `SubfluxStoreWriteFailing` |
 | `store_gone` | the file of the database, or its disk, went away while subflux ran. Nothing is saved until it is back | `SubfluxStoreWriteFailing` |
 | `store_lost` | the databases were gone at a start, or a folder for backups gave an error at the first one, and subflux has made empty ones. No backup is made until somebody has chosen. [When the databases are gone](database-maintenance.md#when-the-databases-are-gone) | `SubfluxStoreWriteFailing` |

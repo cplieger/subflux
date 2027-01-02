@@ -29,8 +29,7 @@ import (
 
 // Log is how the process logs.
 type Log struct {
-	Level LogLevel `json:"level"`
-	// Format counts from the next start on.
+	Level  LogLevel  `json:"level"`
 	Format LogFormat `json:"format"`
 }
 

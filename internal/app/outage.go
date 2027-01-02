@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
+	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -105,7 +106,6 @@ func holdBackups(ctx context.Context, paths *Paths, sites []provider.Entry) {
 type outage struct {
 	page   atomic.Pointer[http.Handler]
 	wrong  atomic.Pointer[[]health.Condition]
-	since  time.Time
 	answer httpserver.ErrorResponder
 	code   errcode.Code
 	help   string
@@ -128,18 +128,23 @@ func newOutage(code errcode.Code, help string) (*outage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &outage{answer: httpwire.ListenerResponder(words), code: code, help: help, since: time.Now()}, nil
+	return &outage{answer: httpwire.ListenerResponder(words), code: code, help: help}, nil
 }
 
 // say puts err as the reason, and logs it when it is a new one.
 func (o *outage) say(err error) error {
-	wrong := statedb.Unopened(o.since, err)
+	wrong := statedb.Wrong(err)
 	o.wrong.Store(&wrong)
 	why := errtext.Line(err)
 	if why == o.why {
 		return nil
 	}
-	slog.Error("store.file.open_failed", "detail", o.help, "error", why, "", errtext.Detail(err), "retry_in", outageRetry)
+	reasons := make([]string, len(wrong))
+	for i := range wrong {
+		reason, _ := wrong[i].Facts.Text(status.FactReason)
+		reasons[i] = wrong[i].ID + " " + string(reason)
+	}
+	slog.Error("store.file.open_failed", "detail", o.help, "error", why, "", errtext.Detail(err), "reasons", reasons, "retry_in", outageRetry)
 	page, err := httpserver.OutagePage(httpserver.OutageConfig{
 		Title: outageTitle, App: "subflux", APIPrefix: wirespec.Prefix,
 		Notice: "The reason: " + why + ". " + o.help + ".",
