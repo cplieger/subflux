@@ -346,7 +346,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Logger: slog.Default(), Settings: enforcer.backups, Zone: p.stores.timeZone, SetUp: accts.SetUp})
+	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Logger: slog.Default(), Settings: enforcer.backups, Zone: p.stores.timeZone})
 	api, err := newAPI(p, accts, st, w, enforcer, det, sets)
 	if err != nil {
 		return nil, err
