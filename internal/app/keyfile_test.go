@@ -97,7 +97,7 @@ func TestKeyFileAway(t *testing.T) {
 	}
 	byItself := func(b *booted) {
 		t.Helper()
-		if err := b.wait(t); err != nil {
+		if err := b.wait(t); !errors.Is(err, errAgain) {
 			t.Fatalf("Run = %v, want an end that Docker starts again after", err)
 		}
 	}
@@ -110,7 +110,7 @@ func TestKeyFileAway(t *testing.T) {
 		t.Errorf("new-key beside the file = %d %q, want it refused", code, said)
 	}
 	b.cancel()
-	byItself(b)
+	must(b.wait(t))
 	must(os.Rename(paths.Keys, away))
 	other, err := sealed.OpenKeyFile(t.Context(), paths.Keys)
 	must(err)
@@ -122,7 +122,7 @@ func TestKeyFileAway(t *testing.T) {
 		t.Errorf("new-key beside another subflux's file = %d %q, want it refused", code, said)
 	}
 	b.cancel()
-	byItself(b)
+	must(b.wait(t))
 
 	must(os.WriteFile(paths.Keys, []byte("rubbish"), 0o600))
 	b = locked(status.CodeKeyFileUnusable, "store.key.unusable")
@@ -147,7 +147,7 @@ func TestKeyFileAway(t *testing.T) {
 		t.Errorf("with its own file again: the key opens: %v, /healthz = %d %q", opens(b), code, body)
 	}
 	b.cancel()
-	byItself(b)
+	must(b.wait(t))
 
 	must(os.Remove(paths.Keys))
 	b = start()
