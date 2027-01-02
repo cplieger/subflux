@@ -56,6 +56,7 @@ var words = []struct {
 	{sqlitestore.ErrClosed, errtext.Say("the database is closed")},
 	{sqlitestore.ErrBusy, errtext.Say("the database is busy")},
 	{sqlitestore.ErrFull, errtext.Say("the disk is full")},
+	{sqlitestore.ErrDisk, errtext.Say("the disk refuses to save, as one that is read-only or failing")},
 	{sqlitestore.ErrUnknown, errtext.Say("nobody knows whether the database stored this")},
 }
 
