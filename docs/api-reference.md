@@ -6766,7 +6766,7 @@ Every error code
 | `single_sign_on_in_use` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Let the people who are linked to the login service use their passwords and passkeys again first\: send the mode alongside to /api/auth/sso/apply. |
 | `site_off` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Switch this site on first, or pick another subtitle with instances.candidates. |
 | `site_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | List the subtitle sites at /api/sites. |
-| `sound_unreadable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Time the subtitle by the picture\: this video has no sound, or ffmpeg cannot read it. |
+| `sound_unreadable` | 422 | yes | no | | [the error envelope](#the-error-envelope) | Time the subtitle by the picture\: this video has no sound, or ffmpeg cannot read it in time. |
 | `source_ambiguous` | 409 | yes | no | | [`Envelope.source_ambiguous`](#shape-envelopesource_ambiguous) | Name one of the sources its detail lists in the source query parameter. |
 | `source_failed` | 502 | yes | no | | [the error envelope](#the-error-envelope) | Check the source's address and credentials; reason names the cause. |
 | `source_reloading` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Retry in a few seconds; new settings are being applied to this source. |

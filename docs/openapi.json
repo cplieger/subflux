@@ -92588,7 +92588,7 @@
     },
     "sound_unreadable": {
       "no_effect": true,
-      "remediation": "Time the subtitle by the picture: this video has no sound, or ffmpeg cannot read it.",
+      "remediation": "Time the subtitle by the picture: this video has no sound, or ffmpeg cannot read it in time.",
       "status": 422
     },
     "source_ambiguous": {

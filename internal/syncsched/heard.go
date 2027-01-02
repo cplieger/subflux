@@ -38,8 +38,8 @@ func (a *Aligner) Heard(ctx context.Context, inst statedb.InstanceID, from, leng
 	case a.hearing <- struct{}{}:
 		defer func() { <-a.hearing }()
 	case <-ctx.Done():
-		if err := asked.Err(); err != nil {
-			return nil, false, err
+		if asked.Err() != nil {
+			return nil, false, asked.Err()
 		}
 		return nil, false, errtext.Errorf("%w: too many listen to a video", ErrPreviewCapacity)
 	}
@@ -77,5 +77,5 @@ func late(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return errtext.Errorf("%w within %v", ErrNotHeard, heardWithin)
+	return errtext.Errorf("%w within %ds", ErrNotHeard, int(heardWithin.Seconds()))
 }
