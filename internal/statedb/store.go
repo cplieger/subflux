@@ -178,10 +178,16 @@ func (s *Store) StartFresh(ctx context.Context) error { return said(s.set.StartF
 // DB is the library's database, for the settings beside the library.
 func (s *Store) DB() *sqlitestore.DB { return s.db.DB }
 
-// Accounts is the database of the people who sign in.
+// errAccounts says that it is the database of the accounts that does not open.
+var errAccounts = errtext.New("could not open the accounts")
+
+// Accounts is the database of the people who sign in, or errAccounts.
 func (s *Store) Accounts() (*sqlitestore.DB, error) {
 	db, err := s.set.DB(accountsFile)
-	return db, said(err)
+	if err != nil {
+		return nil, errtext.Errorf("%w: %w", errAccounts, said(err))
+	}
+	return db, nil
 }
 
 // CheckKey says how much is sealed in both databases, and whether keys holds another key

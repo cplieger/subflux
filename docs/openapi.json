@@ -1681,10 +1681,8 @@
         "maxLength": 64,
         "type": "string",
         "x-extensible-enum": [
-          "store",
           "job_records",
           "admin_socket",
-          "restart_pending",
           "pending_writes",
           "provider",
           "provider_data",
@@ -1698,6 +1696,7 @@
           "key_file_unusable",
           "key_file_older",
           "data_reach_wide",
+          "store_unreadable",
           "store_lost",
           "store_end_unknown",
           "store_gone",

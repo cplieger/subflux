@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/measure/v3"
-	"github.com/cplieger/subflux/internal/obs"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/statedb/statedbtest"
 )
@@ -44,7 +43,7 @@ func TestSeriesOnThePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	libraries := measure.NewRegistry("subflux")
-	libraries.MustRegister(db.Metrics(), backups.Metrics(), (&obs.Failures{}).Metric())
+	libraries.MustRegister(db.Metrics(), backups.Metrics(), measure.NewErrorsLogged())
 	rec := httptest.NewRecorder()
 	libraries.Handler()(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	for _, m := range regexp.MustCompile("(?m)^# TYPE (subflux_[a-z_]+)").FindAllStringSubmatch(rec.Body.String(), -1) {

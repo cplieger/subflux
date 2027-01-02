@@ -395,7 +395,7 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 			if status, body := send(http.MethodGet, "http://other.example.org/", plainAddr); status != http.StatusForbidden {
 				t.Errorf("under a name nobody saved: %d %s, want 403", status, body)
 			}
-			const condition = `subflux_condition{code="store",id=""} 1`
+			condition := `subflux_condition{code="store_unreadable",id="accounts"} 1`
 			if _, body := send(http.MethodGet, "http://"+name+"/metrics", opsAt); !strings.Contains(body, condition) {
 				t.Errorf("/metrics lacks %s:\n%s", condition, body)
 			}
@@ -1032,7 +1032,7 @@ func TestPartsEndWhenTold(t *testing.T) {
 		{Name: "backups", Run: backups.Run},
 		{Name: "admin socket", Run: func(ctx context.Context) error { return sock.Serve(ctx, ln) }},
 		{Name: "store health", Run: func(ctx context.Context) error {
-			return watchHealth(ctx, storeHealth(st, all.library.State, all.accounts.State))
+			return watchHealth(ctx, storeHealth(st, all.library.Conditions))
 		}},
 	} {
 		if err := p.Run(canceled(t.Context())); err != nil && !errors.Is(err, context.Canceled) {

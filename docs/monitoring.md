@@ -52,7 +52,7 @@ When your container has a memory limit, subflux keeps to it. The line `memlimit.
 
 Everything in the table of [condition codes](#condition-codes) is in the log too: `condition.state.began` when it begins, at ERROR for a problem and WARN for a warning, `condition.state.changed`, and `condition.state.ended`. Each line has the `code`, the `id` and what it means in `detail`. While a database does not open, the log says so as `store.file.open_failed` instead.
 
-The saved log format is JSON, the default, or text, and takes effect at the next restart; until then subflux reports a `restart_pending` condition. A saved log level takes effect at once.
+The log is JSON, or text if you save that in the [`log` section](configuration.md). A saved format and a saved level count at once.
 
 ## Knowing the app is alive
 
@@ -60,7 +60,7 @@ The container's healthcheck runs `subflux health`, which asks `GET /healthz` on 
 
 - "subflux is starting or shutting down", or "a database does not open" when people cannot sign in either.
 - A [condition](#condition-codes), by its name and what it means, about a folder that you mounted for subflux. `media_root` and `media_folder`: a folder with videos is away, full or takes no subtitles. `store_gone`, `store_saves_failing` and `store_end_unknown`: a database cannot be saved, such as on a full disk. `store_lost`: the databases were gone at a start, or a folder for backups gave an error at the first one, and nobody has chosen yet how to go on. `backup_failed`, and `backup_folder_gone` once a backup could not be written there. subflux goes on meanwhile, and the answer is `200` again once the folder is back, or for `store_lost` once somebody has chosen. A folder that nobody has mounted, such as in a wrong path mapping, is a setting and changes nothing here.
-- A condition about its own data: `store` while the database of the library does not open, and `key_file_missing`, `key_file_foreign`, `key_file_unusable` or `key_file_older` while [the key file](database-maintenance.md#when-the-key-file-is-gone) is not in its place.
+- A condition about its own data: `store_unreadable` while the database of the library does not open, and `key_file_missing`, `key_file_foreign`, `key_file_unusable` or `key_file_older` while [the key file](database-maintenance.md#when-the-key-file-is-gone) is not in its place.
 - A part that has stopped while the others go on: reading a media source, the search for subtitles, a backup, or putting the settings in force.
 
 A source, a media server or a site that is away leaves it at `200`. When a part has stopped, the log has `health.loop.stalled` with the same part. A restart of the container helps, unless a share or a disk no longer answers. An open page still works until then. No alert rule covers a stopped search or stopped settings, so ask `/healthz` for those.
@@ -111,9 +111,8 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | Code | What it means | Rule |
 | --- | --- | --- |
 | `settings_invalid` | this version of subflux no longer takes a value of a section of the settings, so what needs it is paused. The `id` names the section; save it again | `SubfluxSettingRefused` |
-| `restart_pending` | a saved log format waits for a restart | none |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless a database has a problem on the same instance |
-| `store` | a database does not open | `SubfluxStoreWriteFailing` |
+| `store_unreadable` | a database does not open. The `reason` fact says why: `damaged`, `missing`, `log_alone`, `log_missing`, `copied`, `newer`, `next_start`, `no_access`, `full`, `read_only` or `other`. [What helps](database-maintenance.md#when-a-database-cannot-be-opened) | `SubfluxStoreWriteFailing` |
 | `store_saves_failing` | for two minutes, the disk has refused every save in the database its `id` names, `subflux` for the library or `accounts` | `SubfluxStoreWriteFailing` |
 | `store_gone` | the file of the database, or its disk, went away while subflux ran. Nothing is saved until it is back | `SubfluxStoreWriteFailing` |
 | `store_lost` | the databases were gone at a start, or a folder for backups gave an error at the first one, and subflux has made empty ones. No backup is made until somebody has chosen. [When the databases are gone](database-maintenance.md#when-the-databases-are-gone) | `SubfluxStoreWriteFailing` |
@@ -153,4 +152,4 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `host_list_empty` | never raised: subflux with no host name is reached by its IP address | none |
 | `host_setting_refused` | never raised: subflux checks each host name when you save it | none |
 
-`restart_pending` pages nobody, since it is a restart request, and `login_service_not_asked` neither, since some providers cannot be asked. `tls_leaf_file_unwritten` and `tls_candidate_root_invalid` page nobody either, since the certificate in use still serves and the status header shows both. The codes of the backups page nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed backup that the next try repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once.
+`login_service_not_asked` pages nobody, since some providers cannot be asked. `tls_leaf_file_unwritten` and `tls_candidate_root_invalid` page nobody either, since the certificate in use still serves and the status header shows both. The codes of the backups page nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed backup that the next try repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once.

@@ -32,13 +32,13 @@ func TestStatus(t *testing.T) {
 	r.end(ended, status.Failed)
 	r.status.Update(running, func(j *status.Job) { j.State, j.Phase, j.Done, j.Total = status.Running, "reading", 3, 9 })
 	r.status.SetProvider(status.ProviderState{ID: "hdbits", Health: status.Degraded, Reason: "a rate limit"})
-	r.status.Report(status.CodeStore, "", true, nil)
+	r.status.Report(status.CodeMediaFolder, "", true, nil)
 	got := get[wirespec.StatusDoc](r, "status.get", "/api/status")
 	if len(got.Jobs) != 2 || got.Unfinished != 1 || got.Boot == (wirespec.Hex16{}) || got.TimeZone != "UTC" {
 		t.Errorf("the status: %+v", got)
 	}
-	if c := got.Conditions.Conditions; len(c) != 1 || c[0].Code != status.CodeStore || c[0].Level != health.LevelProblem || c[0].Since.IsZero() {
-		t.Errorf("what is wrong: %+v, want the store alone", c)
+	if c := got.Conditions.Conditions; len(c) != 1 || c[0].Code != status.CodeMediaFolder || c[0].Level != health.LevelProblem || c[0].Since.IsZero() {
+		t.Errorf("what is wrong: %+v, want the folder alone", c)
 	}
 	for _, j := range got.Jobs {
 		switch j.ID {

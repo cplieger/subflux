@@ -91,7 +91,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		go s.sayLost(ctx, paths.Store) // a folder that does not answer holds no start up
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
-		return nil, errtext.Errorf("could not open the accounts: %w", err)
+		return nil, err
 	}
 	if err := s.checkKey(ctx, paths.Keys); err != nil {
 		return nil, err
@@ -267,8 +267,8 @@ func (s *stores) TrustProxies(ctx context.Context, proxies []string) error {
 	return s.changeReach(ctx, adminsock.TrustedProxies.String(), func(r *accounts.Reach) { r.TrustedProxies = append([]string{}, proxies...) }, reachProxies)
 }
 
-// AddProxy trusts proxy too.
-func (s *stores) AddProxy(ctx context.Context, proxy string) error {
+// addProxy trusts proxy too.
+func (s *stores) addProxy(ctx context.Context, proxy string) error {
 	return s.changeReach(ctx, "set-address", func(r *accounts.Reach) {
 		if !slices.Contains(r.TrustedProxies, proxy) {
 			r.TrustedProxies = append(r.TrustedProxies, proxy)
@@ -276,8 +276,8 @@ func (s *stores) AddProxy(ctx context.Context, proxy string) error {
 	}, reachProxies)
 }
 
-// ResetReach is accessadmin.Config.ResetReach. The address stays.
-func (s *stores) ResetReach(ctx context.Context) error {
+// resetReach is accessadmin.Config.ResetReach. The address stays.
+func (s *stores) resetReach(ctx context.Context) error {
 	return s.changeReach(ctx, "reset-reach", func(r *accounts.Reach) { r.Names, r.TrustedProxies = []string{}, []string{} }, reachNames, reachProxies)
 }
 

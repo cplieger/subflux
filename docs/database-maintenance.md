@@ -102,7 +102,7 @@ A version older than the one that wrote the database refuses to open it, and cha
 
 ## When a database cannot be opened
 
-When `subflux.db` alone is damaged or missing, people sign in as before after about half a minute, and an admin [brings a backup back](#bring-one-back). `person "$url/status"` has the condition `store`. Every other call and page answers with the reason, and nothing is searched. subflux deletes no backup meanwhile. It starts again by itself after the restore, and also once somebody has put the files right by hand. The healthcheck fails until then, and `/readyz` answers `200`, so a proxy goes on sending people to subflux.
+When `subflux.db` alone is damaged or missing, people sign in as before after about half a minute, and an admin [brings a backup back](#bring-one-back). `person "$url/status"` has the condition `store_unreadable` with the `reason`. Every other call and page answers with the reason, and nothing is searched. subflux deletes no backup meanwhile. It starts again by itself after the restore, and also once somebody has put the files right by hand. The healthcheck fails until then, and `/readyz` answers `200`, so a proxy goes on sending people to subflux.
 
 While the accounts cannot be opened, or neither database can, nobody can sign in and nothing is searched. The page and every API call answer with the reason, the healthcheck fails, and `docker logs subflux` shows `store.file.open_failed` with the same reason. subflux tries again every 30 seconds and goes on by itself once the database opens. Two things end the container instead: `another program has the database open`, and TLS certificates that cannot be opened or written, such as on a disk that is full. The log names each.
 

@@ -3,7 +3,9 @@ package statedb
 import (
 	"context"
 	"errors"
+	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -81,6 +83,23 @@ func (d storeDB) Save(ctx context.Context, do func(context.Context, *sqlitestore
 func (d storeDB) Check(ctx context.Context) ([]string, error) {
 	found, err := d.DB.Check(ctx)
 	return found, said(err)
+}
+
+// Conditions are what is wrong with both databases, those that did not open among them.
+// unasked are the codes of which nobody can tell now, and err says why.
+func (s *Store) Conditions(ctx context.Context) (all []health.Condition, unasked []string, err error) {
+	all, unasked, err = s.set.Conditions(ctx)
+	return all, unasked, said(err)
+}
+
+// Unopened are the conditions of databases that Open has refused since then, with err. The
+// accounts alone are meant where err is that of Accounts.
+func Unopened(since time.Time, err error) []health.Condition {
+	out := []health.Condition{sqlitestore.Unreadable(accountsFile, since, err)}
+	if !errors.Is(err, errAccounts) {
+		out = append(out, sqlitestore.Unreadable(file, since, err))
+	}
+	return out
 }
 
 func (d storeDB) State(ctx context.Context) (sqlitestore.State, error) {

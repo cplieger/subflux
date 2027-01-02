@@ -25,7 +25,6 @@ import (
 	"github.com/cplieger/subflux/internal/errtext"
 	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
-	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirecodes"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -105,6 +104,8 @@ func holdBackups(ctx context.Context, paths *Paths, sites []provider.Entry) {
 // outage is what the ports answer while the databases do not open.
 type outage struct {
 	page   atomic.Pointer[http.Handler]
+	wrong  atomic.Pointer[[]health.Condition]
+	since  time.Time
 	answer httpserver.ErrorResponder
 	code   errcode.Code
 	help   string
@@ -127,11 +128,13 @@ func newOutage(code errcode.Code, help string) (*outage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &outage{answer: httpwire.ListenerResponder(words), code: code, help: help}, nil
+	return &outage{answer: httpwire.ListenerResponder(words), code: code, help: help, since: time.Now()}, nil
 }
 
 // say puts err as the reason, and logs it when it is a new one.
 func (o *outage) say(err error) error {
+	wrong := statedb.Unopened(o.since, err)
+	o.wrong.Store(&wrong)
 	why := errtext.Line(err)
 	if why == o.why {
 		return nil
@@ -196,7 +199,7 @@ func (o *outage) serve(ctx context.Context, cfg *Config, p *process) (*outagePor
 	proxies := newProxySet(ctx, nil)
 	end := func(err error) error { return errors.Join(err, certs.Close(), proxies.close()) }
 	m, err := newMetrics(p.failures, func(context.Context) ([]health.Condition, map[string][]string, error) {
-		return []health.Condition{{Code: string(status.CodeStore)}}, nil, nil
+		return *o.wrong.Load(), nil, nil
 	}, certs.RootExpiry)
 	if err != nil {
 		return nil, end(err)

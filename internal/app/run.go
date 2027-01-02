@@ -188,8 +188,8 @@ var statusPersister = func(s *statedb.Store) status.Persister { return s }
 // The databases stay open after an overrun, for a request or job still on them.
 // cmd/subflux exits 1 on any error.
 func Run(ctx context.Context, cfg Config) error {
-	failures := &obs.Failures{}
-	slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: slogx.JSON, Level: slog.LevelInfo, Errors: failures.Count})
+	failures := measure.NewErrorsLogged()
+	level, form := slogx.Setup(slogx.Options{Output: cfg.LogOutput, Level: slog.LevelInfo, Errors: failures.Inc})
 	lifecycle.Begin(slog.Default(), "subflux", buildinfo.Version())
 	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile})
 	if err := checkListenAddrs(&cfg); err != nil {
@@ -207,7 +207,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	ctx, restart := context.WithCancel(ctx)
 	defer restart()
-	p := &process{restart: restart, failures: failures, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, posters: cfg.Paths.Posters}
+	p := &process{restart: restart, failures: failures, level: level, form: form, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		return err
 	}
@@ -229,7 +229,9 @@ func Run(ctx context.Context, cfg Config) error {
 // table, the open databases, and the outbound proxy every outbound client takes.
 type process struct {
 	health    *health.Status
-	failures  *obs.Failures
+	failures  *measure.ErrorsLogged
+	level     *slog.LevelVar
+	form      *slogx.FormatVar
 	proxy     proxyFunc
 	providers *providers.Table
 	stores    *stores
@@ -259,9 +261,9 @@ func (p *process) end(ctx context.Context) error {
 // newMetrics builds the registry serve serves, failures among it, read as its condition
 // family's read and rootExpiry as the TLS root's expiry; the sources loop
 // adds each Scanner's series to it.
-func newMetrics(failures *obs.Failures, read func(context.Context) ([]health.Condition, map[string][]string, error), rootExpiry func() time.Time) (*obs.Metrics, error) {
+func newMetrics(failures *measure.ErrorsLogged, read func(context.Context) ([]health.Condition, map[string][]string, error), rootExpiry func() time.Time) (*obs.Metrics, error) {
 	m := obs.New()
-	if err := m.Register(failures.Metric(), obs.ConditionCollector(status.Codes, read), obs.TLSRootExpiry(rootExpiry)); err != nil {
+	if err := m.Register(failures, obs.ConditionCollector(status.Codes, read), obs.TLSRootExpiry(rootExpiry)); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -286,7 +288,8 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	level := slogx.Setup(slogx.Options{Output: cfg.LogOutput, Format: first.library.Log.SlogFormat(), Level: first.library.Log.SlogLevel(), Errors: p.failures.Count})
+	p.level.Set(first.library.Log.SlogLevel())
+	p.form.Set(first.library.Log.SlogFormat())
 	st, err := status.New(ctx, statusPersister(store))
 	if err != nil {
 		return nil, errtext.Errorf("could not open the job records: %w", err)
@@ -315,7 +318,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 		return nil, errors.Join(err, accts.Run(canceled(ctx)))
 	}
 	enforcer := &enforcer{
-		stores: p.stores, accounts: accts, level: level, format: first.library.Log.SlogFormat(), alerts: st, wake: make(chan struct{}, 1), applied: make(chan struct{}, 1),
+		stores: p.stores, accounts: accts, level: p.level, form: p.form, alerts: st, wake: make(chan struct{}, 1), applied: make(chan struct{}, 1),
 		hosts: newHostList(certs, &first.signIn.Reach), proxies: proxies, exposure: det,
 		writer: w.live.writer, sources: w.sources, servers: w.servers, engine: w.engine,
 	}
@@ -369,7 +372,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			return untilStopped(ctx, store.Stopped(), p.stores.accounts.Stopped())
 		}},
 		{Name: "what is wrong", Run: func(ctx context.Context) error {
-			return watchHealth(ctx, settleLoss(store), storeHealth(st, store.State, p.stores.accounts.State), signInHealth(st, accts.Conditions))
+			return watchHealth(ctx, settleLoss(store), storeHealth(st, store.Conditions), signInHealth(st, accts.Conditions))
 		}},
 		{Name: "who can read", Run: func(ctx context.Context) error { // apart, since a share that is away can hold it up
 			return watchHealth(ctx, reachHealth(st, &cfg.Paths, p.stores.backups.Reach))
@@ -633,11 +636,11 @@ func localCommands(paths *Paths, p *process, accts *accounts.Service, proxies *p
 	}
 	sock := adminsock.New(adminsock.Deps{
 		Accounts: accessadmin.Handler(accessadmin.Config{
-			Accounts: accts.Account, SetAddress: accts.SetAddress, ResetReach: p.stores.ResetReach,
+			Accounts: accts.Account, SetAddress: accts.SetAddress, ResetReach: p.stores.resetReach,
 			AddProxy: func(ctx context.Context, proxy string) ([]errcode.Code, error) {
 				warns, err := proxies.judge(proxy)
 				if err == nil {
-					err = p.stores.AddProxy(ctx, proxy)
+					err = p.stores.addProxy(ctx, proxy)
 				}
 				return warns, err
 			},
