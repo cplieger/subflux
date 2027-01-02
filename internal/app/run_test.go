@@ -1106,7 +1106,7 @@ func TestBesideOldFiles(t *testing.T) {
 		"subflux.db": "SQLite format 3\x00", "subflux.db-wal": "the log of SQLite",
 	}
 	for name, text := range old {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil { //nolint:gosec // as 0.9 wrote its settings
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
