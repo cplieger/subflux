@@ -1052,7 +1052,7 @@ func TestPartsEndWhenTold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backups := backup.New(backup.Deps{Backups: all.backups, Status: st, Settings: func() backupapi.Settings { return backupapi.Settings{} }, Zone: all.timeZone, SetUp: accts.SetUp})
+	backups := backup.New(backup.Deps{Backups: all.backups, Status: st, Settings: func() backupapi.Settings { return backupapi.Settings{} }, Zone: all.timeZone})
 	sock := adminsock.New(adminsock.Deps{Accounts: http.NotFoundHandler(), Reach: all, Store: all.library})
 	ln, err := adminsock.Listen(paths.Socket, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -1072,16 +1072,15 @@ func TestPartsEndWhenTold(t *testing.T) {
 	}
 }
 
+// TestBootRunsBackups: also while nobody has an account, as after a restore into a new
+// installation. Its own backups do not make the setup at home ask for the code.
 func TestBootRunsBackups(t *testing.T) {
-	first := boot(t, nil, nil)
-	owner(t, first)
-	first.cancel()
-	if err := first.wait(t); err != nil {
-		t.Fatal(err)
+	b := boot(t, nil, nil)
+	if !eventually(func() bool { return len(copies(t, b.paths.Backups)) == 2 }) {
+		t.Errorf("the first start made %q, want a backup of each database", copies(t, b.paths.Backups))
 	}
-	boot(t, nil, func(c *Config) { c.Paths = first.paths })
-	if !eventually(func() bool { return len(copies(t, first.paths.Backups)) == 2 }) {
-		t.Errorf("the first start with an owner made %q, want a backup of each database", copies(t, first.paths.Backups))
+	if code, state := askAPI(t, b, "/api/auth/state", ""); code != http.StatusOK || state["setup_required"] != true || state["setup_token_required"] != false {
+		t.Errorf("the setup beside them = %d %v, want no code asked for", code, state)
 	}
 }
 

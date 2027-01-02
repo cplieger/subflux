@@ -86,9 +86,7 @@ type Service struct {
 	values atomic.Pointer[Values]
 	// applied wakes keep.
 	applied chan struct{}
-	// setUp is set once SetUp has found somebody, which stays so.
-	setUp atomic.Bool
-	deps  Deps
+	deps    Deps
 }
 
 // New reads the settings and builds the hash budget, authenticator, limiter and
@@ -285,30 +283,16 @@ func (s *Service) Run(ctx context.Context) error {
 	return errors.Join(s.account.Shutdown(ctx), s.limiter.Shutdown(ctx))
 }
 
-// SetUp reports whether anybody uses subflux: somebody has an account, or had one in the backup
-// that the accounts came from. It says so too while nobody can tell.
-func (s *Service) SetUp(ctx context.Context) bool {
-	if s.setUp.Load() {
-		return true
-	}
-	st, err := s.account.State(ctx, account.Client{})
-	if err != nil {
-		return true
-	}
-	s.setUp.Store(!st.SetupRequired || st.Restored)
-	return s.setUp.Load()
-}
-
 // shutOutFor is how long ShutOut waits for the accounts.
 const shutOutFor = 10 * time.Second
 
-// ShutOut reports whether nobody can sign in, since the accounts cannot be read, or came from
-// a backup and nobody has set subflux up since.
+// ShutOut reports whether nobody can sign in: the accounts cannot be read, or nobody has set
+// subflux up yet, or not again after they came from a backup.
 func (s *Service) ShutOut() bool {
 	ctx, stop := context.WithTimeout(context.Background(), shutOutFor)
 	defer stop()
 	st, err := s.account.State(ctx, account.Client{})
-	return err != nil || st.Restored
+	return err != nil || st.SetupRequired
 }
 
 // Conditions are what an admin has to know about the login service, none while single
