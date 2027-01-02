@@ -9,7 +9,7 @@ require (
 	github.com/cplieger/animap/mapread v0.7.0-dev.3
 	github.com/cplieger/arrapi/v4 v4.0.0-dev.104
 	github.com/cplieger/go/apptest v1.0.0-dev.37
-	github.com/cplieger/go/callgate v1.0.0-dev.87
+	github.com/cplieger/go/callgate v1.0.0-dev.88
 	github.com/cplieger/go/core v1.0.0-dev.26
 	github.com/cplieger/go/health/v2 v2.1.0-dev.31
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.58
