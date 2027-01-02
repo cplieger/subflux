@@ -922,6 +922,9 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "settings": {
+            "$ref": "#/components/schemas/BackupSettings"
+          },
           "time_zone": {
             "type": "string"
           }
@@ -43735,7 +43738,7 @@
     },
     "/api/backups/state": {
       "get": {
-        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.",
+        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, at which hour the nightly one is made, in which time zone and how many of each kind are to stay, and how the last way back went.",
         "operationId": "backups.state",
         "responses": {
           "200": {
