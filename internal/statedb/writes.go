@@ -557,7 +557,8 @@ func (s *Store) land(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
 	if err != nil {
 		return err
 	}
-	if err = s.putRecord(ctx, tx, p); err != nil {
+	err = s.putRecord(ctx, tx, p)
+	if err != nil {
 		return err
 	}
 	if p.op == Deliver {
