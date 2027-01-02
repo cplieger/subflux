@@ -13,7 +13,6 @@ import (
 
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/accessdb"
-	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
@@ -58,6 +57,9 @@ func hasDatabases(paths *Paths) bool {
 	return slices.ContainsFunc(files, func(f fs.DirEntry) bool { return strings.Contains(f.Name(), ".db") })
 }
 
+// leftFor is how long the log of a start waits for a folder that does not answer.
+const leftFor = 10 * time.Second
+
 // openStores opens all of it or nothing, and makes what is not there, but no database
 // when some were there before.
 func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, before bool) (_ *stores, rerr error) {
@@ -87,8 +89,10 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	if s.library.Lost() {
-		left, unread := s.library.Left(ctx)
-		slog.Error("store.library.lost", "detail", "the databases are gone, though subflux ran here before, so these are empty ones and no backup is made; bring a backup back, or confirm the settings to go on with nothing", "folder", paths.Store, "left", left, "error", errtext.Line(unread))
+		soon, stop := context.WithTimeout(ctx, leftFor)
+		left, unread := s.library.Left(soon)
+		stop()
+		slog.Error("store.library.lost", "detail", "there were no databases, though subflux ran here before or a folder for backups cannot be read, so these are empty ones and no backup is made; bring a backup back, or confirm the settings to go on with nothing", "folder", paths.Store, "left", left, "error", errtext.Line(unread))
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
@@ -252,35 +256,41 @@ func keyWords(err error) (errtext.Said, bool) {
 // AllowHosts puts names in the place of the further names subflux answers for. The
 // address stays: passkeys and single sign-on hang on it.
 func (s *stores) AllowHosts(ctx context.Context, names []string) error {
-	return s.changeReach(ctx, adminsock.AllowedHosts.String(), func(r *accounts.Reach) { r.Names = append([]string{}, names...) })
+	return s.changeReach(ctx, adminsock.AllowedHosts.String(), func(r *accounts.Reach) { r.Names = append([]string{}, names...) }, reachNames)
 }
 
 // TrustProxies puts proxies in the place of the trusted ones.
 func (s *stores) TrustProxies(ctx context.Context, proxies []string) error {
-	return s.changeReach(ctx, adminsock.TrustedProxies.String(), func(r *accounts.Reach) { r.TrustedProxies = append([]string{}, proxies...) })
+	return s.changeReach(ctx, adminsock.TrustedProxies.String(), func(r *accounts.Reach) { r.TrustedProxies = append([]string{}, proxies...) }, reachProxies)
 }
 
-// AddProxy is accessadmin.Config.AddProxy. What comes with a proxy is asked of a person who
-// saves one on the page; whoever types a command here owns the server.
-func (s *stores) AddProxy(ctx context.Context, proxy string) ([]errcode.Code, error) {
-	return nil, s.changeReach(ctx, "set-address", func(r *accounts.Reach) {
+// AddProxy trusts proxy too.
+func (s *stores) AddProxy(ctx context.Context, proxy string) error {
+	return s.changeReach(ctx, "set-address", func(r *accounts.Reach) {
 		if !slices.Contains(r.TrustedProxies, proxy) {
 			r.TrustedProxies = append(r.TrustedProxies, proxy)
 		}
-	})
+	}, reachProxies)
 }
 
 // ResetReach is accessadmin.Config.ResetReach. The address stays.
 func (s *stores) ResetReach(ctx context.Context) error {
-	return s.changeReach(ctx, "reset-reach", func(r *accounts.Reach) { r.Names, r.TrustedProxies = []string{}, []string{} })
+	return s.changeReach(ctx, "reset-reach", func(r *accounts.Reach) { r.Names, r.TrustedProxies = []string{}, []string{} }, reachNames, reachProxies)
 }
 
-func (s *stores) changeReach(ctx context.Context, by string, change func(*accounts.Reach)) error {
+// The fields of accounts.Reach that a command on the server sets.
+const (
+	reachNames   = "names"
+	reachProxies = "trusted_proxies"
+)
+
+// changeReach sets fields by change, also where nobody can read what is stored in them.
+func (s *stores) changeReach(ctx context.Context, by string, change func(*accounts.Reach), fields ...string) error {
 	err := s.accounts.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := s.signIn.Reach.Change(ctx, tx, "subflux admin "+by, func(r *accounts.Reach) error {
+		_, err := s.signIn.Reach.Repair(ctx, tx, "subflux admin "+by, func(r *accounts.Reach) error {
 			change(r)
 			return nil
-		})
+		}, fields...)
 		return err
 	})
 	if err != nil {

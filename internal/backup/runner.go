@@ -83,7 +83,7 @@ func (r *Runner) Run(ctx context.Context) error {
 func (r *Runner) check(ctx context.Context) {
 	now, set, used := time.Now().In(r.d.Zone(ctx)), r.d.Settings(), r.d.SetUp(ctx)
 	on := used && set.Nightly > 0
-	if !used {
+	if !used || ctx.Err() != nil {
 		return
 	}
 	if set != r.settings || now.Location().String() != r.zone {

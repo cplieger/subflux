@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/settingscalls"
@@ -163,6 +164,17 @@ func TestProxyFromTheServer(t *testing.T) {
 	}
 	if r := now(); r.Address != "https://subflux.example" || !slices.Equal(r.TrustedProxies, []string{"192.0.2.5"}) {
 		t.Errorf("after set-address with a proxy: %+v", r)
+	}
+	var said strings.Builder
+	whole := accessadmin.Command{Program: "subflux", Socket: b.paths.Socket, Args: []string{"set-address", "https://subflux.example", "--proxy", "198.51.100.0/24"}, Stdout: &said, Stderr: &said}
+	if code := accessadmin.Run(t.Context(), whole); code != 0 || !strings.Contains(said.String(), "whole network") {
+		t.Errorf("trusting a whole network = %d %q, want it to say what comes with that", code, &said)
+	}
+	if err := b.stores.AllowHosts(t.Context(), []string{"nas.example"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := now(); len(r.TrustedProxies) != 2 || len(r.Names) != 1 {
+		t.Fatalf("before reset-reach: %+v, want two proxies and a name", r)
 	}
 	onServer(t, b, "reset-reach")
 	if r := now(); r.Address != "https://subflux.example" || len(r.TrustedProxies)+len(r.Names) != 0 {

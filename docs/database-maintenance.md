@@ -158,7 +158,7 @@ If the folder of the databases is empty at a start, and the key file or a backup
 2. Create the first account, as at [the first start](setup.md). Traefik's Docker provider sends nobody to a container whose health check is red, so open subflux by its own port for this.
 3. [Bring a backup back](#bring-one-back). Your own backups ask for `other_store` here, because the new databases do not know them. To go on with nothing instead, [say that the settings are right](#say-that-the-settings-are-right). Within a minute the condition ends, and backups are made again. The old ones stay until you delete them.
 
-A new subflux says the same at its first start when it finds the backups of another one in a folder below `/backups`, or a copy `subflux-*.db` of a version before 0.9. Say there that the settings are right.
+A new subflux says the same at its first start when it finds the backups of another one in a folder below `/backups`, or a copy `subflux-*.db` of a version before 0.9. So it does when a folder there cannot be read, such as a network share that does not answer, since nobody can tell then whether subflux ran before. Say there that the settings are right.
 
 subflux looks for backups in `/data/backups`, in `/backups` and in each folder mounted below it, and `left` in the log line `store.library.lost` names what it found. If all of `/data` is gone, [choose the folder](#send-them-to-another-folder) with your backups again before you bring one back. [When the key file is gone](#when-the-key-file-is-gone) says what you have to enter once more.
 

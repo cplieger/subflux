@@ -117,7 +117,7 @@ func (r *rig) setReach(v Reach) (stranded int, against found) {
 func (r *rig) inForceNow() {
 	r.t.Helper()
 	r.must(r.read(r.t.Context()))
-	r.must(r.use(r.t.Context()))
+	r.must(r.use(r.t.Context(), r.values.Load()))
 }
 
 func (r *rig) setSingleSignOn(v SingleSignOn, secret string) (stranded int, against found) {
@@ -523,6 +523,7 @@ func TestALateLoginService(t *testing.T) {
 	var ended sync.WaitGroup
 	defer ended.Wait()
 	defer stop()
+	ended.Go(func() { r.keep(ctx) })
 	r.saveSingleSignOn(on, secret)
 	v := *r.values.Load()
 	r.must(r.db.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
@@ -530,7 +531,6 @@ func TestALateLoginService(t *testing.T) {
 		return err
 	}))
 	r.Apply(&v)
-	ended.Go(func() { r.keep(ctx) }) // after both changes of the settings, since each has it said anew
 	wait := func(what string, ok func() bool) {
 		t.Helper()
 		for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(time.Millisecond) {
@@ -539,7 +539,14 @@ func TestALateLoginService(t *testing.T) {
 			}
 		}
 	}
-	wait("it is not asked again", func() bool { return tries.Load() > 2 })
+	asked := func() {
+		t.Helper()
+		was := tries.Load()
+		wait("it is not asked again", func() bool { return tries.Load() > was+2 })
+	}
+	asked()
+	r.Apply(&v) // a start puts the settings in force twice, and each save does so once
+	asked()
 	if n := rec.Count("auth.provider.unavailable"); n != 1 {
 		t.Errorf("the log says so %d times, want once for all tries", n)
 	}
@@ -601,7 +608,7 @@ func TestAskHourly(t *testing.T) {
 		t.Errorf("a login service that answers: %v, %v", all, err)
 	}
 	r.Apply(&Values{SSO: SingleSignOn{Enabled: true}, Reach: Reach{Address: home}})
-	if err := r.use(t.Context()); err == nil {
+	if err := r.use(t.Context(), r.values.Load()); err == nil {
 		t.Error("nobody is told that the client secret does not open")
 	}
 	if v := r.deps.Settings.SingleSignOn.Default(); !v.AskHourly {

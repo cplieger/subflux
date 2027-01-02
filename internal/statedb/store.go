@@ -102,10 +102,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	set, err := sqlitestore.Open(ctx, c.set())
 	made := errors.Is(err, sqlitestore.ErrMissing) && !c.Kept
 	if made {
-		set, err = sqlitestore.Create(ctx, c.set())
-		if errors.Is(err, sqlitestore.ErrLost) || errors.Is(err, sqlitestore.ErrSilent) { // the first setup offers the backups, also those of a share that does not answer now
-			set, err = sqlitestore.CreateAnew(ctx, c.set())
-		}
+		set, err = sqlitestore.CreateAnew(ctx, c.set()) // the first setup offers the backups
 	}
 	if err != nil {
 		return nil, errtext.Errorf("could not open the state store: %w", said(err))

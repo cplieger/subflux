@@ -270,6 +270,23 @@ func TestLossUntilChosen(t *testing.T) {
 	}
 }
 
+// TestAMountThatCannotBeRead: a first start goes on beside a folder that may hold backups and
+// cannot be read, and says that nobody knows whether subflux ran here before.
+func TestAMountThatCannotBeRead(t *testing.T) {
+	paths := testPaths(t, t.TempDir())
+	if err := os.MkdirAll(paths.Place, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("nas", filepath.Join(paths.Place, "nas")); err != nil { // leads to itself
+		t.Fatal(err)
+	}
+	logs := &syncBuffer{}
+	b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
+	if !b.Store.Lost() || !strings.Contains(logs.String(), "a folder for backups cannot be read") {
+		t.Errorf("the databases count as new: %v, and the log is %s", !b.Store.Lost(), logs)
+	}
+}
+
 // TestBackupsOnAMount: with all of its own folder gone, backups in a folder below /backups
 // say that subflux ran here before, and those of another app do not.
 func TestBackupsOnAMount(t *testing.T) {
