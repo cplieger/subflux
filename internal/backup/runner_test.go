@@ -50,7 +50,6 @@ type rig struct {
 	dir     string
 	cancel  context.CancelFunc
 	done    chan error
-	unused  atomic.Bool   // nobody has set subflux up
 	lost    atomic.Bool   // nobody can sign in
 	hangs   chan struct{} // when set, a look at the settings ends once it is closed
 	run     *backup.Runner
@@ -130,11 +129,11 @@ func (r *rig) start() {
 	logger, rec := capture.New()
 	r.logs = append(r.logs, rec)
 	run := backup.New(backup.Deps{
-		Backups: r.backups, Status: r.st, Settings: r.settings, Zone: r.in, Logger: logger, SetUp: func(context.Context) bool {
+		Backups: r.backups, Status: r.st, Zone: r.in, Logger: logger, Settings: func() backupapi.Settings {
 			if r.hangs != nil {
 				<-r.hangs
 			}
-			return !r.unused.Load()
+			return r.settings()
 		},
 	})
 	r.run = run
@@ -259,28 +258,6 @@ func TestHourOfTheZone(t *testing.T) {
 		r.moveTo(time.FixedZone("behind", -60*60)) // 2:00 there is 3:00 in UTC
 		after(119 * time.Minute)                   // 3:00 in UTC
 		r.want("another zone, at its hour", "", ok, ok, ok)
-		r.stop()
-	})
-}
-
-// TestNothingToKeepYet: before somebody has set subflux up no backup is made, which
-// the next start would take for theirs.
-func TestNothingToKeepYet(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, nightly)
-		r.unused.Store(true)
-		r.start()
-		after(25 * time.Hour)
-		r.want("a day with nobody in it", "")
-		if n := r.copies(r.dir); n != 0 {
-			t.Errorf("%d backups of nothing", n)
-		}
-		if due := r.figure("backup_deadline_timestamp_seconds"); due != 0 {
-			t.Errorf("a backup is due by %v, which an alert would miss", due)
-		}
-		r.unused.Store(false)
-		after(time.Minute)
-		r.want("the minute somebody came", "", ok)
 		r.stop()
 	})
 }

@@ -36,7 +36,12 @@ func TestBackupCalls(t *testing.T) {
 	if err := os.MkdirAll(share, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if code, doc := sendAPI(t, b, http.MethodPost, "/api/backups/move", "", `{"folder":"nas"}`); code/100 != 2 {
+	var code int
+	var doc map[string]any
+	if !eventually(func() bool { // the first start makes a backup meanwhile
+		code, doc = sendAPI(t, b, http.MethodPost, "/api/backups/move", "", `{"folder":"nas"}`)
+		return code != http.StatusConflict
+	}) || code/100 != 2 {
 		t.Fatalf("the folder = %d %v", code, doc)
 	}
 
@@ -173,46 +178,6 @@ func TestRestoreShowsSettings(t *testing.T) {
 	shows(command("back"), "Asia/Tokyo", "Europe/Paris")
 }
 
-// TestRestoredAccountsGetBackups: after the accounts came from a backup, where nobody can sign
-// in, the nightly backups go on and no older one is removed.
-func TestRestoredAccountsGetBackups(t *testing.T) {
-	b := boot(t, nil, nil)
-	owner(t, b)
-	if !b.Accounts.SetUp(t.Context()) || b.Accounts.ShutOut() {
-		t.Error("nobody can sign in after the setup")
-	}
-	b.cancel()
-	if err := b.wait(t); err != nil {
-		t.Fatal(err)
-	}
-	command := func(args ...string) {
-		t.Helper()
-		var said strings.Builder
-		if code := StoreCommand(t.Context(), &b.paths, args, io.Discard, &said); code != 0 {
-			t.Fatalf("store %q = %d: %s", args, code, said.String())
-		}
-	}
-	command("backup")
-	lost, err := filepath.Glob(filepath.Join(b.paths.Store, "*accounts*.db*"))
-	if err != nil || len(lost) == 0 {
-		t.Fatalf("the files of the accounts are %q, %v", lost, err)
-	}
-	for _, file := range lost {
-		if err := os.Remove(file); err != nil {
-			t.Fatal(err)
-		}
-	}
-	made := slices.DeleteFunc(copies(t, b.paths.Backups), func(name string) bool { return !strings.Contains(filepath.Base(name), "accounts") })
-	command("restore", filepath.Base(slices.Max(made)))
-	again := boot(t, nil, func(c *Config) { c.Paths = b.paths })
-	if !again.Accounts.SetUp(t.Context()) {
-		t.Error("the nightly backups wait until somebody sets subflux up")
-	}
-	if !again.Accounts.ShutOut() {
-		t.Error("the backups from before are removed by number, though nobody can sign in")
-	}
-}
-
 // TestLossUntilChosen: empty databases in the place of lost ones count as that over a
 // restart, and no backup is made, until somebody brings one back or confirms the settings.
 func TestLossUntilChosen(t *testing.T) {
@@ -241,6 +206,9 @@ func TestLossUntilChosen(t *testing.T) {
 			signedIn(b)
 			saveSection(t, b, "/api/settings/general", "", `{"time_zone":"Europe/Paris"}`)
 			stop(b)
+			if err := os.RemoveAll(b.paths.Backups); err != nil { // the one of the first start
+				t.Fatal(err)
+			}
 			if code := StoreCommand(t.Context(), &b.paths, []string{"backup"}, io.Discard, io.Discard); code != 0 {
 				t.Fatalf("store backup = %d", code)
 			}
@@ -380,15 +348,20 @@ func TestBackupsHearThatNobodyCanSignIn(t *testing.T) {
 		_, err := os.Stat(filepath.Join(paths.Store, "keep-all.json"))
 		return err == nil
 	}
+	save := func(query string) {
+		t.Helper()
+		if err := s.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, query)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(`insert into access_users(username, display_name, rights, made_by, oidc_name, enabled, owner, waiting) values('ada@example.com', '', '[]', '[]', '', 1, 1, 0)`)
 	if told() {
 		t.Error("every backup stays while people can sign in")
 	}
-	if err := s.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, "alter table access_users rename to lost")
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
+	save("alter table access_users rename to lost")
 	if !told() {
 		t.Error("old backups go though nobody can sign in")
 	}
