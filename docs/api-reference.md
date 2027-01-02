@@ -454,6 +454,16 @@ The calls for signing in, for people and for API keys begin with /api/auth. They
 
 ### The error envelope
 
+An error is answered by one JSON object. A script needs three of its members\:
+
+- `code` says what is wrong. Go by it, and never by the words of `message`, which can change.
+- `remediation` says what to do.
+- `retry_after_ms`, where it is there, says how many milliseconds to wait before you try again.
+
+A write can have run although its answer is an error, such as `outcome_unknown` or `internal_error`. Only a code with `no_effect`, which the table of all codes lists under "No effect", says that this request did nothing. After any other code, read what is there now before you write again, or send the write again in the way that "Sending a write again" describes.
+
+The rest of this part is for whoever writes a client.
+
 Every refusal is one JSON object of at most 65,536 bytes (`MaxEnvelopeBytes` in Go, `MAX_ENVELOPE_BYTES` in TypeScript), decoded from its bytes by the same rules in Go (`DecodeEnvelope`) and TypeScript (`decodeEnvelope`)\: UTF-8 text with no byte order mark, nested at most 10,000 deep, naming no member twice in any object ([RFC 7493](https://www.rfc-editor.org/rfc/rfc7493) section 2.3), and each integer member a number whose exact value is a whole number, so `1.5e3` is 1500 and `1.00000000000000001` is no `retry_after_ms`. A reader reads an error body to that budget at most and treats a longer one as a failed read; the binder cuts a refusal's `fields` to fit it. The budget is apart from any download limit.
 
 Its members are\:
@@ -474,7 +484,7 @@ A refusal sent as written before the binder reads a `Keyed` row's idempotency sl
 
 `outcome_unknown` (502) answers a write whose effect is not known\: it may have run. A client sends an operation whose `x-resend` is `key` or `tag` again by itself, as "Sending a write again" says; of any other, and when that time is over, the person reads the result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire's own code, never kept from a handler. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, and `outcome_unknown` only when nobody knows whether that record was saved.
 
-`action_unresolved` (409, `no_effect`) is a handler's refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, `ActionUnresolved` in Go, carries `action_id`, the row that holds that act's state, and `since`, the time of the press it waits on. The code has no fixed delay\: an answer carries `retry_after_ms` and `Retry-After` when the handler sets `Error.RetryAfter` to the time left in the act's bound. An app's catalog set may give it other words but not another detail type. A `Keyed` row's handler that answers it keeps it, so a resend under the key replays it.
+`action_unresolved` (409, `no_effect`) is a handler's refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, `ActionUnresolved` in Go, carries `action_id`, the row that holds that act's state, and `since`, the time of the press it waits on. The code has no fixed delay\: an answer carries `retry_after_ms` and `Retry-After` when the handler sets `Error.RetryAfter` to the time left in the act's bound. An app's catalog set may give it other words but not another detail type. A `Keyed` row keeps it only without `retry_after_ms`, and a resend under the key then replays it. With a wait, the same key runs again.
 
 ### The wire version
 
@@ -3491,7 +3501,7 @@ Reasons of settings.backups.save
 
 | Code | Reasons |
 | --- | --- |
-| `right_missing` | , and reasons not listed here |
+| `right_missing` | reasons not listed here |
 
 Errors of settings.backups.save
 
@@ -3546,7 +3556,7 @@ Reasons of settings.backups.save.check
 
 | Code | Reasons |
 | --- | --- |
-| `right_missing` | , and reasons not listed here |
+| `right_missing` | reasons not listed here |
 
 Errors of settings.backups.save.check
 
@@ -3643,7 +3653,7 @@ Reasons of settings.confirm
 
 | Code | Reasons |
 | --- | --- |
-| `right_missing` | , and reasons not listed here |
+| `right_missing` | reasons not listed here |
 
 Errors of settings.confirm
 
@@ -3820,7 +3830,7 @@ Reasons of settings.export
 
 | Code | Reasons |
 | --- | --- |
-| `right_missing` | , and reasons not listed here |
+| `right_missing` | reasons not listed here |
 
 Errors of settings.export
 
@@ -4009,7 +4019,7 @@ Reasons of settings.import
 
 | Code | Reasons |
 | --- | --- |
-| `right_missing` | , and reasons not listed here |
+| `right_missing` | reasons not listed here |
 
 Errors of settings.import
 
@@ -4063,7 +4073,7 @@ Reasons of settings.import.check
 
 | Code | Reasons |
 | --- | --- |
-| `right_missing` | , and reasons not listed here |
+| `right_missing` | reasons not listed here |
 
 Errors of settings.import.check
 
@@ -5181,7 +5191,7 @@ Reasons of signin.export
 
 | Code | Reasons |
 | --- | --- |
-| `right_missing` | , and reasons not listed here |
+| `right_missing` | reasons not listed here |
 
 Errors of signin.export
 
@@ -5236,7 +5246,7 @@ Reasons of signin.import
 
 | Code | Reasons |
 | --- | --- |
-| `right_missing` | , and reasons not listed here |
+| `right_missing` | reasons not listed here |
 
 Errors of signin.import
 

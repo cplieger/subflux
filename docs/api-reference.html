@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="ffc38a410afc2e5a">
+<meta name="document-digest" content="af8941855b3444f6">
 <meta name="generator" content="wiregen">
 <title>subflux 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -753,6 +753,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="concepts">
 <h2 id="concepts">Shared concepts</h2>
 <h3 id="conceptEnvelope">The error envelope</h3>
+<p>An error is answered by one JSON object. A script needs three of its members:</p>
+<ul>
+<li><code>code</code> says what is wrong. Go by it, and never by the words of <code>message</code>, which can change.</li>
+<li><code>remediation</code> says what to do.</li>
+<li><code>retry_after_ms</code>, where it is there, says how many milliseconds to wait before you try again.</li>
+</ul>
+<p>A write can have run although its answer is an error, such as <code>outcome_unknown</code> or <code>internal_error</code>. Only a code with <code>no_effect</code>, which the table of all codes lists under &#34;No effect&#34;, says that this request did nothing. After any other code, read what is there now before you write again, or send the write again in the way that &#34;Sending a write again&#34; describes.</p>
+<p>The rest of this part is for whoever writes a client.</p>
 <p>Every refusal is one JSON object of at most 65,536 bytes (<code>MaxEnvelopeBytes</code> in Go, <code>MAX_ENVELOPE_BYTES</code> in TypeScript), decoded from its bytes by the same rules in Go (<code>DecodeEnvelope</code>) and TypeScript (<code>decodeEnvelope</code>): UTF-8 text with no byte order mark, nested at most 10,000 deep, naming no member twice in any object (<a href="https://www.rfc-editor.org/rfc/rfc7493">RFC 7493</a> section 2.3), and each integer member a number whose exact value is a whole number, so <code>1.5e3</code> is 1500 and <code>1.00000000000000001</code> is no <code>retry_after_ms</code>. A reader reads an error body to that budget at most and treats a longer one as a failed read; the binder cuts a refusal&#39;s <code>fields</code> to fit it. The budget is apart from any download limit.</p>
 <p>Its members are:</p>
 <ul>
@@ -769,7 +777,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>A known member present as <code>null</code> breaks its rule, and an unknown member is ignored, <code>null</code> or not. <code>internal_error</code> carries the message <code>internal error</code> and no optional member. The binder answers <code>internal_not_run</code> (500, <code>no_effect</code>) for a failure it knows had no effect, such as a reader&#39;s or a store lookup&#39;s panic before the handler ran, or an admission its row cannot take, so <code>internal_error</code> always means the request may have run. On a <code>Keyed</code> row, a panic while the request is read into the row&#39;s types is settled with the run, and answers <code>outcome_unknown</code> unless settlement finds a record of the run&#39;s credential and request (<a href="https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#idempotency">Idempotency</a>). <a href="https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#answers-and-errors">Answers and errors</a>, in the server&#39;s guide, says when the server answers one code in place of another. No member carries another service&#39;s text: a handler words a reason itself, in <code>message</code>, a <code>reason</code> or a typed <code>detail</code>, from facts it checked.</p>
 <p>A refusal sent as written before the binder reads a <code>Keyed</code> row&#39;s idempotency slot carries <code>pre_lookup</code> in the document&#39;s <code>x-error-codes</code>: it reports nothing about the key, so a resend under the same key may run. Whether the request had an effect is <code>no_effect</code>&#39;s alone, which a <code>pre_lookup</code> code may lack, such as a guard&#39;s throttle that still counts the request. A <code>Keyed</code> row&#39;s own code is never <code>pre_lookup</code>.</p>
 <p><code>outcome_unknown</code> (502) answers a write whose effect is not known: it may have run. A client sends an operation whose <code>x-resend</code> is <code>key</code> or <code>tag</code> again by itself, as &#34;Sending a write again&#34; says; of any other, and when that time is over, the person reads the result before sending it again. A row&#39;s union holds it exactly when the row can answer it. On a <code>Keyed</code> row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire&#39;s own code, never kept from a handler. Any other write answers it through an <code>Owners</code> mapping that sends a store&#39;s unknown-commit error to it. A row that records an outside write&#39;s state answers a success naming that state, and <code>outcome_unknown</code> only when nobody knows whether that record was saved.</p>
-<p><code>action_unresolved</code> (409, <code>no_effect</code>) is a handler&#39;s refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, <code>ActionUnresolved</code> in Go, carries <code>action_id</code>, the row that holds that act&#39;s state, and <code>since</code>, the time of the press it waits on. The code has no fixed delay: an answer carries <code>retry_after_ms</code> and <code>Retry-After</code> when the handler sets <code>Error.RetryAfter</code> to the time left in the act&#39;s bound. An app&#39;s catalog set may give it other words but not another detail type. A <code>Keyed</code> row&#39;s handler that answers it keeps it, so a resend under the key replays it.</p>
+<p><code>action_unresolved</code> (409, <code>no_effect</code>) is a handler&#39;s refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, <code>ActionUnresolved</code> in Go, carries <code>action_id</code>, the row that holds that act&#39;s state, and <code>since</code>, the time of the press it waits on. The code has no fixed delay: an answer carries <code>retry_after_ms</code> and <code>Retry-After</code> when the handler sets <code>Error.RetryAfter</code> to the time left in the act&#39;s bound. An app&#39;s catalog set may give it other words but not another detail type. A <code>Keyed</code> row keeps it only without <code>retry_after_ms</code>, and a resend under the key then replays it. With a wait, the same key runs again.</p>
 <h3 id="conceptWireVersion">The wire version</h3>
 <p>Every answer carries <code>Wire-Version</code>, the API&#39;s version as two numbers such as <code>3.4</code>, whatever a handler set. The first number grows when a client built for the version before can no longer rely on the API, and the second when something is added. So a client built for 3.4 works with 3.4 and every later 3 version, and neither with 3.3 nor with 4.0. A corrected text raises neither number. The row <code>document.version</code>, where the API serves it, answers the same number as JSON without a sign-in.</p>
 <p>A write may name in <code>Wire-Version</code> the version its client was built for, and a <code>Keyed</code> write must. A version this API does not serve answers <code>wire_mismatch</code> (409), and so do a <code>Keyed</code> write naming none, a value that is no version, and two values that differ. Any other write naming none passes, whatever version the API has. The binder answers <code>wire_mismatch</code> before any handler, so it says that this request did nothing, and a client reads it with <code>no_effect</code> and <code>pre_lookup</code> whatever the document says. Any other answer to a write whose client this API does not serve is unknown to that client.</p>
@@ -1393,7 +1401,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>auth_forbidden</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>auth_forbidden</code></td><td>reasons not listed here</td></tr>
 <tr><td><code>auth_recent_auth_required</code></td><td><code>full_sign_in</code></td></tr>
 <tr><td><code>auth_session_expired</code></td><td><code>old_cookie</code>, <code>session_gone</code></td></tr>
 </tbody>
@@ -4582,7 +4590,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>auth_forbidden</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>auth_forbidden</code></td><td>reasons not listed here</td></tr>
 <tr><td><code>auth_session_expired</code></td><td><code>old_cookie</code></td></tr>
 <tr><td><code>bad_query</code></td><td><code>log_id</code>, <code>log_kind</code>, <code>log_limit</code>, <code>log_range</code></td></tr>
 </tbody>
@@ -5501,7 +5509,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>auth_forbidden</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>auth_forbidden</code></td><td>reasons not listed here</td></tr>
 <tr><td><code>auth_session_expired</code></td><td><code>old_cookie</code></td></tr>
 </tbody>
 </table>
@@ -5759,7 +5767,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>auth_forbidden</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>auth_forbidden</code></td><td>reasons not listed here</td></tr>
 <tr><td><code>auth_session_expired</code></td><td><code>old_cookie</code></td></tr>
 </tbody>
 </table>
@@ -9625,7 +9633,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>right_missing</code></td><td>reasons not listed here</td></tr>
 </tbody>
 </table>
 <table>
@@ -9691,7 +9699,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>right_missing</code></td><td>reasons not listed here</td></tr>
 </tbody>
 </table>
 <table>
@@ -9807,7 +9815,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>right_missing</code></td><td>reasons not listed here</td></tr>
 </tbody>
 </table>
 <table>
@@ -10013,7 +10021,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>right_missing</code></td><td>reasons not listed here</td></tr>
 </tbody>
 </table>
 <table>
@@ -10234,7 +10242,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>right_missing</code></td><td>reasons not listed here</td></tr>
 </tbody>
 </table>
 <table>
@@ -10299,7 +10307,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>right_missing</code></td><td>reasons not listed here</td></tr>
 </tbody>
 </table>
 <table>
@@ -11593,7 +11601,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>right_missing</code></td><td>reasons not listed here</td></tr>
 </tbody>
 </table>
 <table>
@@ -11659,7 +11667,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
 </thead>
 <tbody>
-<tr><td><code>right_missing</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>right_missing</code></td><td>reasons not listed here</td></tr>
 </tbody>
 </table>
 <table>
