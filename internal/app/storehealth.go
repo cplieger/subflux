@@ -77,6 +77,18 @@ func settleLoss(store *statedb.Store) func(context.Context) {
 	}
 }
 
+// pauseReminder is how long the searches are halted before it counts as forgotten.
+var pauseReminder = 24 * time.Hour
+
+// pauseHealth says that the searches have been halted for long.
+func pauseHealth(st *status.Store, store *statedb.Store) func(context.Context) {
+	return func(ctx context.Context) {
+		if since, err := store.PausedSince(ctx); err == nil {
+			st.Report(status.CodeSearchesPaused, "", !since.IsZero() && time.Since(since) > pauseReminder, nil)
+		}
+	}
+}
+
 // signInHealth says what an admin has to know about the login service, from read. While
 // nobody can tell, all of it stays as it was.
 func signInHealth(st *status.Store, read func(context.Context) ([]health.Condition, error)) func(context.Context) {

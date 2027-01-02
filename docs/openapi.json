@@ -1693,6 +1693,7 @@
           "job_records",
           "admin_socket",
           "restart_pending",
+          "searches_paused",
           "pending_writes",
           "site",
           "site_data",
@@ -3518,6 +3519,11 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "found": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -3568,6 +3574,7 @@
           "id",
           "done",
           "total",
+          "found",
           "owner_id",
           "rev",
           "cancellable",
@@ -46784,7 +46791,8 @@
           "scope": "view"
         },
         "x-changes": [
-          "history"
+          "history",
+          "library"
         ],
         "x-searches": [
           "title",
@@ -63570,7 +63578,7 @@
     },
     "/api/rounds": {
       "get": {
-        "description": "A round is the searches that one full scan of one source brought, the newest first, with what came of them. A video that a person asks for, or that is downloaded anew, leaves its round. history.list with round lists the tries of one.",
+        "description": "A round is the searches that one full scan of one source brought, the newest first, with what came of them. Settings that have everything searched anew, such as a new site, make one for each source too. A video whose search a person starts leaves its round. history.list with round lists the tries of one.",
         "operationId": "rounds.list",
         "parameters": [
           {
@@ -63849,7 +63857,9 @@
         },
         "x-changes": [
           "history",
-          "searches"
+          "library",
+          "searches",
+          "setup"
         ]
       }
     },
@@ -64358,7 +64368,7 @@
     },
     "/api/searches/pause": {
       "post": {
-        "description": "subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. What a person asks for is searched all the same; a new download waits and comes first afterwards. The sources are still read.",
+        "description": "subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. A search that a person starts runs all the same. What comes by itself waits, a new download first of all, and so does what library.rescan or other languages for a title bring. The sources are still read. searches_paused stands in status.get once it has lasted for a day.",
         "operationId": "searches.pause",
         "parameters": [
           {

@@ -187,7 +187,7 @@ func TestHistoryFilter(t *testing.T) {
 		"the first season":               {HistoryFilter{Season: new(1)}, []int{4, 2, 1}},
 		"a season without tries":         {func() HistoryFilter { f := RootHistory(episode.Root()); f.Season = new(2); return f }(), nil},
 		"what was saved":                 {HistoryFilter{Results: []TryResult{TryDelivered}}, []int{4, 2}},
-		"what was added":                 {HistoryFilter{Results: []TryResult{TryAdded, TryRetimed}}, []int{4, 2}},
+		"what was added":                 {HistoryFilter{Results: []TryResult{tryAdded, TryRetimed}}, []int{4, 2}},
 		"what was refused of one site":   {HistoryFilter{Results: []TryResult{TryRefused}, Site: "opensubtitles"}, []int{3}},
 		"French of one title":            {func() HistoryFilter { f := RootHistory(episode.Root()); f.Target = fr; return f }(), []int{2}},
 		"a word, a kind and a language":  {HistoryFilter{Find: []string{"heist"}, Kind: media.Episode, Target: tag("en")}, []int{1}},

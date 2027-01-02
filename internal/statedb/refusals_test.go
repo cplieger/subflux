@@ -130,7 +130,7 @@ func TestRefusalsChangeNothing(t *testing.T) {
 		return func() error {
 			root, items := series("x", 1), []mediasource.Item{ep(hostile+"1", 1, a), ep(hostile+"2", 5, b)}
 			edit(&root, items)
-			_, err := l.Store.report(ctx, media.SourceID(src), number, &root, items, Item, 0)
+			_, err := l.Store.report(ctx, media.SourceID(src), number, &root, items, Item, nil)
 			return err
 		}
 	}

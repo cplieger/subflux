@@ -224,3 +224,29 @@ func TestErrorsCounted(t *testing.T) {
 		t.Errorf("the metrics count %v, want the line once", got)
 	}
 }
+
+// TestPauseReminder: searches that were halted long ago are said to be, until somebody lets
+// them go on, and a short pause is not.
+func TestPauseReminder(t *testing.T) {
+	b := sourcesBoot(t, nil)
+	look := pauseHealth(b.Status, b.Store)
+	said := func() bool { look(t.Context()); return hasCondition(b.Status, status.CodeSearchesPaused) }
+	if err := b.Store.Pause(t.Context(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if said() {
+		t.Error("a pause of a moment counts as forgotten")
+	}
+	was := pauseReminder
+	pauseReminder = 0
+	defer func() { pauseReminder = was }()
+	if !eventually(said) {
+		t.Error("nothing says that the searches are halted")
+	}
+	if err := b.Store.Resume(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if said() {
+		t.Error("it stays after the searches go on")
+	}
+}

@@ -159,6 +159,7 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | --- | --- | --- |
 | `settings_invalid` | this version of subflux no longer takes a value of a section of the settings, so what needs it is paused. The `id` names the section; save it again | `SubfluxSettingRefused` |
 | `restart_pending` | a saved log format waits for a restart | none |
+| `searches_paused` | somebody has halted the searches for more than a day | none |
 | `job_records` | finished jobs are not yet stored | `SubfluxJobRecordsUnsaved`, unless a database has a problem on the same instance |
 | `store` | a database does not open | `SubfluxStoreWriteFailing` |
 | `store_saves_failing` | for two minutes, the disk has refused every save in the database its `id` names, `subflux` for the library or `accounts` | `SubfluxStoreWriteFailing` |
@@ -200,4 +201,4 @@ Each condition subflux reports is one `subflux_condition` series for each subjec
 | `host_list_empty` | never raised: subflux with no host name is reached by its IP address | none |
 | `host_setting_refused` | never raised: subflux checks each host name when you save it | none |
 
-`restart_pending` pages nobody, since it is a restart request, and `login_service_not_asked` neither, since some providers cannot be asked. `tls_leaf_file_unwritten` and `tls_candidate_root_invalid` page nobody either, since the certificate in use still serves and the status header shows both. The codes of the backups page nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed backup that the next try repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once.
+`restart_pending` pages nobody, since it is a restart request, `searches_paused` neither, since somebody wanted it, and `login_service_not_asked` neither, since some providers cannot be asked. `tls_leaf_file_unwritten` and `tls_candidate_root_invalid` page nobody either, since the certificate in use still serves and the status header shows both. The codes of the backups page nobody either, since `SubfluxBackupStale` reads the backup series instead: one failed backup that the next try repairs pages nobody, and an instance that never made a backup pages once it has run an hour. `job_records` and `pending_writes` usually follow from a database or media root fault, so each stays quiet while its cause is active on the same subflux instance, and that cause pages once.

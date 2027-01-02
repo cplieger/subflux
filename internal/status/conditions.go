@@ -27,6 +27,7 @@ const (
 	CodeJobRecords     ConditionCode = "job_records"
 	CodeAdminSocket    ConditionCode = "admin_socket"
 	CodeRestartPending ConditionCode = "restart_pending"
+	CodeSearchesPaused ConditionCode = "searches_paused"
 	CodePendingWrites  ConditionCode = "pending_writes"
 	CodeProvider       ConditionCode = "site"
 	CodeProviderData   ConditionCode = "site_data"
@@ -148,6 +149,10 @@ var Codes = slices.Concat(health.Codes{
 			{Name: FactLogFormat, Kind: health.FactText, Values: []string{"json", "text"}, Optional: true, Meaning: "The requested log format, which only a start applies."},
 		},
 		Meaning: "A requested setting differs from the one in force, and only a start applies it.",
+	},
+	{
+		Name: string(CodeSearchesPaused), Level: health.LevelWarning,
+		Meaning: "Somebody has halted the searches for more than a day, so new downloads get no subtitles until somebody lets them go on.",
 	},
 	{
 		Name: string(CodePendingWrites), Level: health.LevelWarning,

@@ -10,9 +10,9 @@ A series or film the source no longer lists leaves subflux at the next full scan
 
 A full scan that is cut short by a restart resumes where it stopped. Items scanned within that last day, or the time you have set, are skipped. Before each full scan, subflux compares its database with the files on disk, so it corrects itself after you add or delete subtitle files by hand.
 
-Each full scan of a source puts its videos in line, and subflux searches them one after the other. That is a round. `searches.get` shows what subflux searches now, which sites it asks, what comes next and how many videos are left. `rounds.list` shows every round with what came of it: how many videos it searched, put off and dropped, and how many subtitles it found.
+Each full scan of a source puts its videos in line, and subflux searches them one after the other. That is a round. Settings that have everything searched again, such as a new site, make a round for each source too. `searches.get` shows what subflux searches now, which sites it asks, what comes next and how many videos are left. `rounds.list` shows every round with what came of it: how many videos it searched, put off and dropped, and how many subtitles it found.
 
-`searches.pause` stops everything subflux searches by itself, for example while a site has few downloads left for the day. The video that is being searched ends first. Searches you ask for still run, and new downloads wait in line. The pause lasts until `searches.resume`, also after a restart. `rounds.drop` takes the rest of one round out of the line, and the next full scan brings those videos again.
+`searches.pause` stops everything subflux searches by itself, for example while a site has few downloads left for the day. The video that is being searched ends first. Searches you start still run. New downloads wait in line, and so does what `library.rescan` or other languages for a title bring. The pause lasts until `searches.resume`, also after a restart. After a day `status.get` shows the condition `searches_paused`, so that nobody forgets it. `rounds.drop` takes the rest of one round out of the line, and the next full scan brings those videos again.
 
 ## Search and fit
 

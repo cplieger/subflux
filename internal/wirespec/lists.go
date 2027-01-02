@@ -79,7 +79,7 @@ type HistoryQuery struct {
 type Results []statedb.TryResult
 
 // Count bounds how many there are.
-func (Results) Count() (lo, hi int) { return 0, 5 }
+func (Results) Count() (lo, hi int) { return 0, int(statedb.TryRetimed) }
 
 // HistoryDaysQuery chooses tries and how many days of them are counted, today the last.
 type HistoryDaysQuery struct {

@@ -285,7 +285,7 @@ func libraryRows() []httpwire.Endpoint {
 			Summary: "Compare two release names", Description: "How well a subtitle's release name fits a video's, as a search grades it, with each fact it goes by. It asks no site and needs no video. A search can know more than the names: a file hash that matches makes any of them exact, and the frame rate counts when a site gives it.",
 		},
 		{
-			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), Changes: []string{ListHistory}, List: true, Searches: historyFields,
+			Name: "history.list", Method: http.MethodGet, Path: "/history", Access: Right(access.RightView), Changes: []string{ListHistory, ListLibrary}, List: true, Searches: historyFields,
 			Query: reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[httpwire.List[HistoryDoc]](), Owners: storeOwners(),
 			Summary: "Download history", Description: "Delivery and refusal attempts, newest first, for the whole library, one root or one item, one page per call. Every further condition narrows the list: kind is episode or movie; target is a language, site a subtitle site; round one of rounds.list; result, once or more often, is delivered, refused or retimed, or of what was delivered added where there was none or replaced; season is one season, best with root. total counts what the conditions leave. An item of another root than the one named has no rows, and a title that no source lists any more is found by its release alone.",
 		},
@@ -301,16 +301,16 @@ func libraryRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "searches.pause", Method: http.MethodPost, Path: "/searches/pause", Access: Right(access.RightSettings), Owners: storeOwners(),
-			Summary: "Halt the searches", Description: "subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. What a person asks for is searched all the same; a new download waits and comes first afterwards. The sources are still read.",
+			Summary: "Halt the searches", Description: "subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. A search that a person starts runs all the same. What comes by itself waits, a new download first of all, and so does what library.rescan or other languages for a title bring. The sources are still read. searches_paused stands in status.get once it has lasted for a day.",
 		},
 		{
 			Name: "searches.resume", Method: http.MethodPost, Path: "/searches/resume", Access: Right(access.RightSettings), Owners: storeOwners(),
 			Summary: "Let the searches go on", Description: "Ends searches.pause.",
 		},
 		{
-			Name: "rounds.list", Method: http.MethodGet, Path: "/rounds", Access: Right(access.RightView), Changes: []string{ListSearches, ListHistory}, List: true,
+			Name: "rounds.list", Method: http.MethodGet, Path: "/rounds", Access: Right(access.RightView), Changes: []string{ListSearches, ListHistory, ListLibrary, ListSetup}, List: true,
 			Query: reflect.TypeFor[ListQuery](), Response: reflect.TypeFor[httpwire.List[RoundDoc]](), Owners: storeOwners(),
-			Summary: "List the rounds of searches", Description: "A round is the searches that one full scan of one source brought, the newest first, with what came of them. A video that a person asks for, or that is downloaded anew, leaves its round. history.list with round lists the tries of one.",
+			Summary: "List the rounds of searches", Description: "A round is the searches that one full scan of one source brought, the newest first, with what came of them. Settings that have everything searched anew, such as a new site, make one for each source too. A video whose search a person starts leaves its round. history.list with round lists the tries of one.",
 		},
 		{
 			Name: "rounds.drop", Method: http.MethodPost, Path: "/rounds/{round}/drop", Access: Right(access.RightSettings),

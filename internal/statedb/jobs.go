@@ -24,6 +24,7 @@ type jobFacts struct {
 	Cause                status.Cause `json:",omitzero"`
 	Owner                int64
 	Done, Total          int
+	Found                int `json:",omitempty"`
 	Rev                  uint64
 	Kind, State, Outcome uint8
 	Cancellable          bool `json:",omitempty"`
@@ -32,7 +33,7 @@ type jobFacts struct {
 func jobFactsOf(j *status.Job) jobFacts {
 	f := jobFacts{
 		Form: form, Started: j.Started, Ended: j.Ended, Scope: j.Scope, Source: string(j.Source), Phase: j.Phase, Cause: j.Cause,
-		Owner: j.Owner, Done: j.Done, Total: j.Total, Rev: j.Rev, Kind: uint8(j.Kind), State: uint8(j.State), Outcome: uint8(j.Outcome), Cancellable: j.Cancellable,
+		Owner: j.Owner, Done: j.Done, Total: j.Total, Found: j.Found, Rev: j.Rev, Kind: uint8(j.Kind), State: uint8(j.State), Outcome: uint8(j.Outcome), Cancellable: j.Cancellable,
 	}
 	return f
 }
@@ -48,7 +49,7 @@ func scanJob(rs *sql.Rows) (status.Job, error) {
 	}
 	j := status.Job{
 		ID: status.JobID(id), Started: f.Started, Ended: f.Ended, Scope: f.Scope, Source: media.SourceID(f.Source), Phase: f.Phase, Cause: f.Cause,
-		Owner: f.Owner, Done: f.Done, Total: f.Total, Rev: f.Rev, Kind: status.Kind(f.Kind), State: status.State(f.State), Outcome: status.Outcome(f.Outcome), Cancellable: f.Cancellable,
+		Owner: f.Owner, Done: f.Done, Total: f.Total, Found: f.Found, Rev: f.Rev, Kind: status.Kind(f.Kind), State: status.State(f.State), Outcome: status.Outcome(f.Outcome), Cancellable: f.Cancellable,
 	}
 	return j, nil
 }

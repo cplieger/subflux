@@ -113,7 +113,7 @@ func (s *server) historyDays(ctx context.Context, c httpwire.Call[none, wirespec
 	y, m, d := time.Now().In(zone).Date()
 	starts := make([]time.Time, n+1)
 	for i := range starts {
-		starts[i] = time.Date(y, m, d-n+1+i, 0, 0, 0, 0, zone)
+		starts[i] = dayStart(y, m, d-n+1+i, zone)
 	}
 	days, sites := make([]statedb.Tally, n), []statedb.Tally(nil)
 	for i := range days {
@@ -132,6 +132,17 @@ func (s *server) historyDays(ctx context.Context, c httpwire.Call[none, wirespec
 			return wirespec.SiteTallyDoc{Site: t.Site, TallyDoc: tallyDoc(t)}
 		}),
 	}, nil
+}
+
+// dayStart is the first moment of a day in zone, which is not midnight where the clock
+// skips or repeats that.
+func dayStart(y int, m time.Month, d int, zone *time.Location) time.Time {
+	day := time.Date(y, m, d, 12, 0, 0, 0, zone).Day()
+	at := time.Date(y, m, d, 0, 0, 0, 0, zone).Add(-2 * time.Hour)
+	for at.Day() != day {
+		at = at.Add(15 * time.Minute)
+	}
+	return at
 }
 
 func tallyDoc(t *statedb.Tally) wirespec.TallyDoc {

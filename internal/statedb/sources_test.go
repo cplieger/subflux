@@ -99,7 +99,7 @@ func TestRootEvidence(t *testing.T) {
 	}
 	other := x
 	other.External.TVDB = 2
-	if _, err := l.Store.report(ctx, "sonarr", 0, &other, nil, 0, 0); err == nil {
+	if _, err := l.Store.report(ctx, "sonarr", 0, &other, nil, 0, nil); err == nil {
 		t.Error("the lists of another series are stored")
 	}
 	x.Evidence, x.Year = nil, 2020
@@ -132,7 +132,7 @@ func TestJobs(t *testing.T) {
 		t.Errorf("a third while two run: %v", err)
 	}
 	done := first
-	done.State, done.Outcome, done.Ended, done.Rev = status.Done, status.Succeeded, at.Add(time.Minute), 2
+	done.State, done.Outcome, done.Ended, done.Rev, done.Found = status.Done, status.Succeeded, at.Add(time.Minute), 2, 4
 	if err := s.PutJob(ctx, done); err != nil {
 		t.Fatal(err)
 	}

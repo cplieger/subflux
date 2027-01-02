@@ -630,6 +630,7 @@ type JobDoc struct {
 	ID          status.JobID   `json:"id"`
 	Done        Count          `json:"done"`
 	Total       Count          `json:"total"`
+	Found       Count          `json:"found"` // subtitles a search has saved
 	OwnerID     Owner          `json:"owner_id"`
 	Rev         Serial         `json:"rev"`
 	Cancellable bool           `json:"cancellable"`
@@ -748,8 +749,8 @@ type SiteAskedDoc struct {
 }
 
 // RoundDoc is the searches one full scan of a source brought. Asked is how many videos
-// it has: Searched, Later for those put off or to be asked for again, Dropped by a
-// person, or Left. Found, Refused and Unsaved are its tries. Last is when its last video
+// it has: Searched, Later for those put off because a
+// site rests or a folder is away, Dropped by a person, or Left. Found, Refused and Unsaved are its tries. Last is when its last video
 // left the line.
 type RoundDoc struct {
 	Began    time.Time      `json:"began"`

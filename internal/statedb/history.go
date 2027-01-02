@@ -202,10 +202,10 @@ func factsOf(ctx context.Context, tx *sqlitestore.Tx, d *Download) ([]byte, erro
 	return b, nil
 }
 
-// titleOf is the title that goes by name, and its year.
+// titleOf is the title that goes by name, or did last, and its year.
 func titleOf(ctx context.Context, tx *sqlitestore.Tx, name string) (title string, year int, found bool, err error) {
 	_, found, err = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) { return struct{}{}, rs.Scan(&title, &year) },
-		"select title, year from titles where name = ? order by id limit 1", name)
+		"select title, year from titles where name_last = ? order by name is null, id limit 1", name)
 	return title, year, found, err
 }
 
@@ -225,14 +225,14 @@ type TryResult uint8
 const (
 	TryDelivered TryResult = iota + 1
 	TryRefused
-	TryAdded
-	TryReplaced
+	tryAdded
+	tryReplaced
 	TryRetimed
 )
 
 var (
-	tryResultNames = []string{TryDelivered: "delivered", TryRefused: "refused", TryAdded: "added", TryReplaced: "replaced", TryRetimed: "retimed"}
-	resultStates   = [...][]any{TryDelivered: {stateDelivered, stateReplaced}, TryRefused: {stateRefused}, TryAdded: {stateDelivered}, TryReplaced: {stateReplaced}, TryRetimed: {stateRetimed}}
+	tryResultNames = []string{TryDelivered: "delivered", TryRefused: "refused", tryAdded: "added", tryReplaced: "replaced", TryRetimed: "retimed"}
+	resultStates   = [...][]any{TryDelivered: {stateDelivered, stateReplaced}, TryRefused: {stateRefused}, tryAdded: {stateDelivered}, tryReplaced: {stateReplaced}, TryRetimed: {stateRetimed}}
 )
 
 // MarshalText is delivered, refused, added, replaced or retimed.

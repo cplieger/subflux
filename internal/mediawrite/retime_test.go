@@ -62,6 +62,23 @@ func sameSnapshot(a, b snapshot) bool {
 		a.rec.Generation == b.rec.Generation && a.rec.Identity == b.rec.Identity && a.rec.Timing == b.rec.Timing
 }
 
+// TestRetimeNamesWho: the history says who set a time, and what the subtitle was before.
+func TestRetimeNamesWho(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, enOnly, mediawrite.Deps{}, nil)
+	rec, err := l.w.Deliver(t.Context(), delivery(t, l.inst, "original"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.w.Retime(t.Context(), mediawrite.RefOf(rec), expectOf(rec), timing.Shift{Ms: 400}, nil, statedb.VideoStamp{}, 7); err != nil {
+		t.Fatal(err)
+	}
+	page, err := l.store.History(t.Context(), statedb.HistoryFilter{Results: []statedb.TryResult{statedb.TryRetimed}}, statedb.From{}, 10)
+	if err != nil || len(page.Rows) != 1 || page.Rows[0].Account != 7 || page.Rows[0].Provenance.Timing.OffsetMs != 400 || page.Rows[0].Replaced == nil {
+		t.Errorf("%+v, %v; want the correction of 7 to 400 ms, with what was before", page.Rows, err)
+	}
+}
+
 func TestStaleExpectationChangesNothing(t *testing.T) {
 	t.Parallel()
 	apply := &timing.Outcome{Method: timing.MethodReference, Confidence: 0.9, Verdict: timing.Verified, OffsetMs: 400}

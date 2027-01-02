@@ -1,12 +1,14 @@
 package statedb
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/timing"
@@ -37,8 +39,8 @@ func (l library) line() map[InstanceID]Work {
 	return out
 }
 
-// TestRound: a full scan's videos are one round until each was searched, put off, wished
-// for by a person or gone, and what came of their searches stands with it. The next scan
+// TestRound: a full scan's videos are one round until each was searched, also in vain, put
+// off, wished for by a person or gone, and what came of their searches stands with it. The next scan
 // has a round of its own, without those that still wait.
 func TestRound(t *testing.T) {
 	l, ctx := newLibrary(t, "sonarr"), t.Context()
@@ -67,7 +69,7 @@ func TestRound(t *testing.T) {
 	l.must(err)
 	l.must(l.EnqueueWork(ctx, []InstanceID{at("y")}, Item))
 	l.must(l.AckWork(ctx, []Work{l.line()[at("y")]}))
-	if got, want := l.rounds(), []Round{{ID: 1, Source: "sonarr", Left: 1, Searched: 1, Later: 2, Refused: 1, Unsaved: 1, Runs: true}}; !slices.Equal(got, want) {
+	if got, want := l.rounds(), []Round{{ID: 1, Source: "sonarr", Left: 1, Searched: 2, Later: 1, Refused: 1, Unsaved: 1, Runs: true}}; !slices.Equal(got, want) {
 		t.Errorf("on its way: %+v, want %+v", got, want)
 	}
 	if got := l.tries(HistoryFilter{Round: 1}); !slices.Equal(got, []int{2, 1}) {
@@ -75,20 +77,74 @@ func TestRound(t *testing.T) {
 	}
 
 	l.must(l.read(Scope{}, End{Whole: true}, all[:4]...)) // z is gone, w and x still wait
-	want := []Round{{ID: 2, Source: "sonarr", Left: 2, Runs: true}, {ID: 1, Source: "sonarr", Searched: 1, Later: 2, Refused: 1, Unsaved: 1}}
+	want := []Round{{ID: 2, Source: "sonarr", Left: 2, Runs: true}, {ID: 1, Source: "sonarr", Searched: 2, Later: 1, Refused: 1, Unsaved: 1}}
 	if got := l.rounds(); !slices.Equal(got, want) {
 		t.Errorf("after the next scan: %+v, want %+v", got, want)
 	}
 	l.must(l.read(Scope{Titles: []mediasource.NativeRef{all[0].Native}}, End{Whole: true}, all[0]))
-	if w := l.line()[at("v")]; w.Round != 0 || w.Cause != Import {
-		t.Errorf("a video that was replaced has the search %+v, want one of no round", w)
+	if w := l.line()[at("v")]; w.Round != 2 || w.Cause != Import {
+		t.Errorf("a title with a new download has the search %+v, want it sooner and in its round", w)
 	}
-	if running, err := l.Running(ctx); err != nil || len(running) != 1 || running[0].ID != 2 || running[0].Left != 1 {
+	if running, err := l.Running(ctx); err != nil || len(running) != 1 || running[0].ID != 2 || running[0].Left != 2 {
 		t.Errorf("running: %+v, %v", running, err)
 	}
 	l.must(l.edit("sonarr", func(c *mediasource.Config) { c.Enabled = false }))
-	if got := l.rounds(); got[0].Runs || got[0].Left != 1 {
-		t.Errorf("with its source off: %+v, want it at rest with one left", got[0])
+	if got := l.rounds(); got[0].Runs || got[0].Left != 2 {
+		t.Errorf("with its source off: %+v, want it at rest with two left", got[0])
+	}
+}
+
+// TestRoundOfAllAnew: settings that have everything searched again make a round for each
+// source, and leave what waits already where it is.
+func TestRoundOfAllAnew(t *testing.T) {
+	l, ctx := newLibrary(t, "sonarr", "radarr"), t.Context()
+	l.must(l.read(Scope{}, End{Whole: true}, series("x", 1), series("y", 2), series("z", 3)))
+	l.report("radarr", film("m", 4), mediasource.Item{Native: "m", Variant: "f", VideoPath: "/m/4.mkv"})
+	x, y := l.video("/tv/x.mkv"), l.video("/tv/y.mkv")
+	l.must(l.AckWork(ctx, []Work{l.line()[x]}))
+	l.must(l.EnqueueWork(ctx, []InstanceID{y}, Item))
+	l.must(l.EnqueueAll(ctx))
+	want := []Round{{ID: 3, Source: "sonarr", Left: 1, Runs: true}, {ID: 2, Source: "radarr", Left: 1, Runs: true}, {ID: 1, Source: "sonarr", Searched: 1, Left: 1, Runs: true}}
+	if got := l.rounds(); !slices.Equal(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	if w := l.line()[y]; w.Cause != Item || w.Round != 0 {
+		t.Errorf("a person's wish became %+v", w)
+	}
+}
+
+// TestRoundWhileItIsRead: a new file is in line while the scan still goes on. One that is
+// searched before its end is not brought again, and after a person has dropped the round
+// the scan brings nothing more.
+func TestRoundWhileItIsRead(t *testing.T) {
+	for what, drop := range map[string]bool{"searched": false, "dropped": true} {
+		t.Run(what, func(t *testing.T) {
+			l, ctx := newLibrary(t, "sonarr"), t.Context()
+			l.report("sonarr", series("old", 9), ep("9", 1, "/tv/old.mkv"))
+			l.must(l.AckWork(ctx, []Work{l.line()[l.video("/tv/old.mkv")]}))
+			read := l.BeginRead("sonarr", Scope{})
+			report := func(name string, tvdb uint64) {
+				root := series(name, tvdb)
+				_, err := read.Report(ctx, &root, []mediasource.Item{ep(name, 1, "/tv/"+name+".mkv")})
+				l.must(err)
+			}
+			report("x", 1)
+			report("old", 9)
+			if drop {
+				l.must(l.DropRound(ctx, 1, nil))
+				report("y", 2)
+			} else {
+				l.must(l.AckWork(ctx, []Work{l.line()[l.video("/tv/x.mkv")]}))
+			}
+			l.must(read.End(ctx, End{Whole: true}))
+			want := []Round{{ID: 1, Source: "sonarr", Searched: 1, Left: 1, Runs: true}}
+			if drop {
+				want = []Round{{ID: 1, Source: "sonarr", Dropped: 1}}
+			}
+			if got := l.rounds(); !slices.Equal(got, want) {
+				t.Errorf("%+v, want %+v", got, want)
+			}
+		})
 	}
 }
 
@@ -161,6 +217,45 @@ func TestLine(t *testing.T) {
 	}
 }
 
+// TestLineNamesWhatItCan: videos without a known number are left, and what comes next is
+// the first that can be told.
+func TestLineNamesWhatItCan(t *testing.T) {
+	l, ctx := newLibrary(t, "sonarr"), t.Context()
+	for _, name := range []string{"p", "q", "r"} {
+		l.report("sonarr", series(name, 0), ep(name, 1, "/tv/"+name+".mkv"))
+	}
+	l.report("sonarr", series("x", 1), ep("x", 1, "/tv/x.mkv"))
+	got, err := l.Line(ctx, nil, 3)
+	if err != nil || got.Left != 4 || len(got.Next) != 1 || got.Next[0].Title != "Series x" {
+		t.Errorf("%+v, %v; want Series x next and four left", got, err)
+	}
+}
+
+// TestEarlierKeepsThePauseOfToday: going back to an older file, which has a pause of its
+// own, leaves the searches as they are today.
+func TestEarlierKeepsThePauseOfToday(t *testing.T) {
+	for what, halted := range map[string]bool{"halted": true, "not halted": false} {
+		t.Run(what, func(t *testing.T) {
+			old, now, ctx := newLibrary(t, "sonarr"), newLibrary(t, "sonarr"), t.Context()
+			l := old
+			l.must(old.Pause(ctx, 7))
+			var want time.Time
+			if halted {
+				l.must(now.Pause(ctx, 8))
+				var err error
+				want, err = now.PausedSince(ctx)
+				l.must(err)
+			}
+			l.must(now.db.Read(ctx, func(ctx context.Context, today *sqlitestore.Tx) error {
+				return old.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return earlier(ctx, today, tx) })
+			}))
+			if got, err := old.PausedSince(ctx); err != nil || !got.Equal(want) {
+				t.Errorf("halted since %v, %v; want %v", got, err, want)
+			}
+		})
+	}
+}
+
 // TestReplacedInHistory: a subtitle that takes the place of one of ours says of which, and
 // one saved where there was none does not.
 func TestReplacedInHistory(t *testing.T) {
@@ -188,7 +283,7 @@ func TestReplacedInHistory(t *testing.T) {
 	if page.Rows[0].Account != 7 || page.Rows[2].Account != 0 {
 		t.Errorf("picked by %d and %d", page.Rows[0].Account, page.Rows[2].Account)
 	}
-	for r, want := range map[TryResult][]int{TryDelivered: {2, 1, 0}, TryAdded: {0}, TryReplaced: {2, 1}, TryRefused: nil, TryRetimed: nil} {
+	for r, want := range map[TryResult][]int{TryDelivered: {2, 1, 0}, tryAdded: {0}, tryReplaced: {2, 1}, TryRefused: nil, TryRetimed: nil} {
 		if got := l.tries(HistoryFilter{Results: []TryResult{r}}); !slices.Equal(got, want) {
 			t.Errorf("%v: %v, want %v", r, got, want)
 		}
@@ -225,6 +320,21 @@ func TestRetimedInHistory(t *testing.T) {
 	}
 	if files, err := l.Files(ctx, id); err != nil || len(files) != 1 || files[0].Account != 0 {
 		t.Errorf("the record: %+v, %v", files, err)
+	}
+}
+
+// TestRetimedWhileUnplaced: the time of a subtitle whose series has lost its number is
+// corrected under the last place the episode had.
+func TestRetimedWhileUnplaced(t *testing.T) {
+	l, ctx := writing(t), t.Context()
+	id, e1 := l.video(a), key(t, "tvdb-1", 1)
+	l.delivered(a, "a.en.srt", 1, e1)
+	l.report("sonarr", series("x", 0), ep("1", 1, a), ep("2", 2, b))
+	l.must(l.BeginRetime(ctx, a, timed(id, "a.en.srt"), nil))
+	l.must(l.EndRetime(ctx, id, "a.en.srt", true))
+	page, err := l.History(ctx, ItemHistory(e1), From{}, 10)
+	if err != nil || len(page.Rows) != 2 || !page.Rows[0].Retimed || page.Rows[0].Title != "Series x" {
+		t.Errorf("%+v, %v; want the correction first, with the title", page.Rows, err)
 	}
 }
 

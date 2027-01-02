@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/subflux/internal/search"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
+	"github.com/cplieger/subflux/internal/timing"
 )
 
 func (r *rig) searchMany(e *search.Engine, insts ...statedb.InstanceID) status.Job {
@@ -61,6 +62,26 @@ func TestSearchMany(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestSearchTellsWhatItFound: a job says how many subtitles were saved by its searches,
+// of one video and of many.
+func TestSearchTellsWhatItFound(t *testing.T) {
+	t.Parallel()
+	inRig(t, "en", func(t *testing.T, r *rig) {
+		r.provider("p", "en").answer(nil, cand(1, "en")).serve("ref-en-01", nil, srtBytes)
+		insts := r.seed(show, nil, ep1, episode(2))
+		r.script(alignedAs(t, timing.Verified))
+		e := r.engine()
+		defer r.drain(e)()
+		if got := r.settled(r.searchMany(e, insts...).ID); got.Found != 1 || got.Done != 2 {
+			t.Errorf("of two videos: %+v, want one subtitle found", got)
+		}
+		again := r.settled(r.searchNow(e, insts[0]).ID)
+		if again.Found != 0 {
+			t.Errorf("of a video that lacks nothing: %+v, want none found", again)
+		}
+	})
 }
 
 // TestSearchManyStops: a person stops it in the middle, and the second video is not

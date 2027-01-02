@@ -82,6 +82,7 @@ type Job struct {
 	// principal, SystemOwner only for scheduled work (OwnerOf).
 	Owner       int64
 	Done, Total int
+	Found       int // subtitles a search has saved
 	// Rest is what the persister stores beside a new record in the same save:
 	// statedb.Resync or nothing. It is not part of the record and never read
 	// back.

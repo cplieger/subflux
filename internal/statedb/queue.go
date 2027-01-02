@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/media"
 )
 
 // WorkCause is why a video waits to be searched. The higher goes first.
@@ -59,11 +60,26 @@ func (s *Store) EnqueueWork(ctx context.Context, ids []InstanceID, cause WorkCau
 	return err
 }
 
-// EnqueueAll has every video searched: one that waits already keeps its cause and its
-// place, and is due at once.
+// EnqueueAll has every video searched, as a round of each source that is on: one that
+// waits already keeps its cause, its place and its round, and is due at once.
 func (s *Store) EnqueueAll(ctx context.Context) error {
 	err := s.save(ctx, "queue the library", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, "insert into queue (video, cause, place) select id, ?, ? from videos where true on conflict (video) do update set not_before = 0, put_off = null, turn = turn + 1", int(Scan), s.now().UnixMilli())
+		now := s.now().UnixMilli()
+		sources, err := sqlitestore.All(ctx, tx, scanText, "select id from sources where enabled = 1 order by id")
+		if err != nil {
+			return err
+		}
+		for _, src := range sources {
+			round, _, err := roundOf(ctx, tx, &Read{src: media.SourceID(src), began: now})
+			if err != nil {
+				return err
+			}
+			if err := exec(ctx, tx, `insert into queue (video, cause, place, round) select distinct e.video, ?, ?, ? from titles t join entries e on e.title = t.id where t.source = ? and e.video is not null
+				on conflict (video) do update set round = case when cause = ?1 then coalesce(round, excluded.round) else round end`, int(Scan), now, round, src); err != nil {
+				return err
+			}
+		}
+		return exec(ctx, tx, "insert into queue (video, cause, place) select id, ?, ? from videos where true on conflict (video) do update set not_before = 0, put_off = null, turn = turn + 1", int(Scan), now)
 	})
 	if err == nil {
 		s.wake()
@@ -109,7 +125,7 @@ func (s *Store) AckWork(ctx context.Context, ws []Work) error {
 // anew, as a scan does, until at.
 func (s *Store) RepeatWork(ctx context.Context, w Work, at time.Time) error {
 	return s.save(ctx, "repeat a search", func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := s.leaves(ctx, tx, w, "later"); err != nil {
+		if err := s.leaves(ctx, tx, w, "searched"); err != nil {
 			return err
 		}
 		return exec(ctx, tx, "update queue set round = null, turn = turn + 1, cause = ?, not_before = ?, put_off = null where video = ? and turn = ?", int(Scan), at.UnixMilli(), w.Inst, w.Gen)

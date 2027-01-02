@@ -171,7 +171,7 @@ create table refusals(
 ) strict, without rowid;
 
 -- The searches that one full scan of a source brought into the line. What is counted is
--- a video as it leaves the line: searched, to be searched later, or dropped by a person.
+-- a video as it leaves the line: searched, put off for later, or dropped by a person.
 create table rounds(
   id       integer primary key autoincrement,
   source   text not null,                   -- it stays when the source goes

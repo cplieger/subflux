@@ -3,6 +3,7 @@ package statedb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -27,8 +28,10 @@ type Read struct {
 	seen  map[mediasource.NativeRef]bool
 	src   media.SourceID
 	scope Scope
-	// began names its round, 0 for a read of single titles, which has none.
+	// began names its round, 0 for a read of single titles, which has none, and lined are
+	// the files it has put in line already.
 	began int64
+	lined []string
 }
 
 // BeginRead begins a read of src. Another one of src may run beside it: what
@@ -51,7 +54,7 @@ func (r *Read) Report(ctx context.Context, root *mediasource.Root, items []media
 	if r.scope.Titles != nil {
 		cause = Import
 	}
-	if changed, err = r.s.report(ctx, r.src, r.scope.Number, root, items, cause, r.began); err != nil {
+	if changed, err = r.s.report(ctx, r.src, r.scope.Number, root, items, cause, r); err != nil {
 		return false, err
 	}
 	r.s.mu.Lock()
@@ -182,14 +185,18 @@ func (r *Read) line(ctx context.Context, tx *sqlitestore.Tx, kinds []media.Kind)
 	if r.scope.Titles != nil {
 		return nil
 	}
-	round, err := roundOf(ctx, tx, string(r.src), r.began)
-	if err != nil {
+	round, open, err := roundOf(ctx, tx, r)
+	if err != nil || !open {
 		return err
+	}
+	lined, err := json.Marshal(r.lined)
+	if err != nil {
+		return errtext.Errorf("a list of files does not encode: %w", err)
 	}
 	for _, k := range kinds {
 		if err := exec(ctx, tx, `insert into queue (video, cause, place, round) select distinct e.video, ?, ?, ?
-			from titles t join entries e on e.title = t.id where t.source = ? and t.kind = ? and e.video is not null
-			on conflict (video) do nothing`, int(Scan), r.s.now().UnixMilli(), round, string(r.src), int(k)); err != nil {
+			from titles t join entries e on e.title = t.id where t.source = ? and t.kind = ? and e.video is not null and e.video not in (select id from videos where path in (select value from json_each(?)))
+			on conflict (video) do nothing`, int(Scan), r.s.now().UnixMilli(), round, string(r.src), int(k), orEmpty(lined)); err != nil {
 			return err
 		}
 	}

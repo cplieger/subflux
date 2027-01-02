@@ -144,7 +144,7 @@ func TestTagLanguages(t *testing.T) {
 	work, err := l.NextWork(ctx, 100)
 	l.must(errors.Join(err, l.AckWork(ctx, work)))
 	y.Labels = []string{"kids"}
-	if _, err := l.Store.report(ctx, "anime", 0, &y, []mediasource.Item{ep("9", 1, b)}, Import, 0); err != nil {
+	if _, err := l.Store.report(ctx, "anime", 0, &y, []mediasource.Item{ep("9", 1, b)}, Import, nil); err != nil {
 		t.Fatal(err)
 	}
 	if work, err := l.NextWork(ctx, 100); err != nil || len(work) != 2 {

@@ -61,7 +61,7 @@ func (e *Engine) searchEach(ctx context.Context, id status.JobID, insts []stated
 		} else if good == i {
 			wrong = r.cause
 		}
-		e.deps.Status.Update(id, func(j *status.Job) { j.Done = i + 1 })
+		e.deps.Status.Update(id, func(j *status.Job) { j.Done, j.Found = i+1, j.Found+r.found })
 	}
 	switch len(insts) {
 	case good:

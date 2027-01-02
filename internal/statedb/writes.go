@@ -575,8 +575,9 @@ func (s *Store) land(ctx context.Context, tx *sqlitestore.Tx, p *plan) error {
 }
 
 // before is where the subtitle came from that p changes or takes the place of, nil for
-// none of ours, and the timing it has.
+// none of ours, and the timing it has, none for a file that is not ours yet.
 func (p *plan) before(ctx context.Context, tx *sqlitestore.Tx) (from *Provenance, timed []byte, err error) {
+	timed = timing.AppendTiming(nil, timing.Identity{})
 	names := append(make([]string, 0, 1+len(p.removes)), p.name)
 	for _, rm := range p.removes {
 		names = append(names, rm.Name)
@@ -602,10 +603,10 @@ func (p *plan) before(ctx context.Context, tx *sqlitestore.Tx) (from *Provenance
 }
 
 // noteRetime adds the corrected time of p's file to the history, with what the file
-// was before.
+// was before. A video that nobody can place now stands under its last place.
 func (s *Store) noteRetime(ctx context.Context, tx *sqlitestore.Tx, p *plan, before *Provenance) error {
-	items, err := keysAt(ctx, tx, `select distinct t.name, e.season, e.episode from entries e join titles t on t.id = e.title
-		where e.video = (select id from videos where path = ?) and t.name is not null order by 1, 2, 3`, p.video)
+	items, err := keysAt(ctx, tx, `select distinct t.name_last, e.last_season, e.last_episode from entries e join titles t on t.id = e.title
+		where e.video = (select id from videos where path = ?) and t.name_last is not null order by 1, 2, 3`, p.video)
 	if err != nil || len(items) == 0 {
 		return err
 	}

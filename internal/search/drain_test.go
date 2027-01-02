@@ -829,7 +829,16 @@ func TestSearching(t *testing.T) {
 		if want := (map[provider.ProviderID]search.AskState{"fails": search.HasFailed, "slow": search.Asked, "quick": search.HasAnswered}); !maps.Equal(states, want) {
 			t.Errorf("the sites are at %v, want %v", states, want)
 		}
+		if err := r.db.Pause(t.Context(), 7); err != nil {
+			t.Fatal(err)
+		}
 		before := told.Load()
+		r.enqueue(statedb.Scan, r.seed(show, nil, episode(2))...)
+		synctest.Wait()
+		if told.Load() == before || len(e.Searching()) != 1 {
+			t.Errorf("a video comes into the line while it is halted: told %d times, searching %+v", told.Load()-before, e.Searching())
+		}
+		before = told.Load()
 		close(free)
 		synctest.Wait()
 		if got := e.Searching(); len(got) > 0 || told.Load() != before+2 {
@@ -845,8 +854,11 @@ func TestHistoryNamesWho(t *testing.T) {
 	inRig(t, "en", func(t *testing.T, r *rig) {
 		_, inst := r.deliverable()
 		e := r.engine()
+		time.Sleep(time.Second) // a round of its own, after the one that brought the video
+		if err := r.db.EnqueueAll(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		defer r.drain(e)()
-		r.enqueue(statedb.Scan, inst)
 		synctest.Wait()
 		h := handleOf(t, r.candidates(e, inst, "en"))
 		r.script(alignedAs(t, timing.Verified))
@@ -856,8 +868,12 @@ func TestHistoryNamesWho(t *testing.T) {
 		}
 		r.settled(job.ID)
 		page, err := r.db.History(t.Context(), statedb.HistoryFilter{}, statedb.From{}, 10)
-		if err != nil || len(page.Rows) != 2 || page.Rows[0].Account != 7 || page.Rows[1].Account != 0 {
-			t.Errorf("%+v, %v; want the one picked by 7 after the one found alone", page.Rows, err)
+		if err != nil || len(page.Rows) != 2 || page.Rows[0].Account != 7 || page.Rows[1].Account != 0 || page.Rows[0].Round != 0 {
+			t.Errorf("%+v, %v; want the one picked by 7 after the one the round found", page.Rows, err)
+		}
+		rounds, err := r.db.Rounds(t.Context(), statedb.From{}, 10)
+		if err != nil || len(rounds.Rows) != 2 || rounds.Rows[0].Found != 1 || rounds.Rows[0].Searched != 1 || rounds.Rows[0].ID != page.Rows[1].Round {
+			t.Errorf("the rounds %+v, %v; want one that found one", rounds.Rows, err)
 		}
 	})
 }

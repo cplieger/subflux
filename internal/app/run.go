@@ -371,7 +371,7 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 			return untilStopped(ctx, store.Stopped(), p.stores.accounts.Stopped())
 		}},
 		{Name: "what is wrong", Run: func(ctx context.Context) error {
-			return watchHealth(ctx, settleLoss(store), storeHealth(st, store.State, p.stores.accounts.State), signInHealth(st, accts.Conditions))
+			return watchHealth(ctx, settleLoss(store), pauseHealth(st, store), storeHealth(st, store.State, p.stores.accounts.State), signInHealth(st, accts.Conditions))
 		}},
 		{Name: "who can read", Run: func(ctx context.Context) error { // apart, since a share that is away can hold it up
 			return watchHealth(ctx, reachHealth(st, &cfg.Paths, p.stores.backups.Reach))

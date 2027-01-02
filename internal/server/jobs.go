@@ -160,7 +160,7 @@ func (s *server) proposed(ctx context.Context, id status.JobID) (syncsched.Propo
 func jobDoc(j *status.Job) wirespec.JobDoc {
 	return wirespec.JobDoc{
 		ID: j.ID, Kind: j.Kind, Scope: j.Scope, Source: j.Source, State: j.State, Outcome: j.Outcome, Cause: j.Cause.String(), Phase: j.Phase,
-		Done: wirespec.Count(j.Done), Total: wirespec.Count(j.Total), Started: j.Started, Ended: j.Ended, OwnerID: wirespec.Owner(j.Owner), Rev: serial(j.Rev), Cancellable: j.Cancellable,
+		Done: wirespec.Count(j.Done), Total: wirespec.Count(j.Total), Found: wirespec.Count(j.Found), Started: j.Started, Ended: j.Ended, OwnerID: wirespec.Owner(j.Owner), Rev: serial(j.Rev), Cancellable: j.Cancellable,
 	}
 }
 

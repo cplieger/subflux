@@ -13,8 +13,9 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 )
 
-// Round is the searches that one full scan of a source brought into the line. Its
-// videos are Left, or left the line Searched, to be searched Later, or Dropped by a
+// Round is the searches that one full scan of a source brought into the line, or the
+// settings when they have all of it searched anew. Its
+// videos are Left, or left the line Searched, put off for Later, or Dropped by a
 // person. Found, Refused and Unsaved are its tries.
 type Round struct {
 	Began, Last                    time.Time
@@ -28,17 +29,19 @@ type Round struct {
 // ErrNoRound is DropRound's refusal of a round there is not.
 var ErrNoRound = errtext.New("no such round")
 
-// roundOf is the round of the full scan of src that began then, made when it is the
-// first to ask; null for 0, no full scan.
-func roundOf(ctx context.Context, tx *sqlitestore.Tx, src string, began int64) (sql.Null[int64], error) {
-	if began == 0 {
-		return sql.Null[int64]{}, nil
+// roundOf is the round of r, made when this is the first to ask; null when r is no full
+// scan. It is open until a person drops it.
+func roundOf(ctx context.Context, tx *sqlitestore.Tx, r *Read) (id sql.Null[int64], open bool, err error) {
+	if r == nil || r.began == 0 {
+		return id, true, nil
 	}
-	id, found, err := sqlitestore.One(ctx, tx, scanInt, "select id from rounds where source = ? and began = ?", src, began)
-	if err == nil && !found {
-		id, _, err = sqlitestore.One(ctx, tx, scanInt, "insert into rounds (source, began, last) values (?1, ?2, ?2) returning id", src, began)
+	open = true
+	_, id.Valid, err = sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) { return struct{}{}, rs.Scan(&id.V, &open) },
+		"select id, dropped = 0 from rounds where source = ? and began = ?", string(r.src), r.began)
+	if err == nil && !id.Valid {
+		id.V, id.Valid, err = sqlitestore.One(ctx, tx, scanInt, "insert into rounds (source, began, last) values (?1, ?2, ?2) returning id", string(r.src), r.began)
 	}
-	return sql.Null[int64]{V: id, Valid: true}, err
+	return id, open, err
 }
 
 // leaves counts w's video as one that leaves its round, in the column how, when w is
@@ -134,6 +137,18 @@ func (s *Store) Pause(ctx context.Context, account int64) error {
 	})
 }
 
+// PausedSince is since when the searches are halted, zero while they are not.
+func (s *Store) PausedSince(ctx context.Context) (since time.Time, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		p, halted, e := sqlitestore.One(ctx, tx, scanPause, "select since, account from paused")
+		if halted {
+			since = instant(p.since)
+		}
+		return e
+	})
+	return since, err
+}
+
 // Resume ends Pause.
 func (s *Store) Resume(ctx context.Context) error {
 	err := s.save(ctx, "let the searches go on", func(ctx context.Context, tx *sqlitestore.Tx) error { return exec(ctx, tx, "delete from paused") })
@@ -183,7 +198,7 @@ func (s *Store) Line(ctx context.Context, running []InstanceID, limit int) (l Li
 		if e != nil {
 			return e
 		}
-		next, e := sqlitestore.All(ctx, tx, scan, "select video, cause "+due+served+" order by cause desc, place, video limit ?3", s.now().UnixMilli(), busy, limit)
+		next, e := sqlitestore.All(ctx, tx, scan, "select video, cause "+due+served+" and exists (select 1 from entries e join titles t on t.id = e.title join sources s on s.id = t.source where e.video = queue.video and "+nameable+") order by cause desc, place, video limit ?3", s.now().UnixMilli(), busy, limit)
 		if e != nil {
 			return e
 		}
@@ -216,6 +231,10 @@ func named(ctx context.Context, tx *sqlitestore.Tx, ws []Waiting) (out []Waiting
 	return out, nil
 }
 
+// nameable says of an entry e of a title t from a source s that it can be told by title
+// and number.
+const nameable = "s.enabled = 1 and t.name is not null and (e.season >= 0 or t.kind = 2)"
+
 // waiting is w with the title its video has and the first episode in it; false when no
 // source that is on lists it under a known number.
 func waiting(ctx context.Context, tx *sqlitestore.Tx, w Waiting) (Waiting, bool, error) {
@@ -223,7 +242,7 @@ func waiting(ctx context.Context, tx *sqlitestore.Tx, w Waiting) (Waiting, bool,
 	_, found, err := sqlitestore.One(ctx, tx, func(rs *sql.Rows) (struct{}, error) {
 		return struct{}{}, rs.Scan(&w.Title, &w.Year, &p.name, &p.season, &p.episode)
 	}, `select t.title, t.year, t.name, e.season, e.episode from entries e join titles t on t.id = e.title join sources s on s.id = t.source
-		where e.video = ? and t.name is not null and s.enabled = 1 order by t.id, e.season, e.episode limit 1`, w.Inst)
+		where e.video = ? and `+nameable+` order by t.id, e.season, e.episode limit 1`, w.Inst)
 	if err != nil || !found {
 		return w, false, err
 	}

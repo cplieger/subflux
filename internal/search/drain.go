@@ -73,6 +73,7 @@ func (e *Engine) Drain(ctx context.Context) error {
 			e.stop()
 			return ctx.Err()
 		case <-e.deps.Store.WorkReady():
+			e.moved()
 		case <-e.done:
 		case <-tick.C:
 		case <-wake.C:

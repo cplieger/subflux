@@ -56,6 +56,7 @@ func TestAlertRules(t *testing.T) {
 		Read:  conditionRead(st),
 		Codes: status.Codes,
 		NoRule: map[string]string{
+			string(status.CodeSearchesPaused):          "a person halted them, and the page says so",
 			string(status.CodeRestartPending):          "a requested restart, which the operator makes when convenient",
 			backup.CondFolderGone:                      stale,
 			backup.CondFailed:                          stale,

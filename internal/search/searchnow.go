@@ -20,6 +20,7 @@ const causeInstanceUnknown = "instance_unknown"
 type waiter struct {
 	id        status.JobID
 	told      chan ran // where the end of the run goes for a job of many, nil for a job of its own
+	found     int      // subtitles its run has saved
 	done      bool
 	cancelled bool
 }
@@ -28,6 +29,7 @@ type waiter struct {
 type ran struct {
 	outcome status.Outcome
 	cause   status.Cause
+	found   int
 }
 
 // itemRun is a running Item run and the SearchNow jobs it settles; cancel
@@ -202,6 +204,9 @@ func (e *Engine) cancelWaiter(inst statedb.InstanceID, w *waiter) {
 
 // settleRun settles ws by their run's report.
 func (e *Engine) settleRun(ws []*waiter, rep runReport) {
+	for _, w := range ws {
+		w.found = rep.found
+	}
 	switch {
 	case rep.gone:
 		e.settleWaiters(ws, status.Failed, errtext.Code(causeInstanceUnknown))
@@ -232,9 +237,10 @@ func (e *Engine) settleWaiters(ws []*waiter, o status.Outcome, cause status.Caus
 	e.mu.Unlock()
 	for _, w := range ended {
 		if w.told != nil {
-			w.told <- ran{o, cause}
+			w.told <- ran{o, cause, w.found}
 			continue
 		}
+		e.deps.Status.Update(w.id, func(j *status.Job) { j.Found = w.found })
 		e.end(w.id, o, cause)
 	}
 }

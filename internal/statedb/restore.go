@@ -116,6 +116,9 @@ func refusedOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 // pausedOf keeps the searches halted that are.
 func pausedOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	p, halted, err := sqlitestore.One(ctx, today, scanPause, "select since, account from paused")
+	if err == nil {
+		err = exec(ctx, tx, "delete from paused")
+	}
 	if err != nil || !halted {
 		return err
 	}

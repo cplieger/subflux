@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/subflux/internal/media"
 	"github.com/cplieger/subflux/internal/mediasource"
 	"github.com/cplieger/subflux/internal/search"
+	"github.com/cplieger/subflux/internal/server"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/wirespec"
 )
@@ -103,6 +104,30 @@ func TestSearches(t *testing.T) {
 	}
 	if status, e := r.call("rounds.drop", http.MethodPost, "/api/rounds/9/drop", "", nil); status != http.StatusNotFound || e.Code != "round_unknown" {
 		t.Errorf("a round there is not: %d %s", status, e.Code)
+	}
+}
+
+// TestDayStart: a day begins with the first moment of its date, also where the clock skips
+// midnight or has it twice.
+func TestDayStart(t *testing.T) {
+	for _, c := range []struct {
+		zone       string
+		y, m, d    int
+		want, last string // the first moment and the one before it
+	}{
+		{"Europe/Paris", 2027, 3, 28, "2027-03-28T00:00:00+01:00", "2027-03-27"},
+		{"America/Havana", 2024, 3, 10, "2024-03-10T01:00:00-04:00", "2024-03-09"},
+		{"America/Havana", 2024, 11, 3, "2024-11-03T00:00:00-04:00", "2024-11-02"},
+		{"UTC", 2027, 1, 0, "2026-12-31T00:00:00Z", "2026-12-30"},
+	} {
+		zone, err := time.LoadLocation(c.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := server.DayStart(c.y, time.Month(c.m), c.d, zone)
+		if got, before := at.Format(time.RFC3339), at.Add(-time.Second).Format(time.DateOnly); got != c.want || before != c.last {
+			t.Errorf("%s, %d-%d-%d begins at %s after %s, want %s after %s", c.zone, c.y, c.m, c.d, got, before, c.want, c.last)
+		}
 	}
 }
 

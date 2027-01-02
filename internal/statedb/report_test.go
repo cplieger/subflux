@@ -86,7 +86,7 @@ func (l library) report(src string, root mediasource.Root, items ...mediasource.
 			items[i].Numbering = media.Numbering{}
 		}
 	}
-	changed, err := l.Store.report(l.t.Context(), media.SourceID(src), 0, &root, items, 0, 0)
+	changed, err := l.Store.report(l.t.Context(), media.SourceID(src), 0, &root, items, 0, nil)
 	if err != nil {
 		l.t.Fatalf("report %s of %s: %v", root.Native.ID, src, err)
 	}
@@ -389,7 +389,7 @@ func TestReport(t *testing.T) {
 			waiting(l, c.name, c.want...)
 			work, err := l.NextWork(t.Context(), 100)
 			l.must(errors.Join(err, l.AckWork(t.Context(), work)))
-			if changed, err := l.Store.report(t.Context(), "sonarr", 0, &p, c.now, Import, 0); err != nil || changed {
+			if changed, err := l.Store.report(t.Context(), "sonarr", 0, &p, c.now, Import, nil); err != nil || changed {
 				t.Errorf("%s: the same report again is a change: %v, %v", c.name, changed, err)
 			}
 			if again, err := l.NextWork(t.Context(), 100); err != nil || len(again) != 0 {

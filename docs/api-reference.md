@@ -3524,7 +3524,7 @@ Errors of rounds.drop
 
 List the rounds of searches
 
-A round is the searches that one full scan of one source brought, the newest first, with what came of them. A video that a person asks for, or that is downloaded anew, leaves its round. history.list with round lists the tries of one.
+A round is the searches that one full scan of one source brought, the newest first, with what came of them. Settings that have everything searched anew, such as a new site, make one for each source too. A video whose search a person starts leaves its round. history.list with round lists the tries of one.
 
 Access\: an API key with scope `view`
 
@@ -3592,7 +3592,7 @@ Errors of searches.get
 
 Halt the searches
 
-subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. What a person asks for is searched all the same; a new download waits and comes first afterwards. The sources are still read.
+subflux searches nothing by itself any more until searches.resume, also after a restart. What is being searched ends first. A search that a person starts runs all the same. What comes by itself waits, a new download first of all, and so does what library.rescan or other languages for a title bring. The sources are still read. searches\_paused stands in status.get once it has lasted for a day.
 
 Access\: an API key with scope `settings`
 
@@ -7236,7 +7236,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"store"`, `"job_records"`, `"admin_socket"`, `"restart_pending"`, `"pending_writes"`, `"site"`, `"site_data"`, `"source"`, `"series_order"`, `"media_server"`, `"media_root"`, `"media_folder"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_unusable"`, `"key_file_older"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
+Type\: one of `"store"`, `"job_records"`, `"admin_socket"`, `"restart_pending"`, `"searches_paused"`, `"pending_writes"`, `"site"`, `"site_data"`, `"source"`, `"series_order"`, `"media_server"`, `"media_root"`, `"media_folder"`, `"key_file_missing"`, `"key_file_foreign"`, `"key_file_unusable"`, `"key_file_older"`, `"data_reach_wide"`, `"store_lost"`, `"store_end_unknown"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_invalid"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, `"login_service_silent"`, `"login_service_not_asked"`, or a value a later version adds
 
 ### Shape `CopyDoc`
 
@@ -7875,6 +7875,7 @@ Members of JobDoc
 | `cause` | string | no | |
 | `done` | integer | yes | `0` to `9007199254740991` |
 | `ended` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `found` | integer | yes | `0` to `9007199254740991` |
 | `id` | string | yes | |
 | `kind` | [`JobKind`](#shape-jobkind) | yes | |
 | `outcome` | [`JobOutcome`](#shape-joboutcome) | yes | |

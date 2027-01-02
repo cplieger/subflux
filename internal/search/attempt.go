@@ -91,6 +91,7 @@ type runReport struct {
 	// again is when its instance is due once more, zero for never (nextAsk).
 	again    time.Time
 	skips    []string
+	found    int // subtitles saved
 	gone     bool
 	unplaced bool
 }
@@ -115,6 +116,9 @@ func (e *Engine) work(ctx context.Context, w statedb.Work) (runReport, error) {
 		skip, err := e.attempt(ctx, t, &picks[i])
 		if err != nil {
 			return runReport{}, err
+		}
+		if t.saved {
+			rep.found++
 		}
 		if skip != "" {
 			rep.skips = append(rep.skips, skip)
@@ -151,6 +155,7 @@ type trial struct {
 	// account is that of the person who picked its candidate, 0 for none.
 	account int64
 	manual  bool
+	saved   bool // its subtitle lies beside the video
 	// sure is set when every member compared is the film the trial is for.
 	sure bool
 }
