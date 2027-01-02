@@ -336,7 +336,6 @@ func serve(ctx context.Context, cfg *Config, p *process) (_ *supervision, rerr e
 	if err != nil {
 		return nil, err
 	}
-	p.stores.unread = accts.Unread
 	backups := backup.New(backup.Deps{Backups: p.stores.backups, Status: st, Logger: slog.Default(), Settings: enforcer.backups, Zone: p.stores.timeZone, SetUp: accts.SetUp})
 	api, err := newAPI(p, accts, st, w, enforcer, det, sets)
 	if err != nil {
@@ -636,7 +635,11 @@ func localCommands(paths *Paths, p *process, accts *accounts.Service, proxies *p
 		Accounts: accessadmin.Handler(accessadmin.Config{
 			Accounts: accts.Account, SetAddress: accts.SetAddress, ResetReach: p.stores.ResetReach,
 			AddProxy: func(ctx context.Context, proxy string) ([]errcode.Code, error) {
-				return proxies.warns(proxy), p.stores.AddProxy(ctx, proxy)
+				warns, err := proxies.judge(proxy)
+				if err == nil {
+					err = p.stores.AddProxy(ctx, proxy)
+				}
+				return warns, err
 			},
 			NewKey: func(ctx context.Context) (int, error) { return p.stores.newKey(ctx, paths.Keys) },
 			Logger: slog.Default(), Program: "subflux",
@@ -686,6 +689,7 @@ func newAccounts(ctx context.Context, p *process, trusted func() []netip.Prefix)
 	if err != nil {
 		return nil, errtext.Errorf("could not build the account service: %w", err)
 	}
+	p.stores.unread = s.Unread
 	return s, nil
 }
 

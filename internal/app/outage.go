@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
@@ -22,6 +23,7 @@ import (
 	"github.com/cplieger/subflux/internal/accounts"
 	"github.com/cplieger/subflux/internal/clientaddr"
 	"github.com/cplieger/subflux/internal/errtext"
+	"github.com/cplieger/subflux/internal/provider"
 	"github.com/cplieger/subflux/internal/statedb"
 	"github.com/cplieger/subflux/internal/status"
 	"github.com/cplieger/subflux/internal/wirecodes"
@@ -70,6 +72,7 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 	if err != nil {
 		return nil, err
 	}
+	go holdBackups(ctx, &cfg.Paths, p.providers.Entries)
 	s, err = o.wait(ctx, cfg, p, before, ports.ended)
 	stop()
 	<-ports.ended
@@ -82,6 +85,21 @@ func openOrWait(ctx context.Context, cfg *Config, p *process) (*stores, error) {
 		slog.Warn("app.outage.stop_failed", "detail", "the ports that said why did not end well", "error", errtext.Line(ports.err), "", errtext.Detail(ports.err))
 	}
 	return s, nil
+}
+
+// holdBackups has every backup stay while the databases do not open, and for a day after
+// that, also when somebody repairs them with subflux stopped.
+func holdBackups(ctx context.Context, paths *Paths, sites []provider.Entry) {
+	s := &stores{keys: &sealed.KeyFile{}}
+	c, err := s.config(paths, sites)
+	if err == nil {
+		s.backups, err = c.Backups(paths.Backups, func() *statedb.Store { return nil })
+	}
+	if err != nil {
+		slog.Warn("backup.keep_all.not_noted", "detail", "could not note that every backup stays", "error", errtext.Line(err), "", errtext.Detail(err))
+		return
+	}
+	s.backups.Due(ctx, time.Now(), 0) // the library writes it down
 }
 
 // outage is what the ports answer while the databases do not open.

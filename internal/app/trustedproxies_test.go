@@ -165,19 +165,31 @@ func TestProxyFromTheServer(t *testing.T) {
 	if r := now(); r.Address != "https://subflux.example" || !slices.Equal(r.TrustedProxies, []string{"192.0.2.5"}) {
 		t.Errorf("after set-address with a proxy: %+v", r)
 	}
-	var said strings.Builder
-	whole := accessadmin.Command{Program: "subflux", Socket: b.paths.Socket, Args: []string{"set-address", "https://subflux.example", "--proxy", "198.51.100.0/24"}, Stdout: &said, Stderr: &said}
-	if code := accessadmin.Run(t.Context(), whole); code != 0 || !strings.Contains(said.String(), "whole network") {
-		t.Errorf("trusting a whole network = %d %q, want it to say what comes with that", code, &said)
+	for proxy, want := range map[string]string{" 198.51.100.0/24": "whole network", ownAddress(t): "its gateway"} {
+		var said strings.Builder
+		trust := accessadmin.Command{Program: "subflux", Socket: b.paths.Socket, Args: []string{"set-address", "https://subflux.example", "--proxy", proxy}, Stdout: &said, Stderr: &said}
+		if code := accessadmin.Run(t.Context(), trust); code != 0 || !strings.Contains(said.String(), want) {
+			t.Errorf("trusting %q = %d %q, want it to say what comes with it", proxy, code, &said)
+		}
 	}
 	if err := b.stores.AllowHosts(t.Context(), []string{"nas.example"}); err != nil {
 		t.Fatal(err)
 	}
-	if r := now(); len(r.TrustedProxies) != 2 || len(r.Names) != 1 {
-		t.Fatalf("before reset-reach: %+v, want two proxies and a name", r)
+	if r := now(); len(r.TrustedProxies) != 3 || len(r.Names) != 1 {
+		t.Fatalf("before reset-reach: %+v, want three proxies and a name", r)
 	}
 	onServer(t, b, "reset-reach")
 	if r := now(); r.Address != "https://subflux.example" || len(r.TrustedProxies)+len(r.Names) != 0 {
 		t.Errorf("after reset-reach: %+v, want the address alone", r)
+	}
+	if err := b.stores.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update settings_sections set body = '{"address' where name = 'reach'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	onServer(t, b, "set-address", "https://other.example")
+	if r := now(); r.Address != "https://other.example" {
+		t.Errorf("over a section that nobody can read: %+v, want the address", r)
 	}
 }

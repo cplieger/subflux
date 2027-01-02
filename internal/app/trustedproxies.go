@@ -78,17 +78,19 @@ func (p *proxySet) reaches(r *http.Request, next accounts.Reach) settingscalls.E
 	return settingscalls.Ends{Name: !names.Admits(r), Proxy: !admits, Relay: len(found.Relays) > 0}
 }
 
-// warns answers what comes with trusting proxy too.
-func (p *proxySet) warns(proxy string) []errcode.Code {
+// judge answers what comes with trusting proxy too, or that nobody can tell.
+func (p *proxySet) judge(proxy string) ([]errcode.Code, error) {
 	found, _ := p.set.Check(nil, []string{proxy})
-	n, err := netip.ParsePrefix(proxy)
+	n, err := netip.ParsePrefix(strings.TrimSpace(proxy))
 	switch {
+	case found.RoutesUnreadable:
+		return nil, errcode.FieldErrors{{Path: reachProxies, Code: reachapi.CodeAddressesUnread}}
 	case len(found.Relays) > 0:
-		return []errcode.Code{reachapi.CodeGateway}
+		return []errcode.Code{reachapi.CodeGateway}, nil
 	case err == nil && !n.IsSingleIP():
-		return []errcode.Code{reachapi.CodeNetwork}
+		return []errcode.Code{reachapi.CodeNetwork}, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // run tells whether the set is blind until ctx ends, and closes it then.

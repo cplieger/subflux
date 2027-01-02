@@ -37,7 +37,7 @@ type stores struct {
 	settings *settings.Sections
 	signIn   *accounts.Settings
 	backups  *statedb.Backups
-	// unread reports whether the accounts cannot be read, nil until they are served.
+	// unread reports whether the accounts cannot be read, nil while nobody is served by them.
 	unread func() bool
 	// locked is why nothing sealed opens, one of the codes of the key file with its facts.
 	// Then keys holds no key, so nothing is sealed under another one either.
@@ -58,9 +58,6 @@ func hasDatabases(paths *Paths) bool {
 	}
 	return slices.ContainsFunc(files, func(f fs.DirEntry) bool { return strings.Contains(f.Name(), ".db") })
 }
-
-// leftFor is how long the log of a start waits for a folder that does not answer.
-const leftFor = 10 * time.Second
 
 // openStores opens all of it or nothing, and makes what is not there, but no database
 // when some were there before.
@@ -91,10 +88,7 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	if s.library.Lost() {
-		soon, stop := context.WithTimeout(ctx, leftFor)
-		left, unread := s.library.Left(soon)
-		stop()
-		slog.Error("store.library.lost", "detail", "there were no databases, though subflux ran here before or a folder for backups cannot be read, so these are empty ones and no backup is made; bring a backup back, or confirm the settings to go on with nothing", "folder", paths.Store, "left", left, "error", errtext.Line(unread))
+		go s.sayLost(ctx, paths.Store) // a folder that does not answer holds no start up
 	}
 	if s.accounts, err = s.library.Accounts(); err != nil {
 		return nil, errtext.Errorf("could not open the accounts: %w", err)
@@ -103,6 +97,13 @@ func openStores(ctx context.Context, paths *Paths, sites []provider.Entry, befor
 		return nil, err
 	}
 	return s, nil
+}
+
+// sayLost says in the log what is left of the databases that were in folder.
+func (s *stores) sayLost(ctx context.Context, folder string) {
+	left, err := s.library.Left(ctx)
+	slog.Error("store.library.lost", "detail", "there were no databases, though subflux ran here before or a folder for backups cannot be read, so these are empty ones and no backup is made; bring a backup back, or confirm the settings to go on with nothing",
+		"folder", folder, "left", left, "unread", sqlitestore.PlaceOf(err), "error", errtext.Line(err))
 }
 
 // checkKey holds the key file at path against what the databases have sealed, and makes
@@ -220,7 +221,7 @@ func (s *stores) config(paths *Paths, sites []provider.Entry) (c statedb.Config,
 	return statedb.Config{
 		Dir: paths.Store, Version: buildinfo.Version(), Answer: server.JobAnswer, Keys: keys,
 		Settings: []sqlitestore.Part{s.settings.All.Part(), settingsapi.Part()}, Accounts: []sqlitestore.Part{accessdb.Part(), s.signIn.All.Part()},
-		Chosen: s.settings.All, SignIn: s.signIn.All, KeepAll: func() bool { return s.unread != nil && s.unread() },
+		Chosen: s.settings.All, SignIn: s.signIn.All, KeepAll: func() bool { return s.unread == nil || s.unread() },
 	}, nil
 }
 

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -270,6 +271,34 @@ func TestLossUntilChosen(t *testing.T) {
 	}
 }
 
+// TestBackupsHearThatNobodyCanSignIn: they then keep every backup, which the library writes
+// down beside the databases.
+func TestBackupsHearThatNobodyCanSignIn(t *testing.T) {
+	paths := testPaths(t, t.TempDir())
+	s := openAll(t, paths)
+	t.Cleanup(func() { _ = s.close() })
+	if _, err := newAccounts(t.Context(), &process{stores: s}, noProxies); err != nil {
+		t.Fatal(err)
+	}
+	told := func() bool {
+		s.backups.Due(t.Context(), time.Now(), 2)
+		_, err := os.Stat(filepath.Join(paths.Store, "keep-all.json"))
+		return err == nil
+	}
+	if told() {
+		t.Error("every backup stays while people can sign in")
+	}
+	if err := s.accounts.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, "alter table access_users rename to lost")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !told() {
+		t.Error("old backups go though nobody can sign in")
+	}
+}
+
 // TestAMountThatCannotBeRead: a first start goes on beside a folder that may hold backups and
 // cannot be read, and says that nobody knows whether subflux ran here before.
 func TestAMountThatCannotBeRead(t *testing.T) {
@@ -282,7 +311,7 @@ func TestAMountThatCannotBeRead(t *testing.T) {
 	}
 	logs := &syncBuffer{}
 	b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-	if !b.Store.Lost() || !strings.Contains(logs.String(), "a folder for backups cannot be read") {
+	if !b.Store.Lost() || !eventually(func() bool { return strings.Contains(logs.String(), `"unread":"`+filepath.Join(paths.Place, "nas")) }) {
 		t.Errorf("the databases count as new: %v, and the log is %s", !b.Store.Lost(), logs)
 	}
 }
@@ -301,7 +330,8 @@ func TestBackupsOnAMount(t *testing.T) {
 		}
 		logs := &syncBuffer{}
 		b := boot(t, nil, func(c *Config) { c.Paths, c.LogOutput = paths, logs })
-		if b.Store.Lost() != lost || strings.Contains(logs.String(), filepath.Dir(at)) != lost {
+		named := func() bool { return strings.Contains(logs.String(), filepath.Dir(at)) }
+		if b.Store.Lost() != lost || lost && !eventually(named) || !lost && named() {
 			t.Errorf("beside %s the databases count as lost: %v, want %v, and the log names the folder", name, b.Store.Lost(), lost)
 		}
 	}

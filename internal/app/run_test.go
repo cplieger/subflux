@@ -399,6 +399,9 @@ func TestDatabaseDoesNotOpen(t *testing.T) {
 			if _, body := send(http.MethodGet, "http://"+name+"/metrics", opsAt); !strings.Contains(body, condition) {
 				t.Errorf("/metrics lacks %s:\n%s", condition, body)
 			}
+			if !eventually(func() bool { _, err := os.Stat(filepath.Join(paths.Store, "keep-all.json")); return err == nil }) {
+				t.Error("old backups may go though nobody can sign in")
+			}
 
 			for at := range whole {
 				if err := os.Remove(at); err != nil {
