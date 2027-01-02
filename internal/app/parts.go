@@ -60,13 +60,13 @@ func (p *parts) checks() []health.Check {
 // and is not waited for at the end.
 func (p *parts) run(ctx context.Context) error {
 	for i := range p.of {
-		go p.watch(ctx, i)
+		go p.watch(ctx, i, partsTick)
 	}
 	return p.loops.Run(ctx)
 }
 
-func (p *parts) watch(ctx context.Context, i int) {
-	tick := time.NewTicker(partsTick)
+func (p *parts) watch(ctx context.Context, i int, every time.Duration) {
+	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
 		if !p.of[i].late() {
