@@ -748,3 +748,24 @@ func TestRightsAreAccepted(t *testing.T) {
 		t.Errorf("the rights: %q, want %q", names, want)
 	}
 }
+
+// TestSetUp: nobody has an account before the first one, and when the accounts cannot be
+// read somebody is taken to have one, so that the nightly backups go on and say what fails.
+func TestSetUp(t *testing.T) {
+	r := newRig(t)
+	if r.SetUp(t.Context()) {
+		t.Error("somebody has an account before the setup")
+	}
+	gone, end := context.WithCancel(t.Context())
+	end()
+	if !r.SetUp(gone) {
+		t.Error("accounts that cannot be read count as none")
+	}
+	if r.SetUp(t.Context()) {
+		t.Error("that is remembered once they can be read again")
+	}
+	r.owner()
+	if !r.SetUp(t.Context()) {
+		t.Error("nobody has an account after the setup")
+	}
+}
