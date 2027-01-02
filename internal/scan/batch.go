@@ -145,7 +145,12 @@ func (b *batchRun) run(ctx context.Context, set sources, roots []mediasource.Nat
 	l, fails := b.l, 0
 	for i, ref := range roots {
 		l.turned()
-		err := l.rootPass(ctx, set, ref, b.cursor(ref, c))
+		var later time.Time
+		if len(b.reqs[ref]) == 0 { // nobody waits for it
+			_, sched := l.s.current()
+			later = sched.Later(time.Now())
+		}
+		err := l.rootPass(ctx, set, ref, b.cursor(ref, c), later)
 		se, isSource := errors.AsType[*mediasource.SourceError](err)
 		switch {
 		case err == nil:
@@ -257,9 +262,9 @@ func appendNew(refs []mediasource.NativeRef, ref mediasource.NativeRef) []medias
 
 // rootPass reads ref fresh as a pass scoped to it: observed when found,
 // retired by the completion when not. A completed pass over a preserved
-// root answers its cause.
-func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c *statedb.Cursor) error {
-	read := l.s.store.BeginRead(l.src, statedb.Scope{Number: set.Number(l.src), Titles: []mediasource.NativeRef{ref}, Kinds: []media.Kind{ref.Kind}})
+// root answers its cause. Its videos are searched from later on, at once for zero.
+func (l *loop) rootPass(ctx context.Context, set sources, ref mediasource.NativeRef, c *statedb.Cursor, later time.Time) error {
+	read := l.s.store.BeginRead(l.src, statedb.Scope{Number: set.Number(l.src), NotBefore: later, Titles: []mediasource.NativeRef{ref}, Kinds: []media.Kind{ref.Kind}})
 	rctx, cancel := context.WithTimeout(ctx, rootTimeout)
 	root, items, found, err := set.Root(rctx, l.src, ref)
 	cancel()

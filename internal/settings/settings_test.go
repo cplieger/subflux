@@ -165,6 +165,10 @@ func TestRefusals(t *testing.T) {
 			`{"change_interval_ms":3600000,"whole_interval_ms":2592000000}`: "",
 			`{"change_interval_ms":9999,"whole_interval_ms":3599999}`:       "change_interval_ms range, whole_interval_ms range",
 			`{"change_interval_ms":3600001,"whole_interval_ms":2592000001}`: "change_interval_ms range, whole_interval_ms range",
+			`{"whole_interval_ms":86400000,"hour":0,"new_at_hour":true}`:    "",
+			`{"whole_interval_ms":86400000,"hour":24}`:                      "hour range",
+			`{"whole_interval_ms":86399999,"hour":3}`:                       "whole_interval_ms range",
+			`{"whole_interval_ms":86400000,"new_at_hour":true}`:             "hour required",
 		}},
 		"languages": {func(v string) string { return save(r, r.Languages, v, nil) }, map[string]string{
 			`{"default":[],"rules":[]}`: "",

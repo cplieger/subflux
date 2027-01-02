@@ -417,3 +417,28 @@ func TestTallies(t *testing.T) {
 func oneKey(t *testing.T, name string, e ...int) []media.Key {
 	return []media.Key{key(t, name, append(e, 1)[0])}
 }
+
+// TestNewFilesWaitForTheHour: what a download brings is searched from the hour its read
+// names, unless the video is due sooner already; a person's wish does not wait.
+func TestNewFilesWaitForTheHour(t *testing.T) {
+	l, ctx := newLibrary(t, "sonarr"), t.Context()
+	hour := l.now().Add(time.Hour)
+	x := series("x", 1)
+	report := func(items ...mediasource.Item) {
+		_, err := l.BeginRead("sonarr", Scope{Titles: []mediasource.NativeRef{x.Native}, NotBefore: hour}).Report(ctx, &x, items)
+		l.must(err)
+	}
+	report(ep("1", 1, a))
+	if got := l.line(); len(got) != 0 {
+		t.Errorf("due at once: %+v, want nothing before the hour", got)
+	}
+	l.must(l.EnqueueWork(ctx, []InstanceID{l.video(a)}, Item))
+	report(ep("1", 1, a), ep("2", 2, b))
+	if got := l.line(); len(got) != 1 || got[l.video(a)].Cause != Item {
+		t.Errorf("due: %+v, want the wish alone", got)
+	}
+	l.now = func() time.Time { return hour }
+	if got := l.line(); len(got) != 2 || got[l.video(b)].Cause != Import {
+		t.Errorf("at the hour: %+v, want both", got)
+	}
+}

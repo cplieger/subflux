@@ -3,20 +3,72 @@ package mediasource
 import (
 	"time"
 
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/sqlitestore/settings"
 )
 
 // Schedule is the scan section: how often scan checks each source for
-// changes, and how long after a whole pass ends the next is due. It lives
+// changes, and when the next whole pass is due ([Schedule.Next]). It lives
 // here, not in scan, so settings can hold it without importing scan, which
 // imports status.
-type Schedule struct{ Change, Whole time.Duration }
+type Schedule struct {
+	Change, Whole time.Duration
+	// Zone is where Hour counts, nil for no hour.
+	Zone *time.Location
+	Hour Hour
+	// NewAtHour has new downloads wait for that hour too.
+	NewAtHour bool
+}
+
+const day = 24 * time.Hour
+
+// Next is when the whole pass after one that ended at last is due: as many days later as
+// Whole holds, at the hour, or without one Whole later.
+func (s Schedule) Next(last time.Time) time.Time {
+	if s.Zone == nil {
+		return last.Add(s.Whole)
+	}
+	return s.at(last, int(s.Whole/day))
+}
+
+// Later is from when on a download that comes now is searched, zero for at once.
+func (s Schedule) Later(now time.Time) time.Time {
+	if s.Zone == nil || !s.NewAtHour {
+		return time.Time{}
+	}
+	if today := s.at(now, 0); today.After(now) {
+		return today
+	}
+	return s.at(now, 1)
+}
+
+func (s Schedule) at(t time.Time, days int) time.Time {
+	y, m, d := t.In(s.Zone).Date()
+	return time.Date(y, m, d+days, int(s.Hour), 0, 0, 0, s.Zone)
+}
+
+// Equal reports whether s and o are the same timetable.
+func (s Schedule) Equal(o Schedule) bool {
+	same := s.Zone == o.Zone || s.Zone != nil && o.Zone != nil && s.Zone.String() == o.Zone.String()
+	s.Zone, o.Zone = nil, nil
+	return same && s == o
+}
 
 // ScheduleSettings is Schedule as it is saved.
 type ScheduleSettings struct {
 	ChangeMs ChangeInterval `json:"change_interval_ms"`
 	WholeMs  WholeInterval  `json:"whole_interval_ms"`
+	// Hour is when a full scan begins, absent for no fixed hour.
+	Hour *Hour `json:"hour"`
+	// NewAtHour has new downloads wait for that hour too.
+	NewAtHour bool `json:"new_at_hour"`
 }
+
+// Hour is an hour of the day in the time zone of the settings.
+type Hour int
+
+// Range is that of a clock.
+func (Hour) Range() (lo, hi int64) { return 0, 23 }
 
 // ChangeInterval is from 10 seconds to an hour, in milliseconds.
 type ChangeInterval int64
@@ -30,15 +82,34 @@ type WholeInterval int64
 // Range is ChangeInterval's.
 func (WholeInterval) Range() (lo, hi int64) { return 3_600_000, 2_592_000_000 }
 
-// Schedule is s for the scanner.
-func (s ScheduleSettings) Schedule() Schedule {
-	return Schedule{Change: time.Duration(s.ChangeMs) * time.Millisecond, Whole: time.Duration(s.WholeMs) * time.Millisecond}
+// Schedule is s for the scanner, its hour in zone.
+func (s ScheduleSettings) Schedule(zone *time.Location) Schedule {
+	out := Schedule{Change: time.Duration(s.ChangeMs) * time.Millisecond, Whole: time.Duration(s.WholeMs) * time.Millisecond}
+	if s.Hour != nil {
+		out.Hour, out.Zone, out.NewAtHour = *s.Hour, zone, s.NewAtHour
+	}
+	return out
+}
+
+const (
+	fieldWhole     = "whole_interval_ms"
+	fieldHour      = "hour"
+	fieldNewAtHour = "new_at_hour"
+)
+
+func checkSchedule(f settings.Findings, s ScheduleSettings) {
+	switch {
+	case s.Hour != nil && time.Duration(s.WholeMs)*time.Millisecond < day:
+		f.RefuseRange(fieldWhole, errcode.Range{Min: new(day.Milliseconds()), Of: errcode.RangeValue}, fieldWhole, fieldHour) // at an hour it comes once a day at most
+	case s.Hour == nil && s.NewAtHour:
+		f.Refuse(fieldHour, errcode.FieldRequired, fieldHour, fieldNewAtHour)
+	}
 }
 
 // NewScheduleSection is the scan section.
 func NewScheduleSection() *settings.Section[ScheduleSettings] {
 	return &settings.Section[ScheduleSettings]{
-		Name:    "scan",
+		Name: "scan", Check: checkSchedule,
 		Default: func() ScheduleSettings { return ScheduleSettings{ChangeMs: 30_000, WholeMs: 86_400_000} },
 	}
 }

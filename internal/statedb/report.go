@@ -290,9 +290,17 @@ func (r *reporting) enqueue(ctx context.Context, cause WorkCause) error {
 	if cause == 0 {
 		return nil
 	}
-	return exec(ctx, r.tx, `insert into queue (video, cause, place) select distinct video, ?1, ?2 from entries where video is not null
+	return exec(ctx, r.tx, `insert into queue (video, cause, place, not_before) select distinct video, ?1, ?2, ?5 from entries where video is not null
 				and (title = ?3 or ?4 and title in (select c.id from titles c join titles t on t.name = c.name where t.id = ?3))
-			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = 0, put_off = null, turn = turn + 1`, int(cause), r.now, r.id, r.relabelled)
+			on conflict (video) do update set cause = max(cause, excluded.cause), not_before = min(not_before, excluded.not_before), put_off = null, turn = turn + 1`, int(cause), r.now, r.id, r.relabelled, r.notBefore())
+}
+
+// notBefore is from when on what r brings is searched, 0 for at once.
+func (r *reporting) notBefore() int64 {
+	if r.of == nil {
+		return 0
+	}
+	return r.of.scope.notBefore()
 }
 
 func checkReport(root *mediasource.Root, items []mediasource.Item) error {
@@ -691,8 +699,8 @@ func (r *reporting) writeEntry(ctx context.Context, e *entryRow) error {
 				return err
 			}
 			r.lined = append(r.lined, e.Path)
-			if err := exec(ctx, r.tx, `insert into queue (video, cause, place, round) select id, ?, ?, ? from videos where path = ? and ?
-				on conflict (video) do nothing`, int(Scan), r.now, round, e.Path, open); err != nil {
+			if err := exec(ctx, r.tx, `insert into queue (video, cause, place, round, not_before) select id, ?, ?, ?, ? from videos where path = ? and ?
+				on conflict (video) do nothing`, int(Scan), r.now, round, r.notBefore(), e.Path, open); err != nil {
 				return err
 			}
 		}

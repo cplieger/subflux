@@ -211,7 +211,7 @@ func TestSettingsMove(t *testing.T) {
 			t.Errorf("%s = %v, want it as it was, waiting for its key", path, got)
 		}
 	}
-	if _, scan := askAPI(t, to, "/api/settings/scan", key); fmt.Sprint(scan["value"]) != "map[change_interval_ms:60000 whole_interval_ms:8.64e+07]" {
+	if _, scan := askAPI(t, to, "/api/settings/scan", key); fmt.Sprint(scan["value"]) != "map[change_interval_ms:60000 hour:<nil> new_at_hour:false whole_interval_ms:8.64e+07]" {
 		t.Errorf("the timetable = %v", scan["value"])
 	}
 	wrong := strings.Replace(string(text), `"kind":"sonarr"`, `"kind":"lidarr"`, 1)

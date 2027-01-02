@@ -137,8 +137,15 @@ func (c *Sections) Read(ctx context.Context, q sqlitestore.Queryer) (Values, err
 		PostProcessing: get(&r, c.PostProcessing), Embedded: get(&r, c.Embedded),
 	}
 	v.Paused = r.wrong
-	schedule := get(&r, c.Scan)
-	v.Schedule, v.Backups, v.Log = schedule.Schedule(), get(&r, c.Backups), get(&r, c.Log)
+	schedule, general := get(&r, c.Scan), get(&r, c.General)
+	v.Backups, v.Log = get(&r, c.Backups), get(&r, c.Log)
+	if r.err == nil {
+		zone, err := general.TimeZone.Location()
+		if err != nil {
+			return v, err
+		}
+		v.Schedule = schedule.Schedule(zone)
+	}
 	if r.err == nil {
 		v.TMDBToken, _, r.err = c.Metadata.Secret(ctx, q, tmdbcatalogue.SecretToken)
 	}

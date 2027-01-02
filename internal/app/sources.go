@@ -273,7 +273,7 @@ func (e *edits) none(old, cur []statedb.SourceRow) bool {
 // loops of removed and changed sources have stopped before the new Set goes
 // live. On an error the Set before stays.
 func (m *mediaSources) apply(ctx context.Context, next *stored) error {
-	if next.library.Schedule != m.schedule {
+	if !next.library.Schedule.Equal(m.schedule) {
 		m.schedule = next.library.Schedule
 		m.scan.SetSchedule(m.schedule)
 	}

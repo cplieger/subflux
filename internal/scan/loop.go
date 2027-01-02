@@ -74,8 +74,8 @@ type loop struct {
 	rereads map[mediasource.NativeRef]struct{}
 
 	// A whole pass is due, never before backoffUntil, at the scheduled time
-	// (firstWhole until wholeFrom is set, then wholeFrom + the whole
-	// interval), or once invalid, wholeRetry or a queued request is set.
+	// (firstWhole until wholeFrom is set, then the schedule's next after
+	// wholeFrom), or once invalid, wholeRetry or a queued request is set.
 	started, firstWhole, wholeFrom time.Time
 	backoffUntil, lastTick         time.Time
 	// gapAt is the latest gap no walk of the walk-only kinds has started
@@ -289,7 +289,7 @@ func (l *loop) scheduledAt(sched mediasource.Schedule) time.Time {
 	if l.wholeFrom.IsZero() {
 		return l.firstWhole
 	}
-	return l.wholeFrom.Add(sched.Whole)
+	return sched.Next(l.wholeFrom)
 }
 
 // due is what makes a whole pass due now; the zero due is not due.

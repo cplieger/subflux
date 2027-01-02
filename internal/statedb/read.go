@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/subflux/internal/errtext"
@@ -19,6 +20,16 @@ type Scope struct {
 	Titles []mediasource.NativeRef
 	Kinds  []media.Kind
 	Number int64
+	// NotBefore is from when on the files it brings are searched, zero for at once.
+	NotBefore time.Time
+}
+
+// notBefore is NotBefore as queue holds it.
+func (s *Scope) notBefore() int64 {
+	if s.NotBefore.IsZero() {
+		return 0
+	}
+	return s.NotBefore.UnixMilli()
 }
 
 // Read is one read of a source. It holds in memory what the source has listed,

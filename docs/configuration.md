@@ -210,6 +210,8 @@ Send the same text to `sites/<name>/test` with `api --json @-` to try a site wit
 | --- | --- | --- |
 | `change_interval_ms` | `30000` | How often it checks for new, renamed and deleted videos, from 10 seconds to 1 hour |
 | `whole_interval_ms` | `86400000` | The time between the end of one full library scan and the start of the next, from 1 hour to 30 days |
+| `hour` | none | The hour from 0 to 23 at which a full scan begins, in the [time zone](#general) of subflux. `whole_interval_ms` then counts whole days, so `86400000` with `3` scans every night at 3. Without it there is no fixed hour |
+| `new_at_hour` | `false` | Whether new downloads wait for that hour too, instead of getting their subtitles soon after they arrive. A search you start runs at once |
 
 ## Timing
 
