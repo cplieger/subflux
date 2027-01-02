@@ -86,7 +86,7 @@ The databases of today stay for 30 days. `person "$url/backups/replaced"` lists 
 
 Use these commands when a database does not open, or when nobody can sign in:
 
-1. Stop the container with `docker compose stop subflux`.
+1. Look that `/data/keys/subflux.key` is in its place, or [the stop loses the key](#when-the-key-file-is-gone). Then stop the container with `docker compose stop subflux`.
 2. List the backups with `docker compose run --rm subflux store backups`.
 3. Bring one back with `docker compose run --rm subflux store restore <name>`. Name the one of `subflux` alone, unless the accounts are lost too. If the file of today is damaged, the command says so and names what to add, such as `--without-today=accounts`. It ends with the settings that count from the next start on, so you see what has changed back. No password or key is among them, and neither are your sources and media servers: look at those after the start.
 4. Start the container with `docker compose start subflux`. It reads each media source again with a full scan.
@@ -142,6 +142,8 @@ You do not need this when somebody has forgotten a password: `docker exec subflu
 ## When the key file is gone
 
 `/data/keys/subflux.key` holds the key that encrypts the stored passwords and API keys. When it is missing at a start, subflux makes no new one, since the stored values need the old one. It goes on with everything that needs none of them, and the health check, the condition `key_file_missing` and the log say so. Your sources, media servers and subtitle sites then rest. People sign in with a password or a passkey. Whoever has an authenticator app needs a passkey, and nobody comes in by single sign-on.
+
+**If the file goes while subflux runs, do not stop subflux.** Only subflux still has the key then, and a stop loses it. Put the file back from your copy, and subflux goes on as before. Until then no backup can be brought back, and none is removed by itself. If you have no copy, the key cannot be saved: restart subflux, and follow "The file is lost for good" below.
 
 - **You have a copy, or its disk comes back:** put the file in its place. subflux starts again by itself within half a minute, and everything works as before.
 - **The file belongs to another subflux,** which the condition `key_file_foreign` says: put the right one in its place in the same way.
