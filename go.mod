@@ -18,7 +18,7 @@ require (
 	github.com/cplieger/go/keyenc v1.4.0-dev.4
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.10
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.78
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.79
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.33
 	github.com/cplieger/go/storewire v1.0.0-dev.43
 	github.com/cplieger/go/textfold v1.0.0-dev.2
