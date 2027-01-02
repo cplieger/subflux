@@ -12,8 +12,8 @@ github.com/cplieger/animap/mapread v0.7.0-dev.3 h1:o7lkQ2dT5ZkFTSI/gBXKoVSQBtb6M
 github.com/cplieger/animap/mapread v0.7.0-dev.3/go.mod h1:oVB7+2cu1lN0K9M5nGc8N5BILbDjT0li7kqDIlgU2rg=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.104 h1:Mw2mrCdEgySzr7kMJ6qG/J9mWpaPbsMcl7TBvRUoo2g=
 github.com/cplieger/arrapi/v4 v4.0.0-dev.104/go.mod h1:rzbo174RAQ7dSOVFeHbLvgHFnURdb/bzcBZuy7tdUtM=
-github.com/cplieger/go/apptest v1.0.0-dev.38 h1:i9z6uhfml1vpoOz1ZDN4ToNub2n168qUbO1vU2L7CzU=
-github.com/cplieger/go/apptest v1.0.0-dev.38/go.mod h1:zcOyH32L1w+jDxzjl0SUSJDmeWLUy80qs0DmB8LxdNo=
+github.com/cplieger/go/apptest v1.0.0-dev.39 h1:9re8RwLyEV6XrzmVtOzvG7arvEr0MpGoWf4qETqgqM0=
+github.com/cplieger/go/apptest v1.0.0-dev.39/go.mod h1:zcOyH32L1w+jDxzjl0SUSJDmeWLUy80qs0DmB8LxdNo=
 github.com/cplieger/go/callgate v1.0.0-dev.88 h1:L/RZGCOfXSLDvrksfhb5Q9nTWYvdseNbFw6NowlwMe0=
 github.com/cplieger/go/callgate v1.0.0-dev.88/go.mod h1:ieMJjfw4Sr6U657gSzexYBZYifGL7rlwIWjKGyN/nUg=
 github.com/cplieger/go/core v1.0.0-dev.28 h1:rOlsuaa4x08smiBdHoKu5xpG1p0LkqMUKJcvAXM50mU=
