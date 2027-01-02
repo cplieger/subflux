@@ -182,13 +182,17 @@ var (
 	readTimeout = 10 * time.Second
 )
 
+// errAgain is the end of a Run that wants to be started again. It is an error, since Docker
+// does not start everybody's container again after an exit code of 0.
+var errAgain = errtext.New("this was no fault: it ends so that Docker starts it again")
+
 // statusPersister is a test seam: what status persists through.
 var statusPersister = func(s *statedb.Store) status.Persister { return s }
 
 // Run boots and serves until ctx ends or a component returns, then drains.
 // It returns a boot failure (the databases, the TLS certificates and the TCP
 // bind included), the component's return that began the drain ("<name> exited"
-// when it returned nil), or a drain overrun; nil when ctx's end began the drain.
+// when it returned nil), a drain overrun, or errAgain; nil when ctx's end began the drain.
 // The databases stay open after an overrun, for a request or job still on them.
 // cmd/subflux exits 1 on any error.
 func Run(ctx context.Context, cfg Config) error {
@@ -209,9 +213,9 @@ func Run(ctx context.Context, cfg Config) error {
 		slog.Error("settings.value.refused", "error", errtext.Line(err), "", errtext.Detail(err))
 		return err
 	}
-	ctx, restart := context.WithCancel(ctx)
-	defer restart()
-	p := &process{restart: restart, failures: failures, level: level, form: form, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, posters: cfg.Paths.Posters}
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	p := &process{restart: func() { end(errAgain) }, failures: failures, level: level, form: form, health: health.NewStatus(), providers: providers.New(), proxy: proxy, orders: cfg.Orders, posters: cfg.Paths.Posters}
 	if p.stores, err = openOrWait(ctx, &cfg, p); err != nil || p.stores == nil {
 		if stageOf(err) == stagePorts { // the databases have said why by then
 			startFailed(err)
@@ -229,7 +233,10 @@ func Run(ctx context.Context, cfg Config) error {
 		return errors.Join(err, p.stores.close())
 	}
 	p.health.Set(true)
-	return sv.run(ctx, p.health.BeginDrain)
+	if err := sv.run(ctx, p.health.BeginDrain); err != nil || !errors.Is(context.Cause(ctx), errAgain) {
+		return err
+	}
+	return errAgain
 }
 
 // process is what Run sets up before serve: the health verdict, the provider
