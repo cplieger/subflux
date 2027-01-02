@@ -768,7 +768,7 @@ func TestSetUp(t *testing.T) {
 	if !r.SetUp(gone) {
 		t.Error("accounts that cannot be read count as none")
 	}
-	if r.Unread() {
+	if r.ShutOut() {
 		t.Error("accounts that can be read count as unreadable")
 	}
 	if r.SetUp(t.Context()) {
@@ -782,7 +782,7 @@ func TestSetUp(t *testing.T) {
 		_, err := tx.ExecContext(ctx, "alter table access_users rename to lost")
 		return err
 	}))
-	if !r.Unread() {
+	if !r.ShutOut() {
 		t.Error("nobody is told that the accounts cannot be read")
 	}
 }
